@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import coil.ImageLoader
@@ -79,6 +81,7 @@ class WishlistSortUiTest {
     private val names = listOf("Portal", "Portal 2", "A Portal Story", "Unseen game", "Unavailable game")
     private val priceRequests = AtomicInteger()
     private val priceResponse = AtomicReference("{}")
+    private val fontScale = mutableStateOf(1f)
     private val wishlistApi = FakeWishlistApi(wishlist = {
         WishlistResponse(WishlistResult(names.indices.map { WishlistItemDto(it + 1L, it + 1) }))
     })
@@ -99,7 +102,7 @@ class WishlistSortUiTest {
                 listOf(
                     price(1, 900, NOW),
                     price(2, 800, NOW).copy(discountPercent = 80, listFormatted = "USD 40.00"),
-                    price(3, 500, RETAINED_AT),
+                    price(3, 500, RETAINED_AT, formatted = "1.234.567,89 US$"),
                     WishlistPriceObservation(appId = 5, observedAt = NOW),
                 ),
             )
@@ -205,6 +208,19 @@ class WishlistSortUiTest {
         assertEquals(2, priceRequests.get())
     }
 
+    @Test fun retainedDateSurvivesGridTilesWithLongLocalizedPricesAtLargeFontScale() {
+        compose.runOnIdle { fontScale.value = 1.5f }
+        showLibraryAndOpenWishlist()
+        selectSort("Price low to high", previouslySelected = "Deals first")
+
+        for (density in listOf(GameListDensity.GRID, GameListDensity.COMPACT_GRID)) {
+            compose.runOnIdle { library.value = library.value.copy(density = density) }
+            scrollTo("wishlist-price-retained-USD")
+            compose.onNodeWithText("1.234.567,89 US$").assertIsDisplayed()
+            compose.onNodeWithText("Last seen ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
+        }
+    }
+
     private fun newViewModel() = WishlistViewModel(
         repository,
         flowOf(CredentialsState.Configured("test-key", "test-steam-id")),
@@ -214,7 +230,11 @@ class WishlistSortUiTest {
     private fun showLibraryAndOpenWishlist() {
         compose.setContent {
             val wishlist by subject.uiState.collectAsState()
-            CompositionLocalProvider(LocalImageLoader provides imageLoader) {
+            val systemDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalImageLoader provides imageLoader,
+                LocalDensity provides Density(systemDensity.density, fontScale.value),
+            ) {
                 BacklogiumTheme {
                     LibraryContent(
                         state = library.value,
@@ -281,9 +301,17 @@ class WishlistSortUiTest {
         }
     }
 
-    private fun price(appId: Long, amount: Long, at: Long) = WishlistPriceObservation(
-        appId = appId, observedAt = at, currency = "USD", finalMinorUnits = amount,
-        formatted = "USD ${amount / 100}.00",
+    private fun price(
+        appId: Long,
+        amount: Long,
+        at: Long,
+        formatted: String = "USD ${amount / 100}.00",
+    ) = WishlistPriceObservation(
+        appId = appId,
+        observedAt = at,
+        currency = "USD",
+        finalMinorUnits = amount,
+        formatted = formatted,
     )
 
     private companion object {

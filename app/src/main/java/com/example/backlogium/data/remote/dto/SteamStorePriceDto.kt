@@ -24,7 +24,7 @@ internal data class StorePriceOverviewDto(
                 finalMinorUnits = overview["final"].nonnegativeInteger(),
                 initialMinorUnits = overview["initial"].nonnegativeInteger(),
                 discountPercent = overview["discount_percent"].nonnegativeInteger()
-                    ?.takeIf { it <= Int.MAX_VALUE }?.toInt() ?: 0,
+                    ?.takeIf { it <= 100 }?.toInt() ?: 0,
                 finalFormatted = formatted,
                 initialFormatted = overview["initial_formatted"].string(),
             )

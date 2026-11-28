@@ -106,6 +106,46 @@ class WishlistRepositoryTest {
         assertEquals(listOf(2L, 4L, 1L, 3L), repository.wishlist.first().map { it.appId })
     }
 
+    @Test fun malformedDiscountPercentagesDoNotPromoteOrAffectPriceRanking() = runBlocking {
+        val appIds = (1L..5L).toList()
+        db.wishlistDao().upsertItems(appIds.mapIndexed { index, appId ->
+            item(appId = appId, priority = index + 1)
+        })
+        val repo = repository(
+            api = FakeWishlistApi(wishlist = { wishlistJson(NOT_READABLE) }),
+            priceApi = storePriceFixtureApi { MALFORMED_DISCOUNT_PERCENTAGES },
+        )
+
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+
+        val dealsFirst = repo.wishlist.first()
+        assertEquals(listOf(4L, 1L, 2L, 3L, 5L), dealsFirst.map { it.appId })
+        val prices = dealsFirst.associate { it.appId to it.price as WishlistPrice.Observed }
+        listOf(1L, 2L, 3L).forEach { appId ->
+            val invalidDiscount = prices.getValue(appId)
+            assertEquals(0, invalidDiscount.discountPercent)
+            assertNull(invalidDiscount.listFormatted)
+            val finalMinorUnits = mapOf(1L to 900L, 2L to 700L, 3L to 600L).getValue(appId)
+            assertEquals(finalMinorUnits, invalidDiscount.finalMinorUnits)
+            assertEquals(
+                mapOf(1L to "USD 9.00", 2L to "USD 7.00", 3L to "USD 6.00").getValue(appId),
+                invalidDiscount.formatted,
+            )
+            assertEquals(
+                RankableWishlistPrice("USD", invalidDiscount.finalMinorUnits!!),
+                invalidDiscount.rankablePrice,
+            )
+        }
+        assertEquals(100, prices.getValue(4L).discountPercent)
+        assertEquals("USD 10.00", prices.getValue(4L).listFormatted)
+        assertEquals("USD 0.00", prices.getValue(4L).formatted)
+
+        assertEquals(
+            listOf(4L, 3L, 2L, 1L, 5L),
+            groupWishlistByPrice(dealsFirst, descending = false).values.flatten().map { it.appId },
+        )
+    }
+
     @Test fun aRetainedDiscountDoesNotFloat() = runBlocking {
         db.wishlistDao().upsertItems(listOf(item(appId = 1, priority = 1), item(appId = 2, priority = 2)))
         db.wishlistDao().insertObservations(
@@ -656,6 +696,16 @@ class WishlistRepositoryTest {
               "3":{"success":true,"data":{"price_overview":{"currency":"USD","final":0}}},
               "4":{"success":true,"data":[]},
               "5":{"success":true,"data":{"price_overview":{"currency":"USD","final":0,"final_formatted":"Zero"}}}
+            }
+        """.trimIndent()
+
+        val MALFORMED_DISCOUNT_PERCENTAGES = """
+            {
+              "1":{"success":true,"data":{"price_overview":{"currency":"USD","initial":1200,"final":900,"discount_percent":-1,"initial_formatted":"USD 12.00","final_formatted":"USD 9.00"}}},
+              "2":{"success":true,"data":{"price_overview":{"currency":"USD","initial":1000,"final":700,"discount_percent":101,"initial_formatted":"USD 10.00","final_formatted":"USD 7.00"}}},
+              "3":{"success":true,"data":{"price_overview":{"currency":"USD","initial":900,"final":600,"discount_percent":"50","initial_formatted":"USD 9.00","final_formatted":"USD 6.00"}}},
+              "4":{"success":true,"data":{"price_overview":{"currency":"USD","initial":1000,"final":0,"discount_percent":100,"initial_formatted":"USD 10.00","final_formatted":"USD 0.00"}}},
+              "5":{"success":true,"data":{"price_overview":{"currency":"USD","initial":1000,"final":1000,"discount_percent":0,"initial_formatted":"","final_formatted":"USD 10.00"}}}
             }
         """.trimIndent()
 
