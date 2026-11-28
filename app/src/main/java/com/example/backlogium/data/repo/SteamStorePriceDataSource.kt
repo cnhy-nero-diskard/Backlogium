@@ -2,6 +2,7 @@ package com.example.backlogium.data.repo
 
 import com.example.backlogium.data.remote.SteamStoreApi
 import com.example.backlogium.data.remote.dto.StorePriceOverviewDto
+import com.example.backlogium.domain.WishlistSaleDeadline
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -26,6 +27,7 @@ sealed interface StorePrice {
         val discountPercent: Int,
         val formatted: String,
         val listFormatted: String?,
+        val saleDeadline: WishlistSaleDeadline? = null,
     ) : StorePrice {
         val explicitZero: Boolean get() = finalMinorUnits == 0L
     }

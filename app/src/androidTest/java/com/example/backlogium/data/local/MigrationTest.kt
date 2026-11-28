@@ -113,7 +113,46 @@ class MigrationTest {
         BacklogiumDatabase.MIGRATION_55_56,
         BacklogiumDatabase.MIGRATION_56_57,
         BacklogiumDatabase.MIGRATION_57_58,
+        BacklogiumDatabase.MIGRATION_58_59,
     )
+
+    @Test
+    fun v58ToV59KeepsDatedWishlistPricesWithoutInventingSaleDeadlines() {
+        val name = "wishlist-sale-deadline-${System.nanoTime()}"
+        try {
+            migrationTestHelper.createDatabase(name, 58).use { db ->
+                db.execSQL(
+                    "INSERT INTO wishlist_price_observations " +
+                        "(appId, observedAt, currency, finalMinorUnits, discountPercent, formatted) " +
+                        "VALUES (42, 100, 'USD', 900, 50, 'USD 9.00'), (42, 200, 'USD', 0, 100, 'USD 0.00')",
+                )
+                db.execSQL("UPDATE wishlist_price_observations SET explicitZero = 1 WHERE observedAt = 200")
+            }
+            migrationTestHelper.runMigrationsAndValidate(
+                name, 59, true, BacklogiumDatabase.MIGRATION_58_59,
+            ).use { db ->
+                db.query(
+                    "SELECT appId, observedAt, formatted, explicitZero, sale_endsAt, sale_verifiedAt, " +
+                        "sale_source, sale_storefront, sale_offerId FROM wishlist_price_observations ORDER BY id",
+                ).use { cursor ->
+                    for ((date, display, explicitZero) in listOf(
+                        Triple(100L, "USD 9.00", 0),
+                        Triple(200L, "USD 0.00", 1),
+                    )) {
+                        assertTrue(cursor.moveToNext())
+                        assertEquals(42L, cursor.getLong(0))
+                        assertEquals(date, cursor.getLong(1))
+                        assertEquals(display, cursor.getString(2))
+                        assertEquals(explicitZero, cursor.getInt(3))
+                        assertTrue((4..8).all { cursor.isNull(it) })
+                    }
+                    assertFalse(cursor.moveToNext())
+                }
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
 
     @Test
     fun v57ToV58PreservesWishlistHistoryWithoutAssumingZeroWasExplicit() {
@@ -2273,6 +2312,7 @@ class MigrationTest {
                 BacklogiumDatabase.MIGRATION_55_56,
                 BacklogiumDatabase.MIGRATION_56_57,
                 BacklogiumDatabase.MIGRATION_57_58,
+                BacklogiumDatabase.MIGRATION_58_59,
             ).use { db ->
                 db.query("SELECT name FROM games WHERE appId = 10").use {
                     assertTrue(it.moveToFirst())

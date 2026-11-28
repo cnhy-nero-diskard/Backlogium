@@ -7,7 +7,10 @@ import com.example.backlogium.data.local.entity.WishlistItem
 import com.example.backlogium.data.local.entity.WishlistPriceObservation
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.domain.WishlistSaleCountdown
+import com.example.backlogium.domain.countdownAt
 import com.example.backlogium.domain.exactExpiryTicks
+import com.example.backlogium.domain.nextCountdownChangeAt
 import com.example.backlogium.domain.normalizedPriceCurrency
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +58,7 @@ sealed interface WishlistPrice {
         val finalMinorUnits: Long? = null,
         val currency: String? = null,
         val explicitZero: Boolean = false,
+        val saleCountdown: WishlistSaleCountdown? = null,
     ) : WishlistPrice {
         internal val rankablePrice: RankableWishlistPrice?
             get() {
@@ -319,6 +323,7 @@ class WishlistRepository @Inject constructor(
                         formatted = price.formatted,
                         listFormatted = price.listFormatted,
                         explicitZero = price.explicitZero,
+                        saleDeadline = price.saleDeadline?.takeIf { price.discountPercent > 0 },
                     )
                     // An observed absence, recorded with its date. Nothing is written for the ids
                     // in `batch.unresolved`: a failed chunk is not an observation.
@@ -333,11 +338,27 @@ class WishlistRepository @Inject constructor(
         val owned = join.ownedAppIds.toHashSet()
         return join.observations.asSequence()
             .filter { it.appId !in owned && !it.formatted.isNullOrBlank() }
-            // Freshness is inclusive (the existing `<=` checks), so wake at the first millisecond
-            // that is outside the window rather than at its still-fresh boundary.
-            .map { it.observedAt + FRESHNESS_WINDOW_MILLIS + 1 }
-            .filter { it > now }
+            .mapNotNull { it.nextPriceChangeAt(now) }
             .minOrNull()
+    }
+
+    private fun WishlistPriceObservation.nextPriceChangeAt(now: Long): Long? {
+        val currentEndsAt = currentPriceEndsAt()
+        if (currentEndsAt <= now) return null
+        val deadline = discountDeadline() ?: return currentEndsAt
+        val evidenceEndsAt = deadline.verifiedAt + FRESHNESS_WINDOW_MILLIS + 1
+        if (now < deadline.verifiedAt) return minOf(currentEndsAt, deadline.verifiedAt)
+        if (now >= evidenceEndsAt) return currentEndsAt
+        return minOf(currentEndsAt, evidenceEndsAt, deadline.nextCountdownChangeAt(now))
+    }
+
+    private fun WishlistPriceObservation.discountDeadline() =
+        saleDeadline?.takeIf { (discountPercent ?: 0) > 0 }
+
+    private fun WishlistPriceObservation.currentPriceEndsAt(): Long {
+        // Freshness includes the final millisecond of its window. Sale validity ends at expiry.
+        val freshnessEndsAt = observedAt + FRESHNESS_WINDOW_MILLIS + 1
+        return minOf(freshnessEndsAt, discountDeadline()?.endsAt ?: freshnessEndsAt)
     }
 
     private fun WishlistItem.toDomain(
@@ -359,16 +380,22 @@ class WishlistRepository @Inject constructor(
     private fun WishlistPriceObservation?.toPrice(now: Long): WishlistPrice = when {
         this == null -> WishlistPrice.NeverObserved
         formatted.isNullOrBlank() -> WishlistPrice.Unavailable(observedAt)
-        else -> WishlistPrice.Observed(
-            formatted = formatted,
-            listFormatted = listFormatted?.takeIf { it.isNotBlank() },
-            discountPercent = discountPercent ?: 0,
-            observedAt = observedAt,
-            current = now - observedAt <= FRESHNESS_WINDOW_MILLIS,
-            finalMinorUnits = finalMinorUnits,
-            currency = currency,
-            explicitZero = explicitZero,
-        )
+        else -> {
+            val current = now < currentPriceEndsAt()
+            WishlistPrice.Observed(
+                formatted = formatted,
+                listFormatted = listFormatted?.takeIf { it.isNotBlank() },
+                discountPercent = discountPercent ?: 0,
+                observedAt = observedAt,
+                current = current,
+                finalMinorUnits = finalMinorUnits,
+                currency = currency,
+                explicitZero = explicitZero,
+                saleCountdown = discountDeadline()?.takeIf {
+                    current && now - it.verifiedAt in 0L..FRESHNESS_WINDOW_MILLIS
+                }?.countdownAt(now),
+            )
+        }
     }
 
     private data class WishlistJoin(

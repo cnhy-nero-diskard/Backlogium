@@ -9,6 +9,8 @@ import com.example.backlogium.data.remote.SteamStoreApi
 import com.example.backlogium.data.remote.dto.StoreItemsResponse
 import com.example.backlogium.data.remote.dto.WishlistResponse
 import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.domain.WishlistSaleCountdown
+import com.example.backlogium.domain.WishlistSaleDeadline
 import com.example.backlogium.ui.library.WishlistPriceGroup
 import com.example.backlogium.ui.library.groupWishlistByPrice
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -534,6 +536,58 @@ class WishlistRepositoryTest {
         assertEquals(listOf(3L, 1L), afterBoundary.getValue(retained).map { it.appId })
         assertEquals(NOW, (afterBoundary.getValue(retained).last().price as WishlistPrice.Observed).observedAt)
         assertEquals(1L, testScheduler.currentTime)
+    }
+
+    @Test fun aVerifiedDiscountTicksLocallyAndLeavesCurrentPriceAndDealsGroupsAtExpiry() = runTest {
+        val endsAt = NOW + 60_000L
+        val observed = price(appId = 2, at = NOW, discount = 50).copy(
+            saleDeadline = WishlistSaleDeadline(endsAt, NOW, "fixture", "PH", "sub/221672"),
+        )
+        db.wishlistDao().upsertItems(listOf(item(appId = 1, priority = 1), item(appId = 2, priority = 2)))
+        db.wishlistDao().insertObservations(listOf(price(appId = 1, at = NOW), observed))
+        val priceApi = FakePriceApi { _, _ -> error("Countdown must use the local clock") }
+
+        val states = repository(time = VirtualTime(this), priceApi = priceApi).wishlist
+            .distinctUntilChanged().take(3).toList()
+        val saleStates = states.map { games -> games.single { it.appId == 2L }.price as WishlistPrice.Observed }
+
+        assertEquals(listOf(2L, 1L), states[0].map { it.appId })
+        assertEquals(WishlistSaleCountdown(endsAt, 1, WishlistSaleCountdown.Urgency.IMMINENT), saleStates[0].saleCountdown)
+        assertEquals(WishlistSaleCountdown(endsAt, 0, WishlistSaleCountdown.Urgency.IMMINENT), saleStates[1].saleCountdown)
+        assertEquals(listOf(1L, 2L), states[2].map { it.appId })
+        assertEquals(observed.formatted, saleStates[2].formatted)
+        assertEquals(NOW, saleStates[2].observedAt)
+        assertEquals(false, saleStates[2].current)
+        assertNull(saleStates[2].saleCountdown)
+        assertEquals(
+            listOf(2L),
+            groupWishlistByPrice(states[2], descending = false)
+                .getValue(WishlistPriceGroup("PHP", current = false)).map { it.appId },
+        )
+        assertEquals(60_000L, testScheduler.currentTime)
+        assertEquals(emptyList<Pair<String, String?>>(), priceApi.requests)
+    }
+
+    @Test fun staleDeadlineEvidenceAndReplacementPricesHaveNoCountdown() = runTest {
+        val window = WishlistRepository.FRESHNESS_WINDOW_MILLIS
+        val observed = price(appId = 1, at = NOW, discount = 50).copy(
+            saleDeadline = WishlistSaleDeadline(NOW + window, NOW - window, "fixture", "PH", "sub/221672"),
+        )
+        db.wishlistDao().upsertItems(listOf(item(appId = 1)))
+        db.wishlistDao().insertObservations(listOf(observed))
+        val repo = repository(time = VirtualTime(this))
+
+        val (first, second) = repo.wishlist.take(2).toList()
+            .map { it.single().price as WishlistPrice.Observed }
+        assertEquals(observed.saleDeadline?.endsAt, first.saleCountdown?.endsAt)
+        assertEquals(true, second.current)
+        assertNull(second.saleCountdown)
+        assertEquals(1L, testScheduler.currentTime)
+
+        db.wishlistDao().insertObservations(listOf(price(appId = 1, at = NOW, discount = 50)))
+        // At the first observation's still-verified instant, only the replacement row is read.
+        assertNull((repository().wishlist.first().single().price as WishlistPrice.Observed).saleCountdown)
+        assertEquals(2, observationCount())
     }
 
     @Test fun anUnresolvedPriceShapeRetainsThePreviousObservation() = runBlocking {
