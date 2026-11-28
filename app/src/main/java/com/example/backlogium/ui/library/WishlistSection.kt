@@ -16,21 +16,33 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.backlogium.R
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.data.repo.WishlistAvailability
 import com.example.backlogium.domain.GameListDensity
@@ -38,6 +50,8 @@ import com.example.backlogium.ui.components.GameHeaderBackdrop
 import com.example.backlogium.ui.components.GameHeroCapsule
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
+import compose.icons.tablericons.ArrowsSort
+import compose.icons.tablericons.Check
 import compose.icons.tablericons.ChevronDown
 import compose.icons.tablericons.ChevronUp
 import compose.icons.tablericons.ExternalLink
@@ -65,6 +79,7 @@ fun LazyListScope.wishlistSection(
     state: WishlistUiState,
     density: GameListDensity,
     onToggle: (Boolean) -> Unit,
+    onSortChange: (WishlistSortMode) -> Unit,
     onOpenStore: (WishlistEntryUi) -> Unit,
     searching: Boolean = false,
 ) {
@@ -87,6 +102,14 @@ fun LazyListScope.wishlistSection(
     }
 
     if (!state.expanded) return
+
+    if (!searching) {
+        item(key = "wishlist-sort") {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                WishlistSortControl(state.sortMode, onSortChange)
+            }
+        }
+    }
 
     if (state.staleNotice) {
         item(key = "wishlist-notice") { WishlistNotice(state.availability, hasEntries = true) }
@@ -124,33 +147,113 @@ fun LazyListScope.wishlistSection(
         return
     }
 
-    if (!density.isGrid) {
-        state.entries.forEach { entry ->
-            item(key = "wishlist-${entry.appId}") {
-                WishlistEntryRow(entry = entry, onOpenStore = onOpenStore)
+    wishlistRows(state, density, searching).forEach { row ->
+        item(key = row.key) {
+            when (row) {
+                is WishlistRow.GroupHeading -> WishlistGroupHeading(row.group)
+                is WishlistRow.Games -> if (density.isGrid) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        row.entries.forEach { entry ->
+                            WishlistEntryCell(
+                                entry = entry,
+                                density = density,
+                                onOpenStore = onOpenStore,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(density.columns - row.entries.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                } else {
+                    WishlistEntryRow(row.entries.single(), onOpenStore)
+                }
             }
         }
-        return
+    }
+}
+
+internal sealed interface WishlistRow {
+    val key: String
+
+    data class GroupHeading(val group: WishlistPriceGroup?) : WishlistRow {
+        override val key = when {
+            group == null -> "wishlist-price-unranked"
+            group.current -> "wishlist-price-current-${group.currency}"
+            else -> "wishlist-price-retained-${group.currency}"
+        }
     }
 
-    state.entries.chunked(density.columns).forEachIndexed { rowIndex, row ->
-        item(key = "wishlist-grid-row-$rowIndex-${row.firstOrNull()?.appId ?: 0}") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                row.forEach { entry ->
-                    WishlistEntryCell(
-                        entry = entry,
-                        density = density,
-                        onOpenStore = onOpenStore,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                repeat(density.columns - row.size) { Spacer(Modifier.weight(1f)) }
+    data class Games(override val key: String, val entries: List<WishlistEntryUi>) : WishlistRow
+}
+
+/** Both the lazy section and its scroll anchors use these same group and game rows. */
+internal fun wishlistRows(
+    state: WishlistUiState,
+    density: GameListDensity,
+    searching: Boolean,
+): List<WishlistRow> = buildList {
+    val showGroups = !searching && state.sortMode != WishlistSortMode.DEALS_FIRST
+    val groups = if (showGroups) state.entries.groupBy { it.priceGroup }
+    else mapOf(null to state.entries)
+    for ((group, entries) in groups) {
+        if (showGroups) add(WishlistRow.GroupHeading(group))
+        for (row in entries.chunked(density.columns)) {
+            val prefix = if (density.isGrid) "wishlist-grid-row" else "wishlist"
+            add(WishlistRow.Games("$prefix-${row.first().appId}", row))
+        }
+    }
+}
+
+@Composable
+private fun WishlistSortControl(mode: WishlistSortMode, onSortChange: (WishlistSortMode) -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val controlLabel = stringResource(R.string.wishlist_sort)
+    val modeLabel = stringResource(mode.labelRes)
+    Box {
+        TextButton(
+            onClick = { menuOpen = true },
+            modifier = Modifier.semantics {
+                contentDescription = controlLabel
+                stateDescription = modeLabel
+            },
+        ) {
+            Icon(TablerIcons.ArrowsSort, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(modeLabel, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            WishlistSortMode.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(option.labelRes)) },
+                    onClick = {
+                        onSortChange(option)
+                        menuOpen = false
+                    },
+                    modifier = Modifier.semantics { selected = option == mode },
+                    trailingIcon = if (option == mode) {
+                        { Icon(TablerIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null,
+                )
             }
         }
     }
+}
+
+@Composable
+private fun WishlistGroupHeading(group: WishlistPriceGroup?) {
+    val label = when {
+        group == null -> stringResource(R.string.wishlist_price_group_unranked)
+        group.current -> stringResource(R.string.wishlist_price_group_current, group.currency)
+        else -> stringResource(R.string.wishlist_price_group_retained, group.currency)
+    }
+    Text(
+        text = label,
+        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -375,8 +478,6 @@ private fun AbsentPrice(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
 }
@@ -399,7 +500,7 @@ private fun PriceCapsule(
     formatted: String,
     listFormatted: String?,
     discountPercent: Int,
-    observedNote: String?,
+    observedNote: String,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -444,8 +545,8 @@ private fun PriceCapsule(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = onContainer,
-                    maxLines = 1,
-                    softWrap = false,
+                    maxLines = if (compact) Int.MAX_VALUE else 1,
+                    softWrap = compact,
                 )
             }
             // The struck-through list price is context for the amount, not a second amount, so
@@ -464,16 +565,12 @@ private fun PriceCapsule(
                 )
             }
         }
-        if (observedNote != null) {
-            Text(
-                text = observedNote,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
+        Text(
+            text = observedNote,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 

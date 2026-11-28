@@ -489,6 +489,13 @@
     </plurals>
     <string name="library_hltb_lookup_selected">HowLongToBeat lookup (%1$d)</string>
     <string name="library_clear_selection">Clear selection</string>
+    <string name="wishlist_sort">Sort wishlist</string>
+    <string name="wishlist_sort_deals_first">Deals first</string>
+    <string name="wishlist_sort_price_low_to_high">Price low to high</string>
+    <string name="wishlist_sort_price_high_to_low">Price high to low</string>
+    <string name="wishlist_price_group_current">Current prices — %1$s</string>
+    <string name="wishlist_price_group_retained">Previously observed prices — %1$s</string>
+    <string name="wishlist_price_group_unranked">Not comparable</string>
     <string name="library_change_sort_order">Change sort order</string>
     <string name="library_sorted_direction">Sorted %1$s; tap for %2$s</string>
     <string name="library_sort_playtime">Playtime</string>

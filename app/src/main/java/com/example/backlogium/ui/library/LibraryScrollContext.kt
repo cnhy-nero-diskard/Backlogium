@@ -28,18 +28,19 @@ internal fun libraryScrollItems(state: LibraryUiState, wishlist: WishlistUiState
             val visibleWishlist = wishlistForLibrary(state, wishlist)
             add(LibraryScrollItem("wishlist-header"))
             if (visibleWishlist.expanded) {
-                if (visibleWishlist.staleNotice || (state.query.isNotBlank() &&
+                val searching = state.query.isNotBlank()
+                if (!searching) add(LibraryScrollItem("wishlist-sort"))
+                if (visibleWishlist.staleNotice || (searching &&
                         visibleWishlist.entries.isNotEmpty() &&
                         visibleWishlist.availability == WishlistAvailability.UNKNOWN)) {
                     add(LibraryScrollItem("wishlist-notice"))
                 }
                 if (visibleWishlist.entries.isEmpty()) add(LibraryScrollItem("wishlist-empty"))
-                else visibleWishlist.entries.map { it.appId }.chunked(state.density.columns).forEachIndexed { row, ids ->
-                    add(LibraryScrollItem(
-                        if (state.density.isGrid) "wishlist-grid-row-$row-${ids.first()}"
-                        else "wishlist-${ids.first()}",
-                        ids,
-                    ))
+                else wishlistRows(visibleWishlist, state.density, searching).forEach { row ->
+                    add(when (row) {
+                        is WishlistRow.GroupHeading -> LibraryScrollItem(row.key)
+                        is WishlistRow.Games -> LibraryScrollItem(row.key, row.entries.map { it.appId })
+                    })
                 }
             }
         }

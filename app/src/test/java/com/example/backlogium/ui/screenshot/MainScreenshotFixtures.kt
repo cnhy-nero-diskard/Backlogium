@@ -81,7 +81,9 @@ import com.example.backlogium.ui.library.LibraryContent
 import com.example.backlogium.ui.library.LibraryFilters
 import com.example.backlogium.ui.library.LibraryUiState
 import com.example.backlogium.ui.library.WishlistEntryUi
+import com.example.backlogium.ui.library.WishlistPriceGroup
 import com.example.backlogium.ui.library.WishlistPriceUi
+import com.example.backlogium.ui.library.WishlistSortMode
 import com.example.backlogium.ui.library.WishlistUiState
 import com.example.backlogium.ui.settings.SettingsOverviewScreen
 import com.example.backlogium.ui.settings.SettingsUiState
@@ -100,6 +102,8 @@ internal enum class MainFixtureKind {
     LIBRARY_POPULATED,
     LIBRARY_NO_RESULTS,
     LIBRARY_SELECTION,
+    LIBRARY_WISHLIST_PRICE_SORT,
+    LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
     HISTORY_POPULATED,
     HISTORY_EMPTY,
     HISTORY_ALLOCATION_SINGLE,
@@ -183,6 +187,16 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                     selection = setOf(220L, 610L),
                 ),
                 wishlistState = screenshotWishlistState(),
+            )
+            MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT,
+            MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT -> LibraryContent(
+                state = populatedLibraryState().copy(
+                    matchCenterCount = 0,
+                    density = if (fixture.kind == MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT) {
+                        GameListDensity.COMPACT_GRID
+                    } else GameListDensity.LIST,
+                ),
+                wishlistState = screenshotPriceSortedWishlistState(),
             )
             MainFixtureKind.HISTORY_POPULATED -> HistoryContent(populatedHistoryState())
             MainFixtureKind.HISTORY_EMPTY -> HistoryContent(
@@ -401,6 +415,42 @@ private fun screenshotWishlistState(): WishlistUiState = WishlistUiState(
     ),
     availability = WishlistAvailability.AVAILABLE,
 )
+
+private fun screenshotPriceSortedWishlistState(): WishlistUiState {
+    val wishlist = screenshotWishlistState()
+    val currentUsd = WishlistPriceGroup("USD", current = true)
+    val retainedUsd = WishlistPriceGroup("USD", current = false)
+    return wishlist.copy(
+        expanded = true,
+        sortMode = WishlistSortMode.PRICE_LOW_TO_HIGH,
+        entries = listOf(
+            wishlist.entries.single().copy(priceGroup = currentUsd),
+            WishlistEntryUi(
+                appId = 553420L,
+                name = "Tunic",
+                artworkUrl = fixtureArt("wishlist-tunic"),
+                price = WishlistPriceUi.Current("$29.99", null, 0, FIXED_SCREEN_TIME_MILLIS),
+                storeUrl = "https://store.steampowered.com/app/553420/",
+                priceGroup = currentUsd,
+            ),
+            WishlistEntryUi(
+                appId = 367520L,
+                name = "Hollow Knight",
+                artworkUrl = fixtureArt("wishlist-hollow-knight"),
+                price = WishlistPriceUi.Retained("$7.49", "$14.99", 50, FIXED_SCREEN_TIME_MILLIS - 86_400_000L),
+                storeUrl = "https://store.steampowered.com/app/367520/",
+                priceGroup = retainedUsd,
+            ),
+            WishlistEntryUi(
+                appId = 440L,
+                name = "Team Fortress 2",
+                artworkUrl = fixtureArt("wishlist-team-fortress"),
+                price = WishlistPriceUi.Unavailable,
+                storeUrl = "https://store.steampowered.com/app/440/",
+            ),
+        ),
+    )
+}
 
 private fun populatedHistoryState(): HistoryUiState {
     val todayGame = HistoryGameGroup(

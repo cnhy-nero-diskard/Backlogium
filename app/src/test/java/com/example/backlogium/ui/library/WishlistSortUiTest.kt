@@ -1,0 +1,330 @@
+package com.example.backlogium.ui.library
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import coil.ImageLoader
+import coil.compose.LocalImageLoader
+import coil.request.CachePolicy
+import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.data.local.entity.WishlistItem
+import com.example.backlogium.data.local.entity.WishlistPriceObservation
+import com.example.backlogium.data.remote.dto.WishlistItemDto
+import com.example.backlogium.data.remote.dto.WishlistResponse
+import com.example.backlogium.data.remote.dto.WishlistResult
+import com.example.backlogium.data.repo.CredentialsState
+import com.example.backlogium.data.repo.FakeCredentials
+import com.example.backlogium.data.repo.FakeWishlistApi
+import com.example.backlogium.data.repo.SteamStorePriceDataSource
+import com.example.backlogium.data.repo.SteamWishlistDataSource
+import com.example.backlogium.data.repo.WishlistAvailability
+import com.example.backlogium.data.repo.WishlistRefresh
+import com.example.backlogium.data.repo.WishlistRepository
+import com.example.backlogium.data.repo.storePriceFixtureApi
+import com.example.backlogium.domain.GameListDensity
+import com.example.backlogium.domain.LibrarySortKey
+import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
+import com.example.backlogium.ui.theme.BacklogiumTheme
+import com.example.backlogium.ui.util.UiFormat
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "en-rUS-w412dp-h915dp-mdpi")
+class WishlistSortUiTest {
+    @get:Rule val compose = createAndroidComposeRule<ScreenshotTestActivity>()
+
+    private val library = mutableStateOf(
+        LibraryUiState(
+            loading = false,
+            libraryEmpty = false,
+            librarySort = LibrarySortKey.PLAYTIME,
+            backlog = listOf(
+                BacklogGameUi(10, "Zenith owned", "", playtimeForever = 80),
+                BacklogGameUi(11, "Alpha owned", "", playtimeForever = 15),
+            ),
+        ),
+    )
+    private val names = listOf("Portal", "Portal 2", "A Portal Story", "Unseen game", "Unavailable game")
+    private val priceRequests = AtomicInteger()
+    private val priceResponse = AtomicReference("{}")
+    private val fontScale = mutableStateOf(1f)
+    private val wishlistApi = FakeWishlistApi(wishlist = {
+        WishlistResponse(WishlistResult(names.indices.map { WishlistItemDto(it + 1L, it + 1) }))
+    })
+    private lateinit var db: BacklogiumDatabase
+    private lateinit var repository: WishlistRepository
+    private lateinit var subject: WishlistViewModel
+    private lateinit var imageLoader: ImageLoader
+
+    @Before fun setup() {
+        val context = compose.activity.applicationContext
+        db = Room.inMemoryDatabaseBuilder(context, BacklogiumDatabase::class.java)
+            .allowMainThreadQueries().build()
+        runBlocking {
+            db.wishlistDao().upsertItems(names.mapIndexed { index, name ->
+                WishlistItem(index + 1L, name, "", index + 1, 0, NOW)
+            })
+            db.wishlistDao().insertObservations(
+                listOf(
+                    price(1, 900, NOW),
+                    price(2, 800, NOW).copy(discountPercent = 80, listFormatted = "USD 40.00"),
+                    price(3, 500, RETAINED_AT, formatted = "1.234.567,89 US$"),
+                    WishlistPriceObservation(appId = 5, observedAt = NOW),
+                ),
+            )
+        }
+        repository = WishlistRepository(
+            wishlistDao = db.wishlistDao(),
+            gameDao = db.gameDao(),
+            playerProfileDao = db.playerProfileDao(),
+            credentials = FakeCredentials("test-steam-id"),
+            wishlistSource = SteamWishlistDataSource(wishlistApi),
+            priceSource = SteamStorePriceDataSource(storePriceFixtureApi {
+                priceRequests.incrementAndGet()
+                priceResponse.get()
+            }),
+            time = object : TimeProvider {
+                override fun nowMillis() = NOW
+                override fun zone(): ZoneId = ZoneId.of("UTC")
+                override fun today(): LocalDate = LocalDate.of(2026, 1, 15)
+            },
+        )
+        subject = newViewModel()
+        imageLoader = ImageLoader.Builder(context).networkCachePolicy(CachePolicy.DISABLED).build()
+    }
+
+    @After fun tearDown() {
+        subject.viewModelScope.cancel()
+        imageLoader.shutdown()
+        db.close()
+    }
+
+    @Test fun selectionAndDatedGroupLabelsSurviveCollapseAndEveryDensity() {
+        showLibraryAndOpenWishlist()
+
+        selectSort("Price low to high", previouslySelected = "Deals first")
+        awaitWishlistOrder(2L, 1L, 3L, 4L, 5L)
+        for (density in GameListDensity.entries) {
+            compose.runOnIdle { library.value = library.value.copy(density = density) }
+            assertSort("Price low to high")
+            scrollTo("wishlist-price-current-USD")
+            compose.onNodeWithText("Current prices — USD").assertIsDisplayed()
+            scrollTo("wishlist-price-retained-USD")
+            compose.onNodeWithText("Previously observed prices — USD").assertIsDisplayed()
+            compose.onNodeWithText("Last seen ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
+            scrollTo("wishlist-price-unranked")
+            compose.onNodeWithText("Not comparable").assertIsDisplayed()
+            compose.onNodeWithText("Price not checked yet").assertIsDisplayed()
+            compose.onNodeWithText("No price available").assertIsDisplayed()
+        }
+        assertEquals(1, priceRequests.get())
+        assertEquals(1, wishlistApi.wishlistCalls)
+
+        scrollTo("wishlist-header")
+        compose.onNodeWithContentDescription("Hide wishlist").performClick()
+        compose.onNodeWithContentDescription("Sort wishlist").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show wishlist").performClick()
+        assertSort("Price low to high")
+        selectSort("Price high to low", previouslySelected = "Price low to high")
+        awaitWishlistOrder(1L, 2L, 3L, 4L, 5L)
+
+        val recreated = newViewModel()
+        try {
+            compose.runOnIdle { recreated.viewModelScope.launch { recreated.uiState.collect() } }
+            waitForState { recreated.uiState.value.entries.size == names.size }
+            assertEquals(WishlistSortMode.DEALS_FIRST, recreated.uiState.value.sortMode)
+            assertEquals(listOf(2L, 1L, 3L, 4L, 5L), recreated.uiState.value.entries.map { it.appId })
+        } finally {
+            recreated.viewModelScope.cancel()
+        }
+    }
+
+    @Test fun wishlistSearchOwnedSortAndPartialRefreshUseTheirOwnOrdering() {
+        showLibraryAndOpenWishlist()
+        selectSort("Price low to high", previouslySelected = "Deals first")
+        awaitWishlistOrder(2L, 1L, 3L, 4L, 5L)
+        assertEquals(listOf(10L, 11L), ownedIds())
+
+        scrollTo("library-backlog")
+        compose.onNodeWithContentDescription("Change sort order").performClick()
+        compose.onNodeWithText("Name").performClick()
+        assertEquals(listOf(11L, 10L), ownedIds())
+        assertSort("Price low to high")
+
+        compose.runOnIdle { library.value = library.value.copy(filters = LibraryFilters("portal")) }
+        scrollTo("wishlist-header")
+        compose.onNodeWithText("Wishlist results").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sort wishlist").assertDoesNotExist()
+        val searchRows = rows().filter { it.key.startsWith("wishlist-") }
+        assertEquals(listOf(1L, 2L, 3L), searchRows.flatMap { it.gameIds })
+        assertEquals(emptyList<LibraryScrollItem>(), searchRows.filter { it.key.startsWith("wishlist-price-") })
+        assertEquals(1, priceRequests.get())
+
+        compose.runOnIdle { library.value = library.value.copy(filters = LibraryFilters()) }
+        assertSort("Price low to high")
+        assertEquals(listOf(2L, 1L, 3L, 4L, 5L), wishlistIds())
+
+        priceResponse.set(PARTIAL_PRICES)
+        assertEquals(WishlistRefresh.REFRESHED, runBlocking { repository.refresh(force = true) })
+        awaitWishlistOrder(2L, 3L, 1L, 4L, 5L)
+        assertSort("Price low to high")
+        scrollTo("wishlist-price-unranked")
+        compose.onNodeWithText("Display only").assertIsDisplayed()
+        assertEquals(listOf(11L, 10L), ownedIds())
+        assertEquals(2, priceRequests.get())
+    }
+
+    @Test fun retainedDateSurvivesGridTilesWithLongLocalizedPricesAtLargeFontScale() {
+        compose.runOnIdle { fontScale.value = 1.5f }
+        showLibraryAndOpenWishlist()
+        selectSort("Price low to high", previouslySelected = "Deals first")
+
+        for (density in listOf(GameListDensity.GRID, GameListDensity.COMPACT_GRID)) {
+            compose.runOnIdle { library.value = library.value.copy(density = density) }
+            scrollTo("wishlist-price-retained-USD")
+            compose.onNodeWithText("1.234.567,89 US$").assertIsDisplayed()
+            compose.onNodeWithText("Last seen ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
+        }
+    }
+
+    private fun newViewModel() = WishlistViewModel(
+        repository,
+        flowOf(CredentialsState.Configured("test-key", "test-steam-id")),
+    )
+
+    @Suppress("DEPRECATION")
+    private fun showLibraryAndOpenWishlist() {
+        compose.setContent {
+            val wishlist by subject.uiState.collectAsState()
+            val systemDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalImageLoader provides imageLoader,
+                LocalDensity provides Density(systemDensity.density, fontScale.value),
+            ) {
+                BacklogiumTheme {
+                    LibraryContent(
+                        state = library.value,
+                        wishlistState = wishlist,
+                        actions = LibraryContentActions(
+                            onSetWishlistExpanded = subject::setExpanded,
+                            onSetWishlistSort = subject::setSortMode,
+                            onSetLibrarySort = { sort ->
+                                val state = library.value
+                                library.value = state.copy(
+                                    librarySort = sort,
+                                    librarySortDirection = sort.defaultDirection,
+                                    backlog = state.backlog.sortedFor(sort, sort.defaultDirection, state.query),
+                                )
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+        waitForState { subject.uiState.value.entries.size == names.size }
+        compose.onNodeWithContentDescription("Show wishlist").performClick()
+        waitForState {
+            priceRequests.get() == 1 && !subject.uiState.value.refreshing &&
+                subject.uiState.value.availability == WishlistAvailability.AVAILABLE
+        }
+    }
+
+    private fun selectSort(label: String, previouslySelected: String) {
+        assertSort(previouslySelected)
+        compose.onNodeWithContentDescription("Sort wishlist").performClick()
+        compose.onNodeWithText(previouslySelected).assertIsSelected()
+        compose.onNodeWithText(label).performClick()
+        assertSort(label)
+    }
+
+    private fun assertSort(label: String) {
+        scrollTo("wishlist-sort")
+        compose.onNodeWithContentDescription("Sort wishlist")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label))
+    }
+
+    private fun rows() = compose.runOnIdle { libraryScrollItems(library.value, subject.uiState.value) }
+
+    private fun scrollTo(key: String) {
+        val index = rows().indexOfFirst { it.key == key }
+        check(index >= 0) { "Missing lazy row $key" }
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
+    }
+
+    private fun wishlistIds() = rows().filter { it.key.startsWith("wishlist-") }.flatMap { it.gameIds }
+
+    private fun ownedIds() = rows().filter { it.key.startsWith("library-game-") }.flatMap { it.gameIds }
+
+    private fun awaitWishlistOrder(vararg ids: Long) {
+        waitForState { subject.uiState.value.entries.map { it.appId } == ids.toList() }
+        assertEquals(ids.toList(), wishlistIds())
+    }
+
+    private fun waitForState(predicate: () -> Boolean) {
+        compose.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
+            predicate()
+        }
+    }
+
+    private fun price(
+        appId: Long,
+        amount: Long,
+        at: Long,
+        formatted: String = "USD ${amount / 100}.00",
+    ) = WishlistPriceObservation(
+        appId = appId,
+        observedAt = at,
+        currency = "USD",
+        finalMinorUnits = amount,
+        formatted = formatted,
+    )
+
+    private companion object {
+        const val NOW = 1_768_464_000_000L
+        const val RETAINED_AT = NOW - 86_400_000L
+
+        val PARTIAL_PRICES = """
+            {
+              "1":{"success":true,"data":{"price_overview":{"currency":"USD","final":[],"final_formatted":"Display only"}}},
+              "2":{"success":true,"data":{"price_overview":{"currency":"USD","final":300,"final_formatted":"USD 3.00"}}},
+              "4":{"success":true,"data":[]},
+              "5":{"success":false}
+            }
+        """.trimIndent()
+    }
+}
