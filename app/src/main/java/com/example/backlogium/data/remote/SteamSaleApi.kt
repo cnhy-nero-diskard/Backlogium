@@ -15,10 +15,4 @@ interface SteamSaleApi {
 
     @GET("IStoreBrowseService/GetItems/v1/")
     suspend fun offers(@Query("input_json") input: String): Response<JsonObject>
-
-    @GET("https://store.steampowered.com/api/packagedetails")
-    suspend fun packagePrice(
-        @Query("packageids") packageId: Long,
-        @Query("cc") country: String,
-    ): Response<JsonObject>
 }

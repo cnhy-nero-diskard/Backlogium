@@ -260,10 +260,12 @@ class WishlistRepositoryTest {
 
     @Test fun aLivePackageLookupStoresItsQuoteAndDeadlineWithTheObservation() = runBlocking {
         val time = FixedTime(SALE_NOW_SECONDS * 1_000)
+        val priceCountries = mutableListOf<String?>()
         db.wishlistDao().upsertItems(listOf(item(appId = 42)))
         val repo = repository(
             api = FakeWishlistApi(wishlist = { wishlistJson(NOT_READABLE) }),
             priceApi = storePriceFixtureApi {
+                priceCountries += it.url.queryParameter("cc")
                 """{"42":{"success":true,"data":{"price_overview":{
                     "currency":"PHP","initial":4000,"final":2000,"discount_percent":50,
                     "initial_formatted":"P40.00","final_formatted":"P20.00"
@@ -274,6 +276,7 @@ class WishlistRepositoryTest {
         )
 
         assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals(listOf(null, "ph"), priceCountries)
         val stored = db.wishlistDao().observeLatestPrices().first().single()
         assertEquals("₱20.00", stored.formatted)
         assertEquals("PH", stored.saleDeadline?.storefront)

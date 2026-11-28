@@ -78,19 +78,20 @@ class SteamStorePriceDataSource @Inject constructor(
         val unresolved = mutableSetOf<Long>()
 
         for (chunk in ids.chunked(MAX_APPS_PER_REQUEST)) {
-            val body = requestChunk(chunk, countryCode)
-            if (body == null) {
-                unresolved += chunk
-                continue
-            }
-            for (appId in chunk) {
-                val price = decodeEntry(body[appId.toString()] as? JsonObject)
-                if (price == null) unresolved += appId else prices[appId] = price
-            }
+            val found = readPrices(chunk, countryCode)
+            prices.putAll(found)
+            unresolved += chunk.filterNot(found::containsKey)
         }
 
-        val verified = sales?.verifiedOffers(prices, countryCode).orEmpty()
+        val verified = sales?.verifiedOffers(prices, countryCode, ::readPrices).orEmpty()
         return StorePriceBatch(prices + verified, unresolved)
+    }
+
+    private suspend fun readPrices(appIds: List<Long>, countryCode: String?): Map<Long, StorePrice> {
+        val body = requestChunk(appIds, countryCode) ?: return emptyMap()
+        return appIds.mapNotNull { appId ->
+            decodeEntry(body[appId.toString()] as? JsonObject)?.let { appId to it }
+        }.toMap()
     }
 
     private suspend fun requestChunk(

@@ -47,3 +47,11 @@ The system SHALL store a verified UTC deadline with its source, validation times
 - **WHEN** a refresh supplies a replacement price
 - **THEN** only evidence verified for that observation can provide a deadline
 - **AND** a failed refresh keeps the existing dated observation subject to its usual expiry and freshness rules
+
+#### Scenario: The purchase package includes additional content
+- **WHEN** the store's exact purchase package includes the wishlisted app and additional games or DLC
+- **THEN** the system can show the deadline when the regional package quote and its membership are verified
+
+#### Scenario: Many wishlisted games are discounted
+- **WHEN** the discounted entries span multiple request batches
+- **THEN** sale-date checks are batched and successful checks from an earlier batch remain usable when a later batch fails

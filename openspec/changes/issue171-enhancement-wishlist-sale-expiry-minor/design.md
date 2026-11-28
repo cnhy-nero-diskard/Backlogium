@@ -72,19 +72,31 @@ comes from the account, so Account & sync offers a country-code override. A save
 takes precedence over Auto. Changing the selection invalidates the next-on-open refresh gate.
 
 Auto leaves the ordinary price request anonymous and reads at most 96 KiB of the public
-homepage when a discounted amount can be verified. The follow-up obtains StoreBrowse purchase
-options for up to 24 discounted apps in one batch for the resolved country. A matching package
-must be an unambiguous default, single-game option with the same numeric price evidence and a
-single future deadline. The exact package's regional price response must identify the expected
-app as its only member and corroborate currency, initial and final amount, and discount. Render
-the StoreBrowse package's formatted quote together with its own deadline. The ordinary price
-remains usable when a check fails.
+homepage when a discounted amount can be verified. The follow-up checks discounted entries in
+batches of 50 in the resolved country. Each app needs a unique default purchase option with
+matching initial and final amounts and discount, and a single future deadline. Auto checks the
+currency and amounts with a batched appdetails read in the resolved storefront. An explicit
+override already supplies the region of the initial price request.
+
+A second StoreBrowse batch requests the exact package IDs with `include_included_items`. The
+package must identify the wishlisted app as a member and corroborate the app purchase option's
+price and deadline. A legitimate package can contain additional games or DLC. The app
+displays the exact package's quote together with its own deadline. The ordinary price remains
+usable when a check fails.
 
 The lookups use first-party Steam endpoints outside the published Web API reference. Enrichment
-has a ten-second coroutine budget with at most three singleton requests in flight and retains
-successful earlier groups. Reject explicitly stale HTTP evidence and expired timestamps.
+has a ten-second coroutine budget and retains successful earlier batches. Reject explicitly
+stale HTTP evidence and expired timestamps.
 The measured cache headers are bounds on response caching. Live provider behavior through
 expiry and coverage outside the tested storefronts remain part of source qualification.
 
 The Android preview verified that saving PH and returning to Auto each updates the setting.
 The next wishlist refresh under Auto displayed live expiration dates and countdowns.
+
+The follow-up coverage check on 2026-11-28 found that the initial 24-app cap skipped 16 of 40
+discounts. Five more were rejected because their purchase package included extra content.
+A PH probe verified all 40 offers with the app quote, exact package quote, and package
+membership batches. Steam listed DREDGE with the Blackstone Key DLC in package 1114568 and
+Metal Gear Solid V: The Phantom Pain with Ground Zeroes and DLC in package 132479.
+After installing the batched lookup, a fresh Android wishlist read under Auto stored verified
+deadlines for all 40 current discounts in the sample.

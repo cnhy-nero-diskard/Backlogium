@@ -14,3 +14,4 @@
 - [ ] 3.1 Verify the chosen first-party Steam source with a bounded two-storefront sample, a bundle decoy, a no-country request and observations through expiry. Record freshness, coverage and request limits.
 - [x] 3.2 Ingest verified prices and deadlines on the existing refresh cadence. Verify the production decoder and repository with successful, ambiguous, stale and partial results.
 - [x] 3.3 Use Steam's detected storefront by default and make an explicit country override available under Account & sync. Verify detection, override and return to Auto.
+- [x] 3.4 Batch exact package quotes and membership so larger wishlists and valid multi-content packages can receive deadlines. Verify a second batch, partial batch failure, and live wishlist coverage.

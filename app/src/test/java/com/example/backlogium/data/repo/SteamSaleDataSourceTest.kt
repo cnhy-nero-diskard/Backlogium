@@ -4,7 +4,9 @@ import com.example.backlogium.data.remote.SteamSaleApi
 import com.example.backlogium.domain.TimeProvider
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -15,45 +17,72 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 class SteamSaleDataSourceTest {
-    @Test fun autoUsesSteamCountryAndOnlyQuotesTheVerifiedBasePackage() = runBlocking {
+    @Test fun autoConfirmsTheRegionalPriceAndAcceptsExtraContentInTheExactPackage() = runBlocking {
         val api = FixtureSaleApi()
-        val result = source(api).verifiedOffers(mapOf(42L to price), null).getValue(42L)
+        val result = source(api).verifiedOffers(mapOf(42L to price), null) { ids, country ->
+            assertEquals(listOf(42L), ids)
+            assertEquals("ph", country)
+            mapOf(42L to price)
+        }.getValue(42L)
 
         assertEquals("PH", result.saleDeadline?.storefront)
         assertEquals("sub/71", result.saleDeadline?.offerId)
         assertEquals((SALE_NOW_SECONDS + 3_600) * 1_000, result.saleDeadline?.endsAt)
         assertEquals("₱20.00", result.formatted)
         assertEquals(1, api.countryRequests)
-        assertEquals(listOf(71L to "ph"), api.packageRequests)
+        assertEquals(listOf(listOf(71L)), api.packageRequests)
     }
 
-    @Test fun explicitCountrySkipsDiscoveryAndDisagreementKeepsOnlyTheFallback() = runBlocking {
-        val api = FixtureSaleApi(packageCurrency = "USD")
-        val result = source(api).verifiedOffers(mapOf(42L to price), "PH")
+    @Test fun explicitCountrySkipsDiscoveryAndRegionalRecheck() = runBlocking {
+        val api = FixtureSaleApi()
+        val result = source(api).verifiedOffers(mapOf(42L to price), "PH") { _, _ ->
+            error("The app price was already requested in the configured storefront")
+        }
 
-        assertEquals(emptyMap<Long, StorePrice.Amount>(), result)
+        assertEquals(setOf(42L), result.keys)
         assertEquals(0, api.countryRequests)
-        assertEquals(listOf(71L to "ph"), api.packageRequests)
+        assertEquals(listOf(listOf(71L)), api.packageRequests)
     }
 
-    @Test fun ambiguousExpiredAndStaleOffersAreOmittedWithoutDroppingVerifiedOnes() = runBlocking {
-        val api = FixtureSaleApi(secondItem = """
-            ,{"item_type":0,"id":43,"appid":43,"purchase_options":[$SALE_OFFER]}
-        """.trimIndent())
+    @Test fun automaticStorefrontDisagreementLeavesTheDeadlineUnknown() = runBlocking {
+        val api = FixtureSaleApi()
+        val result = source(api).verifiedOffers(mapOf(42L to price), null) { _, _ ->
+            mapOf(42L to price.copy(currency = "USD"))
+        }
+
+        assertEquals(emptySet<Long>(), result.keys)
+        assertEquals(emptyList<List<Long>>(), api.packageRequests)
+    }
+
+    @Test fun wrongPackageMembershipStaleExpiryAndAmbiguityKeepTheOrdinaryPrice() = runBlocking {
         val input = mapOf(42L to price, 43L to price)
-        // Package 71 belongs only to app 42 even though both item quotes match its amount.
-        assertEquals(setOf(42L), source(api).verifiedOffers(input, "PH").keys)
-        assertEquals(emptySet<Long>(), source(FixtureSaleApi(age = "121")).verifiedOffers(input, "PH").keys)
+        val partial = FixtureSaleApi(membersOf = { listOf(42L, 9000L) })
+        assertEquals(setOf(42L), verified(partial, input).keys)
+        assertEquals(emptySet<Long>(), verified(FixtureSaleApi(age = "121"), input).keys)
         assertEquals(
             emptySet<Long>(),
-            source(FixtureSaleApi(offer = SALE_OFFER.replace((SALE_NOW_SECONDS + 3_600).toString(), SALE_NOW_SECONDS.toString())))
-                .verifiedOffers(input, "PH").keys,
+            verified(FixtureSaleApi(end = SALE_NOW_SECONDS), input).keys,
         )
         assertEquals(
             emptySet<Long>(),
-            source(FixtureSaleApi(offer = "$SALE_OFFER,${SALE_OFFER.replace("\"packageid\":71", "\"packageid\":72")}"))
-                .verifiedOffers(input, "PH").keys,
+            verified(FixtureSaleApi(packageEnd = SALE_NOW_SECONDS + 7_200), input).keys,
         )
+        assertEquals(
+            emptySet<Long>(),
+            verified(FixtureSaleApi(ambiguous = true), input).keys,
+        )
+    }
+
+    @Test fun aLargeDiscountedWishlistUsesBatchesAndKeepsVerifiedEarlierResults() = runBlocking {
+        val input = (1L..55L).associateWith { price }
+        val api = FixtureSaleApi()
+        assertEquals(input.keys, verified(api, input).keys)
+        assertEquals(listOf(50, 5), api.appRequests.map { it.size })
+        assertEquals(listOf(50, 5), api.packageRequests.map { it.size })
+
+        val partial = FixtureSaleApi(failAppBatch = 2)
+        assertEquals((1L..50L).toSet(), verified(partial, input).keys)
+        assertEquals(listOf(50), partial.packageRequests.map { it.size })
     }
 
     @Test fun countryDetectionRequiresUnambiguousAnonymousSteamMetadata() {
@@ -63,6 +92,9 @@ class SteamSaleDataSourceTest {
         assertNull(storefrontCountry(SALE_STOREFRONT.replace("false", "true")))
         assertNull(storefrontCountry(SALE_STOREFRONT.replace("PH", "ZZ")))
     }
+
+    private suspend fun verified(api: FixtureSaleApi, prices: Map<Long, StorePrice>) =
+        source(api).verifiedOffers(prices, "PH") { _, _ -> error("Unexpected regional lookup") }
 
     private fun source(api: FixtureSaleApi) = SteamSaleDataSource(api, object : TimeProvider {
         override fun nowMillis() = SALE_NOW_SECONDS * 1_000
@@ -76,22 +108,19 @@ class SteamSaleDataSourceTest {
 internal const val SALE_NOW_SECONDS = 1_796_000_000L
 private const val SALE_STOREFRONT =
     """<div data-userinfo="{&quot;logged_in&quot;:false,&quot;country_code&quot;:&quot;PH&quot;}"></div>"""
-private val SALE_OFFER = """
-    {"packageid":71,"package_group":"default","included_game_count":1,
-     "formatted_final_price":"₱20.00","formatted_original_price":"₱40.00",
-     "final_price_in_cents":"2000","original_price_in_cents":"4000","discount_pct":50,
-     "active_discounts":[{"discount_end_date":${SALE_NOW_SECONDS + 3_600}}]}
-""".trimIndent()
 
 internal class FixtureSaleApi(
-    private val packageCurrency: String = "PHP",
-    private val offer: String = SALE_OFFER,
     private val age: String = "0",
-    private val secondItem: String = "",
+    private val membersOf: (Long) -> List<Long> = { listOf(it - 29, 9000L) },
+    private val end: Long = SALE_NOW_SECONDS + 3_600,
+    private val packageEnd: Long = end,
+    private val ambiguous: Boolean = false,
+    private val failAppBatch: Int? = null,
 ) : SteamSaleApi {
     var countryRequests = 0
         private set
-    val packageRequests = mutableListOf<Pair<Long, String>>()
+    val appRequests = mutableListOf<List<Long>>()
+    val packageRequests = mutableListOf<List<Long>>()
 
     override suspend fun storefront(): Response<okhttp3.ResponseBody> {
         countryRequests++
@@ -99,21 +128,44 @@ internal class FixtureSaleApi(
     }
 
     override suspend fun offers(input: String): Response<JsonObject> {
-        check("\"country_code\":\"PH\"" in input)
-        val bundle = SALE_OFFER.replace("\"packageid\":71", "\"bundleid\":71")
+        val request = Json.decodeFromString<JsonObject>(input)
+        check((request["context"] as JsonObject)["country_code"] == JsonPrimitive("PH"))
+        val ids = (request["ids"] as JsonArray).map { it as JsonObject }
+        val packages = ids.first().containsKey("packageid")
+        val key = if (packages) "packageid" else "appid"
+        val numbers = ids.map { (it.getValue(key) as JsonPrimitive).content.toLong() }
+        val items = if (packages) {
+            check((request["data_request"] as JsonObject)["include_included_items"] == JsonPrimitive(true))
+            packageRequests += numbers
+            numbers.joinToString(",") { id ->
+                val members = membersOf(id).joinToString(",") { appId ->
+                    """{"item_type":0,"id":$appId,"appid":$appId}"""
+                }
+                """{"item_type":1,"id":$id,"purchase_options":[${offer(id, packageEnd)}],
+                   "included_items":{"included_apps":[$members]}}"""
+            }
+        } else {
+            appRequests += numbers
+            if (appRequests.size == failAppBatch) return Response.error(503, "".toResponseBody())
+            numbers.joinToString(",") { appId ->
+                val packageId = appId + 29
+                val quote = offer(packageId, end)
+                val bundle = quote.replace("\"packageid\"", "\"bundleid\"")
+                val alternative = if (ambiguous) ",${offer(packageId + 100, end)}" else ""
+                """{"item_type":0,"id":$appId,"appid":$appId,
+                   "purchase_options":[$bundle,$quote$alternative]}"""
+            }
+        }
         return Response.success(
-            Json.decodeFromString<JsonObject>("""{"response":{"store_items":[
-                {"item_type":0,"id":42,"appid":42,"purchase_options":[$bundle,$offer]}$secondItem
-            ]}}"""),
+            Json.decodeFromString<JsonObject>("""{"response":{"store_items":[$items]}}"""),
             Headers.headersOf("Age", age),
         )
     }
 
-    override suspend fun packagePrice(packageId: Long, country: String): Response<JsonObject> {
-        packageRequests += packageId to country
-        return Response.success(Json.decodeFromString("""{"$packageId":{"success":true,"data":{
-            "apps":[{"id":42}],
-            "price":{"currency":"$packageCurrency","final":2000,"initial":4000,"discount_percent":50}
-        }}}"""))
-    }
+    private fun offer(packageId: Long, end: Long) = """
+        {"packageid":$packageId,"package_group":"default","included_game_count":2,
+         "formatted_final_price":"₱20.00","formatted_original_price":"₱40.00",
+         "final_price_in_cents":"2000","original_price_in_cents":"4000","discount_pct":50,
+         "active_discounts":[{"discount_end_date":$end}]}
+    """.trimIndent()
 }

@@ -5,9 +5,6 @@ import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.WishlistSaleDeadline
 import com.example.backlogium.domain.steamStoreCountry
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
@@ -34,53 +31,75 @@ class SteamSaleDataSource @Inject constructor(
     private val api: SteamSaleApi,
     private val time: TimeProvider,
 ) {
-    /** Enrichment is optional and bounded independently of the normal batch price lookup. */
+    /** Enrichment is optional and bounded by batch size and time. */
     suspend fun verifiedOffers(
         prices: Map<Long, StorePrice>,
         overrideCountry: String?,
+        regionalPrices: suspend (List<Long>, String) -> Map<Long, StorePrice>,
     ): Map<Long, StorePrice.Amount> {
-        val candidates = prices.entries.asSequence()
-            .mapNotNull { (id, price) ->
-                (price as? StorePrice.Amount)?.takeIf {
-                    it.discountPercent > 0 && it.currency != null &&
-                        it.finalMinorUnits != null && it.initialMinorUnits != null
-                }?.let { id to it }
-            }
-            .take(MAX_PACKAGES)
-            .toMap()
+        val candidates = prices.mapNotNull { (appId, price) ->
+            (price as? StorePrice.Amount)?.takeIf {
+                it.discountPercent > 0 && it.currency != null &&
+                    it.finalMinorUnits != null && it.initialMinorUnits != null
+            }?.let { appId to it }
+        }
         if (candidates.isEmpty()) return emptyMap()
 
         val verified = mutableMapOf<Long, StorePrice.Amount>()
         withTimeoutOrNull(LOOKUP_TIMEOUT) {
-            val country = steamStoreCountry(overrideCountry) ?: detectCountry() ?: return@withTimeoutOrNull
-            val browse = storefrontRequest { api.offers(offerRequest(candidates.keys, country)).freshBody() }
-            val items = browse.obj("response").array("store_items").orEmpty()
-                .mapNotNull { it as? JsonObject }
-                .filter { it.num("item_type") == 0L && it.num("id") == it.num("appid") }
-                .groupBy { it.num("appid") }
+            val override = steamStoreCountry(overrideCountry)
+            val country = override ?: detectCountry() ?: return@withTimeoutOrNull
+            for (batch in candidates.chunked(BATCH_SIZE)) {
+                val apps = storeItems(batch.map { it.first }, country, packages = false)
+                val matches = batch.mapNotNull { (appId, price) ->
+                    val item = apps[appId]?.takeIf { it.num("appid") == appId } ?: return@mapNotNull null
+                    val offer = item.matchingOffers(price).singleOrNull()
+                        ?.takeIf { it.endSeconds != null } ?: return@mapNotNull null
+                    Triple(appId, price, offer)
+                }
+                if (matches.isEmpty()) continue
 
-            val offers = candidates.mapNotNull { (appId, price) ->
-                val entry = items[appId]?.singleOrNull() ?: return@mapNotNull null
-                val matches = entry.array("purchase_options").orEmpty().mapNotNull { element ->
-                    (element as? JsonObject)?.toOffer(price)
-                }.distinct()
-                matches.singleOrNull()?.takeIf { it.endSeconds != null }?.let { Triple(appId, price, it) }
-            }
-            for (group in offers.chunked(3)) {
-                coroutineScope {
-                    group.map { (appId, price, offer) ->
-                        async {
-                            val result = storefrontRequest {
-                                api.packagePrice(offer.packageId, country.lowercase(Locale.ROOT)).freshBody()
-                            }
-                            verifiedQuote(appId, price, offer, country, result)?.let { appId to it }
-                        }
-                    }.awaitAll().filterNotNull().forEach { (appId, price) -> verified[appId] = price }
+                // Auto's initial appdetails lookup has no country. Confirm its price and currency
+                // against that same app in Steam's detected storefront before attaching a quote.
+                val confirmedPrices = if (override == null) {
+                    regionalPrices(matches.map { it.first }, country.lowercase(Locale.ROOT))
+                } else {
+                    prices
+                }
+                val regionalMatches = matches.filter { (appId, price, _) ->
+                    price.agreesWith(confirmedPrices[appId])
+                }
+                if (regionalMatches.isEmpty()) continue
+
+                val packages = storeItems(regionalMatches.map { it.third.packageId }.distinct(), country, packages = true)
+                for ((appId, price, offer) in regionalMatches) {
+                    val item = packages[offer.packageId] ?: continue
+                    val quote = verifiedQuote(appId, price, offer, country, item) ?: continue
+                    verified[appId] = quote
                 }
             }
         }
         return verified
     }
+
+    private suspend fun storeItems(ids: List<Long>, country: String, packages: Boolean): Map<Long, JsonObject> {
+        val request = offerRequest(ids, country, packages)
+        val response = storefrontRequest { api.offers(request).freshBody() }
+        val itemType = if (packages) 1L else 0L
+        return response.obj("response").array("store_items").orEmpty()
+            .mapNotNull { element ->
+                val item = element as? JsonObject ?: return@mapNotNull null
+                item.num("id")?.takeIf { item.num("item_type") == itemType }?.let { it to item }
+            }
+            .groupBy({ it.first }, { it.second })
+            .mapNotNull { (id, items) -> items.singleOrNull()?.let { id to it } }
+            .toMap()
+    }
+
+    private fun StorePrice.Amount.agreesWith(other: StorePrice?): Boolean =
+        other is StorePrice.Amount && currency == other.currency &&
+            finalMinorUnits == other.finalMinorUnits && initialMinorUnits == other.initialMinorUnits &&
+            discountPercent == other.discountPercent
 
     private suspend fun detectCountry(): String? = storefrontRequest {
         val response = api.storefront()
@@ -115,34 +134,36 @@ class SteamSaleDataSource @Inject constructor(
 
     private fun verifiedQuote(
         appId: Long,
-        fallback: StorePrice.Amount,
+        price: StorePrice.Amount,
         offer: PurchaseOffer,
         country: String,
-        response: JsonObject?,
+        item: JsonObject,
     ): StorePrice.Amount? {
-        val entry = response.obj(offer.packageId.toString())
-        if (entry?.get("success") != JsonPrimitive(true)) return null
-        val data = entry.obj("data")
-        val app = data.array("apps")?.singleOrNull() as? JsonObject
-        val price = data.obj("price")
-        if (app.num("id") != appId || price.str("currency") != fallback.currency ||
-            price.num("final") != fallback.finalMinorUnits || price.num("initial") != fallback.initialMinorUnits ||
-            price.num("discount_percent") != fallback.discountPercent.toLong()
-        ) return null
+        val containsApp = item.obj("included_items").array("included_apps").orEmpty().any { element ->
+            val app = element as? JsonObject
+            app.num("item_type") == 0L && app.num("id") == appId && app.num("appid") == appId
+        }
+        if (!containsApp) return null
+
+        val packageQuote = item.matchingOffers(price).singleOrNull { it.packageId == offer.packageId }
+            ?.takeIf { it.endSeconds == offer.endSeconds } ?: return null
         val now = time.nowMillis()
-        val end = (offer.endSeconds ?: return null) * 1_000L
+        val end = (packageQuote.endSeconds ?: return null) * 1_000L
         if (now <= 0 || end <= now) return null
-        return fallback.copy(
-            formatted = offer.formatted,
-            listFormatted = offer.listFormatted,
+        return price.copy(
+            formatted = packageQuote.formatted,
+            listFormatted = packageQuote.listFormatted,
             saleDeadline = WishlistSaleDeadline(end, now, "Steam StoreBrowse", country, "sub/${offer.packageId}"),
         )
     }
 
+    private fun JsonObject.matchingOffers(price: StorePrice.Amount): List<PurchaseOffer> =
+        array("purchase_options").orEmpty().mapNotNull { (it as? JsonObject)?.toOffer(price) }.distinct()
+
     private fun JsonObject.toOffer(price: StorePrice.Amount): PurchaseOffer? {
         val packageId = num("packageid")?.takeIf { it > 0 } ?: return null
         if (get("bundleid") != null && get("bundleid") != JsonNull ||
-            str("package_group") != "default" || num("included_game_count") != 1L ||
+            str("package_group") != "default" ||
             get("is_free_to_keep") == JsonPrimitive(true) || get("recurrence_info") is JsonObject ||
             get("price_cannot_be_displayed_as_discount") == JsonPrimitive(true)
         ) return null
@@ -164,7 +185,7 @@ class SteamSaleDataSource @Inject constructor(
     )
 
     private companion object {
-        const val MAX_PACKAGES = 24
+        const val BATCH_SIZE = 50
         const val LOOKUP_TIMEOUT = 10_000L
         const val MAX_CACHE_SECONDS = 120L
         const val MAX_RESPONSE_AGE = 5 * 60_000L
@@ -180,14 +201,18 @@ internal fun storefrontCountry(html: String): String? {
     return steamStoreCountry(json.str("country_code"))
 }
 
-private fun offerRequest(appIds: Set<Long>, country: String): String = buildJsonObject {
-    putJsonArray("ids") { appIds.forEach { add(buildJsonObject { put("appid", it) }) } }
+private fun offerRequest(ids: List<Long>, country: String, packages: Boolean): String = buildJsonObject {
+    val key = if (packages) "packageid" else "appid"
+    putJsonArray("ids") { ids.forEach { add(buildJsonObject { put(key, it) }) } }
     putJsonObject("context") {
         put("language", "english")
         put("country_code", country)
         put("steam_realm", 1)
     }
-    putJsonObject("data_request") { put("include_all_purchase_options", true) }
+    putJsonObject("data_request") {
+        put("include_all_purchase_options", true)
+        if (packages) put("include_included_items", true)
+    }
 }.toString()
 
 private fun JsonObject?.obj(key: String) = this?.get(key) as? JsonObject
