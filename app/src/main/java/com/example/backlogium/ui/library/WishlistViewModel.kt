@@ -10,6 +10,7 @@ import com.example.backlogium.data.repo.WishlistAvailability
 import com.example.backlogium.data.repo.WishlistGame
 import com.example.backlogium.data.repo.WishlistPrice
 import com.example.backlogium.data.repo.WishlistRepository
+import com.example.backlogium.domain.WishlistSaleCountdown
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,7 @@ sealed interface WishlistPriceUi {
         val listFormatted: String?,
         val discountPercent: Int,
         val observedAt: Long,
+        val saleCountdown: WishlistSaleCountdown? = null,
     ) : WishlistPriceUi
 
     /** Observed longer ago than that, so it is shown *with the date it was observed*. */
@@ -174,7 +176,7 @@ internal fun WishlistGame.toUi(priceGroup: WishlistPriceGroup? = null) = Wishlis
 
 internal fun WishlistPrice.toUi(): WishlistPriceUi = when (this) {
     is WishlistPrice.Observed -> if (current) {
-        WishlistPriceUi.Current(formatted, listFormatted, discountPercent, observedAt)
+        WishlistPriceUi.Current(formatted, listFormatted, discountPercent, observedAt, saleCountdown)
     } else {
         WishlistPriceUi.Retained(formatted, listFormatted, discountPercent, observedAt)
     }

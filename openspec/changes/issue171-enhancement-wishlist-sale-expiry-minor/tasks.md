@@ -7,7 +7,7 @@
 
 ## 2. Display the expiration
 
-- [ ] 2.1 Render the expiration date and time, accessible countdown and urgency, or the explicit unknown state in every wishlist density. Verify Compose presentation and re-record affected Library screenshots.
+- [x] 2.1 Render the expiration date and time, accessible countdown and urgency, or the explicit unknown state in every wishlist density. Verify Compose presentation and re-record affected Library screenshots.
 
 ## 3. Qualify and wire a production source
 

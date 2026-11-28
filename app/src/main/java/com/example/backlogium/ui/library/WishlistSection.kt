@@ -3,12 +3,14 @@ package com.example.backlogium.ui.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,8 +48,10 @@ import com.example.backlogium.R
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.data.repo.WishlistAvailability
 import com.example.backlogium.domain.GameListDensity
+import com.example.backlogium.domain.WishlistSaleCountdown
 import com.example.backlogium.ui.components.GameHeaderBackdrop
 import com.example.backlogium.ui.components.GameHeroCapsule
+import com.example.backlogium.ui.theme.deadlineWarning
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ArrowsSort
@@ -341,9 +345,8 @@ private fun WishlistEntryRow(
 }
 
 /**
- * One wanted game as a grid tile, sharing the owned cell's shell — same portrait hero capsule,
- * same shape, same proportions — so the two grids read as one surface rather than two designs.
- * The wishlisted marking and the price capsule are what tell them apart.
+ * A wanted game uses the owned tile's shape and baseline proportions, with extra height when
+ * its dated price or sale deadline wraps.
  */
 @Composable
 private fun WishlistEntryCell(
@@ -353,64 +356,71 @@ private fun WishlistEntryCell(
     modifier: Modifier = Modifier,
 ) {
     val compact = density == GameListDensity.COMPACT_GRID
+    val tileRatio = if (compact) 0.62f else 0.56f
     val tileShape = RoundedCornerShape(18.dp)
     val heroShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
     Card(
         onClick = { onOpenStore(entry) },
         modifier = modifier
             .padding(vertical = 4.dp)
-            .aspectRatio(if (compact) 0.62f else 0.56f)
             .semantics { contentDescription = "Open ${entry.name} on Steam" },
         shape = tileShape,
         elevation = CardDefaults.cardElevation(defaultElevation = if (compact) 1.dp else 2.dp),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(heroShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                GameHeroCapsule(
-                    heroCapsuleUrl = SteamIconMapper.heroCapsuleUrl(entry.appId),
-                    fallbackUrls = SteamIconMapper.gridArtworkFallbackUrls(entry.appId),
-                    modifier = Modifier.matchParentSize(),
-                    shape = heroShape,
-                )
-            }
-
+        BoxWithConstraints {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 9.dp),
-                horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start,
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(min = maxWidth / tileRatio)
+                    .height(IntrinsicSize.Min),
             ) {
-                Text(
-                    text = entry.name,
-                    style = if (compact) {
-                        MaterialTheme.typography.labelLarge
-                    } else {
-                        MaterialTheme.typography.titleSmall
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = if (compact) TextAlign.Center else TextAlign.Start,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                // At three columns the repeated "Wishlisted" is noise, and the price line takes
-                // over marking the tile: an owned tile at this density carries a name and nothing
-                // else, so a money capsule — or the words "No price available" — is a difference
-                // in structure rather than in colour. Removing the price here would leave these
-                // tiles indistinguishable from owned ones, which is the thing to not do.
-                if (!compact) WantedLabel(modifier = Modifier.padding(top = 3.dp))
-                WishlistPrice(
-                    price = entry.price,
-                    compact = compact,
-                    modifier = Modifier.padding(top = if (compact) 4.dp else 5.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .height(24.dp)
+                        .clip(heroShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    GameHeroCapsule(
+                        heroCapsuleUrl = SteamIconMapper.heroCapsuleUrl(entry.appId),
+                        fallbackUrls = SteamIconMapper.gridArtworkFallbackUrls(entry.appId),
+                        modifier = Modifier.matchParentSize(),
+                        shape = heroShape,
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 9.dp),
+                    horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start,
+                ) {
+                    Text(
+                        text = entry.name,
+                        style = if (compact) {
+                            MaterialTheme.typography.labelLarge
+                        } else {
+                            MaterialTheme.typography.titleSmall
+                        },
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = if (compact) TextAlign.Center else TextAlign.Start,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    // At three columns the repeated "Wishlisted" is noise, and the price line takes
+                    // over marking the tile: an owned tile at this density carries a name and nothing
+                    // else, so a money capsule — or the words "No price available" — is a difference
+                    // in structure rather than in colour. Removing the price here would leave these
+                    // tiles indistinguishable from owned ones, which is the thing to not do.
+                    if (!compact) WantedLabel(modifier = Modifier.padding(top = 3.dp))
+                    WishlistPrice(
+                        price = entry.price,
+                        compact = compact,
+                        modifier = Modifier.padding(top = if (compact) 4.dp else 5.dp),
+                    )
+                }
             }
         }
     }
@@ -447,14 +457,18 @@ private fun WishlistPrice(
     compact: Boolean = false,
 ) {
     when (price) {
-        is WishlistPriceUi.Current -> PriceCapsule(
-            formatted = price.formatted,
-            listFormatted = price.listFormatted,
-            discountPercent = price.discountPercent,
-            observedNote = "Seen ${UiFormat.date(price.observedAt)}",
-            compact = compact,
-            modifier = modifier,
-        )
+        is WishlistPriceUi.Current -> Column(modifier) {
+            PriceCapsule(
+                formatted = price.formatted,
+                listFormatted = price.listFormatted,
+                discountPercent = price.discountPercent,
+                observedNote = "Seen ${UiFormat.date(price.observedAt)}",
+                compact = compact,
+            )
+            if (price.discountPercent > 0) {
+                WishlistSaleEnd(price.saleCountdown)
+            }
+        }
 
         is WishlistPriceUi.Retained -> PriceCapsule(
             formatted = price.formatted,
@@ -470,6 +484,50 @@ private fun WishlistPrice(
         WishlistPriceUi.Unavailable -> AbsentPrice("No price available", modifier)
         WishlistPriceUi.NeverObserved -> AbsentPrice("Price not checked yet", modifier)
     }
+}
+
+@Composable
+private fun WishlistSaleEnd(countdown: WishlistSaleCountdown?) {
+    val style = MaterialTheme.typography.labelSmall
+    val colors = MaterialTheme.colorScheme
+    if (countdown == null) {
+        Text(
+            text = stringResource(R.string.wishlist_sale_end_unknown),
+            style = style,
+            color = colors.onSurfaceVariant,
+        )
+        return
+    }
+
+    Text(
+        text = stringResource(R.string.wishlist_sale_ends_at, UiFormat.dateTime(countdown.endsAt)),
+        style = style,
+        color = colors.onSurfaceVariant,
+    )
+    val minutes = countdown.minutesLeft
+    val hours = minutes / 60
+    val days = hours / 24
+    val remaining = when {
+        days > 0 && hours % 24 > 0 -> stringResource(R.string.wishlist_sale_days_hours_left, days, hours % 24)
+        days > 0 -> stringResource(R.string.wishlist_sale_days_left, days)
+        hours > 0 -> stringResource(R.string.wishlist_sale_hours_left, hours)
+        minutes > 0 -> stringResource(R.string.wishlist_sale_minutes_left, minutes)
+        else -> stringResource(R.string.wishlist_sale_under_minute_left)
+    }
+    val color = when (countdown.urgency) {
+        WishlistSaleCountdown.Urgency.NONE -> colors.onSurfaceVariant
+        WishlistSaleCountdown.Urgency.SOON -> colors.deadlineWarning
+        WishlistSaleCountdown.Urgency.IMMINENT -> colors.error
+    }
+    Text(
+        text = if (countdown.urgency == WishlistSaleCountdown.Urgency.SOON) {
+            stringResource(R.string.wishlist_sale_ends_soon, remaining)
+        } else {
+            remaining
+        },
+        style = style,
+        color = color,
+    )
 }
 
 @Composable

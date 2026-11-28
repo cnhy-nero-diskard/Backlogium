@@ -33,6 +33,7 @@ import com.example.backlogium.domain.CollectionMode
 import com.example.backlogium.domain.CollectionSort
 import com.example.backlogium.domain.CollectionSummary
 import com.example.backlogium.domain.GameListDensity
+import com.example.backlogium.domain.WishlistSaleCountdown
 import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortKey
@@ -416,6 +417,8 @@ private fun screenshotWishlistState(): WishlistUiState = WishlistUiState(
     availability = WishlistAvailability.AVAILABLE,
 )
 
+internal const val WISHLIST_FIXTURE_SALE_END = FIXED_SCREEN_TIME_MILLIS + 23 * 3_600_000L
+
 private fun screenshotPriceSortedWishlistState(): WishlistUiState {
     val wishlist = screenshotWishlistState()
     val currentUsd = WishlistPriceGroup("USD", current = true)
@@ -424,12 +427,23 @@ private fun screenshotPriceSortedWishlistState(): WishlistUiState {
         expanded = true,
         sortMode = WishlistSortMode.PRICE_LOW_TO_HIGH,
         entries = listOf(
-            wishlist.entries.single().copy(priceGroup = currentUsd),
+            wishlist.entries.single().let { entry ->
+                entry.copy(
+                    price = (entry.price as WishlistPriceUi.Current).copy(
+                        saleCountdown = WishlistSaleCountdown(
+                            WISHLIST_FIXTURE_SALE_END,
+                            minutesLeft = 23 * 60,
+                            urgency = WishlistSaleCountdown.Urgency.IMMINENT,
+                        ),
+                    ),
+                    priceGroup = currentUsd,
+                )
+            },
             WishlistEntryUi(
                 appId = 553420L,
                 name = "Tunic",
                 artworkUrl = fixtureArt("wishlist-tunic"),
-                price = WishlistPriceUi.Current("$29.99", null, 0, FIXED_SCREEN_TIME_MILLIS),
+                price = WishlistPriceUi.Current("$29.99", "$39.99", 25, FIXED_SCREEN_TIME_MILLIS),
                 storeUrl = "https://store.steampowered.com/app/553420/",
                 priceGroup = currentUsd,
             ),

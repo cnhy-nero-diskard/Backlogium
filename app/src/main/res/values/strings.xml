@@ -496,6 +496,14 @@
     <string name="wishlist_price_group_current">Current prices — %1$s</string>
     <string name="wishlist_price_group_retained">Previously observed prices — %1$s</string>
     <string name="wishlist_price_group_unranked">Not comparable</string>
+    <string name="wishlist_sale_end_unknown">Sale end unknown</string>
+    <string name="wishlist_sale_ends_at">Ends %1$s</string>
+    <string name="wishlist_sale_ends_soon">Ends soon · %1$s</string>
+    <string name="wishlist_sale_days_hours_left">%1$dd %2$dh left</string>
+    <string name="wishlist_sale_days_left">%1$dd left</string>
+    <string name="wishlist_sale_hours_left">%1$dh left</string>
+    <string name="wishlist_sale_minutes_left">%1$dm left</string>
+    <string name="wishlist_sale_under_minute_left">&lt;1m left</string>
     <string name="library_change_sort_order">Change sort order</string>
     <string name="library_sorted_direction">Sorted %1$s; tap for %2$s</string>
     <string name="library_sort_playtime">Playtime</string>
