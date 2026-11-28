@@ -1,7 +1,9 @@
 package com.example.backlogium.ui.library
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.backlogium.R
 import com.example.backlogium.data.repo.CredentialsRepository
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.WishlistAvailability
@@ -9,6 +11,7 @@ import com.example.backlogium.data.repo.WishlistGame
 import com.example.backlogium.data.repo.WishlistPrice
 import com.example.backlogium.data.repo.WishlistRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +57,14 @@ data class WishlistEntryUi(
     val artworkUrl: String,
     val price: WishlistPriceUi,
     val storeUrl: String,
+    val priceGroup: WishlistPriceGroup? = null,
 )
+
+enum class WishlistSortMode(@get:StringRes internal val labelRes: Int) {
+    DEALS_FIRST(R.string.wishlist_sort_deals_first),
+    PRICE_LOW_TO_HIGH(R.string.wishlist_sort_price_low_to_high),
+    PRICE_HIGH_TO_LOW(R.string.wishlist_sort_price_high_to_low),
+}
 
 data class WishlistUiState(
     /** False hides the section outright: with no Steam account there is no wishlist to speak of. */
@@ -63,6 +73,7 @@ data class WishlistUiState(
     val refreshing: Boolean = false,
     val entries: List<WishlistEntryUi> = emptyList(),
     val availability: WishlistAvailability = WishlistAvailability.UNKNOWN,
+    val sortMode: WishlistSortMode = WishlistSortMode.DEALS_FIRST,
 ) {
     /** True only once a read has established there is genuinely nothing wishlisted. */
     val isEmpty: Boolean
@@ -86,29 +97,47 @@ data class WishlistUiState(
  * the freshness window then keeps repeated opening from re-requesting.
  */
 @HiltViewModel
-class WishlistViewModel @Inject constructor(
+class WishlistViewModel internal constructor(
     private val repository: WishlistRepository,
-    credentials: CredentialsRepository,
+    credentials: Flow<CredentialsState>,
 ) : ViewModel() {
+    @Inject constructor(repository: WishlistRepository, credentials: CredentialsRepository) :
+        this(repository, credentials.credentialsStateFlow)
 
     private val expanded = MutableStateFlow(false)
     private val refreshing = MutableStateFlow(false)
+    private val sortMode = MutableStateFlow(WishlistSortMode.DEALS_FIRST)
+
+    private val sortedEntries = combine(repository.wishlist, sortMode) { games, mode ->
+        val entries = when (mode) {
+            WishlistSortMode.DEALS_FIRST -> games.map { it.toUi() }
+            WishlistSortMode.PRICE_LOW_TO_HIGH, WishlistSortMode.PRICE_HIGH_TO_LOW ->
+                groupWishlistByPrice(games, descending = mode == WishlistSortMode.PRICE_HIGH_TO_LOW)
+                    .flatMap { (group, entries) -> entries.map { it.toUi(group) } }
+        }
+        mode to entries
+    }
 
     val uiState: StateFlow<WishlistUiState> = combine(
-        credentials.credentialsStateFlow,
-        repository.wishlist,
+        credentials,
+        sortedEntries,
         repository.availability,
         expanded,
         refreshing,
-    ) { credentialsState, games, availability, isExpanded, isRefreshing ->
+    ) { credentialsState, (mode, entries), availability, isExpanded, isRefreshing ->
         WishlistUiState(
             configured = credentialsState is CredentialsState.Configured,
             expanded = isExpanded,
             refreshing = isRefreshing,
-            entries = games.map(WishlistGame::toUi),
+            entries = entries,
             availability = availability,
+            sortMode = mode,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WishlistUiState())
+
+    fun setSortMode(mode: WishlistSortMode) {
+        sortMode.value = mode
+    }
 
     /** Opening the section is the refresh trigger; closing it is not, and cancels nothing. */
     fun setExpanded(value: Boolean) {
@@ -134,12 +163,13 @@ class WishlistViewModel @Inject constructor(
  * pinned by a test — they are the part of this screen most easily got wrong, and the one thing the
  * spec is explicit about is that none of them may read as an amount.
  */
-internal fun WishlistGame.toUi() = WishlistEntryUi(
+internal fun WishlistGame.toUi(priceGroup: WishlistPriceGroup? = null) = WishlistEntryUi(
     appId = appId,
     name = name,
     artworkUrl = artworkUrl,
     price = price.toUi(),
     storeUrl = storeUrl,
+    priceGroup = priceGroup,
 )
 
 internal fun WishlistPrice.toUi(): WishlistPriceUi = when (this) {

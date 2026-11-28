@@ -8,8 +8,8 @@
 
 ## 2. Integrate the wishlist sort
 
-- [ ] 2.1 Add the section-local sort control and defined group labels in list, grid, and compact grid, including a single-currency case. Verify that retained observations keep their dates, accessible selection survives collapse/reopen and density changes, the selected mode resumes after search, recreated presentation state starts at Deals first, and switching order makes no extra request.
-- [ ] 2.2 Verify integration with owned-game sorting, cached search relevance, and a partial refresh while a price sort is selected. Re-record affected Library goldens and run `:app:verifyRoborazziDebug`.
+- [x] 2.1 Add the section-local sort control and defined group labels in list, grid, and compact grid, including a single-currency case. Verify that retained observations keep their dates, accessible selection survives collapse/reopen and density changes, the selected mode resumes after search, recreated presentation state starts at Deals first, and switching order makes no extra request.
+- [x] 2.2 Verify integration with owned-game sorting, cached search relevance, and a partial refresh while a price sort is selected. Re-record affected Library goldens and run `:app:verifyRoborazziDebug`.
 
 ## 3. Evaluate the countdown source independently
 

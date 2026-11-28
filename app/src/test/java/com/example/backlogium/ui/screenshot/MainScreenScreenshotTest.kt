@@ -1,7 +1,12 @@
 package com.example.backlogium.ui.screenshot
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.LooperMode
@@ -36,6 +41,25 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
     @Test
     fun libraryPopulatedDarkBaseline() {
         captureFixture("main/library/populated/dark/narrow.png", MainFixtureKind.LIBRARY_POPULATED, darkTheme = true)
+    }
+
+    @Test
+    fun libraryWishlistPriceSortNarrowBaseline() {
+        captureFixture(
+            "alternatives/library/wishlist-prices/dark/narrow.png",
+            MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
+            darkTheme = true,
+        ) {
+            composeRule.onNodeWithContentDescription("Sort wishlist").assertIsDisplayed()
+            composeRule.onNodeWithText("Current prices — USD").assertIsDisplayed()
+            composeRule.onNodeWithText("Previously observed prices — USD").assertIsDisplayed()
+            composeRule.onNodeWithText("Not comparable").assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText("Last seen Jan 14, 2026", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertFalse(layouts.single().hasVisualOverflow)
+        }
     }
 
     @Test
@@ -146,6 +170,20 @@ internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
     @Test
     fun libraryPopulatedDarkBaseline() {
         captureFixture("main/library/populated/dark/standard.png", MainFixtureKind.LIBRARY_POPULATED, darkTheme = true)
+    }
+
+    @Test
+    fun libraryWishlistPriceSortStandardBaseline() {
+        captureFixture(
+            "alternatives/library/wishlist-prices/dark/standard.png",
+            MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT,
+            darkTheme = true,
+        ) {
+            composeRule.onNodeWithContentDescription("Sort wishlist").assertIsDisplayed()
+            composeRule.onNodeWithText("Current prices — USD").assertIsDisplayed()
+            composeRule.onNodeWithText("Previously observed prices — USD").assertIsDisplayed()
+            composeRule.onNodeWithText("Not comparable").assertIsDisplayed()
+        }
     }
 
     @Test

@@ -86,7 +86,13 @@ internal abstract class MainScreenshotTestBase {
         composeRule.waitForIdle()
         beforeCapture()
         val root = composeRule.onRoot()
-        if (kind == MainFixtureKind.LIBRARY_POPULATED || kind == MainFixtureKind.LIBRARY_SELECTION) {
+        if (kind in setOf(
+                MainFixtureKind.LIBRARY_POPULATED,
+                MainFixtureKind.LIBRARY_SELECTION,
+                MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT,
+                MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
+            )
+        ) {
             root.captureLibraryGradientScreenshot(path)
         } else {
             root.captureRoboImage(path)
