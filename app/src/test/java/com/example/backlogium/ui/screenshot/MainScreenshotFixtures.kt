@@ -87,6 +87,7 @@ import com.example.backlogium.ui.library.WishlistPriceUi
 import com.example.backlogium.ui.library.WishlistSortMode
 import com.example.backlogium.ui.library.WishlistUiState
 import com.example.backlogium.ui.settings.SettingsOverviewScreen
+import com.example.backlogium.ui.settings.WishlistStoreCountryCard
 import com.example.backlogium.ui.settings.SettingsUiState
 import com.example.backlogium.work.GenreEnrichmentStatus
 import java.time.Instant
@@ -116,6 +117,7 @@ internal enum class MainFixtureKind {
     ANALYTICS_EMPTY_WINDOW,
     ANALYTICS_ALLOCATIONS_ONLY,
     SETTINGS_OVERVIEW,
+    SETTINGS_WISHLIST_STOREFRONT,
     SETTINGS_HEALTHY,
     SETTINGS_ATTENTION,
 }
@@ -220,6 +222,9 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                 state = settingsState(),
                 onOpenGroup = {},
             )
+            MainFixtureKind.SETTINGS_WISHLIST_STOREFRONT -> Column(Modifier.padding(16.dp)) {
+                WishlistStoreCountryCard(country = null, onChange = {})
+            }
             MainFixtureKind.SETTINGS_HEALTHY -> SettingsOverviewScreen(
                 state = settingsState(healthy = true),
                 onOpenGroup = {},

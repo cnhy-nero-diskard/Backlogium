@@ -106,6 +106,11 @@ interface SettingsRepository : SessionEndOutbox {
 
     suspend fun setLibrarySortDirection(direction: LibrarySortDirection)
 
+    /** Null means the preference has never been set; an empty value explicitly selects Auto. */
+    val wishlistStoreCountry: Flow<String?> get() = flowOf(null)
+
+    suspend fun setWishlistStoreCountry(country: String) = Unit
+
     /** Presentation preferences for the Library and collection overview, independently stored. */
     val libraryDensity: Flow<GameListDensity>
 
@@ -388,6 +393,10 @@ class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun setLibrarySortDirection(direction: LibrarySortDirection) =
         settings.setLibrarySortDirection(direction)
+
+    override val wishlistStoreCountry: Flow<String?> = settings.wishlistStoreCountryFlow
+
+    override suspend fun setWishlistStoreCountry(country: String) = settings.setWishlistStoreCountry(country)
 
     override val libraryDensity: Flow<GameListDensity> = settings.libraryDensityFlow
 

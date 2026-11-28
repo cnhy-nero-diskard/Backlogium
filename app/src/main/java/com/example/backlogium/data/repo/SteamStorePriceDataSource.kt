@@ -62,6 +62,7 @@ data class StorePriceBatch(
 @Singleton
 class SteamStorePriceDataSource @Inject constructor(
     private val api: SteamStoreApi,
+    private val sales: SteamSaleDataSource? = null,
 ) {
     /**
      * Look up [appIds] in [countryCode], or in whatever region Steam resolves when it is null.
@@ -88,7 +89,8 @@ class SteamStorePriceDataSource @Inject constructor(
             }
         }
 
-        return StorePriceBatch(prices, unresolved)
+        val verified = sales?.verifiedOffers(prices, countryCode).orEmpty()
+        return StorePriceBatch(prices + verified, unresolved)
     }
 
     private suspend fun requestChunk(

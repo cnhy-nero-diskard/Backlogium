@@ -496,6 +496,11 @@
     <string name="wishlist_price_group_current">Current prices — %1$s</string>
     <string name="wishlist_price_group_retained">Previously observed prices — %1$s</string>
     <string name="wishlist_price_group_unranked">Not comparable</string>
+    <string name="settings_wishlist_storefront">Wishlist storefront</string>
+    <string name="settings_wishlist_storefront_auto">Auto</string>
+    <string name="settings_wishlist_storefront_help">Leave blank to use the storefront Steam selects automatically, or enter your Steam store country.</string>
+    <string name="settings_wishlist_storefront_save">Save</string>
+    <string name="settings_wishlist_storefront_code">Country code (e.g. PH)</string>
     <string name="wishlist_sale_end_unknown">Sale end unknown</string>
     <string name="wishlist_sale_ends_at">Ends %1$s</string>
     <string name="wishlist_sale_ends_soon">Ends soon · %1$s</string>

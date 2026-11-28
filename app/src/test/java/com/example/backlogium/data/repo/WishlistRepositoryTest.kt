@@ -59,13 +59,14 @@ class WishlistRepositoryTest {
         api: FakeWishlistApi = FakeWishlistApi(),
         priceApi: SteamStoreApi = FakePriceApi { _, _ -> Response.success(JsonObject(emptyMap())) },
         time: TimeProvider = clock,
+        sales: SteamSaleDataSource? = null,
     ) = WishlistRepository(
         wishlistDao = db.wishlistDao(),
         gameDao = db.gameDao(),
         playerProfileDao = db.playerProfileDao(),
         credentials = FakeCredentials(steamId),
         wishlistSource = SteamWishlistDataSource(api),
-        priceSource = SteamStorePriceDataSource(priceApi),
+        priceSource = SteamStorePriceDataSource(priceApi, sales),
         time = time,
     )
 
@@ -255,6 +256,31 @@ class WishlistRepositoryTest {
         assertEquals("The Witcher 3: Wild Hunt", entry.name)
         assertEquals(WishlistPrice.Observed("P2,099.00", null, 0, NOW, current = true, finalMinorUnits = 209900, currency = "PHP"), entry.price)
         assertEquals(WishlistAvailability.AVAILABLE, repo.availability.value)
+    }
+
+    @Test fun aLivePackageLookupStoresItsQuoteAndDeadlineWithTheObservation() = runBlocking {
+        val time = FixedTime(SALE_NOW_SECONDS * 1_000)
+        db.wishlistDao().upsertItems(listOf(item(appId = 42)))
+        val repo = repository(
+            api = FakeWishlistApi(wishlist = { wishlistJson(NOT_READABLE) }),
+            priceApi = storePriceFixtureApi {
+                """{"42":{"success":true,"data":{"price_overview":{
+                    "currency":"PHP","initial":4000,"final":2000,"discount_percent":50,
+                    "initial_formatted":"P40.00","final_formatted":"P20.00"
+                }}}}"""
+            },
+            time = time,
+            sales = SteamSaleDataSource(FixtureSaleApi(), time),
+        )
+
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        val stored = db.wishlistDao().observeLatestPrices().first().single()
+        assertEquals("₱20.00", stored.formatted)
+        assertEquals("PH", stored.saleDeadline?.storefront)
+        assertEquals("sub/71", stored.saleDeadline?.offerId)
+        assertEquals(time.nowMillis(), stored.saleDeadline?.verifiedAt)
+        val projected = repo.wishlist.first().single().price as WishlistPrice.Observed
+        assertEquals((SALE_NOW_SECONDS + 3_600) * 1_000, projected.saleCountdown?.endsAt)
     }
 
     @Test fun aSecondOpenInsideTheFreshnessWindowMakesNoRequest() = runBlocking {

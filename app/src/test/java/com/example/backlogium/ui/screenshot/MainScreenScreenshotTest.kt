@@ -263,6 +263,18 @@ internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
     }
 
     @Test
+    fun wishlistStorefrontAutoBaseline() {
+        captureFixture(
+            "alternatives/settings/wishlist-storefront/dark/standard.png",
+            MainFixtureKind.SETTINGS_WISHLIST_STOREFRONT,
+            darkTheme = true,
+        ) {
+            composeRule.onNodeWithText("Wishlist storefront").assertIsDisplayed()
+            composeRule.onNodeWithText("Auto").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun settingsOverviewDarkBaseline() {
         captureFixture("main/settings/overview/dark/standard.png", MainFixtureKind.SETTINGS_OVERVIEW, darkTheme = true)
     }

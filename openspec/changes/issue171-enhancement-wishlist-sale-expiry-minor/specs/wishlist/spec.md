@@ -1,5 +1,16 @@
 ## ADDED Requirements
 
+### Requirement: Sale deadline lookups use Steam storefront evidence
+By default the wishlist SHALL use the storefront country Steam reports for an anonymous Store request when checking sale deadlines. The player SHALL be able to override the storefront or return to Auto under Account & sync. The app SHALL retain the ordinary price result when storefront detection or exact package verification fails.
+
+#### Scenario: Steam reports an anonymous storefront
+- **WHEN** Auto is selected and Steam reports a valid country in its anonymous Store metadata
+- **THEN** the deadline lookup uses that country and confirms price and deadline for a unique exact package
+
+#### Scenario: The player chooses a storefront
+- **WHEN** the player saves a valid country override or switches back to Auto
+- **THEN** the next wishlist opening refreshes prices under the selected policy
+
 ### Requirement: Wishlist discounts disclose their verified expiration
 The wishlist SHALL show the local expiration date and time and a countdown in every density for a current discount with a verified deadline for the same regional purchase offer. A current discount without verified, fresh deadline evidence SHALL show “Sale end unknown”.
 

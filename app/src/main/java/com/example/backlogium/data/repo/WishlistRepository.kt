@@ -12,12 +12,16 @@ import com.example.backlogium.domain.countdownAt
 import com.example.backlogium.domain.exactExpiryTicks
 import com.example.backlogium.domain.nextCountdownChangeAt
 import com.example.backlogium.domain.normalizedPriceCurrency
+import com.example.backlogium.domain.steamStoreCountry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -126,9 +130,26 @@ class WishlistRepository @Inject constructor(
     private val wishlistSource: SteamWishlistDataSource,
     private val priceSource: SteamStorePriceDataSource,
     private val time: TimeProvider,
+    private val settings: SettingsRepository? = null,
 ) {
     private val refreshMutex = Mutex()
     private val availabilityState = MutableStateFlow(WishlistAvailability.UNKNOWN)
+
+    val storeCountry: Flow<String?> = combine(
+        settings?.wishlistStoreCountry ?: flowOf(null),
+        playerProfileDao.observe(),
+    ) { preference, profile ->
+        steamStoreCountry(preference ?: profile?.storeRegion)
+    }.distinctUntilChanged()
+
+    suspend fun setStoreCountry(country: String?) {
+        val preference = if (country.isNullOrBlank()) "" else steamStoreCountry(country) ?: return
+        refreshMutex.withLock {
+            if (storeCountry.first().orEmpty() == preference) return
+            playerProfileDao.clearLastSuccessfulWishlistReadAt()
+            settings?.setWishlistStoreCountry(preference)
+        }
+    }
 
     /** Whether the wishlist could be read, so the section can explain itself when it could not. */
     val availability: StateFlow<WishlistAvailability> = availabilityState.asStateFlow()
@@ -194,10 +215,9 @@ class WishlistRepository @Inject constructor(
 
         if (!force && isFresh()) return@withLock WishlistRefresh.SKIPPED_FRESH
 
-        // `loccountrycode` is a public profile location, not Steam's payment-derived Store Country.
-        // Only the explicitly stored setting is allowed to assert a region; otherwise both calls
-        // omit it and let Steam resolve the store context.
-        val region = playerProfileDao.storeRegion()?.trim()?.takeIf { it.isNotEmpty() }
+        // Auto keeps the app-level price request anonymous. The sale source resolves the
+        // storefront only when it has a discounted offer to verify.
+        val region = storeCountry.first()
         val listed = when (val fetch = wishlistSource.wishlistFor(steamId)) {
             is WishlistFetch.Entries -> {
                 val readAt = time.nowMillis()

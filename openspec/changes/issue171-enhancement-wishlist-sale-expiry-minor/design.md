@@ -22,7 +22,10 @@ As of 2026-11-28 16:08 UTC, the public Steam pages for Outer Wilds in US and PH 
 
 IsThereAnyDeal's public records list Steam package 221672 for Outer Wilds and package 207600 for Divinity, with US and PH coverage. Its documented price response carries a shop, price, timestamp, nullable ISO date-time expiry and URL, while package lookup is separate. The price response alone cannot confirm which Steam package produced the deadline. The documented GG.deals price endpoint supports package lookups but returns price aggregates without expiration and does not list PH as a supported country. [Outer Wilds products](https://isthereanydeal.com/game/outer-wilds/products/), [Divinity package](https://isthereanydeal.com/product/018d9386-4f80-722b-a264-f60818c6e3f7/), [GG.deals Prices API](https://gg.deals/api/prices/).
 
-The current appdetails path keeps its existing batch size and request cadence. Before wiring a production producer, confirm a supported source can supply the same regional price and exact offer together or supply an exact join key. Verify two storefronts, a bundle decoy, a no-country request, freshness and coverage bounds, and the offer through expiry. Keep requests bounded to wishlist refreshes. If evidence is absent or ambiguous, the date stays unknown. No country is inferred from the Steam profile or currency.
+The appdetails path keeps its existing batch size and request cadence. The qualification
+sample checks both storefronts, a bundle decoy, a no-country request, freshness and coverage
+bounds, and the offer through expiry. If evidence is absent or ambiguous, the date stays
+unknown. No country is inferred from the Steam profile or currency.
 
 ### Exact package lookup probe (2026-11-28 16:29 UTC)
 
@@ -60,9 +63,28 @@ The package-details endpoint rejected a comma-separated pair with HTTP 400, even
 `steam_realm: 1`. The multi-app appdetails request with
 `filters=price_overview,packages,package_groups` also returned HTTP 400.
 
-This provides a candidate for a bounded checkout of explicitly configured regional offers: choose
-an unambiguous base package, obtain the price and deadline for that package, and keep the
-existing dated price when verification fails. A production design still needs explicit handling
-for multiple base purchase options, a request cap for the singleton lookups, and a documented
-decision on relying on these Steam endpoints. Source coverage and observed behavior through sale
-expiry remain open.
+### Use exact package evidence with an Auto storefront
+
+The Steam homepage, search page and Outer Wilds app page returned `country_code: PH` in
+`data-userinfo` without a country parameter, account ID or API key. The anonymous appdetails
+price used PHP. This is Steam's selected anonymous storefront. Signed-in purchasing country
+comes from the account, so Account & sync offers a country-code override. A saved override
+takes precedence over Auto. Changing the selection invalidates the next-on-open refresh gate.
+
+Auto leaves the ordinary price request anonymous and reads at most 96 KiB of the public
+homepage when a discounted amount can be verified. The follow-up obtains StoreBrowse purchase
+options for up to 24 discounted apps in one batch for the resolved country. A matching package
+must be an unambiguous default, single-game option with the same numeric price evidence and a
+single future deadline. The exact package's regional price response must identify the expected
+app as its only member and corroborate currency, initial and final amount, and discount. Render
+the StoreBrowse package's formatted quote together with its own deadline. The ordinary price
+remains usable when a check fails.
+
+The lookups use first-party Steam endpoints outside the published Web API reference. Enrichment
+has a ten-second coroutine budget with at most three singleton requests in flight and retains
+successful earlier groups. Reject explicitly stale HTTP evidence and expired timestamps.
+The measured cache headers are bounds on response caching. Live provider behavior through
+expiry and coverage outside the tested storefronts remain part of source qualification.
+
+The Android preview verified that saving PH and returning to Auto each updates the setting.
+The next wishlist refresh under Auto displayed live expiration dates and countdowns.
