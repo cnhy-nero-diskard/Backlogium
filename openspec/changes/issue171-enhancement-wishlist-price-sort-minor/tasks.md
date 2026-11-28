@@ -13,7 +13,7 @@
 
 ## 3. Evaluate the countdown source independently
 
-- [ ] 3.1 Maintain the [redacted, reproducible StoreBrowse source-check record](./design.md#storebrowse-source-check-record-2026-11-28) with exact inputs, response excerpts, two storefronts, bundle and omitted-country cases, timestamp interpretation, and support/freshness limits. Keep any countdown decision linked to [issue #171](https://github.com/cnhy-nero-diskard/Backlogium/issues/171); a price match alone SHALL NOT verify an offer or authorize countdown behavior. Sorting is ready independently of the source result.
+- [x] 3.1 Maintain the [redacted, reproducible StoreBrowse source-check record](./design.md#storebrowse-source-check-record-2026-11-28) with exact inputs, response excerpts, two storefronts, bundle and omitted-country cases, timestamp interpretation, and support/freshness limits. Keep any countdown decision linked to [issue #171](https://github.com/cnhy-nero-diskard/Backlogium/issues/171); a price match alone SHALL NOT verify an offer or authorize countdown behavior. Sorting is ready independently of the source result.
 
 ## Workflow follow-up
 

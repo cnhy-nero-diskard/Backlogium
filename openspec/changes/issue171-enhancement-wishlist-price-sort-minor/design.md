@@ -109,6 +109,12 @@ With `country_code` omitted, the response had an empty `store_items` list. The o
 integers 1796493600 and 1796061600 correspond to `2026-12-05T18:00:00Z` and
 `2026-11-30T18:00:00Z` when interpreted as Unix seconds.
 
+A repeat at `2026-11-28T14:13:36Z` reproduced the prices, offer IDs, expiry values, and empty
+omitted-country result. All five requests returned HTTP 200. The three StoreBrowse responses
+sent `Cache-Control: public, max-age=120` and both appdetails responses sent
+`Cache-Control: public,max-age=3600`. All five omitted `Age`. These headers describe HTTP
+cache lifetimes. The lag from a storefront change to each response remains unmeasured.
+
 The appdetails response lacks a package or bundle ID. The matching prices establish price
 agreement only, leaving the offer identity required for a countdown unverified.
 
@@ -121,8 +127,9 @@ and purchase-option identity, an unambiguous deadline for that same option, and 
 freshness and coverage bounds. Verify the deadline against the same offer through its expiry,
 and include a bundle decoy and two storefronts in the bounded sample. This probe shows coverage for these
 apps only. Published freshness, request limits, and coverage for StoreBrowse remain unverified.
-If the conditions are unmet, preserve the gap in #171. Bounded batches on the existing refresh
-cadence remain the intended request budget.
+The countdown stays open in [issue #171](https://github.com/cnhy-nero-diskard/Backlogium/issues/171)
+pending a supported expiry source and a verified match to the displayed offer through expiry.
+Bounded batches on the existing refresh cadence remain the intended request budget.
 
 The artwork lookup's US fallback serves a different purpose and provides no evidence of the price
 observation's storefront. See the [Outer Wilds Steam listing](https://store.steampowered.com/app/753640/Outer_Wilds/).
