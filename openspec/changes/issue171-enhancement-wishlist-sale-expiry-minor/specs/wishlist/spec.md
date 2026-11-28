@@ -19,13 +19,22 @@ The wishlist SHALL show the local expiration date and time and a countdown in ev
 - **THEN** the date and time are visible on the entry along with the time left
 - **AND** the countdown uses days and hours or hours alone, and minutes below one hour
 
-#### Scenario: A sale is ending soon
-- **WHEN** there are 24 to 72 hours inclusive before a verified sale ends
-- **THEN** the entry shows an orange “Ends soon” label alongside the countdown
+#### Scenario: A sale is ending within two days
+- **WHEN** there are 24 to 48 hours inclusive before a verified sale ends
+- **THEN** the date and countdown use yellow text
+
+#### Scenario: A sale has more than two days left
+- **WHEN** there are more than 48 hours before a verified sale ends
+- **THEN** the date and countdown use the default text color
 
 #### Scenario: A sale has less than a day left
 - **WHEN** there are less than 24 hours before a verified sale ends
-- **THEN** the countdown uses red and conveys the remaining time as accessible text in every density
+- **THEN** the date and countdown use red and the countdown conveys the remaining time as accessible text in every density
+
+#### Scenario: Sale detail has its own area on the card
+- **WHEN** a current discounted entry is shown in any wishlist density
+- **THEN** its sale timing is shown in a distinct card footer below the title and price
+- **AND** the section heading identifies wishlisted entries without repeating the Wishlisted label on every card
 
 #### Scenario: Deadline is unresolved
 - **WHEN** a current discount lacks fresh evidence for its exact offer and storefront
@@ -55,3 +64,53 @@ The system SHALL store a verified UTC deadline with its source, validation times
 #### Scenario: Many wishlisted games are discounted
 - **WHEN** the discounted entries span multiple request batches
 - **THEN** sale-date checks are batched and successful checks from an earlier batch remain usable when a later batch fails
+
+## MODIFIED Requirements
+
+### Requirement: A shown price is always dated
+The system SHALL store the last observed price and its observation time for each wishlisted game.
+The wishlist SHALL label a retained price “Previous price” with its original observation date.
+A current price SHALL be displayed without an observation-date label.
+
+#### Scenario: Freshly refreshed
+- **WHEN** prices have just been refreshed
+- **THEN** the entries show current prices without a repeated observation-date label
+
+#### Scenario: Offline
+- **WHEN** the section is opened with no network
+- **THEN** the last observed prices remain available, and retained prices display their original date
+
+#### Scenario: Refresh fails
+- **WHEN** a price refresh fails
+- **THEN** previously observed prices and their original dates remain available
+
+#### Scenario: Never observed
+- **WHEN** a wishlisted game has no observed price
+- **THEN** no price is claimed for it
+
+### Requirement: Prices are refreshed on viewing, within a freshness window
+The system SHALL refresh the wishlist and its prices when the section is opened, unless the
+wishlist membership and the retained prices are both newer than a documented freshness window, so
+that repeated navigation does not re-request. Fresh prices alone SHALL NOT suppress a refresh while
+the last membership read did not succeed.
+
+#### Scenario: Opening with stale prices
+- **WHEN** the section is opened and the retained prices are older than the freshness window
+- **THEN** prices are refreshed
+
+#### Scenario: Opening with fresh prices
+- **WHEN** the section is opened again shortly after a refresh in which the wishlist was read
+- **THEN** no further request is made and the still-fresh prices are shown as current
+
+#### Scenario: A failed membership read is retried
+- **WHEN** the last wishlist read failed but the retained prices were observed successfully
+- **THEN** opening the section retries the wishlist read rather than treating the section as fresh
+
+#### Scenario: Requests are batched
+- **WHEN** prices are refreshed for a wishlist of many games
+- **THEN** they are requested together rather than one request per game
+
+#### Scenario: A partial refresh is partial, not total failure
+- **WHEN** prices are requested in several groups and one group fails
+- **THEN** the successful groups are retained and only the failed group's prices remain at their
+  previous values

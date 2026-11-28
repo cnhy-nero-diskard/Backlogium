@@ -10,7 +10,7 @@ The [price sort change](../archive/2026-11-28-issue171-enhancement-wishlist-pric
 
 Add optional deadline evidence to the append-only price observation, storing the end and validation times as UTC epoch milliseconds alongside the source, storefront and offer identifier. Existing rows start with no deadline. A replacement price starts with its own evidence. Keeping both in one row avoids borrowing a previous sale's expiry when an offer is repriced or the lookup is incomplete.
 
-Reuse the wishlist's local expiry flow. Schedule emits at deadline freshness, expiry, urgency and displayed countdown boundaries. At zero, retain the original price and date and let the existing freshness grouping and Deals first sort move it out of the current group. Use the device's time zone for the date and time and the existing warning and error colors for urgency. Below one minute, display “<1m left”.
+Reuse the wishlist's local expiry flow. Schedule emits at deadline freshness, expiry, urgency and displayed countdown boundaries. At zero, retain the original price and date and let the existing freshness grouping and Deals first sort move it out of the current group. Use the device's time zone for the date and time. A separate card footer carries the expiry and countdown, with red text below 24 hours, yellow text from 24 through 48 hours, and the default text color above 48 hours. Below one minute, display “<1m left”. The price area leaves out the current observation date. Retained prices keep their original date in a “Previous price” label. The section heading identifies the games as wishlisted.
 
 ### Qualify live deadline ingestion separately
 

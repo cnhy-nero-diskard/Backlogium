@@ -10,7 +10,7 @@ class WishlistSaleDeadlineTest {
     private val deadline = WishlistSaleDeadline(end, 1, "fixture", "US", "sub/221672")
 
     @Test fun urgencyChangesAtTheInclusiveBoundaries() {
-        val soon = end - 72 * hour
+        val soon = end - 48 * hour
         val imminent = end - 24 * hour + 1
 
         assertEquals(Urgency.NONE, deadline.countdownAt(soon - 1).urgency)

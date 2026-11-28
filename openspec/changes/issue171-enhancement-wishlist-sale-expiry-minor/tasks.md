@@ -3,11 +3,12 @@
 ## 1. Persist and project verified deadlines
 
 - [x] 1.1 Store complete deadline evidence with the matching price observation. Verify the additive migration preserves existing rows and leaves their end dates unknown.
-- [x] 1.2 Use local time to update countdown, urgency and the transition to a retained observation. Verify 72-hour, 24-hour, one-hour, freshness and exact-expiry boundaries, and confirm replacement prices cannot inherit a deadline.
+- [x] 1.2 Use local time to update countdown, urgency and the transition to a retained observation. Verify 48-hour, 24-hour, one-hour, freshness and exact-expiry boundaries, and confirm replacement prices cannot inherit a deadline.
 
 ## 2. Display the expiration
 
 - [x] 2.1 Render the expiration date and time, accessible countdown and urgency, or the explicit unknown state in every wishlist density. Verify Compose presentation and re-record affected Library screenshots.
+- [x] 2.2 Simplify the cards, move sale timing into a footer, and apply yellow at 24–48 hours and red below 24 hours. Verify the time boundaries and all densities, and re-record the affected Library screenshots.
 
 ## 3. Qualify and wire a production source
 

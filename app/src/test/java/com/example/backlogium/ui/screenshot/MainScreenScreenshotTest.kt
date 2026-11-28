@@ -56,6 +56,7 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
             composeRule.onNodeWithText("Previously observed prices — USD").assertIsDisplayed()
             composeRule.onNodeWithText("Not comparable").assertIsDisplayed()
             composeRule.onNodeWithText("23h left").assertIsDisplayed()
+            composeRule.onNodeWithText("1d 12h left").assertIsDisplayed()
             composeRule.onNodeWithText("Sale end unknown").assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
             composeRule.onNodeWithText("Ends ${UiFormat.dateTime(WISHLIST_FIXTURE_SALE_END)}", useUnmergedTree = true)
@@ -63,7 +64,7 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse(layouts.single().hasVisualOverflow)
             layouts.clear()
-            composeRule.onNodeWithText("Last seen Jan 14, 2026", useUnmergedTree = true)
+            composeRule.onNodeWithText("Previous price · Jan 14, 2026", useUnmergedTree = true)
                 .assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse(layouts.single().hasVisualOverflow)
@@ -193,6 +194,7 @@ internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
             composeRule.onNodeWithText("Not comparable").assertIsDisplayed()
             composeRule.onNodeWithText("Ends ${UiFormat.dateTime(WISHLIST_FIXTURE_SALE_END)}").assertIsDisplayed()
             composeRule.onNodeWithText("23h left").assertIsDisplayed()
+            composeRule.onNodeWithText("1d 12h left").assertIsDisplayed()
             composeRule.onNodeWithText("Sale end unknown").assertIsDisplayed()
         }
     }

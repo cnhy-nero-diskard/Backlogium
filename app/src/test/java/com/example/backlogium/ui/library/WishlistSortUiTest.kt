@@ -151,7 +151,7 @@ class WishlistSortUiTest {
             compose.onNodeWithText("Current prices — USD").assertIsDisplayed()
             scrollTo("wishlist-price-retained-USD")
             compose.onNodeWithText("Previously observed prices — USD").assertIsDisplayed()
-            compose.onNodeWithText("Last seen ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
+            compose.onNodeWithText("Previous price · ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
             scrollTo("wishlist-price-unranked")
             compose.onNodeWithText("Not comparable").assertIsDisplayed()
             compose.onNodeWithText("Price not checked yet").assertIsDisplayed()
@@ -217,7 +217,7 @@ class WishlistSortUiTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun saleEndLabelsRemainVisibleAndAccessibleInEveryDensity() {
-        val endsAt = NOW + 49 * 3_600_000L + 30 * 60_000L
+        val endsAt = NOW + 36 * 3_600_000L + 30 * 60_000L
         runBlocking {
             db.wishlistDao().insertObservations(
                 listOf(
@@ -236,7 +236,9 @@ class WishlistSortUiTest {
                 fontScale.value = 1.5f
             }
             scrollTo(rows().first { 1L in it.gameIds }.key)
-            compose.onNodeWithText("Ends soon · 2d 1h left").assertIsDisplayed()
+            compose.onNodeWithText("1d 12h left").assertIsDisplayed()
+            compose.onNodeWithText("Wishlisted", ignoreCase = true).assertDoesNotExist()
+            compose.onNodeWithText("Seen ${UiFormat.date(NOW)}").assertDoesNotExist()
             val layouts = mutableListOf<TextLayoutResult>()
             val endLabel = "Ends ${UiFormat.dateTime(endsAt)}"
             compose.onNodeWithText(endLabel, useUnmergedTree = true)
@@ -259,7 +261,7 @@ class WishlistSortUiTest {
             compose.runOnIdle { library.value = library.value.copy(density = density) }
             scrollTo("wishlist-price-retained-USD")
             compose.onNodeWithText("1.234.567,89 US$").assertIsDisplayed()
-            compose.onNodeWithText("Last seen ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
+            compose.onNodeWithText("Previous price · ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
         }
     }
 

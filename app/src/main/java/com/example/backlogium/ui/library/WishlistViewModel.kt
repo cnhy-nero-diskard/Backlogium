@@ -28,12 +28,11 @@ import javax.inject.Inject
  */
 sealed interface WishlistPriceUi {
 
-    /** Observed inside the freshness window: shown with the date it was observed. */
+    /** A current price with optional verified sale timing. */
     data class Current(
         val formatted: String,
         val listFormatted: String?,
         val discountPercent: Int,
-        val observedAt: Long,
         val saleCountdown: WishlistSaleCountdown? = null,
     ) : WishlistPriceUi
 
@@ -176,7 +175,7 @@ internal fun WishlistGame.toUi(priceGroup: WishlistPriceGroup? = null) = Wishlis
 
 internal fun WishlistPrice.toUi(): WishlistPriceUi = when (this) {
     is WishlistPrice.Observed -> if (current) {
-        WishlistPriceUi.Current(formatted, listFormatted, discountPercent, observedAt, saleCountdown)
+        WishlistPriceUi.Current(formatted, listFormatted, discountPercent, saleCountdown)
     } else {
         WishlistPriceUi.Retained(formatted, listFormatted, discountPercent, observedAt)
     }

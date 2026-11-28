@@ -503,7 +503,7 @@
     <string name="settings_wishlist_storefront_code">Country code (e.g. PH)</string>
     <string name="wishlist_sale_end_unknown">Sale end unknown</string>
     <string name="wishlist_sale_ends_at">Ends %1$s</string>
-    <string name="wishlist_sale_ends_soon">Ends soon · %1$s</string>
+    <string name="wishlist_previous_price">Previous price · %1$s</string>
     <string name="wishlist_sale_days_hours_left">%1$dd %2$dh left</string>
     <string name="wishlist_sale_days_left">%1$dd left</string>
     <string name="wishlist_sale_hours_left">%1$dh left</string>

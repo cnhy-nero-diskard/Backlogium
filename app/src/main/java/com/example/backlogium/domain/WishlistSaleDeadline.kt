@@ -27,7 +27,7 @@ internal fun WishlistSaleDeadline.countdownAt(now: Long): WishlistSaleCountdown 
     val minutes = if (remaining >= HOUR) remaining / HOUR * 60 else remaining / MINUTE
     val urgency = when {
         remaining < DAY -> WishlistSaleCountdown.Urgency.IMMINENT
-        remaining <= 3 * DAY -> WishlistSaleCountdown.Urgency.SOON
+        remaining <= 2 * DAY -> WishlistSaleCountdown.Urgency.SOON
         else -> WishlistSaleCountdown.Urgency.NONE
     }
     return WishlistSaleCountdown(endsAt, minutes, urgency)
@@ -37,7 +37,7 @@ internal fun WishlistSaleDeadline.nextCountdownChangeAt(now: Long): Long {
     val remaining = endsAt - now
     val resolution = if (remaining >= HOUR) HOUR else MINUTE
     val nextAmountChange = now + remaining % resolution + 1
-    val entersSoon = endsAt - 3 * DAY
+    val entersSoon = endsAt - 2 * DAY
     return if (entersSoon > now) minOf(nextAmountChange, entersSoon) else nextAmountChange
 }
 

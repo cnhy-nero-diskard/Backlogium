@@ -414,7 +414,6 @@ private fun screenshotWishlistState(): WishlistUiState = WishlistUiState(
                 formatted = "$19.99",
                 listFormatted = "$24.99",
                 discountPercent = 20,
-                observedAt = FIXED_SCREEN_TIME_MILLIS,
             ),
             storeUrl = "https://store.steampowered.com/app/999/",
         ),
@@ -448,8 +447,23 @@ private fun screenshotPriceSortedWishlistState(): WishlistUiState {
                 appId = 553420L,
                 name = "Tunic",
                 artworkUrl = fixtureArt("wishlist-tunic"),
-                price = WishlistPriceUi.Current("$29.99", "$39.99", 25, FIXED_SCREEN_TIME_MILLIS),
+                price = WishlistPriceUi.Current(
+                    "$29.99", "$39.99", 25,
+                    WishlistSaleCountdown(
+                        FIXED_SCREEN_TIME_MILLIS + 36 * 3_600_000L,
+                        minutesLeft = 36 * 60,
+                        urgency = WishlistSaleCountdown.Urgency.SOON,
+                    ),
+                ),
                 storeUrl = "https://store.steampowered.com/app/553420/",
+                priceGroup = currentUsd,
+            ),
+            WishlistEntryUi(
+                appId = 1577120L,
+                name = "The Quarry",
+                artworkUrl = fixtureArt("wishlist-the-quarry"),
+                price = WishlistPriceUi.Current("$34.99", "$69.99", 50),
+                storeUrl = "https://store.steampowered.com/app/1577120/",
                 priceGroup = currentUsd,
             ),
             WishlistEntryUi(
