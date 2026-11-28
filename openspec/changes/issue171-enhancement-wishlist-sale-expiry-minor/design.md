@@ -23,3 +23,46 @@ As of 2026-11-28 16:08 UTC, the public Steam pages for Outer Wilds in US and PH 
 IsThereAnyDeal's public records list Steam package 221672 for Outer Wilds and package 207600 for Divinity, with US and PH coverage. Its documented price response carries a shop, price, timestamp, nullable ISO date-time expiry and URL, while package lookup is separate. The price response alone cannot confirm which Steam package produced the deadline. The documented GG.deals price endpoint supports package lookups but returns price aggregates without expiration and does not list PH as a supported country. [Outer Wilds products](https://isthereanydeal.com/game/outer-wilds/products/), [Divinity package](https://isthereanydeal.com/product/018d9386-4f80-722b-a264-f60818c6e3f7/), [GG.deals Prices API](https://gg.deals/api/prices/).
 
 The current appdetails path keeps its existing batch size and request cadence. Before wiring a production producer, confirm a supported source can supply the same regional price and exact offer together or supply an exact join key. Verify two storefronts, a bundle decoy, a no-country request, freshness and coverage bounds, and the offer through expiry. Keep requests bounded to wishlist refreshes. If evidence is absent or ambiguous, the date stays unknown. No country is inferred from the Steam profile or currency.
+
+### Exact package lookup probe (2026-11-28 16:29 UTC)
+
+Steam's package endpoints can establish offer identity independently of the existing app-level
+price. For each storefront, send one credential-free request to
+`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/` with this URL-encoded
+`input_json`, substituting `PH` on the second run.
+
+```json
+{
+  "ids": [{"packageid": 221672}, {"packageid": 207600}, {"bundleid": 14169}],
+  "context": {"language": "english", "country_code": "US", "steam_realm": 1},
+  "data_request": {"include_all_purchase_options": true, "include_best_purchase_option": true}
+}
+```
+
+Select the item with `item_type: 1` and the exact package ID, then its purchase option with the
+same `packageid` and no `bundleid`. Both exact packages reported one distinct future Unix-seconds
+deadline. For each package and storefront, request
+`https://store.steampowered.com/api/packagedetails?packageids=221672&cc=us`, substituting the
+package ID and country. The package details listed exactly the expected app, returned the ISO
+currency, and agreed with StoreBrowse on final and original minor units and percent discount.
+
+| Package and app | US final / regular | PH final / regular | Discount | UTC end |
+| --- | --- | --- | --- | --- |
+| 221672, Outer Wilds (753640) | USD 1249 / 2499 | PHP 36247 / 72495 | 50% | 2026-12-05 18:00 |
+| 207600, Divinity: Original Sin 2 (435150) | USD 1124 / 4499 | PHP 30998 / 123995 | 75% | 2026-11-30 18:00 |
+
+The separate Divinity bundle 14169 was cheaper in both storefronts. An additional app-level
+StoreBrowse probe found an Outer Wilds bundle with two different deadlines. The package ID and
+item type therefore matter even when prices or some deadlines happen to agree. The successful
+responses advertised a 60-second HTTP cache for package details and 120 seconds for StoreBrowse.
+The package-details endpoint rejected a comma-separated pair with HTTP 400, even with
+`filters=price`. StoreBrowse with no country returned an empty list, including with
+`steam_realm: 1`. The multi-app appdetails request with
+`filters=price_overview,packages,package_groups` also returned HTTP 400.
+
+This provides a candidate for a bounded checkout of explicitly configured regional offers: choose
+an unambiguous base package, obtain the price and deadline for that package, and keep the
+existing dated price when verification fails. A production design still needs explicit handling
+for multiple base purchase options, a request cap for the singleton lookups, and a documented
+decision on relying on these Steam endpoints. Source coverage and observed behavior through sale
+expiry remain open.
