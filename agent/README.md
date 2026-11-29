@@ -1,6 +1,7 @@
 # Backlogium Desktop Agent
 
 The Windows tray agent reports Steam installations to Backlogium on the local network.
+See the [desktop setup guide](../docs/desktop-agent-setup.md) for the full Windows and Android walkthrough.
 
 ## Build and first run
 

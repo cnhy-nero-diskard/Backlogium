@@ -319,6 +319,11 @@ steam.steamId=YOUR_STEAMID64
 `local.properties` is git-ignored and must never be committed. Seeded values are
 imported into the encrypted store once, only when the store is empty.
 
+### Windows Desktop Agent
+
+Pair a Windows PC to see installation status on game detail and filter your Library
+to games that are **Ready to play**. Follow the [desktop setup guide](docs/desktop-agent-setup.md).
+
 ## Build And Test
 
 Use the Gradle wrapper from the repository root:
