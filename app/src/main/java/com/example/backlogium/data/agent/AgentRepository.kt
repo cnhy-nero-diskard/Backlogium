@@ -1,8 +1,11 @@
 package com.example.backlogium.data.agent
 
 import com.example.backlogium.data.credentials.EncryptedCredentialStore
+import com.example.backlogium.di.ApplicationScope
 import com.example.backlogium.domain.TimeProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -13,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -28,6 +32,7 @@ class AgentRepository internal constructor(
     private val transport: AgentTransport,
     private val discovery: () -> Flow<DesktopCandidate>,
     private val nowMillis: () -> Long,
+    private val scope: CoroutineScope,
 ) {
     @Inject
     internal constructor(
@@ -36,6 +41,7 @@ class AgentRepository internal constructor(
         protocol: AgentProtocol,
         discovery: AgentDiscovery,
         clock: TimeProvider,
+        @ApplicationScope scope: CoroutineScope,
     ) : this(
         object : AgentPairings {
             override suspend fun readDesktopPairing() = credentials.readDesktopPairing()
@@ -47,6 +53,7 @@ class AgentRepository internal constructor(
         protocol,
         discovery::discover,
         clock::nowMillis,
+        scope,
     )
 
     private val changes = Mutex()
@@ -56,6 +63,7 @@ class AgentRepository internal constructor(
     private var pairing: SavedDesktopPairing? = null
     private var revision = 0L
     private var refreshing: Pair<String, Job>? = null
+    private var initialRefresh: Pair<String, Job>? = null
 
     fun discover(): Flow<DesktopCandidate> = discovery()
 
@@ -72,10 +80,12 @@ class AgentRepository internal constructor(
                 address = verified.address.authority,
                 secret = response.secret,
             )
-            changes.withLock {
-                if (revision != startedAt) return@withLock
+            val committed = changes.withLock {
+                if (revision != startedAt) return@withLock false
                 pairings.writeDesktopPairing(newPairing)
                 refreshing?.second?.cancel()
+                initialRefresh?.second?.cancel()
+                initialRefresh = null
                 pairing = newPairing
                 revision++
                 mutableState.value = DesktopAgentState(
@@ -84,7 +94,9 @@ class AgentRepository internal constructor(
                     pairingLoaded = true,
                 )
                 reports.replace(null)
+                true
             }
+            if (committed) scheduleInitialRefresh(newPairing)
         }
     }
 
@@ -92,6 +104,8 @@ class AgentRepository internal constructor(
         changes.withLock {
             pairings.clearDesktopPairing()
             refreshing?.second?.cancel()
+            initialRefresh?.second?.cancel()
+            initialRefresh = null
             pairing = null
             revision++
             mutableState.value = DesktopAgentState(pairingLoaded = true)
@@ -99,11 +113,14 @@ class AgentRepository internal constructor(
         }
     }
 
-    suspend fun refresh() = coroutineScope {
+    suspend fun refresh() = refresh(expectedPairingId = null)
+
+    private suspend fun refresh(expectedPairingId: String?) = coroutineScope {
         val refreshJob = coroutineContext.job
         val current = changes.withLock {
             if (!mutableState.value.pairingLoaded) loadPairing()
             val active = pairing ?: return@coroutineScope
+            if (expectedPairingId != null && active.pairingId != expectedPairingId) return@coroutineScope
             if (active.pairingId == refreshing?.first) return@coroutineScope
             refreshing = active.pairingId to refreshJob
             mutableState.value = mutableState.value.copy(connection = AgentConnection.CHECKING)
@@ -157,6 +174,30 @@ class AgentRepository internal constructor(
         }
     }
 
+    private suspend fun scheduleInitialRefresh(expected: SavedDesktopPairing) {
+        val job = changes.withLock {
+            if (pairing?.pairingId != expected.pairingId) return@withLock null
+            // Reserve under the mutex so unpair/replacement can cancel it; start after releasing it.
+            scope.launch(start = CoroutineStart.LAZY) {
+                val refreshJob = coroutineContext.job
+                try {
+                    val completed = withTimeoutOrNull(INITIAL_REFRESH_TIMEOUT_MILLIS) {
+                        refresh(expected.pairingId)
+                        true
+                    } ?: false
+                    if (!completed) updateConnection(expected, AgentConnection.REPORT_UNAVAILABLE)
+                } finally {
+                    withContext(NonCancellable) {
+                        changes.withLock {
+                            if (initialRefresh?.second === refreshJob) initialRefresh = null
+                        }
+                    }
+                }
+            }.also { initialRefresh = expected.pairingId to it }
+        } ?: return
+        job.start()
+    }
+
     private suspend fun loadPairing() {
         val saved = pairings.readDesktopPairing()
         val cached = reports.read()
@@ -207,5 +248,10 @@ class AgentRepository internal constructor(
                 mutableState.value = mutableState.value.copy(connection = connection)
             }
         }
+    }
+
+    private companion object {
+        // A first hello, address recovery, and installed report take at most 12s + 5s + 12s.
+        const val INITIAL_REFRESH_TIMEOUT_MILLIS = 30_000L
     }
 }

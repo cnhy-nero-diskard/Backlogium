@@ -133,7 +133,6 @@ internal class DesktopAgentSettingsViewModel @Inject constructor(
             agent.pair(confirmed, pin)
             search?.cancel()
             mutablePairingUi.value = DesktopPairingUi()
-            agent.refresh()
         }
     }
 

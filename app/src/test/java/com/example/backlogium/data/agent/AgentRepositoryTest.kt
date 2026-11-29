@@ -1,6 +1,7 @@
 package com.example.backlogium.data.agent
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -8,18 +9,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AgentRepositoryTest {
     @Test
     fun failuresPreserveTheDatedReportAndACompleteEmptyReportReplacesIt() = runTest {
-        val f = Fixture()
+        val f = Fixture(this)
         f.pairAndRefresh()
         val initial = f.repository.state.value.report
         assertEquals(InstalledReport(f.pairings.saved!!.pairingId, 100, mapOf(42L to 1_024L)), initial)
@@ -45,7 +51,7 @@ class AgentRepositoryTest {
 
     @Test
     fun authenticationFailureCanRecoverWithoutPairingAgain() = runTest {
-        val f = Fixture()
+        val f = Fixture(this)
         f.pairAndRefresh()
         val pairing = f.pairings.saved
         val report = f.reports.saved
@@ -65,9 +71,7 @@ class AgentRepositoryTest {
     @Test
     fun aDelayedRefreshCannotRestoreAnUnpairedReportOrReplaceANewPairingsReport() = runTest {
         for (replace in listOf(false, true)) {
-            val f = Fixture()
-            f.pairAndRefresh()
-            val previousId = f.pairings.saved!!.pairingId
+            val f = Fixture(this)
             val starting = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
             f.transport.report = {
@@ -75,8 +79,10 @@ class AgentRepositoryTest {
                 withContext(NonCancellable) { release.await() }
                 mapOf(99L to 500L)
             }
-            val inFlight = launch { f.repository.refresh() }
+            f.repository.pair(VerifiedDesktop(AgentAddress("192.0.2.1"), "a".repeat(64)), "123456")
+            runCurrent()
             starting.await()
+            val previousId = f.pairings.saved!!.pairingId
 
             f.repository.unpair()
             assertNull(f.pairings.saved)
@@ -89,15 +95,15 @@ class AgentRepositoryTest {
             }
             val expected = f.reports.saved
             release.complete(Unit)
-            inFlight.join()
+            runCurrent()
             assertEquals(expected, f.reports.saved)
             assertEquals(expected, f.repository.state.value.report)
         }
     }
 
     @Test
-    fun canceledPairingStillCommitsTheSecretAndReplacesThePreviousPairing() = runTest {
-        val f = Fixture()
+    fun canceledPairingStillCommitsAndFetchesItsFirstReportInTheRepositoryScope() = runTest {
+        val f = Fixture(this)
         f.pairAndRefresh()
         val previous = f.pairings.saved!!
         val started = CompletableDeferred<Unit>()
@@ -120,12 +126,50 @@ class AgentRepositoryTest {
         assertNotEquals(previous.pairingId, f.pairings.saved!!.pairingId)
         assertEquals(response.secret, f.pairings.saved!!.secret)
         assertEquals("Replacement PC", f.repository.state.value.desktop?.name)
+        runCurrent()
+        assertEquals(
+            InstalledReport(f.pairings.saved!!.pairingId, 100, mapOf(42L to 1_024L)),
+            f.reports.saved,
+        )
+        assertEquals(AgentConnection.CONNECTED, f.repository.state.value.connection)
+    }
+
+    @Test
+    fun failedFirstRefreshKeepsThePairingAndLeavesTheReportCacheEmpty() = runTest {
+        val f = Fixture(this)
+        f.transport.helloFailure = AgentFailure.UNREACHABLE
+
+        f.repository.pair(VerifiedDesktop(AgentAddress("192.0.2.1"), "a".repeat(64)), "123456")
+        runCurrent()
+
+        assertNotNull(f.pairings.saved)
+        assertEquals(AgentConnection.UNREACHABLE, f.repository.state.value.connection)
+        assertNull(f.repository.state.value.report)
+        assertNull(f.reports.saved)
+    }
+
+    @Test
+    fun firstRefreshHasABoundAndDoesNotRemainCheckingAfterTimeout() = runTest {
+        val f = Fixture(this)
+        val started = CompletableDeferred<Unit>()
+        f.transport.helloRequest = { _, _ ->
+            started.complete(Unit)
+            awaitCancellation()
+        }
+
+        f.repository.pair(VerifiedDesktop(AgentAddress("192.0.2.1"), "a".repeat(64)), "123456")
+        runCurrent()
+        started.await()
+        advanceTimeBy(30_000)
+        runCurrent()
+
+        assertEquals(AgentConnection.REPORT_UNAVAILABLE, f.repository.state.value.connection)
         assertNull(f.reports.saved)
     }
 
     @Test
     fun unpairDuringConfirmedPairingStillWinsTheRevisionFence() = runTest {
-        val f = Fixture()
+        val f = Fixture(this)
         f.pairAndRefresh()
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -151,7 +195,7 @@ class AgentRepositoryTest {
 
     @Test
     fun recoverySkipsASlowFailedCandidateAndKeepsTheCachedReportUntilSuccess() = runTest {
-        val f = Fixture()
+        val f = Fixture(this)
         f.pairAndRefresh()
         val original = f.pairings.saved!!.endpoint
         val retained = f.reports.saved
@@ -185,7 +229,7 @@ class AgentRepositoryTest {
 
     @Test
     fun recoveryDeadlineStopsAStalledCandidateWithoutReplacingTheCachedReport() = runTest {
-        val f = Fixture()
+        val f = Fixture(this)
         f.pairAndRefresh()
         val retained = f.reports.saved
         f.discovered = flowOf(DesktopCandidate(AgentAddress("192.0.2.2"), "a".repeat(64), "Slow PC"))
@@ -204,7 +248,7 @@ class AgentRepositoryTest {
 
     @Test
     fun cancelingRefreshDoesNotOverwriteTheRetainedReport() = runTest {
-        val f = Fixture()
+        val f = Fixture(this)
         f.pairAndRefresh()
         val retained = f.reports.saved
         val started = CompletableDeferred<Unit>()
@@ -222,7 +266,7 @@ class AgentRepositoryTest {
         assertEquals(AgentConnection.UNCHECKED, f.repository.state.value.connection)
     }
 
-    private class Fixture {
+    private class Fixture(private val testScope: TestScope) {
         val pairings = MemoryPairings()
         val reports = MemoryReports()
         val transport = FakeAgent()
@@ -234,11 +278,12 @@ class AgentRepositoryTest {
             transport = transport,
             discovery = { discovered },
             nowMillis = { now },
+            scope = testScope.backgroundScope,
         )
 
         suspend fun pairAndRefresh() {
             repository.pair(VerifiedDesktop(AgentAddress("192.0.2.1"), "a".repeat(64)), "123456")
-            repository.refresh()
+            testScope.runCurrent()
         }
     }
 
