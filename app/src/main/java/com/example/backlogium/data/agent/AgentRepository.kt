@@ -1,5 +1,6 @@
 package com.example.backlogium.data.agent
 
+import android.os.SystemClock
 import com.example.backlogium.data.credentials.EncryptedCredentialStore
 import com.example.backlogium.di.ApplicationScope
 import com.example.backlogium.domain.TimeProvider
@@ -9,12 +10,18 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -33,7 +40,11 @@ class AgentRepository internal constructor(
     private val discovery: () -> Flow<DesktopCandidate>,
     private val nowMillis: () -> Long,
     private val scope: CoroutineScope,
+    private val elapsed: () -> Long,
+    private val observePresence: suspend (appId: Long, acknowledgedAt: Long) -> LaunchPresence,
 ) {
+    private data class Refreshing(val pairingId: String, val job: Job, val checkRevision: Long)
+
     @Inject
     internal constructor(
         credentials: EncryptedCredentialStore,
@@ -41,6 +52,7 @@ class AgentRepository internal constructor(
         protocol: AgentProtocol,
         discovery: AgentDiscovery,
         clock: TimeProvider,
+        presence: LaunchPresenceObserver,
         @ApplicationScope scope: CoroutineScope,
     ) : this(
         object : AgentPairings {
@@ -54,6 +66,8 @@ class AgentRepository internal constructor(
         discovery::discover,
         clock::nowMillis,
         scope,
+        SystemClock::elapsedRealtime,
+        presence::observe,
     )
 
     private val changes = Mutex()
@@ -62,8 +76,142 @@ class AgentRepository internal constructor(
     val state = mutableState.asStateFlow()
     private var pairing: SavedDesktopPairing? = null
     private var revision = 0L
-    private var refreshing: Pair<String, Job>? = null
+    private var refreshing: Refreshing? = null
     private var initialRefresh: Pair<String, Job>? = null
+    private val launchJobs = mutableMapOf<Long, Job>()
+    private var checkRevision = 0L
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal fun launchState(appId: Long): Flow<DesktopLaunchState?> = state.transformLatest { snapshot ->
+        val id = snapshot.desktop?.pairingId
+        fun current() = id?.let { DesktopLaunchState(it, snapshot.launchAvailability(appId, elapsed()), snapshot.attempts[appId]) }
+        emit(current())
+        val checkedAt = snapshot.checkedAtElapsed ?: return@transformLatest
+        val remaining = checkedAt + LAUNCH_FRESHNESS_MILLIS - elapsed()
+        if (remaining > 0) {
+            delay(remaining)
+            emit(current())
+        }
+    }.distinctUntilChanged()
+
+    internal suspend fun refreshWhileDetailVisible() {
+        changes.withLock { if (!state.value.pairingLoaded) loadPairing() }
+        state.map { it.desktop?.pairingId }.distinctUntilChanged().collectLatest { id ->
+            if (id == null) return@collectLatest
+            var next = elapsed() + DETAIL_REFRESH_MILLIS
+            refresh(id)
+            state.map { it.desktop?.pairingId == id && it.supportsLaunch == true }
+                .distinctUntilChanged().collectLatest { supported ->
+                    if (supported) {
+                        while (true) {
+                            delay((next - elapsed()).coerceAtLeast(0))
+                            next = elapsed() + DETAIL_REFRESH_MILLIS
+                            refresh(id)
+                        }
+                    }
+                }
+        }
+    }
+
+    internal fun checkLaunchAvailability(pairingId: String) {
+        scope.launch { refresh(pairingId) }
+    }
+
+    internal fun launchGame(appId: Long, expectedPairingId: String) {
+        scope.launch {
+            val active = changes.withLock {
+                val current = pairing ?: return@launch
+                if (current.pairingId != expectedPairingId || appId !in 1L..0xFFFF_FFFFL ||
+                    state.value.launchAvailability(appId, elapsed()) != LaunchAvailability.READY ||
+                    state.value.attempts[appId]?.active == true
+                ) return@launch
+                launchJobs[appId] = coroutineContext.job
+                setAttempt(appId, LaunchAttempt.Sending)
+                current
+            }
+            try {
+                when (val result = transport.launch(active, active.endpoint, appId)) {
+                    LaunchResponse.Accepted -> {
+                        val acknowledgedAt = elapsed()
+                        changes.withLock {
+                            if (pairing?.pairingId != active.pairingId) return@launch
+                            setAttempt(appId, LaunchAttempt.Acknowledged())
+                        }
+                        val presence = try {
+                            observePresence(appId, acknowledgedAt)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            LaunchPresence.UNAVAILABLE
+                        }
+                        finishLaunch(active, appId, LaunchAttempt.Acknowledged(presence))
+                    }
+                    LaunchResponse.RouteAbsent -> {
+                        val pending = finishLaunch(active, appId, null, routeAbsent = true)
+                        pending?.join()
+                        refresh(active.pairingId)
+                    }
+                    is LaunchResponse.Refused -> {
+                        val connection = when (result) {
+                            LaunchResponse.Refused.NOT_INSTALLED -> AgentConnection.UNCHECKED
+                            LaunchResponse.Refused.INSTALLATION_UNAVAILABLE -> AgentConnection.REPORT_UNAVAILABLE
+                            LaunchResponse.Refused.NONCE_PERSISTENCE_FAILED -> AgentConnection.REPORT_UNAVAILABLE
+                            else -> null
+                        }
+                        val pending = finishLaunch(active, appId, LaunchAttempt.Refused(result), connection)
+                        if (result == LaunchResponse.Refused.NOT_INSTALLED) {
+                            pending?.join()
+                            refresh(active.pairingId)
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: AgentException) {
+                if (failure.failure == AgentFailure.LAUNCH_OUTCOME_UNKNOWN) {
+                    finishLaunch(active, appId, LaunchAttempt.Unknown)
+                } else {
+                    finishLaunch(active, appId, null, failure.failure.connection())
+                }
+            } catch (_: Exception) {
+                finishLaunch(active, appId, LaunchAttempt.Unknown)
+            }
+        }
+    }
+
+    private fun setAttempt(appId: Long, attempt: LaunchAttempt?) {
+        val current = state.value
+        mutableState.value = current.copy(
+            attempts = if (attempt == null) current.attempts - appId else current.attempts + (appId to attempt),
+        )
+    }
+
+    private suspend fun finishLaunch(
+        expected: SavedDesktopPairing,
+        appId: Long,
+        attempt: LaunchAttempt?,
+        connection: AgentConnection? = null,
+        routeAbsent: Boolean = false,
+    ): Job? = changes.withLock {
+        if (pairing?.pairingId != expected.pairingId) return@withLock null
+        launchJobs.remove(appId)
+        if (connection != null || routeAbsent) {
+            checkRevision++
+            val current = state.value
+            mutableState.value = current.copy(
+                connection = connection ?: AgentConnection.CONNECTED,
+                checkedAtElapsed = null,
+                supportsLaunch = if (routeAbsent) false else current.supportsLaunch,
+            )
+        }
+        setAttempt(appId, attempt)
+        refreshing?.job
+    }
+
+    private fun cancelLaunches() {
+        launchJobs.values.forEach { it.cancel() }
+        launchJobs.clear()
+    }
 
     fun discover(): Flow<DesktopCandidate> = discovery()
 
@@ -83,13 +231,14 @@ class AgentRepository internal constructor(
             val committed = changes.withLock {
                 if (revision != startedAt) return@withLock false
                 pairings.writeDesktopPairing(newPairing)
-                refreshing?.second?.cancel()
+                refreshing?.job?.cancel()
                 initialRefresh?.second?.cancel()
                 initialRefresh = null
+                cancelLaunches()
                 pairing = newPairing
                 revision++
                 mutableState.value = DesktopAgentState(
-                    desktop = PairedDesktop(newPairing.name, newPairing.endpoint),
+                    desktop = PairedDesktop(newPairing.name, newPairing.endpoint, newPairing.pairingId),
                     connection = AgentConnection.CONNECTED,
                     pairingLoaded = true,
                 )
@@ -103,9 +252,10 @@ class AgentRepository internal constructor(
     suspend fun unpair() = withContext(NonCancellable) {
         changes.withLock {
             pairings.clearDesktopPairing()
-            refreshing?.second?.cancel()
+            refreshing?.job?.cancel()
             initialRefresh?.second?.cancel()
             initialRefresh = null
+            cancelLaunches()
             pairing = null
             revision++
             mutableState.value = DesktopAgentState(pairingLoaded = true)
@@ -117,60 +267,77 @@ class AgentRepository internal constructor(
 
     private suspend fun refresh(expectedPairingId: String?) = coroutineScope {
         val refreshJob = coroutineContext.job
-        val current = changes.withLock {
-            if (!mutableState.value.pairingLoaded) loadPairing()
-            val active = pairing ?: return@coroutineScope
-            if (expectedPairingId != null && active.pairingId != expectedPairingId) return@coroutineScope
-            if (active.pairingId == refreshing?.first) return@coroutineScope
-            refreshing = active.pairingId to refreshJob
-            mutableState.value = mutableState.value.copy(connection = AgentConnection.CHECKING)
-            active
-        }
-
-        try {
-            val (address, identity) = findDesktop(current)
-            ensureActive()
-            val games = transport.installed(current, address)
-            changes.withLock {
-                if (pairing?.pairingId != current.pairingId) return@coroutineScope
-                val report = InstalledReport(current.pairingId, nowMillis(), games)
-                val updated = SavedDesktopPairing(
-                    current.pairingId, current.fingerprint, identity.name, address.authority, current.secret,
-                )
-                if (current.address != updated.address || current.name != updated.name) {
-                    pairings.writeDesktopPairing(updated)
-                    pairing = updated
+        while (true) {
+            val plan = changes.withLock {
+                if (!mutableState.value.pairingLoaded) loadPairing()
+                val active = pairing ?: return@withLock null
+                if (expectedPairingId != null && active.pairingId != expectedPairingId) return@withLock null
+                val inFlight = refreshing?.takeIf { it.pairingId == active.pairingId }
+                if (inFlight == null) {
+                    refreshing = Refreshing(active.pairingId, refreshJob, checkRevision)
+                    mutableState.value = mutableState.value.copy(connection = AgentConnection.CHECKING)
                 }
-                reports.replace(report)
-                mutableState.value = DesktopAgentState(
-                    PairedDesktop(updated.name, address), AgentConnection.CONNECTED, report, pairingLoaded = true,
-                )
+                Triple(active, checkRevision, inFlight)
+            } ?: return@coroutineScope
+
+            val (current, startedRevision, inFlight) = plan
+            if (inFlight != null) {
+                inFlight.job.join()
+                val completed = changes.withLock {
+                    if (pairing?.pairingId != current.pairingId) return@coroutineScope
+                    state.value.takeIf { checkRevision == inFlight.checkRevision }
+                } ?: continue
+                if (completed.connection != AgentConnection.UNCHECKED &&
+                    completed.connection != AgentConnection.CHECKING &&
+                    !(completed.connection == AgentConnection.CONNECTED && completed.checkedAtElapsed == null)
+                ) return@coroutineScope
+                continue
             }
-        } catch (failure: AgentException) {
-            updateConnection(current, when (failure.failure) {
-                AgentFailure.UNREACHABLE -> AgentConnection.UNREACHABLE
-                AgentFailure.UNVERIFIED -> AgentConnection.UNVERIFIED
-                AgentFailure.AUTHENTICATION_FAILED, AgentFailure.PIN_REJECTED -> AgentConnection.AUTHENTICATION_FAILED
-                AgentFailure.PAIRING_OUTCOME_UNKNOWN -> AgentConnection.UNREACHABLE
-                AgentFailure.REPORT_UNAVAILABLE -> AgentConnection.REPORT_UNAVAILABLE
-            })
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (_: Exception) {
-            updateConnection(current, AgentConnection.REPORT_UNAVAILABLE)
-        } finally {
-            withContext(NonCancellable) {
+
+            try {
+                val (address, identity) = findDesktop(current)
+                ensureActive()
+                val games = transport.installed(current, address)
                 changes.withLock {
-                    if (refreshing?.second === refreshJob) {
-                        refreshing = null
-                        if (pairing?.pairingId == current.pairingId &&
-                            mutableState.value.connection == AgentConnection.CHECKING
-                        ) {
-                            mutableState.value = mutableState.value.copy(connection = AgentConnection.UNCHECKED)
+                    if (pairing?.pairingId != current.pairingId || checkRevision != startedRevision) return@coroutineScope
+                    val report = InstalledReport(current.pairingId, nowMillis(), games)
+                    val updated = SavedDesktopPairing(
+                        current.pairingId, current.fingerprint, identity.name, address.authority, current.secret,
+                    )
+                    if (current.address != updated.address || current.name != updated.name) {
+                        pairings.writeDesktopPairing(updated)
+                        pairing = updated
+                    }
+                    reports.replace(report)
+                    mutableState.value = state.value.copy(
+                        desktop = PairedDesktop(updated.name, address, updated.pairingId),
+                        connection = AgentConnection.CONNECTED,
+                        report = report,
+                        supportsLaunch = identity.supportsLaunch,
+                        checkedAtElapsed = elapsed(),
+                    )
+                }
+            } catch (failure: AgentException) {
+                updateConnection(current, failure.failure.connection(), startedRevision)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                updateConnection(current, AgentConnection.REPORT_UNAVAILABLE, startedRevision)
+            } finally {
+                withContext(NonCancellable) {
+                    changes.withLock {
+                        if (refreshing?.job === refreshJob) {
+                            refreshing = null
+                            if (pairing?.pairingId == current.pairingId &&
+                                mutableState.value.connection == AgentConnection.CHECKING
+                            ) {
+                                mutableState.value = mutableState.value.copy(connection = AgentConnection.UNCHECKED)
+                            }
                         }
                     }
                 }
             }
+            return@coroutineScope
         }
     }
 
@@ -205,7 +372,7 @@ class AgentRepository internal constructor(
         if (cached != null && active == null) reports.replace(null)
         pairing = saved
         mutableState.value = DesktopAgentState(
-            desktop = saved?.let { PairedDesktop(it.name, it.endpoint) },
+            desktop = saved?.let { PairedDesktop(it.name, it.endpoint, it.pairingId) },
             report = active,
             pairingLoaded = true,
         )
@@ -242,16 +409,29 @@ class AgentRepository internal constructor(
         }
     }
 
-    private suspend fun updateConnection(expected: SavedDesktopPairing, connection: AgentConnection) {
+    private suspend fun updateConnection(
+        expected: SavedDesktopPairing,
+        connection: AgentConnection,
+        startedRevision: Long? = null,
+    ) {
         changes.withLock {
-            if (pairing?.pairingId == expected.pairingId) {
-                mutableState.value = mutableState.value.copy(connection = connection)
+            if (pairing?.pairingId == expected.pairingId && (startedRevision == null || startedRevision == checkRevision)) {
+                mutableState.value = state.value.copy(connection = connection, checkedAtElapsed = null)
             }
         }
+    }
+
+    private fun AgentFailure.connection(): AgentConnection = when (this) {
+        AgentFailure.UNREACHABLE, AgentFailure.PAIRING_OUTCOME_UNKNOWN, AgentFailure.LAUNCH_OUTCOME_UNKNOWN ->
+            AgentConnection.UNREACHABLE
+        AgentFailure.UNVERIFIED -> AgentConnection.UNVERIFIED
+        AgentFailure.AUTHENTICATION_FAILED, AgentFailure.PIN_REJECTED -> AgentConnection.AUTHENTICATION_FAILED
+        AgentFailure.REPORT_UNAVAILABLE -> AgentConnection.REPORT_UNAVAILABLE
     }
 
     private companion object {
         // A first hello, address recovery, and installed report take at most 12s + 5s + 12s.
         const val INITIAL_REFRESH_TIMEOUT_MILLIS = 30_000L
+        const val DETAIL_REFRESH_MILLIS = 30_000L
     }
 }

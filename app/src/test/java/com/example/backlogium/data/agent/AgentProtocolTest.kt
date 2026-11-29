@@ -179,6 +179,63 @@ class AgentProtocolTest {
         }
     }
 
+    @Test
+    fun launchSignsTheExactBodyAndNeverResendsAfterPossibleDelivery() = runTest {
+        tlsServer().use { server ->
+            val verified = protocol.verify(server.address())
+            val pairing = SavedDesktopPairing(
+                "test", verified.fingerprint, "Test PC", server.address().authority, "00".repeat(32),
+            )
+            val cases = listOf(
+                Triple(202, """{"status":"accepted"}""", LaunchResponse.Accepted),
+                Triple(409, """{"status":"refused","reason":"not_installed"}""", LaunchResponse.Refused.NOT_INSTALLED),
+                Triple(400, """{"status":"refused","reason":"invalid_request"}""", LaunchResponse.Refused.INVALID_REQUEST),
+                Triple(503, """{"status":"refused","reason":"installation_unavailable"}""", LaunchResponse.Refused.INSTALLATION_UNAVAILABLE),
+                Triple(503, """{"status":"refused","reason":"invocation_failed"}""", LaunchResponse.Refused.INVOCATION_FAILED),
+                Triple(503, """{"status":"refused","reason":"nonce_persistence_failed"}""", LaunchResponse.Refused.NONCE_PERSISTENCE_FAILED),
+                Triple(404, "", LaunchResponse.RouteAbsent),
+            )
+            for ((code, response, outcome) in cases) {
+                server.enqueue(MockResponse().setResponseCode(code).setBody(response).setHeader("Retry-After", 0))
+                assertEquals(outcome, protocol.launch(pairing, server.address(), 0xFFFF_FFFFL))
+                val sent = server.takeRequest()
+                val bytes = sent.body.readByteArray()
+                assertEquals("POST", sent.method)
+                assertEquals("/v1/launch", sent.path)
+                assertEquals("""{"appId":4294967295}""", bytes.decodeToString())
+                assertEquals(
+                    signAgentRequest(
+                        ByteArray(32), "POST", "/v1/launch", bytes,
+                        requireNotNull(sent.getHeader("X-Backlogium-Timestamp")),
+                        requireNotNull(sent.getHeader("X-Backlogium-Nonce")),
+                    ),
+                    sent.getHeader("X-Backlogium-Signature"),
+                )
+            }
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+            server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", "/wrong"))
+            server.enqueue(MockResponse().setResponseCode(202).setBody("""{"status":"refused"}"""))
+            repeat(3) {
+                val e = runCatching { protocol.launch(pairing, server.address(), 42) }.exceptionOrNull()
+                assertEquals(AgentFailure.LAUNCH_OUTCOME_UNKNOWN, (e as AgentException).failure)
+                assertEquals("/v1/launch", server.takeRequest().path)
+            }
+            assertEquals(cases.size + 3, server.requestCount)
+        }
+    }
+
+    @Test
+    fun launchRejectsAnUnpinnedDesktopBeforeSending() = runTest {
+        tlsServer().use { server ->
+            val pairing = SavedDesktopPairing(
+                "test", "aa".repeat(32), "Test PC", server.address().authority, "00".repeat(32),
+            )
+            val e = runCatching { protocol.launch(pairing, server.address(), 42) }.exceptionOrNull()
+            assertEquals(AgentFailure.UNVERIFIED, (e as AgentException).failure)
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     private fun tlsServer(): MockWebServer {
         val certificate = HeldCertificate.Builder().commonName("Test Desktop").build()
         val tls = HandshakeCertificates.Builder().heldCertificate(certificate).build()

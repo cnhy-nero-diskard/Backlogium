@@ -13,6 +13,8 @@ import (
 	"time"
 	"unsafe"
 
+	"backlogium/agent/internal/steam"
+
 	"fyne.io/systray"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -29,6 +31,14 @@ func (Windows) StateDir() (string, error) {
 }
 
 func (Windows) MachineName() (string, error) { return os.Hostname() }
+
+func (w Windows) Launch(appID uint32) steam.LaunchRefusal {
+	path, err := w.SteamPath()
+	if err != nil {
+		return steam.InstallationUnavailable
+	}
+	return steam.Launch(path, appID)
+}
 
 func (Windows) SteamPath() (string, error) {
 	for _, registryEntry := range []struct {

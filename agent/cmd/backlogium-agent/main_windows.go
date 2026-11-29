@@ -79,7 +79,7 @@ func serve(desktop host.Host) error {
 	server := &http.Server{
 		Handler: protocol.Handler{
 			Identity: protocol.Identity{ID: id, Name: name, Version: 1},
-			Pairing:  state, Installed: scan, Log: logger,
+			Pairing:  state, Installed: scan, Launch: desktop.Launch, Log: logger,
 		},
 		ErrorLog:          log.New(io.Discard, "", 0),
 		ReadHeaderTimeout: 5 * time.Second,

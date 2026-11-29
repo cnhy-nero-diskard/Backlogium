@@ -50,8 +50,9 @@ before scaffolding a new change.
 
 The three builds are independent. Keep `agent/` out of both the Gradle and functions build graphs.
 
-The desktop agent is read-only by design. Its LAN API reports its identity and Steam
-installations, and pairing updates its local credentials. Any command verb is a separate design decision.
+The desktop agent's LAN API reports its identity and Steam installations. Pairing updates
+the agent's local credentials. The sole desktop command launches a fully installed Steam
+application after a fresh, complete installation scan.
 
 `tools/` holds dependency-free repository scripts, including the Node 22 HLTB dataset
 validator and merger. It has no install step and runs independently of all three builds.

@@ -1,6 +1,9 @@
 # Backlogium Desktop Agent
 
-The Windows tray agent reports Steam installations to Backlogium on the local network.
+The Windows tray agent reports Steam installations and accepts launch requests from a paired
+phone on the local network. A fresh, complete Steam scan must confirm the AppID is fully installed
+before the agent runs the registry-resolved `steam.exe` with `-applaunch` and that AppID.
+Pairing changes the agent's credentials. Reporting reads Steam's installation records.
 See the [desktop setup guide](../docs/desktop-agent-setup.md) for the full Windows and Android walkthrough.
 
 ## Build and first run
@@ -24,9 +27,9 @@ See the [desktop setup guide](../docs/desktop-agent-setup.md) for the full Windo
 5. Use **Start with Windows** in the tray to add or remove the current user's Startup shortcut.
    The shortcut points to the executable's current location. Recreate it after moving the file.
 
-Startup, Steam scan, and connection diagnostics are written to
-`%LOCALAPPDATA%\BacklogiumAgent\agent.log`. Pairing codes, shared secrets, and authentication
-headers are excluded. Keep the other files in that directory private, including the agent's
+Startup, Steam scan, connection, and authenticated launch decisions are written to
+`%LOCALAPPDATA%\BacklogiumAgent\agent.log`. Launch entries include the validated AppID and outcome.
+Keep the other files in that directory private, including the agent's
 certificate key and pairing state.
 
 SteamOS support is an open decision. Its immutable root filesystem and system updates require
