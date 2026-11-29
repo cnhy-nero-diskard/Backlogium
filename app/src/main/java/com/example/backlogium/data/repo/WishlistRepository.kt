@@ -365,11 +365,14 @@ class WishlistRepository @Inject constructor(
     private fun nextPriceExpiryAt(join: WishlistJoin, now: Long): Long? {
         val owned = join.ownedAppIds.toHashSet()
         return join.observations.asSequence()
-            .filter {
-                it.appId !in owned && it.storefrontPolicy == join.storefrontPolicy &&
-                    !it.formatted.isNullOrBlank()
+            .filter { it.appId !in owned && it.storefrontPolicy == join.storefrontPolicy }
+            .mapNotNull {
+                if (it.formatted.isNullOrBlank()) {
+                    (it.observedAt + FRESHNESS_WINDOW_MILLIS + 1).takeIf { expiryAt -> expiryAt > now }
+                } else {
+                    it.nextPriceChangeAt(now)
+                }
             }
-            .mapNotNull { it.nextPriceChangeAt(now) }
             .minOrNull()
     }
 

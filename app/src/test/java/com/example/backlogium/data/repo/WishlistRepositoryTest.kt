@@ -541,6 +541,24 @@ class WishlistRepositoryTest {
         )
     }
 
+    @Test fun anUnavailablePriceExpiresWhileTheSectionIsOpen_withoutNetworkOrDatabaseChanges() = runTest {
+        val observedAt = NOW
+        db.wishlistDao().upsertItems(listOf(item(appId = 1)))
+        db.wishlistDao().insertObservations(listOf(noPrice(appId = 1, at = observedAt)))
+        val priceApi = FakePriceApi { _, _ -> error("An expiry must not trigger a price request") }
+
+        val states = repository(time = VirtualTime(this), priceApi = priceApi).wishlist
+            .distinctUntilChanged()
+            .take(2)
+            .toList()
+
+        assertEquals(WishlistPrice.Unavailable(observedAt), states[0].single().price)
+        assertEquals(WishlistPrice.Unavailable(observedAt, current = false), states[1].single().price)
+        assertEquals(WishlistRepository.FRESHNESS_WINDOW_MILLIS + 1, testScheduler.currentTime)
+        assertEquals(emptyList<Pair<String, String?>>(), priceApi.requests)
+        assertEquals(1, observationCount())
+    }
+
     @Test fun aPriceMovesToTheRetainedSortGroupAfterTheInclusiveSixHourBoundary() = runTest {
         val window = WishlistRepository.FRESHNESS_WINDOW_MILLIS
         db.wishlistDao().upsertItems(listOf(item(appId = 1), item(appId = 2), item(appId = 3)))
