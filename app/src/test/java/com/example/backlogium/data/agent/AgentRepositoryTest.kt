@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class AgentRepositoryTest {
@@ -36,6 +37,25 @@ class AgentRepositoryTest {
         f.repository.refresh()
         assertEquals(initial!!.copy(confirmedAt = 200, games = emptyMap()), f.reports.saved)
         assertEquals(f.reports.saved, f.repository.state.value.report)
+    }
+
+    @Test
+    fun authenticationFailureCanRecoverWithoutPairingAgain() = runTest {
+        val f = Fixture()
+        f.pairAndRefresh()
+        val pairing = f.pairings.saved
+        val report = f.reports.saved
+
+        f.transport.helloFailure = AgentFailure.AUTHENTICATION_FAILED
+        f.repository.refresh()
+        assertEquals(AgentConnection.AUTHENTICATION_FAILED, f.repository.state.value.connection)
+        assertSame(pairing, f.pairings.saved)
+        assertEquals(report, f.reports.saved)
+
+        f.transport.helloFailure = null
+        f.repository.refresh()
+        assertEquals(AgentConnection.CONNECTED, f.repository.state.value.connection)
+        assertSame(pairing, f.pairings.saved)
     }
 
     @Test

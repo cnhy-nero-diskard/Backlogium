@@ -28,6 +28,7 @@ import javax.net.ssl.X509TrustManager
 
 internal class AgentProtocol @Inject constructor(private val json: Json) : AgentTransport {
     private val random = SecureRandom()
+    internal var nowMillis: () -> Long = System::currentTimeMillis
     private val client = OkHttpClient.Builder()
         .proxy(Proxy.NO_PROXY)
         .followRedirects(false)
@@ -91,7 +92,7 @@ internal class AgentProtocol @Inject constructor(private val json: Json) : Agent
         address: AgentAddress,
         path: String,
     ): T {
-        val timestamp = (System.currentTimeMillis() / 1_000L).toString()
+        val timestamp = (nowMillis() / 1_000L).toString()
         val nonce = ByteArray(16).also(random::nextBytes).toHexString()
         val signingKey = pairing.secret.hexToByteArray()
         val request = Request.Builder().url(address.url(path))
@@ -99,7 +100,7 @@ internal class AgentProtocol @Inject constructor(private val json: Json) : Agent
             .header("X-Backlogium-Nonce", nonce)
             .header("X-Backlogium-Signature", signAgentRequest(signingKey, "GET", path, byteArrayOf(), timestamp, nonce))
             .build()
-        return execute(pairing.fingerprint, request, AgentFailure.ACCESS_REVOKED)
+        return execute(pairing.fingerprint, request, AgentFailure.AUTHENTICATION_FAILED)
     }
 
     private suspend inline fun <reified T> execute(

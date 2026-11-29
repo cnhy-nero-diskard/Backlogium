@@ -1066,7 +1066,7 @@
     <string name="desktop_unreachable">Can\'t reach this PC</string>
     <string name="desktop_unverified">Couldn\'t verify this PC.</string>
     <string name="desktop_pin_rejected">That code didn\'t work. Check it or choose Pair phone again on your PC.</string>
-    <string name="desktop_access_revoked">Unpair this PC, then pair it again to check your installed games.</string>
+    <string name="desktop_authentication_failed">Couldn\'t authenticate this PC. Check both clocks and try again; if pairing was revoked, unpair and pair again.</string>
     <string name="desktop_report_unavailable">Couldn\'t check which games are installed. Try again.</string>
     <string name="desktop_pairing_failed">Couldn\'t pair this PC. Try again.</string>
     <string name="desktop_discovery_failed">Couldn\'t find desktops. Enter the address shown in the tray.</string>

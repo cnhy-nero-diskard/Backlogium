@@ -11,6 +11,7 @@ import (
 const installedGame = `"AppState" {
 	"appid" "42"
 	"SizeOnDisk" "123456"
+	"StateFlags" "4"
 	"InstallDir" "A \"quoted\" title"
 }`
 
@@ -24,9 +25,27 @@ func TestScan(t *testing.T) {
 		{"malformed manifest", func(t *testing.T, primary string) {
 			writeFixture(t, primary, "appmanifest_42.acf", `"AppState" { "appid" "42"`)
 		}, nil},
+		{"missing state flags", func(t *testing.T, primary string) {
+			writeFixture(t, primary, "appmanifest_42.acf", `"AppState" { "appid" "42" "SizeOnDisk" "0" }`)
+		}, nil},
+		{"invalid state flags", func(t *testing.T, primary string) {
+			writeFixture(t, primary, "appmanifest_42.acf", `"AppState" { "appid" "42" "SizeOnDisk" "0" "StateFlags" "unknown" }`)
+		}, nil},
 		{"mismatched manifest", func(t *testing.T, primary string) {
 			writeFixture(t, primary, "appmanifest_43.acf", installedGame)
 		}, nil},
+		{"fresh download is not installed", func(t *testing.T, primary string) {
+			writeFixture(t, primary, "appmanifest_42.acf", `"AppState" { "appid" "42" "SizeOnDisk" "0" "StateFlags" "1026" }`)
+		}, []Installed{}},
+		{"paused download is not installed", func(t *testing.T, primary string) {
+			writeFixture(t, primary, "appmanifest_42.acf", `"AppState" { "appid" "42" "SizeOnDisk" "0" "StateFlags" "514" }`)
+		}, []Installed{}},
+		{"uninstalled record is not installed", func(t *testing.T, primary string) {
+			writeFixture(t, primary, "appmanifest_42.acf", `"AppState" { "appid" "42" "SizeOnDisk" "0" "StateFlags" "1" }`)
+		}, []Installed{}},
+		{"fully installed during update remains installed", func(t *testing.T, primary string) {
+			writeFixture(t, primary, "appmanifest_42.acf", `"AppState" { "appid" "42" "SizeOnDisk" "123456" "StateFlags" "1030" }`)
+		}, []Installed{{42, 123456}}},
 		{"unknown library shape", func(t *testing.T, primary string) {
 			writeFixture(t, primary, "libraryfolders.vdf", `"libraryfolders" { "volumes" {} }`)
 		}, nil},
@@ -36,7 +55,7 @@ func TestScan(t *testing.T) {
 		}, nil},
 		{"multiple libraries", func(t *testing.T, primary string) {
 			secondary := t.TempDir()
-			writeFixture(t, primary, "appmanifest_7.acf", `"AppState" { "appid" "7" "SizeOnDisk" "0" }`)
+			writeFixture(t, primary, "appmanifest_7.acf", `"AppState" { "appid" "7" "SizeOnDisk" "0" "StateFlags" "4" }`)
 			writeFixture(t, secondary, "appmanifest_42.acf", installedGame)
 			writeFixture(t, primary, "libraryfolders.vdf", fmt.Sprintf(`"LibraryFolders" { "TimeNextStatsReport" "0" "1" %q }`, secondary))
 		}, []Installed{{7, 0}, {42, 123456}}},
@@ -55,6 +74,22 @@ func TestScan(t *testing.T) {
 				t.Fatalf("Scan = %v, %v, want %v", got, err, test.want)
 			}
 		})
+	}
+}
+
+func TestScanDropsRemovedManifest(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "libraryfolders.vdf", fmt.Sprintf(`"libraryfolders" { "0" { "path" %q "apps" {} } }`, root))
+	writeFixture(t, root, "appmanifest_42.acf", installedGame)
+
+	if got, err := Scan(root); err != nil || !slices.Equal(got, []Installed{{42, 123456}}) {
+		t.Fatalf("Scan before removal = %v, %v", got, err)
+	}
+	if err := os.Remove(filepath.Join(root, "steamapps", "appmanifest_42.acf")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Scan(root); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("Scan after removal = %v, %v, want an empty complete snapshot", got, err)
 	}
 }
 

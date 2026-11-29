@@ -88,6 +88,7 @@ internal abstract class MainScreenshotTestBase {
         val root = composeRule.onRoot()
         if (kind in setOf(
                 MainFixtureKind.LIBRARY_POPULATED,
+                MainFixtureKind.LIBRARY_READY_TO_PLAY,
                 MainFixtureKind.LIBRARY_SELECTION,
                 MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT,
                 MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT,

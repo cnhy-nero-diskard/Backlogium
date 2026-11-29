@@ -552,6 +552,8 @@ private fun HeaderArt(headerUrl: String, fallbackUrls: List<String>, onCoverReso
 private fun DesktopInstallationLine(installation: DesktopInstallationUi) {
     val size = installation.sizeBytes
     val date = UiFormat.dateTime(installation.confirmedAt)
+        .replace(" AM", "\u00a0AM")
+        .replace(" PM", "\u00a0PM")
     val status = if (size == null) R.string.desktop_game_not_installed else R.string.desktop_game_installed
     Column(
         modifier = Modifier.padding(bottom = 8.dp),

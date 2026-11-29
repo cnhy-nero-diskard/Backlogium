@@ -2,13 +2,16 @@ package com.example.backlogium.data.agent
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class AgentProtocolTest {
     private val protocol = AgentProtocol(Json)
@@ -64,6 +67,63 @@ class AgentProtocolTest {
             server.enqueue(MockResponse().setResponseCode(503))
             val error = runCatching { protocol.installed(pairing, server.address()) }.exceptionOrNull()
             assertEquals(AgentFailure.REPORT_UNAVAILABLE, (error as AgentException).failure)
+        }
+    }
+
+    @Test
+    fun clockSkewIsRejectedAndRecoversWithTheSamePairing() = runTest {
+        val secret = ByteArray(32)
+        val protocol = AgentProtocol(Json)
+        var clientNow = System.currentTimeMillis() - 180_000L
+        protocol.nowMillis = { clientNow }
+
+        tlsServer().use { server ->
+            val verified = protocol.verify(server.address())
+            val pairing = SavedDesktopPairing(
+                "test", verified.fingerprint, "Test PC", server.address().authority, "00".repeat(32),
+            )
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val timestamp = request.getHeader("X-Backlogium-Timestamp")
+                        ?: return MockResponse().setResponseCode(401)
+                    val nonce = request.getHeader("X-Backlogium-Nonce")
+                        ?: return MockResponse().setResponseCode(401)
+                    val signature = request.getHeader("X-Backlogium-Signature")
+                        ?: return MockResponse().setResponseCode(401)
+                    if (signature != signAgentRequest(
+                            secret,
+                            requireNotNull(request.method),
+                            requireNotNull(request.path),
+                            byteArrayOf(),
+                            timestamp,
+                            nonce,
+                        ) || abs(timestamp.toLong() - System.currentTimeMillis() / 1_000L) > 120
+                    ) {
+                        return MockResponse().setResponseCode(401).setBody("authentication required")
+                    }
+                    return MockResponse().setBody("""{"installed":[]}""")
+                }
+            }
+
+            val staleFailure = runCatching { protocol.installed(pairing, server.address()) }.exceptionOrNull()
+            assertEquals(AgentFailure.AUTHENTICATION_FAILED, (staleFailure as AgentException).failure)
+            val staleRequest = server.takeRequest()
+            assertEquals(
+                signAgentRequest(
+                    secret,
+                    "GET",
+                    "/v1/installed",
+                    byteArrayOf(),
+                    requireNotNull(staleRequest.getHeader("X-Backlogium-Timestamp")),
+                    requireNotNull(staleRequest.getHeader("X-Backlogium-Nonce")),
+                ),
+                staleRequest.getHeader("X-Backlogium-Signature"),
+            )
+
+            clientNow = System.currentTimeMillis()
+            assertTrue(protocol.installed(pairing, server.address()).isEmpty())
+            server.takeRequest()
+            assertEquals("00".repeat(32), pairing.secret)
         }
     }
 

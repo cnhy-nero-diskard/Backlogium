@@ -2,10 +2,12 @@ package com.example.backlogium.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -162,7 +164,7 @@ internal class DesktopAgentSettingsViewModel @Inject constructor(
                     AgentFailure.UNREACHABLE -> R.string.desktop_unreachable
                     AgentFailure.UNVERIFIED -> R.string.desktop_unverified
                     AgentFailure.PIN_REJECTED -> R.string.desktop_pin_rejected
-                    AgentFailure.ACCESS_REVOKED -> R.string.desktop_access_revoked
+                    AgentFailure.AUTHENTICATION_FAILED -> R.string.desktop_authentication_failed
                     AgentFailure.REPORT_UNAVAILABLE -> R.string.desktop_pairing_failed
                 }
                 mutablePairingUi.update { it.copy(error = message) }
@@ -175,6 +177,7 @@ internal class DesktopAgentSettingsViewModel @Inject constructor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hiltViewModel()) {
     val state by viewModel.desktop.collectAsStateWithLifecycle()
@@ -262,7 +265,7 @@ internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hil
                         AgentConnection.UNCHECKED -> R.string.desktop_connection_unchecked
                         AgentConnection.UNREACHABLE -> R.string.desktop_unreachable
                         AgentConnection.UNVERIFIED -> R.string.desktop_unverified
-                        AgentConnection.ACCESS_REVOKED -> R.string.desktop_access_revoked
+                        AgentConnection.AUTHENTICATION_FAILED -> R.string.desktop_authentication_failed
                         AgentConnection.REPORT_UNAVAILABLE -> R.string.desktop_report_unavailable
                     }),
                     style = MaterialTheme.typography.bodyMedium,

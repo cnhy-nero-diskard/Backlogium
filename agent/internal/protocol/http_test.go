@@ -88,6 +88,7 @@ func TestHTTPSPairingAndReports(t *testing.T) {
 	assert("POST", installed, "", true, now, nonce(1), 404)
 	assert("GET", "/v1/unknown", "", true, now, nonce(1), 404)
 	assert("GET", installed, "", true, stale, nonce(1), 401)
+	// Correcting the phone clock restores access with the same paired secret.
 	assert("GET", installed, "", true, now, nonce(1), 200)
 	assert("GET", installed, "", true, now, nonce(1), 401)
 

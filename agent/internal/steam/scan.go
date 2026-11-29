@@ -14,6 +14,11 @@ type Installed struct {
 	SizeBytes int64  `json:"sizeBytes"`
 }
 
+const (
+	stateUninstalled    = 1 << 0
+	stateFullyInstalled = 1 << 2
+)
+
 // Scan returns a complete snapshot or an error. The empty snapshot encodes as [].
 func Scan(steamPath string) ([]Installed, error) {
 	roots, err := libraries(steamPath)
@@ -32,9 +37,12 @@ func Scan(steamPath string) ([]Installed, error) {
 			if !strings.HasPrefix(name, "appmanifest_") || !strings.HasSuffix(name, ".acf") {
 				continue
 			}
-			game, err := manifest(filepath.Join(steamapps, file.Name()), name)
+			game, fullyInstalled, err := manifest(filepath.Join(steamapps, file.Name()), name)
 			if err != nil {
 				return nil, err
+			}
+			if !fullyInstalled {
+				continue
 			}
 			if previous, found := games[game.AppID]; !found || game.SizeBytes > previous.SizeBytes {
 				games[game.AppID] = game
@@ -91,20 +99,26 @@ func libraries(steamPath string) ([]string, error) {
 	return roots, nil
 }
 
-func manifest(path, name string) (Installed, error) {
+func manifest(path, name string) (Installed, bool, error) {
 	root, err := readVDF(path)
 	if err != nil {
-		return Installed{}, err
+		return Installed{}, false, err
 	}
 	appID, idErr := root.value("appid")
 	size, sizeErr := root.value("SizeOnDisk")
+	state, stateErr := root.value("StateFlags")
 	id, idParseErr := strconv.ParseUint(appID, 10, 32)
 	filenameID := strings.TrimSuffix(strings.TrimPrefix(name, "appmanifest_"), ".acf")
 	expectedID, filenameErr := strconv.ParseUint(filenameID, 10, 32)
 	bytes, bytesErr := strconv.ParseInt(size, 10, 64)
+	flags, flagsErr := strconv.ParseUint(state, 10, 32)
 	if !strings.EqualFold(root.key, "AppState") || idErr != nil || sizeErr != nil ||
-		idParseErr != nil || filenameErr != nil || id == 0 || id != expectedID || bytesErr != nil || bytes < 0 {
-		return Installed{}, fmt.Errorf("%s: invalid installation record", path)
+		stateErr != nil || idParseErr != nil || filenameErr != nil || id == 0 || id != expectedID ||
+		bytesErr != nil || bytes < 0 || flagsErr != nil {
+		return Installed{}, false, fmt.Errorf("%s: invalid installation record", path)
 	}
-	return Installed{AppID: uint32(id), SizeBytes: bytes}, nil
+	if flags&stateFullyInstalled == 0 || flags&stateUninstalled != 0 {
+		return Installed{}, false, nil
+	}
+	return Installed{AppID: uint32(id), SizeBytes: bytes}, true, nil
 }

@@ -133,7 +133,7 @@ class AgentRepository internal constructor(
             updateConnection(current, when (failure.failure) {
                 AgentFailure.UNREACHABLE -> AgentConnection.UNREACHABLE
                 AgentFailure.UNVERIFIED -> AgentConnection.UNVERIFIED
-                AgentFailure.ACCESS_REVOKED, AgentFailure.PIN_REJECTED -> AgentConnection.ACCESS_REVOKED
+                AgentFailure.AUTHENTICATION_FAILED, AgentFailure.PIN_REJECTED -> AgentConnection.AUTHENTICATION_FAILED
                 AgentFailure.REPORT_UNAVAILABLE -> AgentConnection.REPORT_UNAVAILABLE
             })
         } catch (failure: CancellationException) {
