@@ -47,6 +47,9 @@ sealed interface WishlistPriceUi {
     /** Steam answered and this app has no price. The app does not guess at why. */
     data object Unavailable : WishlistPriceUi
 
+    /** The dated no-price answer belongs to an earlier time or storefront policy. */
+    data class RetainedUnavailable(val observedAt: Long) : WishlistPriceUi
+
     /** Never successfully looked up. Distinct from "no price": nothing is claimed either way. */
     data object NeverObserved : WishlistPriceUi
 }
@@ -160,9 +163,9 @@ class WishlistViewModel internal constructor(
 }
 
 /**
- * The row model for one wanted game. Internal rather than private so the four price states can be
- * pinned by a test — they are the part of this screen most easily got wrong, and the one thing the
- * spec is explicit about is that none of them may read as an amount.
+ * The row model for one wanted game. Internal rather than private so its distinct price states can
+ * be pinned by a test — none of them may read as an amount or a current regional claim without
+ * evidence.
  */
 internal fun WishlistGame.toUi(priceGroup: WishlistPriceGroup? = null) = WishlistEntryUi(
     appId = appId,
@@ -180,6 +183,10 @@ internal fun WishlistPrice.toUi(): WishlistPriceUi = when (this) {
         WishlistPriceUi.Retained(formatted, listFormatted, discountPercent, observedAt)
     }
 
-    is WishlistPrice.Unavailable -> WishlistPriceUi.Unavailable
+    is WishlistPrice.Unavailable -> if (current) {
+        WishlistPriceUi.Unavailable
+    } else {
+        WishlistPriceUi.RetainedUnavailable(observedAt)
+    }
     WishlistPrice.NeverObserved -> WishlistPriceUi.NeverObserved
 }

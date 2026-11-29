@@ -51,6 +51,12 @@ internal class FakeSettingsRepository : SettingsRepository {
         sort.value = sort.value.copy(libraryDirection = direction)
     }
 
+    private val wishlistCountry = MutableStateFlow<String?>(null)
+    override val wishlistStoreCountry: Flow<String?> = wishlistCountry
+    override suspend fun setWishlistStoreCountry(country: String) {
+        wishlistCountry.value = country
+    }
+
     override val libraryDensity: Flow<GameListDensity> = MutableStateFlow(GameListDensity.LIST)
     override suspend fun setLibraryDensity(density: GameListDensity) = Unit
     override val collectionDensity: Flow<GameListDensity> = MutableStateFlow(GameListDensity.LIST)

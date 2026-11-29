@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -451,10 +452,21 @@ private fun WishlistPrice(
         )
 
         WishlistPriceUi.Unavailable -> AbsentPrice("No price available", modifier)
+        is WishlistPriceUi.RetainedUnavailable -> AbsentPrice(
+            stringResource(R.string.wishlist_previous_unavailable, UiFormat.date(price.observedAt)),
+            modifier,
+        )
         WishlistPriceUi.NeverObserved -> AbsentPrice("Price not checked yet", modifier)
     }
 }
 
+// Keep AM/PM with the time on narrow cards, regardless of the locale data's space character.
+private val saleDayPeriodSpace = Regex("[ \u00a0\u202f](?=[AP]M$)")
+
+internal fun wishlistSaleEndDateTime(endsAt: Long): String =
+    UiFormat.dateTime(endsAt).replace(saleDayPeriodSpace, "\u202f")
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WishlistSaleFooter(
     price: WishlistPriceUi,
@@ -472,7 +484,7 @@ private fun WishlistSaleFooter(
     val deadlineLabel = if (countdown == null) {
         stringResource(R.string.wishlist_sale_end_unknown)
     } else {
-        stringResource(R.string.wishlist_sale_ends_at, UiFormat.dateTime(countdown.endsAt))
+        stringResource(R.string.wishlist_sale_ends_at, wishlistSaleEndDateTime(countdown.endsAt))
     }
     val style = MaterialTheme.typography.labelSmall
     val textAlign = if (compact) TextAlign.Center else TextAlign.Start

@@ -114,7 +114,41 @@ class MigrationTest {
         BacklogiumDatabase.MIGRATION_56_57,
         BacklogiumDatabase.MIGRATION_57_58,
         BacklogiumDatabase.MIGRATION_58_59,
+        BacklogiumDatabase.MIGRATION_59_60,
     )
+
+    @Test
+    fun v59ToV60PreservesWishlistHistoryAndLeavesLegacyPoliciesUnknown() {
+        val name = "wishlist-storefront-policy-${System.nanoTime()}"
+        try {
+            migrationTestHelper.createDatabase(name, 59).use { db ->
+                db.execSQL(
+                    "INSERT INTO wishlist_price_observations " +
+                        "(appId, observedAt, currency, finalMinorUnits, discountPercent, formatted, sale_endsAt) " +
+                        "VALUES (42, 100, 'PHP', 900, 50, 'P9.00', 200)",
+                )
+            }
+
+            migrationTestHelper.runMigrationsAndValidate(
+                name, 60, true, BacklogiumDatabase.MIGRATION_59_60,
+            ).use { db ->
+                db.query(
+                    "SELECT appId, observedAt, formatted, sale_endsAt, storefrontPolicy " +
+                        "FROM wishlist_price_observations",
+                ).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(42L, cursor.getLong(0))
+                    assertEquals(100L, cursor.getLong(1))
+                    assertEquals("P9.00", cursor.getString(2))
+                    assertEquals(200L, cursor.getLong(3))
+                    assertTrue(cursor.isNull(4))
+                    assertFalse(cursor.moveToNext())
+                }
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
 
     @Test
     fun v58ToV59KeepsDatedWishlistPricesWithoutInventingSaleDeadlines() {

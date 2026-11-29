@@ -131,7 +131,7 @@ import com.example.backlogium.data.local.entity.SyncRun
         PlaytimeRecoveryJournal::class,
         LocalTimingEvidence::class,
     ],
-    version = 59,
+    version = 60,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -204,6 +204,12 @@ abstract class BacklogiumDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE wishlist_price_observations ADD COLUMN sale_source TEXT")
                 db.execSQL("ALTER TABLE wishlist_price_observations ADD COLUMN sale_storefront TEXT")
                 db.execSQL("ALTER TABLE wishlist_price_observations ADD COLUMN sale_offerId TEXT")
+            }
+        }
+
+        val MIGRATION_59_60 = object : Migration(59, 60) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE wishlist_price_observations ADD COLUMN storefrontPolicy TEXT")
             }
         }
 

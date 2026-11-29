@@ -109,7 +109,7 @@ class WishlistSortUiTest {
                     price(1, 900, NOW),
                     price(2, 800, NOW).copy(discountPercent = 80, listFormatted = "USD 40.00"),
                     price(3, 500, RETAINED_AT, formatted = "1.234.567,89 US$"),
-                    WishlistPriceObservation(appId = 5, observedAt = NOW),
+                    WishlistPriceObservation(appId = 5, observedAt = NOW, storefrontPolicy = "AUTO"),
                 ),
             )
         }
@@ -240,7 +240,7 @@ class WishlistSortUiTest {
             compose.onNodeWithText("Wishlisted", ignoreCase = true).assertDoesNotExist()
             compose.onNodeWithText("Seen ${UiFormat.date(NOW)}").assertDoesNotExist()
             val layouts = mutableListOf<TextLayoutResult>()
-            val endLabel = "Ends ${UiFormat.dateTime(endsAt)}"
+            val endLabel = "Ends ${wishlistSaleEndDateTime(endsAt)}"
             compose.onNodeWithText(endLabel, useUnmergedTree = true)
                 .assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -356,6 +356,7 @@ class WishlistSortUiTest {
         currency = "USD",
         finalMinorUnits = amount,
         formatted = formatted,
+        storefrontPolicy = "AUTO",
     )
 
     private companion object {

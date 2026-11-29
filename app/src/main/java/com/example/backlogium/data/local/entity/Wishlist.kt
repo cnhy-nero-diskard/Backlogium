@@ -66,5 +66,7 @@ data class WishlistPriceObservation(
     val listFormatted: String? = null,
     /** Legacy zero defaults could mean the amount was absent from the response. */
     @ColumnInfo(defaultValue = "0") val explicitZero: Boolean = false,
+    /** Selected storefront policy (`AUTO` or a country code); null on observations predating it. */
+    val storefrontPolicy: String? = null,
     @Embedded(prefix = "sale_") val saleDeadline: WishlistSaleDeadline? = null,
 )

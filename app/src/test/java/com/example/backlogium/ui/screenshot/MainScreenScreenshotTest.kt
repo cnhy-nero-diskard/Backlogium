@@ -6,7 +6,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
-import com.example.backlogium.ui.util.UiFormat
+import com.example.backlogium.ui.library.wishlistSaleEndDateTime
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,7 +59,7 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
             composeRule.onNodeWithText("1d 12h left").assertIsDisplayed()
             composeRule.onNodeWithText("Sale end unknown").assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
-            composeRule.onNodeWithText("Ends ${UiFormat.dateTime(WISHLIST_FIXTURE_SALE_END)}", useUnmergedTree = true)
+            composeRule.onNodeWithText("Ends ${wishlistSaleEndDateTime(WISHLIST_FIXTURE_SALE_END)}", useUnmergedTree = true)
                 .assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse(layouts.single().hasVisualOverflow)
@@ -192,7 +192,7 @@ internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
             composeRule.onNodeWithText("Current prices — USD").assertIsDisplayed()
             composeRule.onNodeWithText("Previously observed prices — USD").assertIsDisplayed()
             composeRule.onNodeWithText("Not comparable").assertIsDisplayed()
-            composeRule.onNodeWithText("Ends ${UiFormat.dateTime(WISHLIST_FIXTURE_SALE_END)}").assertIsDisplayed()
+            composeRule.onNodeWithText("Ends ${wishlistSaleEndDateTime(WISHLIST_FIXTURE_SALE_END)}").assertIsDisplayed()
             composeRule.onNodeWithText("23h left").assertIsDisplayed()
             composeRule.onNodeWithText("1d 12h left").assertIsDisplayed()
             composeRule.onNodeWithText("Sale end unknown").assertIsDisplayed()
