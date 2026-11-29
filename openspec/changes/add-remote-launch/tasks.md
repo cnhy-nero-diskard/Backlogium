@@ -31,6 +31,6 @@
 
 - [x] 5.1 Run `go build ./...`, `go test -race ./...`, `go vet ./...`, and `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...` in `agent/`.
 - [x] 5.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug`.
-- [ ] 5.3 On Windows and Android with Live Monitor off, launch a fully installed game and verify request acknowledgement followed by account-scoped Steam presence. Verify the host gate still refuses a game removed after the phone's check and a non-Steam shortcut.
-- [ ] 5.4 Verify an already-paired older agent still reports installations and offers the update message. Upgrade it in place and verify launch becomes available without pairing again.
+- [x] 5.3 On Windows and Android with Live Monitor off, launch a fully installed game and verify request acknowledgement followed by account-scoped Steam presence. Verify the host gate still refuses a game removed after the phone's check and a non-Steam shortcut.
+- [x] 5.4 Verify an already-paired older agent still reports installations and offers the update message. Upgrade it in place and verify launch becomes available without pairing again.
 - [ ] 5.5 Exercise an acknowledged invocation that never produces matching presence, then launch on a LAN without internet. Verify distinct messages in both cases and verify that sleeping and waking the PC never replays a request.
