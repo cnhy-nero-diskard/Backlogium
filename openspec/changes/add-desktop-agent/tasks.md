@@ -64,4 +64,4 @@ session. If SSH is unavailable, transfer the executable and logs manually.
 - [ ] 7.6 Manually verify the unreachable path: sleep the desktop, confirm installed state remains visible and dated, and that no failure alerts recur
 - [ ] 7.7 Verify manual entry when multicast is unavailable and direct connectivity is allowed. Confirm a blocked direct connection is shown as unreachable.
 - [ ] 7.8 Unpair while the desktop is offline. Verify that pairing controls remain available in Settings and the app's non-agent features work without a network.
-- [ ] 7.9 On the Windows PC, verify that Steam is found and installed games are reported, that the tray and Startup shortcut work in the signed-in session, and that the local diagnostics can be collected
+- [x] 7.9 On the Windows PC, verify that Steam is found and installed games are reported, that the tray and Startup shortcut work in the signed-in session, and that the local diagnostics can be collected
