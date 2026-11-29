@@ -1,7 +1,7 @@
 ## 1. Agent skeleton
 
-- [ ] 1.1 Create `agent/` with `go.mod`, `cmd/backlogium-agent/main.go`, and a `.gitignore` for build output; confirm Gradle is unaffected by running `./gradlew assembleDebug`
-- [ ] 1.2 Add `agent/README.md` covering build, first run, autostart, the Windows Firewall prompt on the Private profile, and the SmartScreen warning for an unsigned binary — firewall first, since it is the most likely cause of "it does not appear"
+- [x] 1.1 Create `agent/` with `go.mod`, `cmd/backlogium-agent/main.go`, and a `.gitignore` for build output; confirm Gradle is unaffected by running `./gradlew assembleDebug`
+- [x] 1.2 Add `agent/README.md` covering build, first run, autostart, the Windows Firewall prompt on the Private profile, and the SmartScreen warning for an unsigned binary — firewall first, since it is the most likely cause of "it does not appear"
 - [ ] 1.3 Define a `Host` interface for every OS-specific concern (locating Steam, path conventions, autostart, tray) with a Windows implementation, so no OS assumption reaches the protocol layer
 - [ ] 1.4 Add a tray icon exposing the agent's status, its address, local pairing and revocation controls, and quit
 - [ ] 1.5 Add autostart via a Startup-folder shortcut, installable and removable from the tray
@@ -46,7 +46,7 @@
 
 - [ ] 6.1 Add the third row to `CLAUDE.md`'s build table (`agent/`, Go, `go build`) and state that it is independent of both existing build systems
 - [ ] 6.2 Record in `CLAUDE.md` that the agent is read-only by design and that a command verb is a separate, later decision
-- [ ] 6.3 Note in `agent/README.md` that SteamOS is an open decision, and what would differ — immutable rootfs, persistence across system updates, autostart mechanism
+- [x] 6.3 Note in `agent/README.md` that SteamOS is an open decision, and what would differ — immutable rootfs, persistence across system updates, autostart mechanism
 
 ## 7. Verification
 
