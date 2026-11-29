@@ -75,6 +75,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.SubcomposeAsyncImage
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.AchievementRefreshOutcome
@@ -132,6 +135,12 @@ fun GameDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val detailAppId = appId ?: viewModel.appId
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle, state.dismissed) {
+        if (!state.dismissed) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.refreshDesktopWhileVisible()
+        }
+    }
     val visitToken = rememberSaveable(detailAppId) { java.util.UUID.randomUUID().toString() }
     val favoriteViewModel: GameFavoriteViewModel = hiltViewModel(key = "favorite-$detailAppId")
     val favoriteState by favoriteViewModel.state.collectAsStateWithLifecycle()

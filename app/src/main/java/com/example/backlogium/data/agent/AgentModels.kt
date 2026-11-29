@@ -36,7 +36,7 @@ data class DesktopCandidate(val address: AgentAddress, val advertisedId: String,
 
 class VerifiedDesktop internal constructor(val address: AgentAddress, val fingerprint: String)
 
-data class PairedDesktop(val name: String, val address: AgentAddress)
+data class PairedDesktop(val name: String, val address: AgentAddress, val pairingId: String)
 
 data class InstalledReport(val pairingId: String, val confirmedAt: Long, val games: Map<Long, Long>)
 
@@ -55,6 +55,47 @@ data class DesktopAgentState(
     val connection: AgentConnection = AgentConnection.UNCHECKED,
     val report: InstalledReport? = null,
     val pairingLoaded: Boolean = false,
+    val supportsLaunch: Boolean? = null,
+    val checkedAtElapsed: Long? = null,
+    val attempts: Map<Long, LaunchAttempt> = emptyMap(),
+) {
+    internal fun launchAvailability(appId: Long, elapsed: Long): LaunchAvailability = when {
+        connection == AgentConnection.UNREACHABLE -> LaunchAvailability.UNREACHABLE
+        connection == AgentConnection.UNVERIFIED -> LaunchAvailability.UNVERIFIED
+        connection == AgentConnection.AUTHENTICATION_FAILED -> LaunchAvailability.AUTHENTICATION_FAILED
+        connection == AgentConnection.REPORT_UNAVAILABLE -> LaunchAvailability.REPORT_UNAVAILABLE
+        supportsLaunch == false -> LaunchAvailability.UPDATE_REQUIRED
+        supportsLaunch == true && checkedAtElapsed != null &&
+            elapsed - checkedAtElapsed in 0 until LAUNCH_FRESHNESS_MILLIS && report != null ->
+            if (appId in report.games) LaunchAvailability.READY else LaunchAvailability.NOT_INSTALLED
+        connection == AgentConnection.CHECKING -> LaunchAvailability.CHECKING
+        else -> LaunchAvailability.UNCHECKED
+    }
+}
+
+internal const val LAUNCH_FRESHNESS_MILLIS = 45_000L
+
+enum class LaunchAvailability {
+    READY, NOT_INSTALLED, UNCHECKED, CHECKING, REPORT_UNAVAILABLE,
+    UNREACHABLE, UNVERIFIED, AUTHENTICATION_FAILED, UPDATE_REQUIRED,
+}
+
+enum class LaunchPresence { MATCH, NO_MATCH, NO_INTERNET, UNAVAILABLE }
+
+sealed interface LaunchAttempt {
+    data object Sending : LaunchAttempt
+    data class Acknowledged(val presence: LaunchPresence? = null) : LaunchAttempt
+    data class Refused(val reason: LaunchResponse.Refused) : LaunchAttempt
+    data object Unknown : LaunchAttempt
+
+    val active: Boolean
+        get() = this == Sending || this is Acknowledged && presence == null
+}
+
+data class DesktopLaunchState(
+    val pairingId: String,
+    val availability: LaunchAvailability,
+    val attempt: LaunchAttempt? = null,
 )
 
 enum class AgentFailure {

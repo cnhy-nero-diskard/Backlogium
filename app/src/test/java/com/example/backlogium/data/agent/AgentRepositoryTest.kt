@@ -19,6 +19,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -266,12 +267,156 @@ class AgentRepositoryTest {
         assertEquals(AgentConnection.UNCHECKED, f.repository.state.value.connection)
     }
 
+    @Test
+    fun savedAndFailedReportsStayDatedAndOnlyFreshAuthenticatedReportsPermitLaunch() = runTest {
+        val f = Fixture(this)
+        val savedId = "saved-pairing"
+        f.pairings.saved = SavedDesktopPairing(savedId, "a".repeat(64), "Test PC", "192.0.2.1:46827", "b".repeat(64))
+        f.reports.saved = InstalledReport(savedId, 50, mapOf(42L to 1024L))
+        assertEquals(LaunchAvailability.UNCHECKED, f.availability())
+        f.repository.refresh()
+        assertEquals(LaunchAvailability.UPDATE_REQUIRED, f.availability())
+        f.transport.supportsLaunch = true
+        f.repository.refresh()
+        val report = f.repository.state.value.report
+        assertEquals(LaunchAvailability.READY, f.availability())
+        assertEquals(LaunchAvailability.NOT_INSTALLED, f.availability(99))
+        f.now -= 100 // A wall-clock edit cannot affect eligibility.
+        advanceTimeBy(45_000)
+        assertEquals(LaunchAvailability.UNCHECKED, f.availability())
+        assertEquals(report, f.repository.state.value.report)
+        f.repository.refresh()
+        f.transport.helloFailure = AgentFailure.UNVERIFIED
+        f.repository.refresh()
+        assertEquals(LaunchAvailability.UNVERIFIED, f.availability())
+        assertNotNull(f.repository.state.value.report)
+        assertNull(f.repository.state.value.checkedAtElapsed)
+    }
+
+    @Test
+    fun onlyVisiblePairedDetailsRefreshAndSleepingDesktopNeverQueuesALaunch() = runTest {
+        val f = Fixture(this)
+        val visit = launch { f.repository.refreshWhileDetailVisible() }
+        runCurrent()
+        advanceTimeBy(45_000)
+        assertEquals(0, f.transport.helloCalls)
+        f.transport.supportsLaunch = true
+        f.pairAndRefresh()
+        val firstChecks = f.transport.helloCalls
+        assertTrue(firstChecks > 0)
+        assertEquals(LaunchAvailability.READY, f.availability())
+        f.transport.helloFailure = AgentFailure.UNREACHABLE
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(firstChecks + 1, f.transport.helloCalls)
+        assertEquals(LaunchAvailability.UNREACHABLE, f.availability())
+        f.launch()
+        f.transport.helloFailure = null
+        f.repository.checkLaunchAvailability(f.pairings.saved!!.pairingId)
+        runCurrent()
+        assertEquals(LaunchAvailability.READY, f.availability())
+        assertEquals(0, f.transport.launchCalls)
+        visit.cancelAndJoin()
+        val checks = f.transport.helloCalls
+        advanceTimeBy(60_000)
+        assertEquals(checks, f.transport.helloCalls)
+        assertEquals(LaunchAvailability.UNCHECKED, f.availability())
+    }
+
+    @Test
+    fun activeAttemptsSurviveNavigationAndOnlyAnEligibleExplicitTapCanTryAgain() = runTest {
+        val f = Fixture(this)
+        f.transport.supportsLaunch = true
+        f.pairAndRefresh()
+        val reply = CompletableDeferred<LaunchResponse>()
+        val presence = CompletableDeferred<LaunchPresence>()
+        f.transport.launchRequest = { reply.await() }
+        f.observe = { presence.await() }
+        f.launch()
+        f.launch()
+        runCurrent()
+        assertEquals(LaunchAttempt.Sending, f.attempt)
+        assertEquals(1, f.transport.launchCalls)
+        val visit = launch { f.repository.refreshWhileDetailVisible() }
+        runCurrent()
+        visit.cancelAndJoin()
+        reply.complete(LaunchResponse.Accepted)
+        runCurrent()
+        assertEquals(LaunchAttempt.Acknowledged(), f.attempt)
+        f.launch()
+        runCurrent()
+        assertEquals(1, f.transport.launchCalls)
+        presence.complete(LaunchPresence.MATCH)
+        runCurrent()
+        assertEquals(LaunchAttempt.Acknowledged(LaunchPresence.MATCH), f.attempt)
+        f.transport.launchRequest = { throw AgentException(AgentFailure.LAUNCH_OUTCOME_UNKNOWN) }
+        f.launch()
+        runCurrent()
+        assertEquals(LaunchAttempt.Unknown, f.attempt)
+        advanceTimeBy(45_000)
+        f.launch()
+        runCurrent()
+        assertEquals(2, f.transport.launchCalls)
+    }
+
+    @Test
+    fun unpairAndReplacementClearAnAttemptAndCancelObservation() = runTest {
+        for (replace in listOf(false, true)) {
+            val f = Fixture(this)
+            f.transport.supportsLaunch = true
+            f.pairAndRefresh()
+            val previousId = f.pairings.saved!!.pairingId
+            var stopped = false
+            f.observe = { try { awaitCancellation() } finally { stopped = true } }
+            f.launch()
+            runCurrent()
+            assertEquals(LaunchAttempt.Acknowledged(), f.attempt)
+            if (replace) f.pairAndRefresh() else f.repository.unpair()
+            f.repository.launchGame(42, previousId)
+            runCurrent()
+            assertTrue(stopped)
+            assertNull(f.attempt)
+            assertEquals(1, f.transport.launchCalls)
+        }
+    }
+
+    @Test
+    fun absentRouteAndMissingInstallationRecheckReadOnlyAndCanRecover() = runTest {
+        val f = Fixture(this)
+        f.transport.supportsLaunch = true
+        f.pairAndRefresh()
+        f.transport.launchRequest = {
+            f.transport.supportsLaunch = false
+            LaunchResponse.RouteAbsent
+        }
+        f.launch()
+        runCurrent()
+        assertEquals(LaunchAvailability.UPDATE_REQUIRED, f.availability())
+        assertEquals(1, f.transport.launchCalls)
+        f.transport.supportsLaunch = true
+        f.repository.refresh()
+        f.transport.launchRequest = {
+            f.transport.report = { emptyMap() }
+            LaunchResponse.Refused.NOT_INSTALLED
+        }
+        f.launch()
+        runCurrent()
+        assertEquals(LaunchAttempt.Refused(LaunchResponse.Refused.NOT_INSTALLED), f.attempt)
+        assertEquals(LaunchAvailability.NOT_INSTALLED, f.availability())
+        assertEquals(2, f.transport.launchCalls)
+        f.transport.report = { mapOf(42L to 1024L) }
+        f.repository.refresh()
+        assertEquals(LaunchAvailability.READY, f.availability())
+        assertEquals(2, f.transport.launchCalls)
+    }
+
     private class Fixture(private val testScope: TestScope) {
         val pairings = MemoryPairings()
         val reports = MemoryReports()
         val transport = FakeAgent()
         var now = 100L
         var discovered = emptyFlow<DesktopCandidate>()
+        var observe: suspend () -> LaunchPresence = { LaunchPresence.UNAVAILABLE }
         val repository = AgentRepository(
             pairings = pairings,
             reports = reports,
@@ -279,7 +424,16 @@ class AgentRepositoryTest {
             discovery = { discovered },
             nowMillis = { now },
             scope = testScope.backgroundScope,
+            elapsed = { testScope.testScheduler.currentTime },
+            observePresence = { _, _ -> observe() },
         )
+
+        val attempt get() = repository.state.value.attempts[42L]
+
+        fun launch() = repository.launchGame(42L, pairings.saved!!.pairingId)
+
+        fun availability(appId: Long = 42L) =
+            repository.state.value.launchAvailability(appId, testScope.testScheduler.currentTime)
 
         suspend fun pairAndRefresh() {
             repository.pair(VerifiedDesktop(AgentAddress("192.0.2.1"), "a".repeat(64)), "123456")
@@ -302,20 +456,28 @@ class AgentRepositoryTest {
 
     private class FakeAgent : AgentTransport {
         var helloFailure: AgentFailure? = null
+        var supportsLaunch = false
+        var helloCalls = 0
+        var launchCalls = 0
         var helloRequest: (suspend (SavedDesktopPairing, AgentAddress) -> AgentIdentity)? = null
         var pairRequest: suspend (VerifiedDesktop, String) -> PairResponse = { verified, _ ->
             PairResponse(verified.fingerprint, "Test PC", 1, "b".repeat(64))
         }
         var report: suspend () -> Map<Long, Long> = { mapOf(42L to 1_024L) }
+        var launchRequest: suspend () -> LaunchResponse = { LaunchResponse.Accepted }
 
         override suspend fun verify(address: AgentAddress) = VerifiedDesktop(address, "a".repeat(64))
         override suspend fun pair(verified: VerifiedDesktop, pin: String) = pairRequest(verified, pin)
         override suspend fun hello(pairing: SavedDesktopPairing, address: AgentAddress): AgentIdentity {
+            helloCalls++
             helloFailure?.let { throw AgentException(it) }
-            return helloRequest?.invoke(pairing, address) ?: AgentIdentity(pairing.fingerprint, pairing.name, 1)
+            return helloRequest?.invoke(pairing, address)
+                ?: AgentIdentity(pairing.fingerprint, pairing.name, 1, supportsLaunch)
         }
         override suspend fun installed(pairing: SavedDesktopPairing, address: AgentAddress) = report()
-        override suspend fun launch(pairing: SavedDesktopPairing, address: AgentAddress, appId: Long) =
-            LaunchResponse.Accepted
+        override suspend fun launch(pairing: SavedDesktopPairing, address: AgentAddress, appId: Long): LaunchResponse {
+            launchCalls++
+            return launchRequest()
+        }
     }
 }

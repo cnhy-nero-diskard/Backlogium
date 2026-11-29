@@ -228,8 +228,10 @@ class GameDetailViewModel @Inject constructor(
     private val hiddenGamesRepository: HiddenGamesRepository,
     private val gameVisibility: GameVisibilityUseCase,
     refreshAchievements: RefreshGameAchievementsUseCase,
-    desktopAgent: AgentRepository,
+    private val desktopAgent: AgentRepository,
 ) : ViewModel() {
+
+    internal suspend fun refreshDesktopWhileVisible() = desktopAgent.refreshWhileDetailVisible()
 
     private val appIdState = MutableStateFlow<Long?>(savedStateHandle["appId"])
 
