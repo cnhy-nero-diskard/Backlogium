@@ -63,22 +63,23 @@ interface WishlistDao {
     fun observeLatestPrices(): Flow<List<WishlistPriceObservation>>
 
     /**
-     * The oldest "last observed" instant across the non-owned wishlist, or null when it holds no
-     * entries that will be priced.
+     * The oldest usable latest observation across the non-owned wishlist, or null when it holds no
+     * entries that will be priced. Missing, expired, or differently scoped observations return 0.
      *
-     * The freshness window is judged on the *oldest* entry rather than the newest, so a game
-     * wishlisted since the last refresh still pulls one. An entry never observed at all counts as
-     * 0 for exactly that reason — `MIN` skips nulls, which would otherwise let the one entry that
-     * has no price be the one entry a refresh never covers. The ownership filter deliberately
-     * matches `WishlistRepository.refreshPrices()`: rows already in `games` are hidden and are not
-     * sent to Steam for pricing.
+     * Only each app's latest inserted observation participates: an expired historical row cannot
+     * invalidate a newer quote. An entry never observed counts as 0. The ownership filter matches
+     * `WishlistRepository.refreshPrices()`.
      */
     @Query(
-        "SELECT MIN(IFNULL(latest, 0)) FROM (SELECT MAX(o.observedAt) AS latest " +
-            "FROM wishlist_items i LEFT JOIN wishlist_price_observations o ON o.appId = i.appId " +
-            "WHERE i.appId NOT IN (SELECT appId FROM games) GROUP BY i.appId)",
+        "SELECT MIN(CASE " +
+            "WHEN latest.id IS NULL OR latest.storefrontPolicy IS NOT :storefrontPolicy THEN 0 " +
+            "WHEN latest.discountPercent > 0 AND latest.sale_endsAt <= :now THEN 0 " +
+            "ELSE latest.observedAt END) " +
+            "FROM wishlist_items i LEFT JOIN wishlist_price_observations latest ON latest.id = " +
+            "(SELECT MAX(o.id) FROM wishlist_price_observations o WHERE o.appId = i.appId) " +
+            "WHERE i.appId NOT IN (SELECT appId FROM games)",
     )
-    suspend fun oldestLatestObservationAt(): Long?
+    suspend fun oldestLatestObservationAt(now: Long, storefrontPolicy: String): Long?
 
     @Query("DELETE FROM wishlist_price_observations")
     suspend fun deleteAllObservations()

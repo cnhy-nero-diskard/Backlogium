@@ -1,0 +1,18 @@
+# Tasks
+
+## 1. Persist and project verified deadlines
+
+- [x] 1.1 Store complete deadline evidence with the matching price observation. Verify the additive migration preserves existing rows and leaves their end dates unknown.
+- [x] 1.2 Use local time to update countdown, urgency and the transition to a retained observation. Verify 48-hour, 24-hour, one-hour, freshness and exact-expiry boundaries, and confirm replacement prices cannot inherit a deadline.
+
+## 2. Display the expiration
+
+- [x] 2.1 Render the expiration date and time, accessible countdown and urgency, or the explicit unknown state in every wishlist density. Verify Compose presentation and re-record affected Library screenshots.
+- [x] 2.2 Simplify the cards, move sale timing into a footer, and apply yellow at 24–48 hours and red below 24 hours. Verify the time boundaries and all densities, and re-record the affected Library screenshots.
+
+## 3. Qualify and wire a production source
+
+- [ ] 3.1 Verify the chosen first-party Steam source with a bounded two-storefront sample, a bundle decoy, a no-country request and observations through expiry. Record freshness, coverage and request limits.
+- [x] 3.2 Ingest verified prices and deadlines on the existing refresh cadence. Verify the production decoder and repository with successful, ambiguous, stale and partial results.
+- [x] 3.3 Use Steam's detected storefront by default and make an explicit country override available under Account & sync. Verify detection, override and return to Auto.
+- [x] 3.4 Batch exact package quotes and membership so larger wishlists and valid multi-content packages can receive deadlines. Verify a second batch, partial batch failure, and live wishlist coverage.

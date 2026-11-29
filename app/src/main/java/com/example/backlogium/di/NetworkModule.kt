@@ -5,6 +5,7 @@ import com.example.backlogium.data.diagnostics.RedactingTimingInterceptor
 import com.example.backlogium.data.hltb.HltbHttpClient
 import com.example.backlogium.data.remote.CloudPresenceApi
 import com.example.backlogium.data.remote.SteamApi
+import com.example.backlogium.data.remote.SteamSaleApi
 import com.example.backlogium.data.remote.SteamStoreApi
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
@@ -62,6 +63,10 @@ object NetworkModule {
     @Singleton
 
     fun provideSteamApi(retrofit: Retrofit): SteamApi = retrofit.create(SteamApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSteamSaleApi(retrofit: Retrofit): SteamSaleApi = retrofit.create(SteamSaleApi::class.java)
 
     @Provides
     @Singleton

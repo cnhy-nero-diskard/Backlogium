@@ -7,14 +7,21 @@ import com.example.backlogium.data.local.entity.WishlistItem
 import com.example.backlogium.data.local.entity.WishlistPriceObservation
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.domain.WishlistSaleCountdown
+import com.example.backlogium.domain.countdownAt
 import com.example.backlogium.domain.exactExpiryTicks
+import com.example.backlogium.domain.nextCountdownChangeAt
 import com.example.backlogium.domain.normalizedPriceCurrency
+import com.example.backlogium.domain.steamStoreCountry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,8 +49,8 @@ sealed interface WishlistPrice {
 
     /**
      * A price Steam gave, with when it was observed. [current] is false once the observation is
-     * older than [WishlistRepository.FRESHNESS_WINDOW_MILLIS], at which point it must be
-     * presented as a retained price with its date rather than as today's.
+     * outside [WishlistRepository.FRESHNESS_WINDOW_MILLIS], has expired, or belongs to another
+     * storefront policy, at which point it is presented as retained rather than as today's.
      */
     data class Observed(
         val formatted: String,
@@ -55,6 +62,7 @@ sealed interface WishlistPrice {
         val finalMinorUnits: Long? = null,
         val currency: String? = null,
         val explicitZero: Boolean = false,
+        val saleCountdown: WishlistSaleCountdown? = null,
     ) : WishlistPrice {
         internal val rankablePrice: RankableWishlistPrice?
             get() {
@@ -67,10 +75,10 @@ sealed interface WishlistPrice {
 
     /**
      * Steam answered, and this app has no price. Free-to-play, unreleased, and not-sold-in-region
-     * all arrive this way and the response does not distinguish them, so neither does this: the
-     * app states that no price is available rather than inventing a reason.
+     * all arrive this way and the response does not distinguish them. [current] is false when the
+     * answer has aged or belongs to another storefront policy.
      */
-    data class Unavailable(val observedAt: Long) : WishlistPrice
+    data class Unavailable(val observedAt: Long, val current: Boolean = true) : WishlistPrice
 
     /** No observation has ever been recorded, so the app claims nothing at all. */
     data object NeverObserved : WishlistPrice
@@ -122,9 +130,29 @@ class WishlistRepository @Inject constructor(
     private val wishlistSource: SteamWishlistDataSource,
     private val priceSource: SteamStorePriceDataSource,
     private val time: TimeProvider,
+    private val settings: SettingsRepository? = null,
 ) {
     private val refreshMutex = Mutex()
     private val availabilityState = MutableStateFlow(WishlistAvailability.UNKNOWN)
+
+    val storeCountry: Flow<String?> = combine(
+        settings?.wishlistStoreCountry ?: flowOf(null),
+        playerProfileDao.observe(),
+    ) { preference, profile ->
+        steamStoreCountry(preference ?: profile?.storeRegion)
+    }
+        .distinctUntilChanged()
+
+    suspend fun setStoreCountry(country: String?) {
+        val preference = if (country.isNullOrBlank()) "" else steamStoreCountry(country) ?: return
+        refreshMutex.withLock {
+            val currentPreference = settings?.wishlistStoreCountry?.first()
+            if (currentPreference == preference) return
+            if (settings == null && storeCountry.first().orEmpty() == preference) return
+            playerProfileDao.clearLastSuccessfulWishlistReadAt()
+            settings?.setWishlistStoreCountry(preference)
+        }
+    }
 
     /** Whether the wishlist could be read, so the section can explain itself when it could not. */
     val availability: StateFlow<WishlistAvailability> = availabilityState.asStateFlow()
@@ -151,11 +179,14 @@ class WishlistRepository @Inject constructor(
      * wishlist refresh. One set intersection over data already in Room buys both.
      */
     val wishlist: Flow<List<WishlistGame>> = combine(
-        wishlistDao.observeItems(),
-        wishlistDao.observeLatestPrices(),
-        gameDao.observeAppIds(),
-    ) { items, observations, ownedAppIds ->
-        WishlistJoin(items, observations, ownedAppIds)
+        combine(
+            wishlistDao.observeItems(),
+            wishlistDao.observeLatestPrices(),
+            gameDao.observeAppIds(),
+        ) { items, observations, ownedAppIds -> Triple(items, observations, ownedAppIds) },
+        storeCountry,
+    ) { (items, observations, ownedAppIds), country ->
+        WishlistJoin(items, observations, ownedAppIds, country.storefrontPolicy())
     }.flatMapLatest { join ->
         exactExpiryTicks(
             nowMillis = time::nowMillis,
@@ -164,7 +195,7 @@ class WishlistRepository @Inject constructor(
             val owned = join.ownedAppIds.toHashSet()
             val latest = join.observations.associateBy { it.appId }
             join.items.filterNot { it.appId in owned }
-                .map { item -> item.toDomain(latest[item.appId], now) }
+                .map { item -> item.toDomain(latest[item.appId], now, join.storefrontPolicy) }
                 .sortedByDescending { it.price.isLiveDiscount }
         }
     }
@@ -190,10 +221,9 @@ class WishlistRepository @Inject constructor(
 
         if (!force && isFresh()) return@withLock WishlistRefresh.SKIPPED_FRESH
 
-        // `loccountrycode` is a public profile location, not Steam's payment-derived Store Country.
-        // Only the explicitly stored setting is allowed to assert a region; otherwise both calls
-        // omit it and let Steam resolve the store context.
-        val region = playerProfileDao.storeRegion()?.trim()?.takeIf { it.isNotEmpty() }
+        // Auto keeps the app-level price request anonymous. The sale source resolves the
+        // storefront only when it has a discounted offer to verify.
+        val region = storeCountry.first()
         val listed = when (val fetch = wishlistSource.wishlistFor(steamId)) {
             is WishlistFetch.Entries -> {
                 val readAt = time.nowMillis()
@@ -221,7 +251,7 @@ class WishlistRepository @Inject constructor(
 
         // Prices are still worth refreshing when the list could not be re-read: the entries
         // already stored are the same games, and a stale price is the thing most worth replacing.
-        val priced = refreshPrices(region)
+        val priced = refreshPrices(region, region.storefrontPolicy())
         when {
             listed || priced -> WishlistRefresh.REFRESHED
             else -> WishlistRefresh.FAILED
@@ -229,10 +259,10 @@ class WishlistRepository @Inject constructor(
     }
 
     /**
-     * Whether both the wishlist membership and every priceable entry's price observation are inside
-     * the freshness window. Price freshness alone is insufficient: a successful price pass after a
-     * failed wishlist read must not suppress the next membership retry. The membership timestamp is
-     * independent of item rows, so a successful empty read remains fresh after its rows are deleted.
+     * Whether membership and every non-owned entry have a fresh latest observation for the selected
+     * storefront. An expired discount or differently scoped quote must be replaced even if recently
+     * observed. Price freshness alone is insufficient: a successful price pass after a failed
+     * wishlist read must not suppress the next membership retry.
      */
     private suspend fun isFresh(): Boolean {
         // A failed membership read must always be retried while this repository still reports the
@@ -246,9 +276,12 @@ class WishlistRepository @Inject constructor(
         if (availabilityState.value == WishlistAvailability.UNKNOWN) {
             availabilityState.value = WishlistAvailability.AVAILABLE
         }
-        val oldestPriceObservation = wishlistDao.oldestLatestObservationAt()
+        val oldestPriceObservation = wishlistDao.oldestLatestObservationAt(
+            now = now,
+            storefrontPolicy = storeCountry.first().storefrontPolicy(),
+        )
         // NULL means there are no non-owned entries to price, not that pricing is stale.
-        return oldestPriceObservation == null ||
+        return oldestPriceObservation == null || oldestPriceObservation != 0L &&
             now - oldestPriceObservation <= FRESHNESS_WINDOW_MILLIS
     }
 
@@ -297,7 +330,7 @@ class WishlistRepository @Inject constructor(
      * Returns whether the price pass succeeded or had no non-owned entries to process, which is
      * what separates "the refresh did something (or had nothing to do)" from "every chunk failed".
      */
-    private suspend fun refreshPrices(region: String?): Boolean {
+    private suspend fun refreshPrices(region: String?, storefrontPolicy: String): Boolean {
         val owned = gameDao.allAppIds().toHashSet()
         val appIds = wishlistDao.appIds().filterNot { it in owned }
         if (appIds.isEmpty()) return true
@@ -319,10 +352,16 @@ class WishlistRepository @Inject constructor(
                         formatted = price.formatted,
                         listFormatted = price.listFormatted,
                         explicitZero = price.explicitZero,
+                        storefrontPolicy = storefrontPolicy,
+                        saleDeadline = price.saleDeadline?.takeIf { price.discountPercent > 0 },
                     )
                     // An observed absence, recorded with its date. Nothing is written for the ids
                     // in `batch.unresolved`: a failed chunk is not an observation.
-                    StorePrice.None -> WishlistPriceObservation(appId = appId, observedAt = now)
+                    StorePrice.None -> WishlistPriceObservation(
+                        appId = appId,
+                        observedAt = now,
+                        storefrontPolicy = storefrontPolicy,
+                    )
                 }
             },
         )
@@ -332,17 +371,40 @@ class WishlistRepository @Inject constructor(
     private fun nextPriceExpiryAt(join: WishlistJoin, now: Long): Long? {
         val owned = join.ownedAppIds.toHashSet()
         return join.observations.asSequence()
-            .filter { it.appId !in owned && !it.formatted.isNullOrBlank() }
-            // Freshness is inclusive (the existing `<=` checks), so wake at the first millisecond
-            // that is outside the window rather than at its still-fresh boundary.
-            .map { it.observedAt + FRESHNESS_WINDOW_MILLIS + 1 }
-            .filter { it > now }
+            .filter { it.appId !in owned && it.storefrontPolicy == join.storefrontPolicy }
+            .mapNotNull {
+                if (it.formatted.isNullOrBlank()) {
+                    (it.observedAt + FRESHNESS_WINDOW_MILLIS + 1).takeIf { expiryAt -> expiryAt > now }
+                } else {
+                    it.nextPriceChangeAt(now)
+                }
+            }
             .minOrNull()
+    }
+
+    private fun WishlistPriceObservation.nextPriceChangeAt(now: Long): Long? {
+        val currentEndsAt = currentPriceEndsAt()
+        if (currentEndsAt <= now) return null
+        val deadline = discountDeadline() ?: return currentEndsAt
+        val evidenceEndsAt = deadline.verifiedAt + FRESHNESS_WINDOW_MILLIS + 1
+        if (now < deadline.verifiedAt) return minOf(currentEndsAt, deadline.verifiedAt)
+        if (now >= evidenceEndsAt) return currentEndsAt
+        return minOf(currentEndsAt, evidenceEndsAt, deadline.nextCountdownChangeAt(now))
+    }
+
+    private fun WishlistPriceObservation.discountDeadline() =
+        saleDeadline?.takeIf { (discountPercent ?: 0) > 0 }
+
+    private fun WishlistPriceObservation.currentPriceEndsAt(): Long {
+        // Freshness includes the final millisecond of its window. Sale validity ends at expiry.
+        val freshnessEndsAt = observedAt + FRESHNESS_WINDOW_MILLIS + 1
+        return minOf(freshnessEndsAt, discountDeadline()?.endsAt ?: freshnessEndsAt)
     }
 
     private fun WishlistItem.toDomain(
         observation: WishlistPriceObservation?,
         now: Long,
+        storefrontPolicy: String,
     ) = WishlistGame(
         appId = appId,
         // The wishlist endpoint carries no name, and the store lookup that supplies one can fail
@@ -352,32 +414,48 @@ class WishlistRepository @Inject constructor(
         artworkUrl = artworkUrl,
         priority = priority,
         addedAt = addedAt,
-        price = observation.toPrice(now),
+        price = observation.toPrice(now, storefrontPolicy),
         storeUrl = storeUrlFor(appId),
     )
 
-    private fun WishlistPriceObservation?.toPrice(now: Long): WishlistPrice = when {
+    private fun WishlistPriceObservation?.toPrice(
+        now: Long,
+        storefrontPolicy: String,
+    ): WishlistPrice = when {
         this == null -> WishlistPrice.NeverObserved
-        formatted.isNullOrBlank() -> WishlistPrice.Unavailable(observedAt)
-        else -> WishlistPrice.Observed(
-            formatted = formatted,
-            listFormatted = listFormatted?.takeIf { it.isNotBlank() },
-            discountPercent = discountPercent ?: 0,
+        formatted.isNullOrBlank() -> WishlistPrice.Unavailable(
             observedAt = observedAt,
-            current = now - observedAt <= FRESHNESS_WINDOW_MILLIS,
-            finalMinorUnits = finalMinorUnits,
-            currency = currency,
-            explicitZero = explicitZero,
+            current = this.storefrontPolicy == storefrontPolicy &&
+                now < observedAt + FRESHNESS_WINDOW_MILLIS + 1,
         )
+        else -> {
+            val current = this.storefrontPolicy == storefrontPolicy && now < currentPriceEndsAt()
+            WishlistPrice.Observed(
+                formatted = formatted,
+                listFormatted = listFormatted?.takeIf { it.isNotBlank() },
+                discountPercent = discountPercent ?: 0,
+                observedAt = observedAt,
+                current = current,
+                finalMinorUnits = finalMinorUnits,
+                currency = currency,
+                explicitZero = explicitZero,
+                saleCountdown = discountDeadline()?.takeIf {
+                    current && now - it.verifiedAt in 0L..FRESHNESS_WINDOW_MILLIS
+                }?.countdownAt(now),
+            )
+        }
     }
 
     private data class WishlistJoin(
         val items: List<WishlistItem>,
         val observations: List<WishlistPriceObservation>,
         val ownedAppIds: List<Long>,
+        val storefrontPolicy: String,
     )
 
     companion object {
+        private const val AUTO_STOREFRONT_POLICY = "AUTO"
+
         /**
          * How long an observed price stands as "current" before it is presented as retained, and
          * the window that suppresses a re-request when the section is reopened.
@@ -396,4 +474,6 @@ class WishlistRepository @Inject constructor(
          */
         fun storeUrlFor(appId: Long) = "https://store.steampowered.com/app/$appId"
     }
+
+    private fun String?.storefrontPolicy() = this ?: AUTO_STOREFRONT_POLICY
 }

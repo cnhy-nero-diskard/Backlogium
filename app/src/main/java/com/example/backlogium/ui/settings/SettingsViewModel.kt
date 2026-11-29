@@ -45,6 +45,7 @@ import com.example.backlogium.data.repo.HltbDatasetCheckResult
 import com.example.backlogium.data.repo.HltbDatasetProgress
 import com.example.backlogium.data.repo.HltbDatasetRepository
 import com.example.backlogium.data.repo.SettingsRepository
+import com.example.backlogium.data.repo.WishlistRepository
 import com.example.backlogium.data.updates.AppUpdateRepository
 import com.example.backlogium.data.updates.AppUpdateState
 import com.example.backlogium.data.updates.UpdateCheckResult
@@ -220,6 +221,7 @@ private fun CloudPresenceRefilingResult.toSettingsText(): SettingsText = when (o
 data class SettingsUiState(
     val loading: Boolean = true,
     val configured: Boolean = false,
+    val wishlistStoreCountry: String? = null,
     /** Active SteamID64, shown in the Account section when configured. */
     val steamId: String = "",
     /** Masked form of the API key; the raw key never reaches the UI. */
@@ -341,6 +343,7 @@ class SettingsViewModel @Inject constructor(
     private val updateRuleConfig: UpdateRuleConfigUseCase,
     private val credentials: CredentialsRepository,
     private val settings: SettingsRepository,
+    private val wishlistRepository: WishlistRepository,
     private val backupRepository: BackupRepository,
     private val presenceServiceStarter: PresenceServiceStarter,
     private val syncScheduler: SyncScheduler,
@@ -662,11 +665,17 @@ class SettingsViewModel @Inject constructor(
                 zone = time.zone(),
             ),
         )
+    }.combine(wishlistRepository.storeCountry) { state, country ->
+        state.copy(wishlistStoreCountry = country)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SettingsUiState(),
     )
+
+    fun onWishlistStoreCountryChanged(country: String?) {
+        viewModelScope.launch { wishlistRepository.setStoreCountry(country) }
+    }
 
     fun syncNow() {
         manualSyncFeedback.onManualSyncStarted()

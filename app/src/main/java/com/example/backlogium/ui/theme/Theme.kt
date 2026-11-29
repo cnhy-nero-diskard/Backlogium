@@ -67,6 +67,12 @@ val ColorScheme.overrunExcess: Color
 val ColorScheme.deadlineWarning: Color
     get() = if (surface.luminance() < 0.5f) DeadlineWarning else DeadlineWarningLight
 
+val ColorScheme.saleDeadlineWarning: Color
+    get() = if (surface.luminance() < 0.5f) SaleDeadlineYellow else GoldLight
+
+val ColorScheme.saleDeadlineUrgent: Color
+    get() = if (surface.luminance() < 0.5f) SaleDeadlineRed else error
+
 /**
  * The glow color for an achievement icon's rarity halo (enhance-game-detail) — Steam's own
  * "shiny" achievement treatment, color-coded per tier here rather than one fixed shine. LEGENDARY

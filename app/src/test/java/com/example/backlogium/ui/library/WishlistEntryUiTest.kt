@@ -6,17 +6,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The four price states the row has to keep apart. Three of them carry no amount at all, and the
- * spec is explicit that none may be rendered as a zero, a dash, or a blank — which starts here,
- * with them being different types rather than a nullable string. Both observed states retain their
- * observation date so a shown amount is never undated.
+ * The row's price states must stay distinct, including dated historical no-price answers. None may
+ * be rendered as a zero, a dash, or a blank; retained observations keep their dates.
  */
 class WishlistEntryUiTest {
 
-    @Test fun aFreshPriceIsCurrent_andKeepsTheDateItWasObserved() {
+    @Test fun aFreshPriceIsCurrent() {
         val price = WishlistPrice.Observed("P2,099.00", null, 0, OBSERVED_AT, current = true).toUi()
 
-        assertEquals(WishlistPriceUi.Current("P2,099.00", null, 0, OBSERVED_AT), price)
+        assertEquals(WishlistPriceUi.Current("P2,099.00", null, 0), price)
     }
 
     @Test fun anOlderPriceIsRetained_andKeepsTheDateItWasObserved() {
@@ -31,7 +29,7 @@ class WishlistEntryUiTest {
     @Test fun aDiscountKeepsBothPricesAndThePercentage() {
         val price = WishlistPrice.Observed("P849.75", "P3,399.00", 75, OBSERVED_AT, current = true).toUi()
 
-        assertEquals(WishlistPriceUi.Current("P849.75", "P3,399.00", 75, OBSERVED_AT), price)
+        assertEquals(WishlistPriceUi.Current("P849.75", "P3,399.00", 75), price)
     }
 
     @Test fun aRecordedAbsenceAndNoObservationAtAll_areDifferentStates() {
@@ -39,6 +37,13 @@ class WishlistEntryUiTest {
         // claims, and collapsing them would have the app assert one it has not established.
         assertEquals(WishlistPriceUi.Unavailable, WishlistPrice.Unavailable(OBSERVED_AT).toUi())
         assertEquals(WishlistPriceUi.NeverObserved, WishlistPrice.NeverObserved.toUi())
+    }
+
+    @Test fun aNoPriceAnswerFromAnotherStorefrontIsRetainedWithItsDate() {
+        assertEquals(
+            WishlistPriceUi.RetainedUnavailable(OBSERVED_AT),
+            WishlistPrice.Unavailable(OBSERVED_AT, current = false).toUi(),
+        )
     }
 
     @Test fun theStoreLinkSurvivesEveryPriceState() {

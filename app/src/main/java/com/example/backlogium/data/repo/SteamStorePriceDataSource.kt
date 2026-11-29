@@ -2,6 +2,7 @@ package com.example.backlogium.data.repo
 
 import com.example.backlogium.data.remote.SteamStoreApi
 import com.example.backlogium.data.remote.dto.StorePriceOverviewDto
+import com.example.backlogium.domain.WishlistSaleDeadline
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -26,6 +27,7 @@ sealed interface StorePrice {
         val discountPercent: Int,
         val formatted: String,
         val listFormatted: String?,
+        val saleDeadline: WishlistSaleDeadline? = null,
     ) : StorePrice {
         val explicitZero: Boolean get() = finalMinorUnits == 0L
     }
@@ -60,6 +62,7 @@ data class StorePriceBatch(
 @Singleton
 class SteamStorePriceDataSource @Inject constructor(
     private val api: SteamStoreApi,
+    private val sales: SteamSaleDataSource? = null,
 ) {
     /**
      * Look up [appIds] in [countryCode], or in whatever region Steam resolves when it is null.
@@ -75,18 +78,20 @@ class SteamStorePriceDataSource @Inject constructor(
         val unresolved = mutableSetOf<Long>()
 
         for (chunk in ids.chunked(MAX_APPS_PER_REQUEST)) {
-            val body = requestChunk(chunk, countryCode)
-            if (body == null) {
-                unresolved += chunk
-                continue
-            }
-            for (appId in chunk) {
-                val price = decodeEntry(body[appId.toString()] as? JsonObject)
-                if (price == null) unresolved += appId else prices[appId] = price
-            }
+            val found = readPrices(chunk, countryCode)
+            prices.putAll(found)
+            unresolved += chunk.filterNot(found::containsKey)
         }
 
-        return StorePriceBatch(prices, unresolved)
+        val verified = sales?.verifiedOffers(prices, countryCode, ::readPrices).orEmpty()
+        return StorePriceBatch(prices + verified, unresolved)
+    }
+
+    private suspend fun readPrices(appIds: List<Long>, countryCode: String?): Map<Long, StorePrice> {
+        val body = requestChunk(appIds, countryCode) ?: return emptyMap()
+        return appIds.mapNotNull { appId ->
+            decodeEntry(body[appId.toString()] as? JsonObject)?.let { appId to it }
+        }.toMap()
     }
 
     private suspend fun requestChunk(

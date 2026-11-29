@@ -4,6 +4,7 @@ import android.net.Uri
 import android.widget.Toast
 import com.example.backlogium.BuildConfig
 import com.example.backlogium.R
+import com.example.backlogium.domain.steamStoreCountry
 import com.example.backlogium.data.repo.HistoryImportReadiness
 import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -181,6 +182,7 @@ internal fun SettingsGraphScreen(
         val actions = remember(viewModel, exportLauncher, importLauncher) {
             SettingsActions(
                 onSyncNow = viewModel::syncNow,
+                onWishlistStoreCountryChanged = viewModel::onWishlistStoreCountryChanged,
                 onReconcileNow = viewModel::reconcileNow,
                 onDownloadSteamAssets = viewModel::downloadSteamAssets,
                 onCancelSteamAssetDownload = viewModel::cancelSteamAssetDownload,
@@ -273,6 +275,7 @@ internal fun SettingsGraphEffectCollectors(
 /** Every action the screen can raise, so the rendering half stays free of the view model. */
 data class SettingsActions(
     val onSyncNow: () -> Unit,
+    val onWishlistStoreCountryChanged: (String?) -> Unit = {},
     val onReconcileNow: () -> Unit,
     val onDownloadSteamAssets: (SteamAssetDownloadMode) -> Unit = {},
     val onCancelSteamAssetDownload: () -> Unit = {},
@@ -386,6 +389,12 @@ internal fun AccountSyncSettingsContent(
         apiKeyMasked = state.apiKeyMasked,
         onEdit = onEditCredentials,
     )
+    if (state.configured) {
+        WishlistStoreCountryCard(
+            country = state.wishlistStoreCountry,
+            onChange = actions.onWishlistStoreCountryChanged,
+        )
+    }
     SectionHeader(stringResource(R.string.settings_section_setup))
     RunSetupCard(configured = state.configured, onOpenSetup = onOpenSetup)
     SectionHeader(stringResource(R.string.settings_section_sync))
@@ -765,6 +774,50 @@ private fun SteamAccountCard(
                 Button(onClick = onEdit) { Text(stringResource(R.string.settings_connect)) }
             }
         }
+    }
+}
+
+@Composable
+internal fun WishlistStoreCountryCard(country: String?, onChange: (String?) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    Card(modifier = Modifier.fillMaxWidth().clickable { editing = true }) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.settings_wishlist_storefront), style = MaterialTheme.typography.titleMedium)
+            Text(country ?: stringResource(R.string.settings_wishlist_storefront_auto))
+        }
+    }
+    if (editing) {
+        var input by remember(country) { mutableStateOf(country.orEmpty()) }
+        val selected = steamStoreCountry(input)
+        val valid = input.isBlank() || selected != null
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text(stringResource(R.string.settings_wishlist_storefront)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.settings_wishlist_storefront_help))
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        label = { Text(stringResource(R.string.settings_wishlist_storefront_code)) },
+                        singleLine = true,
+                        isError = !valid,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = valid,
+                    onClick = {
+                        onChange(selected)
+                        editing = false
+                    },
+                ) { Text(stringResource(R.string.settings_wishlist_storefront_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editing = false }) { Text(stringResource(R.string.settings_cancel)) }
+            },
+        )
     }
 }
 

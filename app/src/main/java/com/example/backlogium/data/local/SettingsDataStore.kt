@@ -119,6 +119,7 @@ class SettingsDataStore internal constructor(
         val LIBRARY_ALL_SORT = stringPreferencesKey("library_all_sort")
         val LIBRARY_FOCUS_SORT_DIRECTION = stringPreferencesKey("library_focus_sort_direction")
         val LIBRARY_ALL_SORT_DIRECTION = stringPreferencesKey("library_all_sort_direction")
+        val WISHLIST_STORE_COUNTRY = stringPreferencesKey("wishlist_store_country")
         val LIBRARY_DENSITY = stringPreferencesKey("library_density")
         val COLLECTION_DENSITY = stringPreferencesKey("collection_density")
         val SMART_COLLECTIONS_HIDDEN = stringSetPreferencesKey("smart_collections_hidden")
@@ -505,6 +506,12 @@ class SettingsDataStore internal constructor(
     }
 
     /** Each surface owns its presentation preference; an unset or stale value is the old list. */
+    val wishlistStoreCountryFlow: Flow<String?> = store.data.map { it[Keys.WISHLIST_STORE_COUNTRY] }
+
+    suspend fun setWishlistStoreCountry(country: String) {
+        store.edit { it[Keys.WISHLIST_STORE_COUNTRY] = country }
+    }
+
     val libraryDensityFlow: Flow<GameListDensity> = store.data.map { prefs ->
         GameListDensity.fromStored(prefs[Keys.LIBRARY_DENSITY])
     }

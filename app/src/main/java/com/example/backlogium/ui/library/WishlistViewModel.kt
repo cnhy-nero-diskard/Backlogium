@@ -10,6 +10,7 @@ import com.example.backlogium.data.repo.WishlistAvailability
 import com.example.backlogium.data.repo.WishlistGame
 import com.example.backlogium.data.repo.WishlistPrice
 import com.example.backlogium.data.repo.WishlistRepository
+import com.example.backlogium.domain.WishlistSaleCountdown
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,12 +28,12 @@ import javax.inject.Inject
  */
 sealed interface WishlistPriceUi {
 
-    /** Observed inside the freshness window: shown with the date it was observed. */
+    /** A current price with optional verified sale timing. */
     data class Current(
         val formatted: String,
         val listFormatted: String?,
         val discountPercent: Int,
-        val observedAt: Long,
+        val saleCountdown: WishlistSaleCountdown? = null,
     ) : WishlistPriceUi
 
     /** Observed longer ago than that, so it is shown *with the date it was observed*. */
@@ -45,6 +46,9 @@ sealed interface WishlistPriceUi {
 
     /** Steam answered and this app has no price. The app does not guess at why. */
     data object Unavailable : WishlistPriceUi
+
+    /** The dated no-price answer belongs to an earlier time or storefront policy. */
+    data class RetainedUnavailable(val observedAt: Long) : WishlistPriceUi
 
     /** Never successfully looked up. Distinct from "no price": nothing is claimed either way. */
     data object NeverObserved : WishlistPriceUi
@@ -159,9 +163,9 @@ class WishlistViewModel internal constructor(
 }
 
 /**
- * The row model for one wanted game. Internal rather than private so the four price states can be
- * pinned by a test — they are the part of this screen most easily got wrong, and the one thing the
- * spec is explicit about is that none of them may read as an amount.
+ * The row model for one wanted game. Internal rather than private so its distinct price states can
+ * be pinned by a test — none of them may read as an amount or a current regional claim without
+ * evidence.
  */
 internal fun WishlistGame.toUi(priceGroup: WishlistPriceGroup? = null) = WishlistEntryUi(
     appId = appId,
@@ -174,11 +178,15 @@ internal fun WishlistGame.toUi(priceGroup: WishlistPriceGroup? = null) = Wishlis
 
 internal fun WishlistPrice.toUi(): WishlistPriceUi = when (this) {
     is WishlistPrice.Observed -> if (current) {
-        WishlistPriceUi.Current(formatted, listFormatted, discountPercent, observedAt)
+        WishlistPriceUi.Current(formatted, listFormatted, discountPercent, saleCountdown)
     } else {
         WishlistPriceUi.Retained(formatted, listFormatted, discountPercent, observedAt)
     }
 
-    is WishlistPrice.Unavailable -> WishlistPriceUi.Unavailable
+    is WishlistPrice.Unavailable -> if (current) {
+        WishlistPriceUi.Unavailable
+    } else {
+        WishlistPriceUi.RetainedUnavailable(observedAt)
+    }
     WishlistPrice.NeverObserved -> WishlistPriceUi.NeverObserved
 }

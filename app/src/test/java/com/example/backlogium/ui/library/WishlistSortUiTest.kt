@@ -5,6 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -16,6 +17,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
@@ -40,6 +43,7 @@ import com.example.backlogium.data.repo.storePriceFixtureApi
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.domain.WishlistSaleDeadline
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.example.backlogium.ui.util.UiFormat
@@ -50,12 +54,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.time.LocalDate
 import java.time.ZoneId
@@ -103,7 +109,7 @@ class WishlistSortUiTest {
                     price(1, 900, NOW),
                     price(2, 800, NOW).copy(discountPercent = 80, listFormatted = "USD 40.00"),
                     price(3, 500, RETAINED_AT, formatted = "1.234.567,89 US$"),
-                    WishlistPriceObservation(appId = 5, observedAt = NOW),
+                    WishlistPriceObservation(appId = 5, observedAt = NOW, storefrontPolicy = "AUTO"),
                 ),
             )
         }
@@ -145,7 +151,7 @@ class WishlistSortUiTest {
             compose.onNodeWithText("Current prices — USD").assertIsDisplayed()
             scrollTo("wishlist-price-retained-USD")
             compose.onNodeWithText("Previously observed prices — USD").assertIsDisplayed()
-            compose.onNodeWithText("Last seen ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
+            compose.onNodeWithText("Previous price · ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
             scrollTo("wishlist-price-unranked")
             compose.onNodeWithText("Not comparable").assertIsDisplayed()
             compose.onNodeWithText("Price not checked yet").assertIsDisplayed()
@@ -208,6 +214,44 @@ class WishlistSortUiTest {
         assertEquals(2, priceRequests.get())
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun saleEndLabelsRemainVisibleAndAccessibleInEveryDensity() {
+        val endsAt = NOW + 36 * 3_600_000L + 30 * 60_000L
+        runBlocking {
+            db.wishlistDao().insertObservations(
+                listOf(
+                    price(1, 900, NOW).copy(
+                        discountPercent = 50,
+                        saleDeadline = WishlistSaleDeadline(endsAt, NOW, "fixture", "US", "sub/42"),
+                    ),
+                ),
+            )
+        }
+        showLibraryAndOpenWishlist()
+
+        for (density in GameListDensity.entries) {
+            compose.runOnIdle {
+                library.value = library.value.copy(density = density)
+                fontScale.value = 1.5f
+            }
+            scrollTo(rows().first { 1L in it.gameIds }.key)
+            compose.onNodeWithText("1d 12h left").assertIsDisplayed()
+            compose.onNodeWithText("Wishlisted", ignoreCase = true).assertDoesNotExist()
+            compose.onNodeWithText("Seen ${UiFormat.date(NOW)}").assertDoesNotExist()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val endLabel = "Ends ${wishlistSaleEndDateTime(endsAt)}"
+            compose.onNodeWithText(endLabel, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertFalse("Sale date clips vertically in $density", layout.didOverflowHeight)
+            assertEquals(endLabel.length, layout.getLineEnd(layout.lineCount - 1))
+            scrollTo(rows().first { 2L in it.gameIds }.key)
+            compose.onNodeWithText("Sale end unknown").assertIsDisplayed()
+        }
+    }
+
     @Test fun retainedDateSurvivesGridTilesWithLongLocalizedPricesAtLargeFontScale() {
         compose.runOnIdle { fontScale.value = 1.5f }
         showLibraryAndOpenWishlist()
@@ -217,7 +261,7 @@ class WishlistSortUiTest {
             compose.runOnIdle { library.value = library.value.copy(density = density) }
             scrollTo("wishlist-price-retained-USD")
             compose.onNodeWithText("1.234.567,89 US$").assertIsDisplayed()
-            compose.onNodeWithText("Last seen ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
+            compose.onNodeWithText("Previous price · ${UiFormat.date(RETAINED_AT)}").assertIsDisplayed()
         }
     }
 
@@ -312,6 +356,7 @@ class WishlistSortUiTest {
         currency = "USD",
         finalMinorUnits = amount,
         formatted = formatted,
+        storefrontPolicy = "AUTO",
     )
 
     private companion object {

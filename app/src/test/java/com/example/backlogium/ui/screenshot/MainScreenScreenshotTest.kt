@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import com.example.backlogium.ui.library.wishlistSaleEndDateTime
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,8 +55,16 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
             composeRule.onNodeWithText("Current prices — USD").assertIsDisplayed()
             composeRule.onNodeWithText("Previously observed prices — USD").assertIsDisplayed()
             composeRule.onNodeWithText("Not comparable").assertIsDisplayed()
+            composeRule.onNodeWithText("23h left").assertIsDisplayed()
+            composeRule.onNodeWithText("1d 12h left").assertIsDisplayed()
+            composeRule.onNodeWithText("Sale end unknown").assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
-            composeRule.onNodeWithText("Last seen Jan 14, 2026", useUnmergedTree = true)
+            composeRule.onNodeWithText("Ends ${wishlistSaleEndDateTime(WISHLIST_FIXTURE_SALE_END)}", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertFalse(layouts.single().hasVisualOverflow)
+            layouts.clear()
+            composeRule.onNodeWithText("Previous price · Jan 14, 2026", useUnmergedTree = true)
                 .assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse(layouts.single().hasVisualOverflow)
@@ -183,6 +192,10 @@ internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
             composeRule.onNodeWithText("Current prices — USD").assertIsDisplayed()
             composeRule.onNodeWithText("Previously observed prices — USD").assertIsDisplayed()
             composeRule.onNodeWithText("Not comparable").assertIsDisplayed()
+            composeRule.onNodeWithText("Ends ${wishlistSaleEndDateTime(WISHLIST_FIXTURE_SALE_END)}").assertIsDisplayed()
+            composeRule.onNodeWithText("23h left").assertIsDisplayed()
+            composeRule.onNodeWithText("1d 12h left").assertIsDisplayed()
+            composeRule.onNodeWithText("Sale end unknown").assertIsDisplayed()
         }
     }
 
@@ -249,6 +262,18 @@ internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
     @Test
     fun settingsOverviewLightBaseline() {
         captureFixture("main/settings/overview/light/standard.png", MainFixtureKind.SETTINGS_OVERVIEW, darkTheme = false)
+    }
+
+    @Test
+    fun wishlistStorefrontAutoBaseline() {
+        captureFixture(
+            "alternatives/settings/wishlist-storefront/dark/standard.png",
+            MainFixtureKind.SETTINGS_WISHLIST_STOREFRONT,
+            darkTheme = true,
+        ) {
+            composeRule.onNodeWithText("Wishlist storefront").assertIsDisplayed()
+            composeRule.onNodeWithText("Auto").assertIsDisplayed()
+        }
     }
 
     @Test

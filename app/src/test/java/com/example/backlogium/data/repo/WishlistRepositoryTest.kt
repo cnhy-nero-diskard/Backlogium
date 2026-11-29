@@ -8,7 +8,10 @@ import com.example.backlogium.data.local.entity.WishlistPriceObservation
 import com.example.backlogium.data.remote.SteamStoreApi
 import com.example.backlogium.data.remote.dto.StoreItemsResponse
 import com.example.backlogium.data.remote.dto.WishlistResponse
+import com.example.backlogium.domain.FakeSettingsRepository
 import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.domain.WishlistSaleCountdown
+import com.example.backlogium.domain.WishlistSaleDeadline
 import com.example.backlogium.ui.library.WishlistPriceGroup
 import com.example.backlogium.ui.library.groupWishlistByPrice
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,12 +34,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import retrofit2.Response
 import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
-import retrofit2.Response
 
-/** The read side: Steam's ordering, the four price states, and ownership reconciliation. */
+/** The read side: Steam's ordering, price states, and ownership reconciliation. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class WishlistRepositoryTest {
@@ -57,14 +60,17 @@ class WishlistRepositoryTest {
         api: FakeWishlistApi = FakeWishlistApi(),
         priceApi: SteamStoreApi = FakePriceApi { _, _ -> Response.success(JsonObject(emptyMap())) },
         time: TimeProvider = clock,
+        sales: SteamSaleDataSource? = null,
+        settings: SettingsRepository? = null,
     ) = WishlistRepository(
         wishlistDao = db.wishlistDao(),
         gameDao = db.gameDao(),
         playerProfileDao = db.playerProfileDao(),
         credentials = FakeCredentials(steamId),
         wishlistSource = SteamWishlistDataSource(api),
-        priceSource = SteamStorePriceDataSource(priceApi),
+        priceSource = SteamStorePriceDataSource(priceApi, sales),
         time = time,
+        settings = settings,
     )
 
     @After fun tearDown() = db.close()
@@ -234,7 +240,7 @@ class WishlistRepositoryTest {
         db.wishlistDao().insertObservations(listOf(price(appId = 1, at = NOW)))
 
         // Otherwise the one entry with no price would be the one entry a refresh never covers.
-        assertEquals(0L, db.wishlistDao().oldestLatestObservationAt())
+        assertEquals(0L, db.wishlistDao().oldestLatestObservationAt(NOW, "AUTO"))
     }
 
     @Test fun aRefreshStoresSteamsEntriesWithTheirNamesAndPrices() = runBlocking {
@@ -253,6 +259,34 @@ class WishlistRepositoryTest {
         assertEquals("The Witcher 3: Wild Hunt", entry.name)
         assertEquals(WishlistPrice.Observed("P2,099.00", null, 0, NOW, current = true, finalMinorUnits = 209900, currency = "PHP"), entry.price)
         assertEquals(WishlistAvailability.AVAILABLE, repo.availability.value)
+    }
+
+    @Test fun aLivePackageLookupStoresItsQuoteAndDeadlineWithTheObservation() = runBlocking {
+        val time = FixedTime(SALE_NOW_SECONDS * 1_000)
+        val priceCountries = mutableListOf<String?>()
+        db.wishlistDao().upsertItems(listOf(item(appId = 42)))
+        val repo = repository(
+            api = FakeWishlistApi(wishlist = { wishlistJson(NOT_READABLE) }),
+            priceApi = storePriceFixtureApi {
+                priceCountries += it.url.queryParameter("cc")
+                """{"42":{"success":true,"data":{"price_overview":{
+                    "currency":"PHP","initial":4000,"final":2000,"discount_percent":50,
+                    "initial_formatted":"P40.00","final_formatted":"P20.00"
+                }}}}"""
+            },
+            time = time,
+            sales = SteamSaleDataSource(FixtureSaleApi(), time),
+        )
+
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals(listOf(null, "ph"), priceCountries)
+        val stored = db.wishlistDao().observeLatestPrices().first().single()
+        assertEquals("₱20.00", stored.formatted)
+        assertEquals("PH", stored.saleDeadline?.storefront)
+        assertEquals("sub/71", stored.saleDeadline?.offerId)
+        assertEquals(time.nowMillis(), stored.saleDeadline?.verifiedAt)
+        val projected = repo.wishlist.first().single().price as WishlistPrice.Observed
+        assertEquals((SALE_NOW_SECONDS + 3_600) * 1_000, projected.saleCountdown?.endsAt)
     }
 
     @Test fun aSecondOpenInsideTheFreshnessWindowMakesNoRequest() = runBlocking {
@@ -507,6 +541,24 @@ class WishlistRepositoryTest {
         )
     }
 
+    @Test fun anUnavailablePriceExpiresWhileTheSectionIsOpen_withoutNetworkOrDatabaseChanges() = runTest {
+        val observedAt = NOW
+        db.wishlistDao().upsertItems(listOf(item(appId = 1)))
+        db.wishlistDao().insertObservations(listOf(noPrice(appId = 1, at = observedAt)))
+        val priceApi = FakePriceApi { _, _ -> error("An expiry must not trigger a price request") }
+
+        val states = repository(time = VirtualTime(this), priceApi = priceApi).wishlist
+            .distinctUntilChanged()
+            .take(2)
+            .toList()
+
+        assertEquals(WishlistPrice.Unavailable(observedAt), states[0].single().price)
+        assertEquals(WishlistPrice.Unavailable(observedAt, current = false), states[1].single().price)
+        assertEquals(WishlistRepository.FRESHNESS_WINDOW_MILLIS + 1, testScheduler.currentTime)
+        assertEquals(emptyList<Pair<String, String?>>(), priceApi.requests)
+        assertEquals(1, observationCount())
+    }
+
     @Test fun aPriceMovesToTheRetainedSortGroupAfterTheInclusiveSixHourBoundary() = runTest {
         val window = WishlistRepository.FRESHNESS_WINDOW_MILLIS
         db.wishlistDao().upsertItems(listOf(item(appId = 1), item(appId = 2), item(appId = 3)))
@@ -534,6 +586,58 @@ class WishlistRepositoryTest {
         assertEquals(listOf(3L, 1L), afterBoundary.getValue(retained).map { it.appId })
         assertEquals(NOW, (afterBoundary.getValue(retained).last().price as WishlistPrice.Observed).observedAt)
         assertEquals(1L, testScheduler.currentTime)
+    }
+
+    @Test fun aVerifiedDiscountTicksLocallyAndLeavesCurrentPriceAndDealsGroupsAtExpiry() = runTest {
+        val endsAt = NOW + 60_000L
+        val observed = price(appId = 2, at = NOW, discount = 50).copy(
+            saleDeadline = WishlistSaleDeadline(endsAt, NOW, "fixture", "PH", "sub/221672"),
+        )
+        db.wishlistDao().upsertItems(listOf(item(appId = 1, priority = 1), item(appId = 2, priority = 2)))
+        db.wishlistDao().insertObservations(listOf(price(appId = 1, at = NOW), observed))
+        val priceApi = FakePriceApi { _, _ -> error("Countdown must use the local clock") }
+
+        val states = repository(time = VirtualTime(this), priceApi = priceApi).wishlist
+            .distinctUntilChanged().take(3).toList()
+        val saleStates = states.map { games -> games.single { it.appId == 2L }.price as WishlistPrice.Observed }
+
+        assertEquals(listOf(2L, 1L), states[0].map { it.appId })
+        assertEquals(WishlistSaleCountdown(endsAt, 1, WishlistSaleCountdown.Urgency.IMMINENT), saleStates[0].saleCountdown)
+        assertEquals(WishlistSaleCountdown(endsAt, 0, WishlistSaleCountdown.Urgency.IMMINENT), saleStates[1].saleCountdown)
+        assertEquals(listOf(1L, 2L), states[2].map { it.appId })
+        assertEquals(observed.formatted, saleStates[2].formatted)
+        assertEquals(NOW, saleStates[2].observedAt)
+        assertEquals(false, saleStates[2].current)
+        assertNull(saleStates[2].saleCountdown)
+        assertEquals(
+            listOf(2L),
+            groupWishlistByPrice(states[2], descending = false)
+                .getValue(WishlistPriceGroup("PHP", current = false)).map { it.appId },
+        )
+        assertEquals(60_000L, testScheduler.currentTime)
+        assertEquals(emptyList<Pair<String, String?>>(), priceApi.requests)
+    }
+
+    @Test fun staleDeadlineEvidenceAndReplacementPricesHaveNoCountdown() = runTest {
+        val window = WishlistRepository.FRESHNESS_WINDOW_MILLIS
+        val observed = price(appId = 1, at = NOW, discount = 50).copy(
+            saleDeadline = WishlistSaleDeadline(NOW + window, NOW - window, "fixture", "PH", "sub/221672"),
+        )
+        db.wishlistDao().upsertItems(listOf(item(appId = 1)))
+        db.wishlistDao().insertObservations(listOf(observed))
+        val repo = repository(time = VirtualTime(this))
+
+        val (first, second) = repo.wishlist.take(2).toList()
+            .map { it.single().price as WishlistPrice.Observed }
+        assertEquals(observed.saleDeadline?.endsAt, first.saleCountdown?.endsAt)
+        assertEquals(true, second.current)
+        assertNull(second.saleCountdown)
+        assertEquals(1L, testScheduler.currentTime)
+
+        db.wishlistDao().insertObservations(listOf(price(appId = 1, at = NOW, discount = 50)))
+        // At the first observation's still-verified instant, only the replacement row is read.
+        assertNull((repository().wishlist.first().single().price as WishlistPrice.Observed).saleCountdown)
+        assertEquals(2, observationCount())
     }
 
     @Test fun anUnresolvedPriceShapeRetainsThePreviousObservation() = runBlocking {
@@ -569,6 +673,206 @@ class WishlistRepositoryTest {
         assertEquals(listOf("1"), priceApi.requests.map { it.first })
     }
 
+    @Test fun overrideSwitchesRetainMismatchedPricesAndRetryPartialReplacement() = runBlocking {
+        val settings = FakeSettingsRepository()
+        seedStorefrontRows(settings)
+        val countries = mutableListOf<String?>()
+        val attempts = mutableMapOf("US" to 0, "PH" to 0)
+        val priceApi = FakePriceApi { ids, country ->
+            countries += country
+            val attempt = attempts.getValue(country!!).also { attempts[country] = it + 1 }
+            Response.success(
+                if (attempt == 0) partialStorefrontPrices(country)
+                else fullStorefrontPrices(ids, country, unavailableAppIds = if (country == "US") setOf(43L) else emptySet()),
+            )
+        }
+        val api = listedStorefrontWishlist(42, 43, 44)
+        val repo = repository(api = api, priceApi = priceApi, settings = settings)
+
+        assertEquals("PH", repo.storeCountry.first())
+        assertEquals(true, (repo.wishlist.first().first().price as WishlistPrice.Observed).saleCountdown != null)
+        repo.setStoreCountry("US")
+        assertEquals("US", repo.storeCountry.first())
+
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        val afterPartial = repo.wishlist.first().associateBy { it.appId }
+        assertEquals(true, (afterPartial.getValue(42L).price as WishlistPrice.Observed).current)
+        assertEquals(WishlistPrice.Unavailable(NOW), afterPartial.getValue(43L).price)
+        val unresolvedPh = afterPartial.getValue(44L).price as WishlistPrice.Observed
+        assertEquals(false, unresolvedPh.current)
+        assertNull(unresolvedPh.saleCountdown)
+        val latestAfterPartial = db.wishlistDao().observeLatestPrices().first().associateBy { it.appId }
+        assertEquals("US", latestAfterPartial.getValue(42L).storefrontPolicy)
+        assertEquals("US", latestAfterPartial.getValue(43L).storefrontPolicy)
+        assertEquals("PH", latestAfterPartial.getValue(44L).storefrontPolicy)
+
+        // Membership succeeded, but app 44's latest quote still belongs to PH, so US is retried.
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals(listOf("US", "US"), countries)
+        assertEquals("US", db.wishlistDao().observeLatestPrices().first()
+            .single { it.appId == 44L }.storefrontPolicy)
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+
+        // A second policy change never rewrites history, and a failed/partial PH pass keeps the
+        // mismatched US quote retained until a later successful replacement.
+        repo.setStoreCountry("PH")
+        assertEquals(
+            WishlistPrice.Unavailable(NOW, current = false),
+            repo.wishlist.first().single { it.appId == 43L }.price,
+        )
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals(false, (repo.wishlist.first().single { it.appId == 44L }.price as WishlistPrice.Observed).current)
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals(listOf("US", "US", "PH", "PH"), countries)
+        assertEquals("PH", db.wishlistDao().observeLatestPrices().first()
+            .single { it.appId == 44L }.storefrontPolicy)
+        assertEquals(true, observationCount() > 3)
+    }
+
+    @Test fun switchingAnOverrideToAutoTagsNewAndMissingPricesAndRetriesUnresolvedApps() = runBlocking {
+        val settings = FakeSettingsRepository()
+        seedStorefrontRows(settings)
+        val countries = mutableListOf<String?>()
+        var attempt = 0
+        val priceApi = FakePriceApi { ids, country ->
+            countries += country
+            Response.success(
+                if (attempt++ == 0) partialStorefrontPrices("USD") else fullStorefrontPrices(ids, "USD"),
+            )
+        }
+        val repo = repository(api = listedStorefrontWishlist(42, 43, 44), priceApi = priceApi, settings = settings)
+
+        repo.setStoreCountry(null)
+        assertNull(repo.storeCountry.first())
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        val latest = db.wishlistDao().observeLatestPrices().first().associateBy { it.appId }
+        assertEquals("AUTO", latest.getValue(42L).storefrontPolicy)
+        assertEquals("AUTO", latest.getValue(43L).storefrontPolicy)
+        assertEquals("PH", latest.getValue(44L).storefrontPolicy)
+        assertEquals(false, (repo.wishlist.first().single { it.appId == 44L }.price as WishlistPrice.Observed).current)
+
+        // Auto is a distinct policy even though its price request omits countryCode.
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals(listOf(null, null), countries)
+        assertEquals("AUTO", db.wishlistDao().observeLatestPrices().first()
+            .single { it.appId == 44L }.storefrontPolicy)
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+    }
+
+    @Test fun anExpiredLatestDiscountRefreshesBeforeItsSixHourObservationWindow() = runBlocking {
+        val now = NOW
+        val time = object : TimeProvider {
+            override fun nowMillis() = now
+            override fun zone() = ZoneId.of("UTC")
+            override fun today() = LocalDate.parse("2026-08-30")
+        }
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateLastSuccessfulWishlistReadAt(NOW - 1_000)
+        db.wishlistDao().upsertItems(listOf(item(appId = 42)))
+        db.wishlistDao().insertObservations(
+            listOf(price(appId = 42, at = NOW - 60 * 60 * 1000, discount = 50).copy(
+                storefrontPolicy = "AUTO",
+                saleDeadline = WishlistSaleDeadline(NOW - 1, NOW - 60 * 60 * 1000, "fixture", "PH", "sub/71"),
+            )),
+        )
+        val api = listedStorefrontWishlist(42)
+        val priceApi = FakePriceApi { ids, _ -> Response.success(fullStorefrontPrices(ids, "USD")) }
+        val repo = repository(api = api, priceApi = priceApi, time = time)
+
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+
+        val replacement = repo.wishlist.first().single().price as WishlistPrice.Observed
+        assertEquals(NOW, replacement.observedAt)
+        assertEquals(true, replacement.current)
+        assertEquals(0, replacement.discountPercent)
+        assertNull(replacement.saleCountdown)
+        assertEquals(1, api.wishlistCalls)
+        assertEquals(2, observationCount())
+    }
+
+    @Test fun anExpiredHistoricalDiscountDoesNotInvalidateANewerCurrentQuote() = runBlocking {
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateLastSuccessfulWishlistReadAt(NOW - 1_000)
+        db.wishlistDao().upsertItems(listOf(item(appId = 42)))
+        db.wishlistDao().insertObservations(
+            listOf(
+                price(appId = 42, at = NOW - 60 * 60 * 1000, discount = 50).copy(
+                    storefrontPolicy = "AUTO",
+                    saleDeadline = WishlistSaleDeadline(NOW - 1, NOW - 60 * 60 * 1000, "fixture", "PH", "sub/71"),
+                ),
+                price(appId = 42, at = NOW - 5_000).copy(storefrontPolicy = "AUTO"),
+            ),
+        )
+        val api = FakeWishlistApi(wishlist = { error("fresh latest quote should skip membership") })
+        val priceApi = FakePriceApi { _, _ -> error("fresh latest quote should skip pricing") }
+
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repository(api = api, priceApi = priceApi).refresh())
+        assertEquals(0, api.wishlistCalls)
+    }
+
+    @Test fun aLegacyPriceIsRetainedAndReplacedBeforeItCanBeCurrent() = runBlocking {
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateLastSuccessfulWishlistReadAt(NOW - 1_000)
+        db.wishlistDao().upsertItems(listOf(item(appId = 42)))
+        db.wishlistDao().insertObservations(listOf(price(appId = 42, at = NOW - 5_000).copy(storefrontPolicy = null)))
+        val repo = repository(
+            api = listedStorefrontWishlist(42),
+            priceApi = FakePriceApi { ids, _ -> Response.success(fullStorefrontPrices(ids, "PHP")) },
+        )
+
+        assertEquals(false, (repo.wishlist.first().single().price as WishlistPrice.Observed).current)
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals("AUTO", db.wishlistDao().observeLatestPrices().first().single().storefrontPolicy)
+        assertEquals(true, (repo.wishlist.first().single().price as WishlistPrice.Observed).current)
+        assertEquals(2, observationCount())
+    }
+
+    private suspend fun seedStorefrontRows(settings: FakeSettingsRepository) {
+        settings.setWishlistStoreCountry("PH")
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateSteamIdentity("1", 0, "Nero", null, storeRegion = "US")
+        db.playerProfileDao().updateLastSuccessfulWishlistReadAt(NOW - 1_000)
+        db.wishlistDao().upsertItems(listOf(item(42), item(43), item(44)))
+        db.wishlistDao().insertObservations(
+            listOf(
+                price(42, NOW - 5_000, formatted = "P20.00", listFormatted = "P40.00", discount = 50)
+                    .copy(
+                        storefrontPolicy = "PH",
+                        saleDeadline = WishlistSaleDeadline(
+                            NOW + 60 * 60 * 1_000, NOW - 5_000, "fixture", "PH", "sub/71",
+                        ),
+                    ),
+                price(43, NOW - 5_000).copy(storefrontPolicy = "PH"),
+                price(44, NOW - 5_000).copy(storefrontPolicy = "PH"),
+            ),
+        )
+    }
+
+    private fun listedStorefrontWishlist(vararg appIds: Long) = FakeWishlistApi(wishlist = {
+        val entries = appIds.mapIndexed { index, appId ->
+            """{"appid":$appId,"priority":${index + 1},"date_added":1549370695}"""
+        }.joinToString(",")
+        wishlistJson("""{"response":{"items":[$entries]}}""")
+    })
+
+    private fun partialStorefrontPrices(currency: String) = pricesJson(
+        """{"42":{"success":true,"data":{"price_overview":{"currency":"$currency","initial":4000,"final":4000,"discount_percent":0,"initial_formatted":"","final_formatted":"$currency 40.00"}}},"43":{"success":true,"data":[]}}""",
+    )
+
+    private fun fullStorefrontPrices(
+        ids: String,
+        currency: String,
+        unavailableAppIds: Set<Long> = emptySet(),
+    ) = pricesJson(
+        ids.split(',').joinToString(",", "{", "}") { appId ->
+            if (appId.toLong() in unavailableAppIds) {
+                """"$appId":{"success":true,"data":[]}"""
+            } else {
+                """"$appId":{"success":true,"data":{"price_overview":{"currency":"$currency","initial":4000,"final":4000,"discount_percent":0,"initial_formatted":"","final_formatted":"$currency 40.00"}}}"""
+            }
+        },
+    )
+
     @Test fun withNoCredentials_nothingIsRequestedAtAll() = runBlocking {
         val api = FakeWishlistApi(wishlist = { error("must not be called") })
 
@@ -576,23 +880,70 @@ class WishlistRepositoryTest {
         assertEquals(0, api.wishlistCalls)
     }
 
-    @Test fun anExplicitStoreRegionIsUsedForDetailsAndPrices() = runBlocking {
+    @Test fun anUnsetStorefrontPreferenceRetainsTheLegacyExplicitStoreRegion() = runBlocking {
         db.playerProfileDao().insertIfMissing()
         db.playerProfileDao().updateSteamIdentity("1", 0, "Nero", null, storeRegion = "PH")
-        db.wishlistDao().upsertItems(listOf(item(appId = 1)))
+        db.wishlistDao().upsertItems(listOf(item(appId = 292030).copy(name = "")))
         val api = FakeWishlistApi(
             wishlist = { wishlistJson(WISHLIST) },
             storeItems = { storeItemsJson(STORE_ITEMS) },
         )
         val priceApi = FakePriceApi { _, _ -> Response.success(pricesJson(PRICED)) }
+        val settings = FakeSettingsRepository()
+        val repo = repository(api = api, priceApi = priceApi, settings = settings)
 
-        repository(
-            api = api,
-            priceApi = priceApi,
-        ).refresh()
+        assertEquals("PH", repo.storeCountry.first())
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
 
         assertEquals(listOf("PH"), priceApi.requests.map { it.second })
         assertEquals(true, "\"country_code\":\"PH\"" in api.lastStoreItemsInput.orEmpty())
+    }
+
+    @Test fun selectingAutoPersistsOverLegacyStoreRegionAndInvalidatesRefresh() = runBlocking {
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateSteamIdentity("1", 0, "Nero", null, storeRegion = "PH")
+        db.playerProfileDao().updateLastSuccessfulWishlistReadAt(NOW - 1_000)
+        db.wishlistDao().upsertItems(listOf(item(appId = 292030).copy(name = "")))
+        db.wishlistDao().insertObservations(
+            listOf(price(appId = 292030, at = NOW - 5_000).copy(storefrontPolicy = "PH")),
+        )
+        val api = FakeWishlistApi(
+            wishlist = { wishlistJson(WISHLIST) },
+            storeItems = { storeItemsJson(STORE_ITEMS) },
+        )
+        val priceApi = FakePriceApi { _, _ -> Response.success(pricesJson(PRICED)) }
+        val settings = FakeSettingsRepository()
+        val repo = repository(api = api, priceApi = priceApi, settings = settings)
+
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+        repo.setStoreCountry(null)
+
+        assertEquals("", settings.wishlistStoreCountry.first())
+        assertNull(db.playerProfileDao().lastSuccessfulWishlistReadAt())
+        assertNull(repo.storeCountry.first())
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals(1, api.wishlistCalls)
+        assertEquals(listOf(null), priceApi.requests.map { it.second })
+        assertEquals(false, "\"country_code\":\"PH\"" in api.lastStoreItemsInput.orEmpty())
+    }
+
+    @Test fun aNewStorefrontOverrideTakesPrecedenceOverTheLegacyStoreRegion() = runBlocking {
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateSteamIdentity("1", 0, "Nero", null, storeRegion = "PH")
+        db.wishlistDao().upsertItems(listOf(item(appId = 292030).copy(name = "")))
+        val api = FakeWishlistApi(
+            wishlist = { wishlistJson(WISHLIST) },
+            storeItems = { storeItemsJson(STORE_ITEMS) },
+        )
+        val priceApi = FakePriceApi { _, _ -> Response.success(pricesJson(PRICED)) }
+        val settings = FakeSettingsRepository().apply { setWishlistStoreCountry("US") }
+        val repo = repository(api = api, priceApi = priceApi, settings = settings)
+
+        assertEquals("US", repo.storeCountry.first())
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+
+        assertEquals(listOf("US"), priceApi.requests.map { it.second })
+        assertEquals(true, "\"country_code\":\"US\"" in api.lastStoreItemsInput.orEmpty())
     }
 
     private fun wishlistJson(body: String) = JSON.decodeFromString<WishlistResponse>(body)
@@ -640,10 +991,11 @@ class WishlistRepositoryTest {
         discountPercent = discount,
         formatted = formatted,
         listFormatted = listFormatted,
+        storefrontPolicy = "AUTO",
     )
 
     private fun noPrice(appId: Long, at: Long) =
-        WishlistPriceObservation(appId = appId, observedAt = at)
+        WishlistPriceObservation(appId = appId, observedAt = at, storefrontPolicy = "AUTO")
 
     private fun game(appId: Long) = Game(
         appId = appId, name = "Owned $appId", iconUrl = "", playtimeForever = 0,

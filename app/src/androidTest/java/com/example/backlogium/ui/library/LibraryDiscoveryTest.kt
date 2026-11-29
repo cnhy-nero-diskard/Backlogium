@@ -113,7 +113,7 @@ class LibraryDiscoveryTest {
                 scrollTo("wishlist-notice")
                 compose.onNodeWithText("Showing what was last seen.", substring = true).assertIsDisplayed()
                 compose.onNodeWithContentDescription("Open Portal wanted on Steam").assertIsDisplayed()
-                compose.onNodeWithText("Last seen", substring = true).assertIsDisplayed()
+                compose.onNodeWithText("Previous price ·", substring = true).assertIsDisplayed()
                 for (entries in listOf(emptyList(), listOf(entry(2, "Different title")))) {
                     compose.runOnIdle { wishlist.value = wishlist.value.copy(entries = entries) }
                     scrollTo("wishlist-empty")
@@ -134,7 +134,8 @@ class LibraryDiscoveryTest {
             configured = true,
             libraryEmpty = false,
             filters = LibraryFilters("Portal"),
-            backlog = listOf(BacklogGameUi(1, "Portal owned", "", playtimeForever = 1)),
+            // Leave enough content below the wishlist for the target to reach the top of the viewport.
+            backlog = (100L..115L).map { BacklogGameUi(it, "Portal owned $it", "", playtimeForever = 1) },
         )
         wishlist.value = WishlistUiState()
 

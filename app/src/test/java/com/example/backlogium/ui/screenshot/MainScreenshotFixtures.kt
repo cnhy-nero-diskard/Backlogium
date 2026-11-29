@@ -33,6 +33,7 @@ import com.example.backlogium.domain.CollectionMode
 import com.example.backlogium.domain.CollectionSort
 import com.example.backlogium.domain.CollectionSummary
 import com.example.backlogium.domain.GameListDensity
+import com.example.backlogium.domain.WishlistSaleCountdown
 import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortKey
@@ -86,6 +87,7 @@ import com.example.backlogium.ui.library.WishlistPriceUi
 import com.example.backlogium.ui.library.WishlistSortMode
 import com.example.backlogium.ui.library.WishlistUiState
 import com.example.backlogium.ui.settings.SettingsOverviewScreen
+import com.example.backlogium.ui.settings.WishlistStoreCountryCard
 import com.example.backlogium.ui.settings.SettingsUiState
 import com.example.backlogium.work.GenreEnrichmentStatus
 import java.time.Instant
@@ -115,6 +117,7 @@ internal enum class MainFixtureKind {
     ANALYTICS_EMPTY_WINDOW,
     ANALYTICS_ALLOCATIONS_ONLY,
     SETTINGS_OVERVIEW,
+    SETTINGS_WISHLIST_STOREFRONT,
     SETTINGS_HEALTHY,
     SETTINGS_ATTENTION,
 }
@@ -219,6 +222,9 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                 state = settingsState(),
                 onOpenGroup = {},
             )
+            MainFixtureKind.SETTINGS_WISHLIST_STOREFRONT -> Column(Modifier.padding(16.dp)) {
+                WishlistStoreCountryCard(country = null, onChange = {})
+            }
             MainFixtureKind.SETTINGS_HEALTHY -> SettingsOverviewScreen(
                 state = settingsState(healthy = true),
                 onOpenGroup = {},
@@ -408,13 +414,14 @@ private fun screenshotWishlistState(): WishlistUiState = WishlistUiState(
                 formatted = "$19.99",
                 listFormatted = "$24.99",
                 discountPercent = 20,
-                observedAt = FIXED_SCREEN_TIME_MILLIS,
             ),
             storeUrl = "https://store.steampowered.com/app/999/",
         ),
     ),
     availability = WishlistAvailability.AVAILABLE,
 )
+
+internal const val WISHLIST_FIXTURE_SALE_END = FIXED_SCREEN_TIME_MILLIS + 23 * 3_600_000L
 
 private fun screenshotPriceSortedWishlistState(): WishlistUiState {
     val wishlist = screenshotWishlistState()
@@ -424,13 +431,39 @@ private fun screenshotPriceSortedWishlistState(): WishlistUiState {
         expanded = true,
         sortMode = WishlistSortMode.PRICE_LOW_TO_HIGH,
         entries = listOf(
-            wishlist.entries.single().copy(priceGroup = currentUsd),
+            wishlist.entries.single().let { entry ->
+                entry.copy(
+                    price = (entry.price as WishlistPriceUi.Current).copy(
+                        saleCountdown = WishlistSaleCountdown(
+                            WISHLIST_FIXTURE_SALE_END,
+                            minutesLeft = 23 * 60,
+                            urgency = WishlistSaleCountdown.Urgency.IMMINENT,
+                        ),
+                    ),
+                    priceGroup = currentUsd,
+                )
+            },
             WishlistEntryUi(
                 appId = 553420L,
                 name = "Tunic",
                 artworkUrl = fixtureArt("wishlist-tunic"),
-                price = WishlistPriceUi.Current("$29.99", null, 0, FIXED_SCREEN_TIME_MILLIS),
+                price = WishlistPriceUi.Current(
+                    "$29.99", "$39.99", 25,
+                    WishlistSaleCountdown(
+                        FIXED_SCREEN_TIME_MILLIS + 36 * 3_600_000L,
+                        minutesLeft = 36 * 60,
+                        urgency = WishlistSaleCountdown.Urgency.SOON,
+                    ),
+                ),
                 storeUrl = "https://store.steampowered.com/app/553420/",
+                priceGroup = currentUsd,
+            ),
+            WishlistEntryUi(
+                appId = 1577120L,
+                name = "The Quarry",
+                artworkUrl = fixtureArt("wishlist-the-quarry"),
+                price = WishlistPriceUi.Current("$34.99", "$69.99", 50),
+                storeUrl = "https://store.steampowered.com/app/1577120/",
                 priceGroup = currentUsd,
             ),
             WishlistEntryUi(
