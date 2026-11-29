@@ -2347,6 +2347,7 @@ class MigrationTest {
                 BacklogiumDatabase.MIGRATION_56_57,
                 BacklogiumDatabase.MIGRATION_57_58,
                 BacklogiumDatabase.MIGRATION_58_59,
+                BacklogiumDatabase.MIGRATION_59_60,
             ).use { db ->
                 db.query("SELECT name FROM games WHERE appId = 10").use {
                     assertTrue(it.moveToFirst())
