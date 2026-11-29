@@ -23,14 +23,14 @@
 
 ## 4. Game detail
 
-- [ ] 4.1 Wire Play on Desktop to current eligibility. Verify the installed, uninstalled, unchecked, unavailable, unreachable, untrusted, and update-required states, along with the unchanged unpaired detail and existing dated installation line.
-- [ ] 4.2 Present sending, acknowledgement and Steam check progress, refusal, and unknown outcome. Verify reduced motion and the distinct account-match, no-match, no-internet, and unavailable-presence copy.
-- [ ] 4.3 Update the installed-game screenshot fixture to cover a launch-capable desktop and record its golden. Verify the new action and unchanged unpaired presentation with `:app:verifyRoborazziDebug`. Update the desktop setup guide with launch availability and the meaning of the two signals.
+- [x] 4.1 Wire Play on Desktop to current eligibility. Verify the installed, uninstalled, unchecked, unavailable, unreachable, untrusted, and update-required states, along with the unchanged unpaired detail and existing dated installation line.
+- [x] 4.2 Present sending, acknowledgement and Steam check progress, refusal, and unknown outcome. Verify reduced motion and the distinct account-match, no-match, no-internet, and unavailable-presence copy.
+- [x] 4.3 Update the installed-game screenshot fixture to cover a launch-capable desktop and record its golden. Verify the new action and unchanged unpaired presentation with `:app:verifyRoborazziDebug`. Update the desktop setup guide with launch availability and the meaning of the two signals.
 
 ## 5. Integration verification
 
 - [x] 5.1 Run `go build ./...`, `go test -race ./...`, `go vet ./...`, and `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...` in `agent/`.
-- [ ] 5.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug`.
+- [x] 5.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug`.
 - [ ] 5.3 On Windows and Android with Live Monitor off, launch a fully installed game and verify request acknowledgement followed by account-scoped Steam presence. Verify the host gate still refuses a game removed after the phone's check and a non-Steam shortcut.
 - [ ] 5.4 Verify an already-paired older agent still reports installations and offers the update message. Upgrade it in place and verify launch becomes available without pairing again.
 - [ ] 5.5 Exercise an acknowledged invocation that never produces matching presence, then launch on a LAN without internet. Verify distinct messages in both cases and verify that sleeping and waking the PC never replays a request.

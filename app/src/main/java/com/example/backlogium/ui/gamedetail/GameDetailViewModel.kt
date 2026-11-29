@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.backlogium.data.agent.AgentRepository
+import com.example.backlogium.data.agent.DesktopLaunchState
 import com.example.backlogium.data.repo.AchievementRepository
 import com.example.backlogium.data.repo.CloudPresenceRepository
 import com.example.backlogium.data.repo.FamilySharedGameRepository
@@ -202,6 +203,7 @@ data class GameDetailUiState(
     val hasAchievementRows: Boolean = achievements.isNotEmpty() || summary.achievementsTotal > 0,
     val hasUnknownAchievementProgress: Boolean = achievements.any { !it.progressKnown },
     val installation: DesktopInstallationUi? = null,
+    val desktopLaunch: DesktopLaunchState? = null,
 ) {
     /** True once every known achievement for this game is unlocked (100% completion). */
     val allUnlocked: Boolean
@@ -232,6 +234,12 @@ class GameDetailViewModel @Inject constructor(
 ) : ViewModel() {
 
     internal suspend fun refreshDesktopWhileVisible() = desktopAgent.refreshWhileDetailVisible()
+
+    internal fun desktopLaunch(appId: Long) = desktopAgent.launchState(appId)
+
+    internal fun checkDesktop(pairingId: String) = desktopAgent.checkLaunchAvailability(pairingId)
+
+    internal fun launchOnDesktop(appId: Long, pairingId: String) = desktopAgent.launchGame(appId, pairingId)
 
     private val appIdState = MutableStateFlow<Long?>(savedStateHandle["appId"])
 

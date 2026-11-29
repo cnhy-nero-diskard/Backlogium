@@ -22,6 +22,8 @@ import coil.decode.DataSource
 import coil.fetch.DrawableResult
 import coil.fetch.Fetcher
 import coil.request.Options
+import com.example.backlogium.data.agent.DesktopLaunchState
+import com.example.backlogium.data.agent.LaunchAvailability
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.HltbMatchState
 import com.example.backlogium.data.repo.WishlistAvailability
@@ -157,6 +159,9 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                         genres = listOf(GameGenre("adventure", "Adventure")), lastPlayedAt = FIXED_SCREEN_TIME_MILLIS),
                     installation = if (fixture.kind == MainFixtureKind.DETAIL_INSTALLED) {
                         DesktopInstallationUi("Gaming PC", 18_000_000_000, FIXED_SCREEN_TIME_MILLIS)
+                    } else null,
+                    desktopLaunch = if (fixture.kind == MainFixtureKind.DETAIL_INSTALLED) {
+                        DesktopLaunchState("fixture", LaunchAvailability.READY)
                     } else null,
                     achievements = if (missing) emptyList() else listOf(
                         AchievementUi("earned", "First steps", null, true, RarityTier.RARE, 120,

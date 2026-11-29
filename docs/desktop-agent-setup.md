@@ -1,6 +1,7 @@
 # Set up Backlogium on your Windows PC
 
-Pair a Windows PC with your Android phone to see which Steam games are ready to play. You’ll need
+Pair a Windows PC with your Android phone to see which Steam games are ready to play and launch
+them from Backlogium. You’ll need
 Steam installed on the PC, an Android build of Backlogium with **Paired desktop** in Settings, and
 both devices on the same trusted home network.
 
@@ -47,7 +48,22 @@ and enter the pairing code as above.
 - Open an individual game to see its installation status, size on disk when installed, and the
   date of the check under **Game information**.
 - When the PC is asleep or unavailable, Backlogium keeps showing the last successful check and its
-  original date. Open **Paired desktop** and use **Check installed games** after waking the PC.
+  original date. Use **Check desktop again** on game detail after waking the PC.
+
+## Play on Desktop
+
+Open an installed game and tap **Play on Desktop** under **Game information**. Your PC must be awake
+with a launch-capable agent running. If game detail says an update is required, quit the agent,
+replace its executable with a current build, and start it again. Your existing pairing carries over.
+
+- **Launch requested** means the PC started Steam’s launch command. Steam may still need to sign
+  in, update the game, or show a prompt.
+- **Steam reports this game running** means Steam sees the game on your account. The check runs
+  for up to two minutes while Backlogium is in the foreground, including when Live Monitor is off.
+  The game could have been running already or could be running on another PC.
+
+The launch request travels over your local network. Steam’s account check requires internet access.
+If the PC doesn’t answer, Backlogium sends a new request only when you tap **Play on Desktop** again.
 
 ## Start with Windows or remove the pairing
 

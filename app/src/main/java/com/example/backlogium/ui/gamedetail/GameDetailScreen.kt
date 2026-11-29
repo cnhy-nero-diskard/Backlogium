@@ -135,6 +135,8 @@ fun GameDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val detailAppId = appId ?: viewModel.appId
+    val desktopLaunch by remember(viewModel, detailAppId) { viewModel.desktopLaunch(detailAppId) }
+        .collectAsStateWithLifecycle(initialValue = null)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel, lifecycle, state.dismissed) {
         if (!state.dismissed) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -174,7 +176,8 @@ fun GameDetailScreen(
         )
     }
 
-    GameDetailContent(state, detailAppId, presentation, favoriteState, artworkState,
+    GameDetailContent(state.copy(desktopLaunch = desktopLaunch.takeUnless { state.loading }),
+        detailAppId, presentation, favoriteState, artworkState,
         GameDetailActions(
             onFavorite = favoriteViewModel::toggle, onArtwork = artworkViewModel::select,
             onRemoveSharedGame = viewModel::removeSharedGame, onSetManualPlaytime = viewModel::setManualPlaytime,
@@ -182,6 +185,8 @@ fun GameDetailScreen(
             onRefreshAchievements = viewModel::refreshAchievements,
             onRetryAchievementCatalogue = viewModel::retryAchievements,
             onRefreshPlayerCount = viewModel::refreshPlayerCount,
+            onCheckDesktop = viewModel::checkDesktop,
+            onLaunchOnDesktop = { pairingId -> viewModel.launchOnDesktop(detailAppId, pairingId) },
         ), onAccentColorChanged)
 }
 
@@ -196,6 +201,8 @@ internal data class GameDetailActions(
     val onRefreshAchievements: () -> Unit = {},
     val onRetryAchievementCatalogue: () -> Unit = {},
     val onRefreshPlayerCount: () -> Unit = {},
+    val onCheckDesktop: (String) -> Unit = {},
+    val onLaunchOnDesktop: (String) -> Unit = {},
 )
 
 /** Common production body for full destinations and collection overlays. */
@@ -292,6 +299,15 @@ private fun GameDetailList(
                 artworkFallbackUrls = artworkFallbackUrls,
                 summary = state.summary,
                 installation = state.installation,
+                desktopLaunchControl = {
+                    state.desktopLaunch?.let { launch ->
+                        DesktopLaunchControl(
+                            launch,
+                            onCheck = { actions.onCheckDesktop(launch.pairingId) },
+                            onLaunch = { actions.onLaunchOnDesktop(launch.pairingId) },
+                        )
+                    }
+                },
                 onRemoveSharedGame = actions.onRemoveSharedGame,
                 onSetManualPlaytime = actions.onSetManualPlaytime,
                 hidePending = state.hidePreviewing,
@@ -393,6 +409,7 @@ private fun GameSummarySection(
     artworkFallbackUrls: List<String>,
     summary: GameSummaryUi,
     installation: DesktopInstallationUi?,
+    desktopLaunchControl: @Composable () -> Unit,
     onRemoveSharedGame: () -> Unit = {},
     onSetManualPlaytime: (Double) -> Unit = {},
     hidePending: Boolean = false,
@@ -453,6 +470,7 @@ private fun GameSummarySection(
                 }
                 DetailGroupLabel("Game information")
                 installation?.let { DesktopInstallationLine(it) }
+                desktopLaunchControl()
                 if (summary.genres.isEmpty()) Text("No genre metadata cached.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else GenreTiles(summary.genres)
