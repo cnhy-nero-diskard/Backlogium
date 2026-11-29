@@ -454,6 +454,61 @@ class AgentRepositoryTest {
         assertEquals(2, f.transport.launchCalls)
     }
 
+    @Test
+    fun noncePersistenceRefusalInvalidatesEligibilityAndFencesAnOlderRefresh() = runTest {
+        val f = Fixture(this)
+        f.transport.supportsLaunch = true
+        f.transport.report = { mapOf(42L to 1_024L, 99L to 2_048L) }
+        f.pairAndRefresh()
+        val datedReport = f.repository.state.value.report
+        assertEquals(LaunchAvailability.READY, f.availability(42L))
+        assertEquals(LaunchAvailability.READY, f.availability(99L))
+
+        val refreshStarted = CompletableDeferred<Unit>()
+        val releaseRefresh = CompletableDeferred<Unit>()
+        f.transport.report = {
+            refreshStarted.complete(Unit)
+            withContext(NonCancellable) { releaseRefresh.await() }
+            mapOf(99L to 4_096L)
+        }
+        val olderRefresh = launch { f.repository.refresh() }
+        runCurrent()
+        refreshStarted.await()
+
+        f.transport.launchRequest = { LaunchResponse.Refused.NONCE_PERSISTENCE_FAILED }
+        f.launch()
+        runCurrent()
+
+        assertEquals(
+            LaunchAttempt.Refused(LaunchResponse.Refused.NONCE_PERSISTENCE_FAILED),
+            f.attempt,
+        )
+        assertEquals(AgentConnection.REPORT_UNAVAILABLE, f.repository.state.value.connection)
+        assertNull(f.repository.state.value.checkedAtElapsed)
+        assertEquals(datedReport, f.repository.state.value.report)
+        assertEquals(datedReport, f.reports.saved)
+        assertEquals(LaunchAvailability.REPORT_UNAVAILABLE, f.availability(42L))
+        assertEquals(LaunchAvailability.REPORT_UNAVAILABLE, f.availability(99L))
+        assertEquals(1, f.transport.launchCalls)
+
+        releaseRefresh.complete(Unit)
+        olderRefresh.join()
+        assertEquals(AgentConnection.REPORT_UNAVAILABLE, f.repository.state.value.connection)
+        assertNull(f.repository.state.value.checkedAtElapsed)
+        assertEquals(datedReport, f.repository.state.value.report)
+        assertEquals(datedReport, f.reports.saved)
+        assertEquals(LaunchAvailability.REPORT_UNAVAILABLE, f.availability(42L))
+        assertEquals(LaunchAvailability.REPORT_UNAVAILABLE, f.availability(99L))
+
+        f.transport.report = { mapOf(42L to 1_024L, 99L to 2_048L) }
+        f.repository.refresh()
+
+        assertEquals(AgentConnection.CONNECTED, f.repository.state.value.connection)
+        assertEquals(LaunchAvailability.READY, f.availability(42L))
+        assertEquals(LaunchAvailability.READY, f.availability(99L))
+        assertEquals(1, f.transport.launchCalls)
+    }
+
     private class Fixture(private val testScope: TestScope) {
         val pairings = MemoryPairings()
         val reports = MemoryReports()

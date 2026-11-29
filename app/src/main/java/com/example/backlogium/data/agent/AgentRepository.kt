@@ -153,6 +153,7 @@ class AgentRepository internal constructor(
                         val connection = when (result) {
                             LaunchResponse.Refused.NOT_INSTALLED -> AgentConnection.UNCHECKED
                             LaunchResponse.Refused.INSTALLATION_UNAVAILABLE -> AgentConnection.REPORT_UNAVAILABLE
+                            LaunchResponse.Refused.NONCE_PERSISTENCE_FAILED -> AgentConnection.REPORT_UNAVAILABLE
                             else -> null
                         }
                         val pending = finishLaunch(active, appId, LaunchAttempt.Refused(result), connection)
