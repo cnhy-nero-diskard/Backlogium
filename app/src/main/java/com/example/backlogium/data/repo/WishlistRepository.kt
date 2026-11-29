@@ -135,14 +135,20 @@ class WishlistRepository @Inject constructor(
     private val refreshMutex = Mutex()
     private val availabilityState = MutableStateFlow(WishlistAvailability.UNKNOWN)
 
-    val storeCountry: Flow<String?> = (settings?.wishlistStoreCountry ?: flowOf(null))
-        .map(::steamStoreCountry)
+    val storeCountry: Flow<String?> = combine(
+        settings?.wishlistStoreCountry ?: flowOf(null),
+        playerProfileDao.observe(),
+    ) { preference, profile ->
+        steamStoreCountry(preference ?: profile?.storeRegion)
+    }
         .distinctUntilChanged()
 
     suspend fun setStoreCountry(country: String?) {
         val preference = if (country.isNullOrBlank()) "" else steamStoreCountry(country) ?: return
         refreshMutex.withLock {
-            if (storeCountry.first().orEmpty() == preference) return
+            val currentPreference = settings?.wishlistStoreCountry?.first()
+            if (currentPreference == preference) return
+            if (settings == null && storeCountry.first().orEmpty() == preference) return
             playerProfileDao.clearLastSuccessfulWishlistReadAt()
             settings?.setWishlistStoreCountry(preference)
         }

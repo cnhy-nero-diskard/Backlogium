@@ -880,23 +880,70 @@ class WishlistRepositoryTest {
         assertEquals(0, api.wishlistCalls)
     }
 
-    @Test fun autoDoesNotInferTheStorefrontFromThePlayerProfile() = runBlocking {
+    @Test fun anUnsetStorefrontPreferenceRetainsTheLegacyExplicitStoreRegion() = runBlocking {
         db.playerProfileDao().insertIfMissing()
         db.playerProfileDao().updateSteamIdentity("1", 0, "Nero", null, storeRegion = "PH")
-        db.wishlistDao().upsertItems(listOf(item(appId = 1)))
+        db.wishlistDao().upsertItems(listOf(item(appId = 292030).copy(name = "")))
         val api = FakeWishlistApi(
             wishlist = { wishlistJson(WISHLIST) },
             storeItems = { storeItemsJson(STORE_ITEMS) },
         )
         val priceApi = FakePriceApi { _, _ -> Response.success(pricesJson(PRICED)) }
+        val settings = FakeSettingsRepository()
+        val repo = repository(api = api, priceApi = priceApi, settings = settings)
 
-        repository(
-            api = api,
-            priceApi = priceApi,
-        ).refresh()
+        assertEquals("PH", repo.storeCountry.first())
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
 
+        assertEquals(listOf("PH"), priceApi.requests.map { it.second })
+        assertEquals(true, "\"country_code\":\"PH\"" in api.lastStoreItemsInput.orEmpty())
+    }
+
+    @Test fun selectingAutoPersistsOverLegacyStoreRegionAndInvalidatesRefresh() = runBlocking {
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateSteamIdentity("1", 0, "Nero", null, storeRegion = "PH")
+        db.playerProfileDao().updateLastSuccessfulWishlistReadAt(NOW - 1_000)
+        db.wishlistDao().upsertItems(listOf(item(appId = 292030).copy(name = "")))
+        db.wishlistDao().insertObservations(
+            listOf(price(appId = 292030, at = NOW - 5_000).copy(storefrontPolicy = "PH")),
+        )
+        val api = FakeWishlistApi(
+            wishlist = { wishlistJson(WISHLIST) },
+            storeItems = { storeItemsJson(STORE_ITEMS) },
+        )
+        val priceApi = FakePriceApi { _, _ -> Response.success(pricesJson(PRICED)) }
+        val settings = FakeSettingsRepository()
+        val repo = repository(api = api, priceApi = priceApi, settings = settings)
+
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+        repo.setStoreCountry(null)
+
+        assertEquals("", settings.wishlistStoreCountry.first())
+        assertNull(db.playerProfileDao().lastSuccessfulWishlistReadAt())
+        assertNull(repo.storeCountry.first())
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals(1, api.wishlistCalls)
         assertEquals(listOf(null), priceApi.requests.map { it.second })
         assertEquals(false, "\"country_code\":\"PH\"" in api.lastStoreItemsInput.orEmpty())
+    }
+
+    @Test fun aNewStorefrontOverrideTakesPrecedenceOverTheLegacyStoreRegion() = runBlocking {
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateSteamIdentity("1", 0, "Nero", null, storeRegion = "PH")
+        db.wishlistDao().upsertItems(listOf(item(appId = 292030).copy(name = "")))
+        val api = FakeWishlistApi(
+            wishlist = { wishlistJson(WISHLIST) },
+            storeItems = { storeItemsJson(STORE_ITEMS) },
+        )
+        val priceApi = FakePriceApi { _, _ -> Response.success(pricesJson(PRICED)) }
+        val settings = FakeSettingsRepository().apply { setWishlistStoreCountry("US") }
+        val repo = repository(api = api, priceApi = priceApi, settings = settings)
+
+        assertEquals("US", repo.storeCountry.first())
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+
+        assertEquals(listOf("US"), priceApi.requests.map { it.second })
+        assertEquals(true, "\"country_code\":\"US\"" in api.lastStoreItemsInput.orEmpty())
     }
 
     private fun wishlistJson(body: String) = JSON.decodeFromString<WishlistResponse>(body)
