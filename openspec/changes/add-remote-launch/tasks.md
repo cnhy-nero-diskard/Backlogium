@@ -2,10 +2,10 @@
 
 ## 1. Windows agent and LAN protocol
 
-- [ ] 1.1 Implement the Windows host launch path using the same registry-resolved Steam root for a fresh complete scan and direct invocation. Test the exact executable and arguments, a fully installed app, incomplete and absent apps, unreadable libraries, and invocation failure.
-- [ ] 1.2 Add the signed `POST /v1/launch` and typed responses. Test that invalid bodies, wrong signatures, stale or replayed requests, and unexpected targets never invoke Steam. Verify a valid signed request invokes Steam once.
-- [ ] 1.3 Advertise `supportsLaunch` through authenticated hello while retaining version 1. Test that pairing, hello, and installed-state requests remain compatible and that launch is the only operation that acts on the desktop.
-- [ ] 1.4 Record authenticated launch decisions in the existing host log. Test that acknowledgement and refusal include the AppID and outcome. Describe the command boundary and log location in `agent/README.md` and update the agent invariant in `CLAUDE.md`.
+- [x] 1.1 Implement the Windows host launch path using the same registry-resolved Steam root for a fresh complete scan and direct invocation. Test the exact executable and arguments, a fully installed app, incomplete and absent apps, unreadable libraries, and invocation failure.
+- [x] 1.2 Add the signed `POST /v1/launch` and typed responses. Test that invalid bodies, wrong signatures, stale or replayed requests, and unexpected targets never invoke Steam. Verify a valid signed request invokes Steam once.
+- [x] 1.3 Advertise `supportsLaunch` through authenticated hello while retaining version 1. Test that pairing, hello, and installed-state requests remain compatible and that launch is the only operation that acts on the desktop.
+- [x] 1.4 Record authenticated launch decisions in the existing host log. Test that acknowledgement and refusal include the AppID and outcome. Describe the command boundary and log location in `agent/README.md` and update the agent invariant in `CLAUDE.md`.
 
 ## 2. Android client, availability, and request outcome
 
@@ -29,7 +29,7 @@
 
 ## 5. Integration verification
 
-- [ ] 5.1 Run `go build ./...`, `go test -race ./...`, `go vet ./...`, and `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...` in `agent/`.
+- [x] 5.1 Run `go build ./...`, `go test -race ./...`, `go vet ./...`, and `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...` in `agent/`.
 - [ ] 5.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug`.
 - [ ] 5.3 On Windows and Android with Live Monitor off, launch a fully installed game and verify request acknowledgement followed by account-scoped Steam presence. Verify the host gate still refuses a game removed after the phone's check and a non-Steam shortcut.
 - [ ] 5.4 Verify an already-paired older agent still reports installations and offers the update message. Upgrade it in place and verify launch becomes available without pairing again.

@@ -23,6 +23,7 @@ type Handler struct {
 	Identity  Identity
 	Pairing   *pair.State
 	Installed func() ([]steam.Installed, error)
+	Launch    func(uint32) steam.LaunchRefusal
 	Log       *log.Logger
 }
 
@@ -32,6 +33,8 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.RequestURI == "/v1/pair":
 		h.pair(w, r)
 	case r.Method == http.MethodGet && (r.URL.Path == "/v1/hello" || r.URL.Path == "/v1/installed"):
+		h.report(w, r)
+	case r.Method == http.MethodPost && r.RequestURI == "/v1/launch" && h.Launch != nil:
 		h.report(w, r)
 	default:
 		http.NotFound(w, r)
@@ -67,7 +70,11 @@ func (h Handler) pair(w http.ResponseWriter, r *http.Request) {
 func (h Handler) report(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
 	if err != nil {
-		http.Error(w, "invalid report request", http.StatusBadRequest)
+		if r.RequestURI == "/v1/launch" {
+			writeLaunch(w, http.StatusBadRequest, "refused", "invalid_request")
+		} else {
+			http.Error(w, "invalid report request", http.StatusBadRequest)
+		}
 		return
 	}
 	authorized, err := h.Pairing.Authorize(r.Method, r.RequestURI, body,
@@ -84,7 +91,12 @@ func (h Handler) report(w http.ResponseWriter, r *http.Request) {
 	switch r.RequestURI {
 	case "/v1/hello":
 		h.Log.Print("served authenticated hello")
-		writeJSON(w, h.Identity)
+		writeJSON(w, struct {
+			Identity
+			SupportsLaunch bool `json:"supportsLaunch,omitempty"`
+		}{h.Identity, h.Launch != nil})
+	case "/v1/launch":
+		h.launch(w, body)
 	case "/v1/installed":
 		games, err := h.Installed()
 		if err != nil {
@@ -102,6 +114,11 @@ func (h Handler) report(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeJSON(w http.ResponseWriter, value any) {
+	writeJSONStatus(w, http.StatusOK, value)
+}
+
+func writeJSONStatus(w http.ResponseWriter, code int, value any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(value)
 }
