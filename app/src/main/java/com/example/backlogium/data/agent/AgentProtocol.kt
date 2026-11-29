@@ -1,6 +1,7 @@
 package com.example.backlogium.data.agent
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -229,7 +230,8 @@ internal class AgentProtocol @Inject constructor(private val json: Json) : Agent
                 })
             }
         } finally {
-            pinnedClient.connectionPool.evictAll()
+            // Android's TLS socket can write close_notify when the pool closes it.
+            withContext(Dispatchers.IO + NonCancellable) { pinnedClient.connectionPool.evictAll() }
         }
     }
 
