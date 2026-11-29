@@ -26,13 +26,13 @@
 
 ## 4. App-side client
 
-- [ ] 4.1 Add `data/agent/` with a discovery source using `NsdManager` and a manual-address path of equal standing
-- [ ] 4.2 Require the player to confirm the displayed certificate fingerprint before submitting the PIN over TLS to the verified endpoint. Pin the certificate and store the secret in `EncryptedCredentialStore`.
-- [ ] 4.3 Implement the signed client for `hello` and `installed`, refusing to proceed when the presented certificate does not match the pinned fingerprint
-- [ ] 4.4 Add a Room migration for installed entries and report metadata. Replace both atomically on a successful refresh, including for an empty report, and preserve the rest of the database.
-- [ ] 4.5 Add a repository exposing installed state as domain models, keeping entities inside `data/`
-- [ ] 4.6 Fetch on app foreground and on manual request; never treat an unreachable host as an error state of the app
-- [ ] 4.7 Test that a mismatched certificate prevents PIN submission and that fetch failures preserve dated state, including when a reachable desktop fails to produce a complete report
+- [x] 4.1 Add `data/agent/` with a discovery source using `NsdManager` and a manual-address path of equal standing
+- [x] 4.2 Require the player to confirm the displayed certificate fingerprint before submitting the PIN over TLS to the verified endpoint. Pin the certificate and store the secret in `EncryptedCredentialStore`.
+- [x] 4.3 Implement the signed client for `hello` and `installed`, refusing to proceed when the presented certificate does not match the pinned fingerprint
+- [x] 4.4 Add a Room migration for installed entries and report metadata. Replace both atomically on a successful refresh, including for an empty report, and preserve the rest of the database.
+- [x] 4.5 Add a repository exposing installed state as domain models, keeping entities inside `data/`
+- [x] 4.6 Fetch on app foreground and on manual request; never treat an unreachable host as an error state of the app
+- [x] 4.7 Test that a mismatched certificate prevents PIN submission and that fetch failures preserve dated state, including when a reachable desktop fails to produce a complete report
 
 ## 5. App surfaces
 

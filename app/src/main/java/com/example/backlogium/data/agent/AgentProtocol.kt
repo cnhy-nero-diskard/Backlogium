@@ -1,0 +1,186 @@
+package com.example.backlogium.data.agent
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.util.concurrent.TimeUnit
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import javax.inject.Inject
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.X509TrustManager
+
+internal class AgentProtocol @Inject constructor(private val json: Json) : AgentTransport {
+    private val random = SecureRandom()
+    private val client = OkHttpClient.Builder()
+        .proxy(Proxy.NO_PROXY)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .callTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .build()
+
+    override suspend fun verify(address: AgentAddress): VerifiedDesktop = withContext(Dispatchers.IO) {
+        val trust = AgentTrust(null)
+        try {
+            Socket().use { raw ->
+                raw.connect(InetSocketAddress(address.host, address.port), 3_000)
+                raw.soTimeout = 3_000
+                val socket = trust.sslContext().socketFactory.createSocket(raw, address.host, address.port, true)
+                (socket as SSLSocket).use {
+                    it.startHandshake()
+                    VerifiedDesktop(address, certificateFingerprint(it.session.peerCertificates.first().encoded))
+                }
+            }
+        } catch (failure: IOException) {
+            throw transportFailure(failure)
+        }
+    }
+
+    override suspend fun pair(verified: VerifiedDesktop, pin: String): PairResponse {
+        val request = Request.Builder().url(verified.address.url("/v1/pair"))
+            .post(json.encodeToString(PinRequest(pin)).toRequestBody("application/json".toMediaType()))
+            .build()
+        return execute<PairResponse>(verified.fingerprint, request, AgentFailure.PIN_REJECTED).also {
+            if (it.id != verified.fingerprint || it.version != 1 || it.name.isBlank() || !it.secret.isAgentHex(32)) {
+                throw AgentException(AgentFailure.UNVERIFIED)
+            }
+        }
+    }
+
+    override suspend fun hello(pairing: SavedDesktopPairing, address: AgentAddress): AgentIdentity =
+        signed<AgentIdentity>(pairing, address, "/v1/hello").also {
+            if (it.id != pairing.fingerprint || it.version != 1 || it.name.isBlank()) {
+                throw AgentException(AgentFailure.UNVERIFIED)
+            }
+        }
+
+    override suspend fun installed(pairing: SavedDesktopPairing, address: AgentAddress): Map<Long, Long> {
+        val report = signed<InstalledResponse>(pairing, address, "/v1/installed")
+        val games = LinkedHashMap<Long, Long>(report.installed.size)
+        for (entry in report.installed) {
+            if (entry.appId !in 1L..0xFFFF_FFFFL || entry.sizeBytes < 0 ||
+                games.put(entry.appId, entry.sizeBytes) != null
+            ) {
+                throw AgentException(AgentFailure.REPORT_UNAVAILABLE)
+            }
+        }
+        return games
+    }
+
+    private suspend inline fun <reified T> signed(
+        pairing: SavedDesktopPairing,
+        address: AgentAddress,
+        path: String,
+    ): T {
+        val timestamp = (System.currentTimeMillis() / 1_000L).toString()
+        val nonce = ByteArray(16).also(random::nextBytes).toHexString()
+        val signingKey = pairing.secret.hexToByteArray()
+        val request = Request.Builder().url(address.url(path))
+            .header("X-Backlogium-Timestamp", timestamp)
+            .header("X-Backlogium-Nonce", nonce)
+            .header("X-Backlogium-Signature", signAgentRequest(signingKey, "GET", path, byteArrayOf(), timestamp, nonce))
+            .build()
+        return execute(pairing.fingerprint, request, AgentFailure.ACCESS_REVOKED)
+    }
+
+    private suspend inline fun <reified T> execute(
+        fingerprint: String,
+        request: Request,
+        unauthorized: AgentFailure,
+    ): T = withContext(Dispatchers.IO) {
+        val trust = AgentTrust(fingerprint)
+        // The pin is the endpoint identity. IP addresses and hostnames can change.
+        val pinnedClient = client.newBuilder()
+            .sslSocketFactory(trust.sslContext().socketFactory, trust)
+            .hostnameVerifier { _, _ -> true }
+            .build()
+        try {
+            pinnedClient.newCall(request).execute().use { response ->
+                if (response.code == 401) throw AgentException(unauthorized)
+                if (!response.isSuccessful) throw AgentException(AgentFailure.REPORT_UNAVAILABLE)
+                val source = response.body?.source() ?: throw AgentException(AgentFailure.REPORT_UNAVAILABLE)
+                if (source.request(2L * 1024 * 1024 + 1)) {
+                    throw AgentException(AgentFailure.REPORT_UNAVAILABLE)
+                }
+                json.decodeFromString<T>(source.readUtf8())
+            }
+        } catch (failure: AgentException) {
+            throw failure
+        } catch (failure: SerializationException) {
+            throw AgentException(AgentFailure.REPORT_UNAVAILABLE, failure)
+        } catch (failure: IOException) {
+            throw transportFailure(failure)
+        } finally {
+            pinnedClient.connectionPool.evictAll()
+        }
+    }
+
+    private fun transportFailure(failure: IOException): AgentException =
+        AgentException(
+            if (failure is SSLException) AgentFailure.UNVERIFIED else AgentFailure.UNREACHABLE,
+            failure,
+        )
+
+    @Serializable
+    private data class PinRequest(val pin: String)
+
+    @Serializable
+    private data class InstalledResponse(val installed: List<InstalledEntry>)
+
+    @Serializable
+    private data class InstalledEntry(val appId: Long, val sizeBytes: Long)
+}
+
+private class AgentTrust(private val expectedFingerprint: String?) : X509TrustManager {
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String): Unit =
+        throw CertificateException("Client certificates are unsupported")
+
+    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+        val leaf = chain.firstOrNull() ?: throw CertificateException("Missing desktop certificate")
+        leaf.checkValidity()
+        if (expectedFingerprint != null && certificateFingerprint(leaf.encoded) != expectedFingerprint) {
+            throw CertificateException("Desktop certificate changed")
+        }
+    }
+
+    fun sslContext(): SSLContext = SSLContext.getInstance("TLS").apply {
+        init(null, arrayOf(this@AgentTrust), null)
+    }
+}
+
+private fun certificateFingerprint(der: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(der).toHexString()
+
+internal fun signAgentRequest(
+    key: ByteArray,
+    method: String,
+    target: String,
+    body: ByteArray,
+    timestamp: String,
+    nonce: String,
+): String {
+    val canonical = listOf(method, target, certificateFingerprint(body), timestamp, nonce).joinToString("\n")
+    return Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }
+        .doFinal(canonical.toByteArray(Charsets.UTF_8)).toHexString()
+}

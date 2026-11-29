@@ -115,7 +115,35 @@ class MigrationTest {
         BacklogiumDatabase.MIGRATION_57_58,
         BacklogiumDatabase.MIGRATION_58_59,
         BacklogiumDatabase.MIGRATION_59_60,
+        BacklogiumDatabase.MIGRATION_60_61,
     )
+
+    @Test
+    fun v60ToV61PreservesWishlistHistoryAndStartsWithoutADesktopReport() {
+        val name = "desktop-installation-state-${System.nanoTime()}"
+        try {
+            migrationTestHelper.createDatabase(name, 60).use { db ->
+                db.execSQL(
+                    "INSERT INTO wishlist_price_observations " +
+                        "(appId, observedAt, currency, finalMinorUnits, discountPercent, formatted) " +
+                        "VALUES (42, 100, 'PHP', 900, 50, 'P9.00')",
+                )
+            }
+
+            migrationTestHelper.runMigrationsAndValidate(
+                name, 61, true, BacklogiumDatabase.MIGRATION_60_61,
+            ).use { db ->
+                db.query("SELECT appId FROM wishlist_price_observations").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(42L, cursor.getLong(0))
+                }
+                db.query("SELECT * FROM desktop_report").use { assertFalse(it.moveToFirst()) }
+                db.query("SELECT * FROM desktop_installed_games").use { assertFalse(it.moveToFirst()) }
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
 
     @Test
     fun v59ToV60PreservesWishlistHistoryAndLeavesLegacyPoliciesUnknown() {
@@ -2348,6 +2376,7 @@ class MigrationTest {
                 BacklogiumDatabase.MIGRATION_57_58,
                 BacklogiumDatabase.MIGRATION_58_59,
                 BacklogiumDatabase.MIGRATION_59_60,
+                BacklogiumDatabase.MIGRATION_60_61,
             ).use { db ->
                 db.query("SELECT name FROM games WHERE appId = 10").use {
                     assertTrue(it.moveToFirst())

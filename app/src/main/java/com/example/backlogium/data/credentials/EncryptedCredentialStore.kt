@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.example.backlogium.data.agent.SavedDesktopPairing
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.first
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -64,6 +67,7 @@ class EncryptedCredentialStore @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : CloudCredentialsStore {
     private object Keys {
+        val DESKTOP_PAIRING = stringPreferencesKey("desktop_pairing")
         val API_KEY = stringPreferencesKey("api_key")
         val STEAM_ID = stringPreferencesKey("steam_id")
         val CLOUD_ENDPOINT = stringPreferencesKey("cloud_endpoint")
@@ -72,6 +76,24 @@ class EncryptedCredentialStore @Inject constructor(
         val PENDING_CLOUD_TOKEN = stringPreferencesKey("pending_cloud_token")
         val PENDING_API_KEY = stringPreferencesKey("pending_api_key")
         val PENDING_STEAM_ID = stringPreferencesKey("pending_steam_id")
+    }
+
+    internal suspend fun readDesktopPairing(): SavedDesktopPairing? {
+        val value = read(Keys.DESKTOP_PAIRING) ?: return null
+        return try {
+            Json.decodeFromString<SavedDesktopPairing>(value).takeIf { it.isValid() }
+        } catch (_: SerializationException) {
+            null
+        }
+    }
+
+    internal suspend fun writeDesktopPairing(pairing: SavedDesktopPairing) {
+        val encrypted = encrypt(Json.encodeToString(pairing))
+        context.credentialsDataStore.edit { it[Keys.DESKTOP_PAIRING] = encrypted }
+    }
+
+    internal suspend fun clearDesktopPairing() {
+        context.credentialsDataStore.edit { it.remove(Keys.DESKTOP_PAIRING) }
     }
 
     suspend fun readApiKey(): String? = read(Keys.API_KEY)

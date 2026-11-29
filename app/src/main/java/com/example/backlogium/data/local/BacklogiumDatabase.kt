@@ -8,6 +8,9 @@ import com.example.backlogium.data.local.dao.AchievementCatalogueDao
 import com.example.backlogium.data.local.entity.AchievementCatalogueEntry
 import com.example.backlogium.data.local.entity.AchievementCatalogueCache
 import androidx.room.Database
+import com.example.backlogium.data.local.dao.DesktopReportDao
+import com.example.backlogium.data.local.dao.InstalledGameRow
+import com.example.backlogium.data.local.dao.InstalledReportRow
 import com.example.backlogium.data.local.dao.GamePreferenceDao
 import com.example.backlogium.data.local.entity.GamePreference
 import androidx.room.RoomDatabase
@@ -130,8 +133,10 @@ import com.example.backlogium.data.local.entity.SyncRun
         UnknownTimeAllocationRecipe::class,
         PlaytimeRecoveryJournal::class,
         LocalTimingEvidence::class,
+        InstalledGameRow::class,
+        InstalledReportRow::class,
     ],
-    version = 60,
+    version = 61,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -165,6 +170,7 @@ abstract class BacklogiumDatabase : RoomDatabase() {
     abstract fun hiddenGameDao(): HiddenGameDao
     abstract fun steamReviewCacheDao(): SteamReviewCacheDao
     abstract fun playtimeRecoveryDao(): PlaytimeRecoveryDao
+    abstract fun desktopReportDao(): DesktopReportDao
 
     companion object {
         const val NAME = "backlogium.db"
@@ -210,6 +216,19 @@ abstract class BacklogiumDatabase : RoomDatabase() {
         val MIGRATION_59_60 = object : Migration(59, 60) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE wishlist_price_observations ADD COLUMN storefrontPolicy TEXT")
+            }
+        }
+
+        val MIGRATION_60_61 = object : Migration(60, 61) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `desktop_report` (" +
+                        "`id` INTEGER NOT NULL, `pairingId` TEXT NOT NULL, `confirmedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `desktop_installed_games` (" +
+                        "`appId` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, PRIMARY KEY(`appId`))",
+                )
             }
         }
 
