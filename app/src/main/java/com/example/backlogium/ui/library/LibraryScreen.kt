@@ -529,6 +529,14 @@ internal fun LibraryContent(
                             }
                         }
                     }
+                    if (filters.hasActiveFilters) {
+                        ActiveFilterChips(
+                            filters = filters,
+                            availableGenres = state.availableGenres,
+                            onRemove = removeFilter,
+                            onClearAll = actions.onClearFilters,
+                        )
+                    }
                     if (filters.readyToPlayOnly) {
                         state.readyToPlayConfirmedAt?.let {
                             Text(
@@ -537,14 +545,6 @@ internal fun LibraryContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-                    if (filters.hasActiveFilters) {
-                        ActiveFilterChips(
-                            filters = filters,
-                            availableGenres = state.availableGenres,
-                            onRemove = removeFilter,
-                            onClearAll = actions.onClearFilters,
-                        )
                     }
                 }
             }

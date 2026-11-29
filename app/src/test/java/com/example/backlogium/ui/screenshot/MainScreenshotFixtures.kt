@@ -96,7 +96,7 @@ import kotlinx.coroutines.Dispatchers
 
 /** Representative states used to cover the five primary destinations and high-risk alternatives. */
 internal enum class MainFixtureKind {
-    DETAIL_OWNED, DETAIL_SHARED, DETAIL_MISSING,
+    DETAIL_OWNED, DETAIL_SHARED, DETAIL_MISSING, DETAIL_INSTALLED,
     DERIVED_COLLECTIONS,
     HOME_POPULATED,
     HOME_NOW_PLAYING,
@@ -144,7 +144,8 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
 
     CompositionLocalProvider(LocalImageLoader provides imageLoader) {
         when (fixture.kind) {
-            MainFixtureKind.DETAIL_OWNED, MainFixtureKind.DETAIL_SHARED, MainFixtureKind.DETAIL_MISSING -> {
+            MainFixtureKind.DETAIL_OWNED, MainFixtureKind.DETAIL_SHARED,
+            MainFixtureKind.DETAIL_MISSING, MainFixtureKind.DETAIL_INSTALLED -> {
                 val missing = fixture.kind == MainFixtureKind.DETAIL_MISSING
                 val shared = fixture.kind == MainFixtureKind.DETAIL_SHARED
                 GameDetailContent(GameDetailUiState(loading = false,
@@ -154,6 +155,9 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                         mainStoryMinutes = 480, mainExtraMinutes = 720, achievementsUnlocked = 1, achievementsTotal = 2,
                         xpContributed = 120, activePlayers = 1_234, isFamilyShared = shared,
                         genres = listOf(GameGenre("adventure", "Adventure")), lastPlayedAt = FIXED_SCREEN_TIME_MILLIS),
+                    installation = if (fixture.kind == MainFixtureKind.DETAIL_INSTALLED) {
+                        DesktopInstallationUi("Gaming PC", 18_000_000_000, FIXED_SCREEN_TIME_MILLIS)
+                    } else null,
                     achievements = if (missing) emptyList() else listOf(
                         AchievementUi("earned", "First steps", null, true, RarityTier.RARE, 120,
                             35.0, FIXED_SCREEN_TIME_MILLIS, "Complete the first chapter.", false, 8.0),

@@ -437,13 +437,13 @@ private fun GameSummarySection(
                 DetailGroupLabel("Playtime")
                 PlaytimeLine(summary)
                 LastPlayedLine(summary)
-                installation?.let { DesktopInstallationLine(it) }
                 if (summary.isFamilyShared) {
                     ObservedCoverageNotice(summary)
                     SetManualPlaytimeAction(summary.manualMinutes, onSetManualPlaytime)
                     RemoveSharedGameAction(name, onRemoveSharedGame)
                 }
                 DetailGroupLabel("Game information")
+                installation?.let { DesktopInstallationLine(it) }
                 if (summary.genres.isEmpty()) Text("No genre metadata cached.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else GenreTiles(summary.genres)
@@ -548,6 +548,32 @@ private fun HeaderArt(headerUrl: String, fallbackUrls: List<String>, onCoverReso
     )
 }
 
+@Composable
+private fun DesktopInstallationLine(installation: DesktopInstallationUi) {
+    val size = installation.sizeBytes
+    val date = UiFormat.dateTime(installation.confirmedAt)
+    val status = if (size == null) R.string.desktop_game_not_installed else R.string.desktop_game_installed
+    Column(
+        modifier = Modifier.padding(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(stringResource(status, installation.machine), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = if (size == null) {
+                stringResource(R.string.desktop_game_checked, date)
+            } else {
+                stringResource(
+                    R.string.desktop_game_size_checked,
+                    Formatter.formatShortFileSize(LocalContext.current, size),
+                    date,
+                )
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /**
  * Steam's lifetime playtime, plus the tracked-vs-imported split when history was imported. The
  * split is omitted otherwise, where it would only restate the total.
@@ -555,26 +581,6 @@ private fun HeaderArt(headerUrl: String, fallbackUrls: List<String>, onCoverReso
  * A family-shared game has no Steam total at all, so it leads with what the app tracked and says
  * so on the line itself — the fuller disclosure sits in [ObservedCoverageNotice] below.
  */
-@Composable
-private fun DesktopInstallationLine(installation: DesktopInstallationUi) {
-    val date = UiFormat.dateTime(installation.confirmedAt)
-    val size = installation.sizeBytes
-    Text(
-        text = if (size == null) {
-            stringResource(R.string.desktop_game_not_installed, installation.machine, date)
-        } else {
-            stringResource(
-                R.string.desktop_game_installed,
-                installation.machine,
-                Formatter.formatFileSize(LocalContext.current, size),
-                date,
-            )
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
 @Composable
 private fun PlaytimeLine(summary: GameSummaryUi) {
     Text(

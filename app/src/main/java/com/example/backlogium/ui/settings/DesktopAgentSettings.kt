@@ -2,11 +2,17 @@ package com.example.backlogium.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -16,15 +22,20 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -168,41 +179,79 @@ internal class DesktopAgentSettingsViewModel @Inject constructor(
 internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hiltViewModel()) {
     val state by viewModel.desktop.collectAsStateWithLifecycle()
     val pairing by viewModel.pairingUi.collectAsStateWithLifecycle()
-    var manualAddress by remember { mutableStateOf("") }
+    var manualAddress by rememberSaveable { mutableStateOf("") }
+    var enteringAddress by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.desktop_title), style = MaterialTheme.typography.titleMedium)
             val desktop = state.desktop
             if (desktop == null) {
                 Text(stringResource(R.string.desktop_pair_instructions), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = viewModel::discover, enabled = !pairing.searching && !pairing.busy) {
-                    Text(stringResource(
-                        if (pairing.searching) R.string.desktop_searching else R.string.desktop_search,
-                    ))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = viewModel::discover, enabled = !pairing.searching && !pairing.busy) {
+                        Text(stringResource(
+                            if (pairing.searching) R.string.desktop_searching else R.string.desktop_search,
+                        ))
+                    }
+                    TextButton(onClick = { enteringAddress = !enteringAddress }, enabled = !pairing.busy) {
+                        Text(stringResource(
+                            if (enteringAddress) R.string.desktop_hide_address else R.string.desktop_enter_address,
+                        ))
+                    }
                 }
+                val fallbackName = stringResource(R.string.desktop_discovered_fallback)
+                val candidatesByName = pairing.candidates.groupingBy { it.name.ifBlank { fallbackName } }.eachCount()
                 pairing.candidates.forEach { candidate ->
+                    val name = candidate.name.ifBlank { fallbackName }
                     TextButton(onClick = { viewModel.verify(candidate) }, enabled = !pairing.busy) {
-                        Text("${candidate.name} · ${candidate.address.authority}")
+                        Text(
+                            if (candidatesByName.getValue(name) > 1) {
+                                stringResource(R.string.desktop_discovered_at_address, name, candidate.address.authority)
+                            } else {
+                                name
+                            },
+                        )
                     }
                 }
                 if (pairing.searched && !pairing.searching && pairing.candidates.isEmpty() && pairing.error == null) {
                     Text(stringResource(R.string.desktop_no_results), style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedTextField(
-                    value = manualAddress,
-                    onValueChange = { manualAddress = it },
-                    label = { Text(stringResource(R.string.desktop_address)) },
-                    placeholder = { Text(stringResource(R.string.desktop_address_example)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    enabled = !pairing.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    onClick = { viewModel.verify(manualAddress) },
-                    enabled = !pairing.busy && manualAddress.isNotBlank(),
-                ) {
-                    Text(stringResource(R.string.desktop_verify_address))
+                if (enteringAddress) {
+                    val focus = LocalFocusManager.current
+                    val canContinue = !pairing.busy && manualAddress.isNotBlank()
+                    val continueToPairing = {
+                        if (canContinue) {
+                            focus.clearFocus()
+                            viewModel.verify(manualAddress)
+                        }
+                    }
+                    val addressForm = remember { BringIntoViewRequester() }
+                    LaunchedEffect(addressForm) {
+                        withFrameNanos { }
+                        addressForm.bringIntoView()
+                    }
+                    Column(
+                        modifier = Modifier.bringIntoViewRequester(addressForm),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = manualAddress,
+                            onValueChange = { manualAddress = it },
+                            label = { Text(stringResource(R.string.desktop_address)) },
+                            placeholder = { Text(stringResource(R.string.desktop_address_example)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { continueToPairing() }),
+                            enabled = !pairing.busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextButton(
+                            onClick = continueToPairing,
+                            enabled = canContinue,
+                        ) {
+                            Text(stringResource(R.string.desktop_verify_address))
+                        }
+                    }
                 }
             } else {
                 Text(desktop.name, style = MaterialTheme.typography.bodyLarge)
@@ -223,7 +272,7 @@ internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hil
                         ?: stringResource(R.string.desktop_no_report),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
                         onClick = viewModel::refresh,
                         enabled = !pairing.busy && state.connection != AgentConnection.CHECKING,
@@ -260,7 +309,10 @@ private fun DesktopFingerprintDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.desktop_verify_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(stringResource(R.string.desktop_verify_instructions))
                 Text(
                     verified.fingerprint.chunked(16).joinToString("\n"),
@@ -285,6 +337,7 @@ private fun DesktopFingerprintDialog(
                     enabled = confirmed && !pairing.busy,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 pairing.error?.let {
                     Text(stringResource(it), color = MaterialTheme.colorScheme.error)

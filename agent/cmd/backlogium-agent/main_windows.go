@@ -104,7 +104,7 @@ func serve(desktop host.Host) error {
 	advertised := make(chan struct{})
 	go func() {
 		defer close(advertised)
-		discovery.Advertise(ctx, id, protocol.Port, logger)
+		discovery.Advertise(ctx, id, name, protocol.Port, logger)
 	}()
 	go func() {
 		if games, err := scan(); err != nil {
@@ -128,7 +128,11 @@ func serve(desktop host.Host) error {
 				return "", err
 			}
 			logger.Print("local pairing window opened")
-			return fmt.Sprintf("Compare the full SHA-256 fingerprint in Backlogium Settings before sending the PIN.\n\n%s\n%s\n\nPIN: %s (valid for two minutes)", id[:32], id[32:], pin), nil
+			fingerprint := strings.Join([]string{id[:16], id[16:32], id[32:48], id[48:]}, "\n")
+			return fmt.Sprintf(
+				"Compare this fingerprint in Backlogium Settings before entering the pairing code.\n\n%s\n\nPairing code %s\nExpires in two minutes.",
+				fingerprint, pin,
+			), nil
 		},
 		Revoke: func() error {
 			err := state.Revoke()

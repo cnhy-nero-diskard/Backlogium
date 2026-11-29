@@ -47,7 +47,7 @@ func ManualAddresses(port int) []string {
 	return result
 }
 
-func Advertise(ctx context.Context, id string, port int, logger *log.Logger) {
+func Advertise(ctx context.Context, id, machineName string, port int, logger *log.Logger) {
 	servers := make(map[string]*mdns.Server)
 	defer func() {
 		for _, server := range servers {
@@ -72,7 +72,7 @@ func Advertise(ctx context.Context, id string, port int, logger *log.Logger) {
 			name := "backlogium-" + id[:12]
 			zone, err := mdns.NewMDNSService(
 				"Backlogium "+id[:12], serviceType, "local.", name+".local.",
-				port, []net.IP{address.ip}, []string{"id=" + id},
+				port, []net.IP{address.ip}, []string{"id=" + id, "name=" + machineName},
 			)
 			if err == nil {
 				servers[key], err = mdns.NewServer(&mdns.Config{Zone: zone, Iface: &address.iface, Logger: quiet})

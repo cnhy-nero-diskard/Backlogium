@@ -27,11 +27,13 @@ internal class AgentDiscovery @Inject constructor(@ApplicationContext context: C
                 val id = info.attributes["id"]?.toString(Charsets.UTF_8)?.takeIf { it.isAgentHex(32) }
                     ?: continue
                 if (info.port !in 1..65535) continue
+                val name = info.attributes["name"]?.toString(Charsets.UTF_8)?.trim()
+                    ?.takeUnless { it.any(Char::isISOControl) }.orEmpty()
                 val hosts = if (Build.VERSION.SDK_INT >= 34) info.hostAddresses else listOfNotNull(info.host)
                 hosts.forEach { host ->
                     val address = host.hostAddress ?: return@forEach
                     if (host.isLinkLocalAddress && ':' in address) return@forEach
-                    trySend(DesktopCandidate(AgentAddress(address, info.port), id, info.serviceName))
+                    trySend(DesktopCandidate(AgentAddress(address, info.port), id, name))
                 }
             }
         }

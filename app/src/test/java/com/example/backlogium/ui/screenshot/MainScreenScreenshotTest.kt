@@ -52,7 +52,7 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
             darkTheme = true,
         ) {
             composeRule.onNodeWithText("Ready to play").assertIsDisplayed()
-            composeRule.onNodeWithText("Desktop installations confirmed", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Desktop checked", substring = true).assertIsDisplayed()
         }
     }
 
