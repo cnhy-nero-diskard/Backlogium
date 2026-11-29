@@ -2,18 +2,18 @@
 
 - [x] 1.1 Create `agent/` with `go.mod`, `cmd/backlogium-agent/main.go`, and a `.gitignore` for build output; confirm Gradle is unaffected by running `./gradlew assembleDebug`
 - [x] 1.2 Add `agent/README.md` covering build, first run, autostart, the Windows Firewall prompt on the Private profile, and the SmartScreen warning for an unsigned binary — firewall first, since it is the most likely cause of "it does not appear"
-- [ ] 1.3 Define a `Host` interface for every OS-specific concern (locating Steam, path conventions, autostart, tray) with a Windows implementation, so no OS assumption reaches the protocol layer
+- [x] 1.3 Define a `Host` interface for every OS-specific concern (locating Steam, path conventions, autostart, tray) with a Windows implementation, so no OS assumption reaches the protocol layer
 - [ ] 1.4 Add a tray icon exposing the agent's status, its address, local pairing and revocation controls, and quit
 - [ ] 1.5 Add autostart via a Startup-folder shortcut, installable and removable from the tray
 - [ ] 1.6 Write startup, Steam scan, and connection diagnostics to a local log file for tray and Startup runs. Document the log location in `agent/README.md` and exclude pairing codes, shared secrets, and authentication headers from the log.
 
 ## 2. Reading Steam's installation records
 
-- [ ] 2.1 Locate the Steam installation on Windows via the registry, behind the `Host` interface
-- [ ] 2.2 Parse `libraryfolders.vdf` defensively to enumerate every configured library root
-- [ ] 2.3 Parse `appmanifest_<appid>.acf` in each root for appid and size on disk
-- [ ] 2.4 Distinguish complete reports, successful empty reports, and failures. Fail the refresh if any configured library or manifest cannot be read or parsed.
-- [ ] 2.5 Add Go fixture tests for a malformed manifest, an unrecognised `libraryfolders.vdf` shape, an unreadable secondary library, and a genuinely empty library
+- [x] 2.1 Locate the Steam installation on Windows via the registry, behind the `Host` interface
+- [x] 2.2 Parse `libraryfolders.vdf` defensively to enumerate every configured library root
+- [x] 2.3 Parse `appmanifest_<appid>.acf` in each root for appid and size on disk
+- [x] 2.4 Distinguish complete reports, successful empty reports, and failures. Fail the refresh if any configured library or manifest cannot be read or parsed.
+- [x] 2.5 Add Go fixture tests for a malformed manifest, an unrecognised `libraryfolders.vdf` shape, an unreadable secondary library, and a genuinely empty library
 
 ## 3. Trust and transport
 
