@@ -1,50 +1,36 @@
-## 1. Agent launch path
+# Tasks
 
-- [ ] 1.1 Add a `Launch(appId)` method to the `Host` interface with a Windows implementation invoking the Steam executable located via the registry with `-applaunch <appid>` and no further arguments
-- [ ] 1.2 Reuse the installation-record parsing from `add-desktop-agent` to gate every launch on an `appmanifest_<appid>.acf` existing in a configured library
-- [ ] 1.3 Refuse the launch when installation records cannot be read or parsed, rather than permitting it unchecked
-- [ ] 1.4 Add `POST /v1/launch`, signed and replay-protected on the same terms as every other operation, returning acceptance or a typed refusal
-- [ ] 1.5 Write each accepted and refused launch to a local log on the host, with the appid and outcome
-- [ ] 1.6 Add Go tests: an installed appid accepts; an uninstalled one refuses; an identifier with no manifest refuses; an unreadable library refuses; no arguments are ever appended
-- [ ] 1.7 Confirm no operation exists to stop, uninstall, update, or change host settings
+## 1. Windows agent and LAN protocol
 
-## 2. App-side launch call
+- [ ] 1.1 Implement the Windows host launch path using the same registry-resolved Steam root for a fresh complete scan and direct invocation. Test the exact executable and arguments, a fully installed app, incomplete and absent apps, unreadable libraries, and invocation failure.
+- [ ] 1.2 Add the signed `POST /v1/launch` and typed responses. Test that invalid bodies, wrong signatures, stale or replayed requests, and unexpected targets never invoke Steam. Verify a valid signed request invokes Steam once.
+- [ ] 1.3 Advertise `supportsLaunch` through authenticated hello while retaining version 1. Test that pairing, hello, and installed-state requests remain compatible and that launch is the only operation that acts on the desktop.
+- [ ] 1.4 Record authenticated launch decisions in the existing host log. Test that acknowledgement and refusal include the AppID and outcome. Describe the command boundary and log location in `agent/README.md` and update the agent invariant in `CLAUDE.md`.
 
-- [ ] 2.1 Add the launch call to the agent client, reusing the pinned certificate and signed-request path
-- [ ] 2.2 Model launch state as accepted, confirmed, refused, unconfirmed, or unconfirmable-for-connectivity
-- [ ] 2.3 Prevent a second launch for a game while one is pending for it
-- [ ] 2.4 Ensure no launch is retried automatically and none is stored for later delivery when the host is unreachable
+## 2. Android client, availability, and request outcome
 
-## 3. Two-stage confirmation
+- [ ] 2.1 Extend the paired client to use the existing pin and sign the exact POST body it sends. Test recognized outcomes, a lost response after delivery, and the absence of any automatic resend or redirect.
+- [ ] 2.2 Learn launch support from authenticated hello, default missing support to false, and track the freshness of successful checks in memory. Test upgraded and older agents, stale saved reports, invalidated eligibility after a failed refresh, and preservation of dated installation state.
+- [ ] 2.3 Recheck when game detail becomes visible or resumes and at the specified visible cadence. Test that an unpaired or hidden detail starts no refresh loop, that a paired desktop can be checked again, and that a sleeping desktop ages out without a queued POST.
+- [ ] 2.4 Reserve one in-memory attempt per pairing and AppID before network I/O. Test the sending, acknowledged, refused, and unknown states, duplicate taps and navigation, and clearing an attempt on unpair or replacement. Verify that retry requires a fresh tap and current eligibility.
+- [ ] 2.5 Invalidate launch support for an absent route and refresh installation state after a not-installed refusal. Test that these refreshes send read-only requests and can recover when the agent or report changes.
 
-- [ ] 3.1 On acceptance, enter a pending state on `GameDetailViewModel` and start a bounded confirmation window
-- [ ] 3.2 Resolve to confirmed when the existing live-status presence path reports the desktop in the launched app
-- [ ] 3.3 On window expiry, resolve to could-not-confirm — never to failed — and allow another attempt
-- [ ] 3.4 Detect the case where presence cannot be resolved at all for want of internet, and report that distinctly from an expired window
-- [ ] 3.5 Honour a late confirmation arriving after the window has expired
-- [ ] 3.6 Add tests over the state machine for each resolution, including late confirmation and the connectivity-blocked case
+## 3. Foreground Steam account observation
 
-## 4. Game detail surface
+- [ ] 3.1 Expose the freshness, account, and result of live-status checks through the existing serialized fetch path. Test that retained or rehydrated state, a check begun before acknowledgement, and observations for another account cannot resolve an attempt. Preserve existing presence and session behavior.
+- [ ] 3.2 Run the bounded foreground check after acknowledgement even when Live Monitor is off. With a fake clock, test the immediate check, ten-second cadence, two-minute deadline, and a fresh account match. Verify that an already-running game only yields current account presence.
+- [ ] 3.3 Distinguish no match, no internet, and unavailable Steam presence or credentials. Test recovery after a transient error, background pause and foreground resume, and ordinary late presence leaving the prior attempt outcome intact.
 
-- [ ] 4.1 Offer the Play on Desktop action only when paired, reachable, and reported installed
-- [ ] 4.2 State the reason plainly when the action is absent — not installed, or desktop unreachable
-- [ ] 4.3 Present the pending state, honouring `rememberReducedMotion()`
-- [ ] 4.4 Present a confirmed launch consistently with a game started by hand
-- [ ] 4.5 Present refusal and could-not-confirm distinctly, both returning the action to its offered state
-- [ ] 4.6 Verify game detail is byte-for-byte unchanged in behaviour when no agent is paired
+## 4. Game detail
 
-## 5. Documentation
+- [ ] 4.1 Wire Play on Desktop to current eligibility. Verify the installed, uninstalled, unchecked, unavailable, unreachable, untrusted, and update-required states, along with the unchanged unpaired detail and existing dated installation line.
+- [ ] 4.2 Present sending, acknowledgement and Steam check progress, refusal, and unknown outcome. Verify reduced motion and the distinct account-match, no-match, no-internet, and unavailable-presence copy.
+- [ ] 4.3 Update the installed-game screenshot fixture to cover a launch-capable desktop and record its golden. Verify the new action and unchanged unpaired presentation with `:app:verifyRoborazziDebug`. Update the desktop setup guide with launch availability and the meaning of the two signals.
 
-- [ ] 5.1 Update `agent/README.md`: the agent now has exactly one acting operation, what gates it, and where launches are logged
-- [ ] 5.2 Update the `CLAUDE.md` note from `add-desktop-agent` to record that the command verb has landed, that it is gated on installation records, and that widening it is a new decision rather than an extension
+## 5. Integration verification
 
-## 6. Verification
-
-- [ ] 6.1 Run `go build ./...` and `go test ./...` in `agent/`
-- [ ] 6.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug`
-- [ ] 6.3 Manually verify a successful launch end to end: tap, pending, game starts, presence confirms
-- [ ] 6.4 Manually verify an uninstalled game offers no action, and that a direct request for it is refused by the agent
-- [ ] 6.5 Manually verify a non-Steam shortcut's appid is refused
-- [ ] 6.6 Manually verify the unconfirmed path by launching with Steam logged out, and confirm the app says it could not confirm rather than that the launch failed
-- [ ] 6.7 Manually verify the connectivity-blocked path on a LAN with no internet: launch succeeds, and the app states it cannot reach Steam to confirm
-- [ ] 6.8 Manually verify sleeping the desktop removes the action and queues nothing
+- [ ] 5.1 Run `go build ./...`, `go test -race ./...`, `go vet ./...`, and `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...` in `agent/`.
+- [ ] 5.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug`.
+- [ ] 5.3 On Windows and Android with Live Monitor off, launch a fully installed game and verify request acknowledgement followed by account-scoped Steam presence. Verify the host gate still refuses a game removed after the phone's check and a non-Steam shortcut.
+- [ ] 5.4 Verify an already-paired older agent still reports installations and offers the update message. Upgrade it in place and verify launch becomes available without pairing again.
+- [ ] 5.5 Exercise an acknowledged invocation that never produces matching presence, then launch on a LAN without internet. Verify distinct messages in both cases and verify that sleeping and waking the PC never replays a request.

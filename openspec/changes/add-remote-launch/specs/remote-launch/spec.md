@@ -1,96 +1,113 @@
+## Purpose
+
+Defines how a paired phone requests a Steam launch on a Windows desktop and how the app communicates
+the request outcome and subsequent Steam account presence.
+
 ## ADDED Requirements
 
 ### Requirement: Only installed Steam applications may be launched
-The system SHALL launch an application only where the host's own Steam installation records show
-it installed in a configured library. Any other request SHALL be refused without invoking anything
-on the host.
+The agent SHALL authorize launch only for a positive Steam AppID that its current, complete
+installation scan reports as fully installed in a configured library. The agent SHALL invoke Steam
+with that AppID alone and SHALL refuse invalid requests before invoking Steam.
 
-#### Scenario: An installed game
-- **WHEN** a launch is requested for a game the host reports installed
-- **THEN** the host is asked to start it through Steam
+#### Scenario: A fully installed game
+- **WHEN** an authenticated launch request names an AppID the agent's current scan reports as fully installed
+- **THEN** the agent asks Steam to start that app
 
-#### Scenario: An uninstalled game
-- **WHEN** a launch is requested for an owned game that is not installed
-- **THEN** the request is refused and nothing is started
+#### Scenario: Manifest exists without a complete installation
+- **WHEN** Steam records an app as uninstalled or not fully installed
+- **THEN** the agent refuses the launch even if the app has a manifest
 
 #### Scenario: An identifier with no installation record
-- **WHEN** a launch is requested for an identifier that has no installation record, including one
-  registered on the host as a non-Steam shortcut
-- **THEN** the request is refused and no program is started
+- **WHEN** the request names an uninstalled app or a non-Steam shortcut with no installation record
+- **THEN** the agent refuses the request without invoking Steam
 
 #### Scenario: Installation records unreadable
-- **WHEN** the host's installation records cannot be read or parsed
-- **THEN** launches are refused rather than permitted unchecked
+- **WHEN** a configured library or its records cannot be read or parsed
+- **THEN** the agent refuses the request as installation state unavailable
 
-#### Scenario: No arguments are accepted
-- **WHEN** a launch is requested
-- **THEN** the application is started with no caller-supplied arguments
+#### Scenario: The game was removed after the phone checked
+- **WHEN** a game still appears installed on the phone but is absent from the agent's current scan
+- **THEN** the agent refuses the request
 
-### Requirement: Launch is acknowledged, then separately confirmed
-The system SHALL distinguish a launch being accepted by the host from the game being observed to
-run. Acceptance SHALL be reported promptly. The app SHALL NOT present a game as running on the
-basis of acceptance alone.
+#### Scenario: Invalid request
+- **WHEN** the request omits the AppID, supplies a value outside the positive 32-bit unsigned integer
+  range, or supplies additional fields or launch arguments
+- **THEN** the agent refuses the request without invoking Steam
 
-#### Scenario: Command accepted
-- **WHEN** the agent passes the installation check and invokes Steam
-- **THEN** it reports acceptance promptly, and the app shows the launch as pending
+### Requirement: The phone distinguishes request outcomes
+The agent SHALL acknowledge a request once it successfully invokes Steam. The phone SHALL
+distinguish acknowledgement, a definitive refusal, and an unknown outcome. Acknowledgement SHALL
+mean only that the agent invoked Steam.
 
-#### Scenario: Running state confirmed independently
-- **WHEN** the desktop is subsequently observed to be in the launched game
-- **THEN** the app presents the game as running
+#### Scenario: Steam invocation succeeds
+- **WHEN** the agent passes the installation check and starts the Steam invocation
+- **THEN** it promptly acknowledges the request without waiting for the game to run
 
-#### Scenario: Acceptance is not a running claim
-- **WHEN** a launch has been accepted but the desktop has not been observed in that game
-- **THEN** the app presents the launch as pending and does not claim the game is running
+#### Scenario: Launch is refused
+- **WHEN** the agent can definitively refuse the request, including when it cannot start the Steam invocation
+- **THEN** it returns a refusal and the app reports it without waiting for presence
 
-#### Scenario: Refusal is immediate
-- **WHEN** the agent refuses a launch
-- **THEN** the app reports it as refused without waiting for a confirmation window
+#### Scenario: The response is lost
+- **WHEN** the phone cannot determine the result of a request that might have reached the agent
+- **THEN** it reports that the request outcome is unknown and sends no automatic retry
 
-### Requirement: Unconfirmed launches are reported as uncertain
-Where a launch is accepted but never observed to result in the game running, the system SHALL
-report that it could not confirm the game started, and SHALL NOT report that the launch failed.
+### Requirement: Steam account presence is a separate observation
+After acknowledgement, the app SHALL use a bounded set of fresh live-status checks for the
+configured Steam account while the app is foregrounded. A fresh match SHALL be presented only as
+the account's observed running game. The app SHALL avoid attributing any presence result to a
+particular desktop or to the launch request.
 
-#### Scenario: Confirmation window expires
-- **WHEN** the confirmation window passes with no observation of the game running
-- **THEN** the app states that it could not confirm the game started, and offers to try again
+#### Scenario: The foreground app was idle before the tap
+- **WHEN** the player launches while the app is already open and Live Monitor is off
+- **THEN** the acknowledgement starts a bounded foreground presence check without requiring a sync or relaunch of the app
 
-#### Scenario: Confirmation impossible for want of connectivity
-- **WHEN** the app has no path to observe the desktop's presence, such as a local network with no
-  internet access
-- **THEN** the app states that it cannot confirm because it cannot reach Steam, distinguishing this
-  from a launch that produced no observed result
+#### Scenario: Fresh account match
+- **WHEN** a successful check initiated after acknowledgement observes the requested app on the same Steam account
+- **THEN** the app can say Steam reports the game running on the account
 
-#### Scenario: Late confirmation is still honoured
-- **WHEN** the game is observed running after the confirmation window has expired
-- **THEN** the app presents the game as running
+#### Scenario: A matching game was already visible
+- **WHEN** retained state matches the game or the account was already playing it before the tap
+- **THEN** retained state does not resolve the check, and any fresh match still only describes current account presence
 
-### Requirement: One launch at a time, and never unrequested
-While a launch is pending for a game the system SHALL NOT issue another for it. The system SHALL
-NOT retry automatically, and SHALL NOT defer a launch to be delivered when the host later becomes
-reachable.
+#### Scenario: No match before the deadline
+- **WHEN** at least one successful account observation is made and none shows the requested game within the window
+- **THEN** the app reports that Steam did not show the game running during the check
 
-#### Scenario: Repeated request while pending
-- **WHEN** a launch is pending for a game
-- **THEN** another launch for that game cannot be requested until it resolves
+#### Scenario: The LAN works without internet
+- **WHEN** the agent acknowledges a request but the phone has no internet connection
+- **THEN** the app states that it cannot check Steam because internet is unavailable and preserves the acknowledgement
+
+#### Scenario: Steam presence is unavailable
+- **WHEN** the app cannot get a usable observation for the configured account, for example because
+  credentials are missing or the Steam service is unavailable throughout the window
+- **THEN** the app reports that Steam presence could not be checked and preserves the acknowledgement
+
+#### Scenario: Late presence
+- **WHEN** ordinary live status observes the game after the request's check window ends
+- **THEN** ordinary live status reflects the observation and the request's recorded outcome remains unchanged
+
+### Requirement: Attempts are initiated explicitly and never queued
+The app SHALL reserve one active attempt per game and paired desktop from submission through the
+end of the presence check. The app SHALL keep that reservation across in-app navigation and SHALL
+send a launch command only in response to an explicit player action.
+
+#### Scenario: Repeated request while sending or checking
+- **WHEN** the player taps twice or leaves and reopens game detail while a request is active
+- **THEN** no second request is sent for that game and desktop until the attempt resolves
 
 #### Scenario: No automatic retry
-- **WHEN** a launch is refused or cannot be confirmed
-- **THEN** no further launch is issued without the player asking again
+- **WHEN** an attempt is refused, its result is unknown, or no presence match is observed
+- **THEN** another launch requires a fresh player action and current eligibility
 
 #### Scenario: Unreachable host does not queue
 - **WHEN** the host is unreachable
-- **THEN** no launch is stored for later delivery, and none occurs when the host next becomes
-  reachable
+- **THEN** no launch is saved for later delivery and none occurs when the host next becomes reachable
 
-### Requirement: The host records what it was asked to do
-The agent SHALL record each launch request it accepts or refuses, with the application requested
-and the outcome, on the host.
+### Requirement: The host records launch decisions
+The agent SHALL record each launch decision for an authenticated, well-formed request in its host
+log, with the AppID and outcome.
 
-#### Scenario: An accepted launch is recorded
-- **WHEN** a launch is accepted
-- **THEN** the host records the application and that it was accepted
-
-#### Scenario: A refused launch is recorded
-- **WHEN** a launch is refused
-- **THEN** the host records the application and the refusal
+#### Scenario: Acknowledgement or refusal is recorded
+- **WHEN** the agent acknowledges a launch or refuses it at the installation or invocation check
+- **THEN** the host log records the AppID and decision

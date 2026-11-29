@@ -1,165 +1,129 @@
+# Remote launch design
+
 ## Context
 
-`add-desktop-agent` establishes a paired, certificate-pinned, request-signed channel to a Go daemon
-on the Windows host, and a read-only report of which owned games are installed. That agent
-deliberately exposes no operation that acts on its host.
+The archived `add-desktop-agent` change established a version 1 LAN API with a pinned certificate,
+signed requests, replay protection, and a complete Steam installation report. Android retains the
+last successful report for display. That report can outlive the desktop's current reachability.
 
-This change adds one. Everything below is about keeping it one.
-
-The relevant givens:
-
-- Steam exposes no remote launch at any API tier. `steam -applaunch <appid>` on the host is the
-  mechanism, and it is a local one.
-- The host is awake or the feature is unavailable. No Wake-on-LAN.
-- The app already resolves what game the player is in, through `live-status` and the cloud presence
-  poller.
-- Steam's non-Steam shortcuts are arbitrary executables registered under an appid.
+The live-status repository reads the configured Steam account with `GetPlayerSummaries`. It exposes
+a shared live state that can retain its last value on failure or begin with a rehydrated session.
+Its ordinary idle checks may have stopped by the time the player taps Play on Desktop.
 
 ## Goals / Non-Goals
 
-**Goals:**
-
-- One verb, tightly bounded, on an already-reviewed trust model.
-- The set of launchable things is exactly the set of installed Steam apps — no wider.
-- The app never claims a game is running on the agent's say-so.
-- The player can tell the difference between "did not start" and "cannot tell yet."
-- The launch path is isolated behind the same host interface as the rest of the OS-specific code.
-
-**Non-Goals:**
-
-- Waking, sleeping, restarting, or otherwise controlling the host.
-- Launching anything that is not an installed Steam app — no shortcuts, no arbitrary executables,
-  no launch arguments.
-- Queueing a launch for when the desktop next wakes.
-- Stopping or closing a running game.
-- Streaming or input forwarding.
-- Any change to how sessions, playtime, or XP are detected.
+Keep the operation limited to launching fully installed Steam apps through the paired Windows
+agent, and give the player a clear result even when the LAN is their only connection. Wake-on-LAN,
+scheduling, other desktop controls, streaming, and desktop-local running-game detection are outside
+this change. The existing engine remains responsible for sessions, playtime, and XP.
 
 ## Decisions
 
-### 1. The installation record is the security boundary
+### 1. Authorize using the same complete scan used for reporting
 
-The agent refuses to launch any appid without an `appmanifest_<appid>.acf` in a configured Steam
-library.
+Use a fresh `steam.Scan` result for each authenticated launch. The existing scanner checks that the
+manifest's AppID agrees with its filename and that its flags indicate a fully installed app. It
+also returns an error if any configured library cannot be read or parsed. A file existence check
+would admit incomplete installations and let reporting and launch disagree.
 
-This is the whole answer to the obvious objection that a network-reachable launch endpoint is a
-remote execution primitive. Non-Steam shortcuts — the mechanism by which an appid can point at an
-arbitrary executable — have no manifest. Uninstalled games have no manifest. What remains is the
-set of real Steam applications present on the disk.
+Use the same registry-resolved Steam root for the scan and invocation. The Windows host
+implementation invokes the absolute path to `steam.exe` directly with `-applaunch` and the decimal
+AppID. No shell, protocol handler, or caller-supplied launch options are involved. Host-side Steam
+settings still apply. A successful process start means Steam was invoked, and the agent releases
+the process handle promptly.
 
-The check is worth having twice over: it is also the correctness check, since launching an
-uninstalled game does nothing useful. Collapsing "is this safe" and "will this work" into one file
-existence test against records the agent already parses is why this is cheap.
+### 2. Add a version 1 capability and signed POST
 
-*Alternative considered:* validate against the player's owned library from the Steam Web API.
-Rejected — it admits family-shared and uninstalled titles, requires the agent to have network
-access and credentials it otherwise does not need, and still does not exclude a shortcut registered
-under an owned appid.
+The authenticated `GET /v1/hello` response adds an optional `supportsLaunch` boolean. The new
+agent sets it to true. A missing value defaults to false on Android. Keep `version: 1`, the
+existing pairing response, and existing credentials. The older Android JSON decoder already
+ignores unknown fields.
 
-*Alternative considered:* an allowlist the player curates. Rejected as security theatre with real
-friction: it constrains the player, not an attacker, since anything worth launching would be on it.
+`POST /v1/launch` accepts exactly one JSON field, `appId`, a positive unsigned 32-bit integer.
+Use a bounded body and reject duplicate or unknown fields, missing or out-of-range values, and
+trailing JSON. Authenticate the exact method, target, and body bytes using the existing durable
+replay protection before invoking anything. Android signs the bytes it actually sends and uses
+the existing pin, timeout, and no-redirect configuration, with retries disabled.
 
-### 2. `steam.exe -applaunch <appid>`, not the `steam://` protocol handler
+| Result | Representation |
+| --- | --- |
+| Steam invocation started | HTTP 202 with JSON status `accepted` |
+| Definitive refusal | JSON status `refused` with a reason of `invalid_request` (400), `not_installed` (409), `installation_unavailable` (503), or `invocation_failed` (503) |
+| Pairing or signature rejected | Existing HTTP 401 behavior |
+| Launch route absent on a verified agent | HTTP 404. Invalidate launch support and refresh identity. |
+| Outcome unknown | Timeout, connection loss, or an unexpected response after the request might have been delivered |
 
-The agent already locates the Steam executable through the registry in order to find the library
-roots, so invoking it directly costs nothing extra and avoids two weaknesses of the URL path: it
-does not depend on the `steam://` handler being registered and intact, and it does not route
-through a shell that would have to be trusted to parse an argument correctly.
+Before dispatch, a proven connection or identity failure updates availability without entering
+the unknown-outcome state. After possible delivery, the client requires a recognized response to
+claim that the agent refused. A lost acknowledgement never causes a second POST. Use the existing
+local `agent.log` for authenticated launch decisions. Log typed outcomes and validated AppIDs and
+omit credentials, signing headers, and raw request bodies.
 
-`-applaunch` also takes a bare appid, where `rungameid` accepts the broader identifier space that
-includes shortcuts. Choosing the narrower entry point makes the manifest gate harder to circumvent
-rather than merely policy.
+### 3. Separate current launch eligibility from dated installation display
 
-The invocation carries no additional arguments. Launch options are a host-side Steam setting and
-stay there.
+Refresh through `AgentRepository` when game detail becomes visible or the app returns to it. While
+a launch-capable desktop's detail remains visible, schedule a refresh every 30 seconds. Reuse the
+repository's in-flight refresh and address recovery. A paired desktop that is unavailable or
+still running the older agent can be checked again from game detail. Do not start a detail
+refresh loop for an unpaired app or while the detail is hidden.
 
-### 3. Two stages, because they answer different questions
+Use authenticated hello and a successful installation report from the current pairing as the
+eligibility check. A report loaded from disk only serves the existing dated installation surface.
+A successful check is eligible for 45 seconds on the elapsed-time clock, and a newly observed
+failure invalidates it immediately. An in-progress refresh can leave a still-current result usable. At
+submission, verify the in-memory eligibility and pairing again. The agent independently rescans
+before invoking Steam. An installation refusal refreshes the display through a read-only request.
 
-```
-   tap Play
-      │
-      ▼
-   ACCEPTED   agent: "Steam took the command"      ~immediate
-      │       app shows a pending state
-      │
-      ▼
-   CONFIRMED  presence: "the desktop is in appid"  within the poll window
-              app shows the game as running
-```
+Reuse the dated installation line in game detail. The launch control distinguishes checking,
+unavailable report, unreachable or untrusted desktop, and update required. Only a current
+successful report can establish that the game is absent for launch eligibility.
 
-Acceptance proves the command reached a live agent that passed the gate and invoked Steam. It does
-not prove a game started — Steam may be logged out, a game may show a launcher, an anti-cheat
-service may refuse, an update may begin instead.
+### 4. Keep one attempt in memory for each game and pairing
 
-Confirmation comes from presence, which the app already observes. It is a strictly stronger claim
-than any self-report the agent could make, because it is measured from outside the machine that was
-asked to do the thing. The agent says what it did; presence says what is true.
+Reserve an attempt atomically at submission, before starting I/O. An application-scoped owner
+keeps the attempt through navigation and configuration changes, and game detail observes its
+state. Release the reservation after a definitive refusal, unknown result, or completed presence
+check. Unpairing or replacing the desktop clears its local attempts and cancels outstanding
+observation. A request already dispatched may still complete on the host.
 
-Immediate acceptance exists purely so the UI is responsive. Without it, a tap would sit inert for
-up to a poll interval, which reads as a broken button.
+Show **Sending launch request** during the POST and **Launch requested · Checking Steam** after
+acknowledgement. An acknowledgement remains visible when the presence check ends. Use **Steam
+reports this game running** for a match, **Steam did not show this game running during the check**
+after usable observations without a match, **No internet connection to check Steam** when the
+phone lacks internet, and **Couldn't check Steam presence** when no usable account observation was
+available. A refusal and an unknown outcome are separate request results. A player can initiate
+another attempt once the reservation is released and current availability permits it.
 
-### 4. Failure to confirm is reported as uncertainty, not failure
+### 5. Check fresh account presence for a bounded window
 
-The confirmation window is generous — games take time to start, and shader compilation, launchers,
-and update checks all land inside it. When it expires without presence showing the expected app,
-the app says it could not confirm the game started. It does not say the launch failed.
+On acknowledgement, start a two-minute elapsed-time window. While foregrounded, request a
+live-status check immediately and at ten-second intervals until a fresh match or the deadline.
+Reuse the shared fetch and serialization path in `LiveStatusRepository` so the existing recording
+of observations is preserved. Expose whether a check made a usable observation, alongside its
+account, app identity, and timing. Keep ordinary live-status behavior on failures. A retained
+value or a request already in progress before acknowledgement cannot resolve the launch check.
 
-That is not hedging. By then the launch genuinely may have succeeded, and the app has no way to
-distinguish a slow start from a silent refusal. Claiming failure for something that is at that
-moment loading would be the app's first outright false statement about the world.
+A successful observation for the same account and game establishes current account presence.
+Steam can report a game that was already running or that started on another machine. Game detail
+uses account-level wording in both cases and ordinary live status continues independently.
 
-### 5. Confirmation depends on internet, and that case is called out
+If validated internet is unavailable, the app can end the check with the no-internet result
+without making a Steam call. Otherwise, transient fetch errors can recover on the next check. If
+the deadline passes without a match, use the no-match result only if a usable account observation
+was made. Missing credentials or an observation for a replacement account cannot supply a match.
+A presence field Steam withholds is subject to the same visibility limits as ordinary live status.
 
-Presence is resolved through the Steam Web API. A phone on the same Wi-Fi as the desktop but with
-no internet can reach the agent and launch successfully, and can never confirm.
-
-This is a real and reachable state, not a theoretical one, so it is distinguished explicitly: with
-no path to presence, the app reports that it cannot confirm *because it cannot reach Steam*, rather
-than letting a working launch decay into an ambiguous timeout. The two conditions have different
-causes and different fixes, and conflating them would make the feature feel unreliable exactly when
-it worked.
-
-### 6. One launch in flight, and no retry
-
-While a launch is pending the action is unavailable for that game. Steam treats a second
-`-applaunch` for a running game as a focus request, so a double tap is harmless on the host — but a
-button that stays live through a pending state invites the player to conclude nothing happened.
-
-There is no automatic retry and no queue-until-awake. A launch the player did not just ask for,
-arriving whenever the desktop happens to wake, is a surprising thing for software to do with
-someone's computer. If the desktop is unreachable the action is unavailable and says so.
-
-### 7. The agent logs every launch locally
-
-Every accepted and refused launch is written to a local log on the host, with the appid and the
-outcome. It costs almost nothing and it is the only record that would exist if the channel were
-ever misused. An agent that can act on a machine should be able to say what it did.
+Pause these checks when the app backgrounds. On return, resume only for the remaining elapsed
+time or settle the expired attempt. The check creates no background work, does not enable Live
+Monitor, and does not persist across process death. Ordinary late presence can still update the
+app's running-game display without changing the expired launch result.
 
 ## Risks / Trade-offs
 
-- **Steam may be logged out, and the launch silently does nothing.** → Surfaces as a confirmation
-  timeout. Detecting a logged-out Steam reliably would mean inspecting Steam's internal state,
-  which is undocumented and version-fragile; the timeout already communicates the outcome the
-  player needs, and the desktop tells them the rest.
-
-- **A game may start into a launcher, a EULA, or an update rather than gameplay.** → Presence
-  reports the app as running in the launcher case, so confirmation is honest about what it
-  measured: the game is running, not that it is playable. This matches the claim the app actually
-  makes.
-
-- **The manifest gate depends on an undocumented file format Valve has changed before.** →
-  Inherited from `add-desktop-agent`, where a parse failure must read as "no report," never as an
-  empty library. Here the consequence of a parse failure is a refused launch, which is the safe
-  direction: a format change makes the feature stop working rather than start launching things it
-  should not.
-
-- **Adding an acting verb weakens the agent's simplest safety property.** → Narrowed rather than
-  abandoned, and stated that way in the spec: the agent acts only through Steam, and only on apps
-  Steam reports installed. Anything beyond that would be a new decision with its own review, not an
-  extension of this one.
-
-- **Awake-only will occasionally disappoint.** The desktop sleeps, the button is gone, and the
-  player walks over anyway. → Accepted. Wake-on-LAN works only from the same broadcast domain,
-  depends on BIOS, NIC power management, and fast-startup settings, and fails in ways that are
-  invisible from the phone. A feature that works when it says it works beats one that sometimes
-  wakes the machine.
+- Steam can open a launcher, prompt for login, apply an update, or refuse to start the game after
+  invocation. The UI preserves acknowledgement and describes only the presence it observed.
+- A desktop can sleep or its installation can change between refresh and submission. Eligibility
+  expires, and the request itself can return a newer outcome. The host never uses the phone's
+  cached installation report to authorize launch.
+- Steam library data can be temporarily unreadable. The installation check fails closed while
+  the player can still see the last dated report.
