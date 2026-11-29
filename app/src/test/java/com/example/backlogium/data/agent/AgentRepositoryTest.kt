@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -455,7 +456,7 @@ class AgentRepositoryTest {
     }
 
     @Test
-    fun noncePersistenceRefusalInvalidatesEligibilityAndFencesAnOlderRefresh() = runTest {
+    fun noncePersistenceRefusalInvalidatesEligibilityAndRecoveryCheckSupersedesAnOlderRefresh() = runTest {
         val f = Fixture(this)
         f.transport.supportsLaunch = true
         f.transport.report = { mapOf(42L to 1_024L, 99L to 2_048L) }
@@ -491,21 +492,21 @@ class AgentRepositoryTest {
         assertEquals(LaunchAvailability.REPORT_UNAVAILABLE, f.availability(99L))
         assertEquals(1, f.transport.launchCalls)
 
+        f.transport.report = { mapOf(42L to 1_024L, 99L to 2_048L) }
+        val recoveryCheck = launch { f.repository.refresh() }
+        runCurrent()
+        assertFalse(recoveryCheck.isCompleted)
+        assertEquals(2, f.transport.installedCalls)
+
         releaseRefresh.complete(Unit)
         olderRefresh.join()
-        assertEquals(AgentConnection.REPORT_UNAVAILABLE, f.repository.state.value.connection)
-        assertNull(f.repository.state.value.checkedAtElapsed)
-        assertEquals(datedReport, f.repository.state.value.report)
-        assertEquals(datedReport, f.reports.saved)
-        assertEquals(LaunchAvailability.REPORT_UNAVAILABLE, f.availability(42L))
-        assertEquals(LaunchAvailability.REPORT_UNAVAILABLE, f.availability(99L))
-
-        f.transport.report = { mapOf(42L to 1_024L, 99L to 2_048L) }
-        f.repository.refresh()
+        recoveryCheck.join()
 
         assertEquals(AgentConnection.CONNECTED, f.repository.state.value.connection)
         assertEquals(LaunchAvailability.READY, f.availability(42L))
         assertEquals(LaunchAvailability.READY, f.availability(99L))
+        assertEquals(3, f.transport.helloCalls)
+        assertEquals(3, f.transport.installedCalls)
         assertEquals(1, f.transport.launchCalls)
     }
 

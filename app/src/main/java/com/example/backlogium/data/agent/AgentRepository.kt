@@ -43,6 +43,8 @@ class AgentRepository internal constructor(
     private val elapsed: () -> Long,
     private val observePresence: suspend (appId: Long, acknowledgedAt: Long) -> LaunchPresence,
 ) {
+    private data class Refreshing(val pairingId: String, val job: Job, val checkRevision: Long)
+
     @Inject
     internal constructor(
         credentials: EncryptedCredentialStore,
@@ -74,7 +76,7 @@ class AgentRepository internal constructor(
     val state = mutableState.asStateFlow()
     private var pairing: SavedDesktopPairing? = null
     private var revision = 0L
-    private var refreshing: Pair<String, Job>? = null
+    private var refreshing: Refreshing? = null
     private var initialRefresh: Pair<String, Job>? = null
     private val launchJobs = mutableMapOf<Long, Job>()
     private var checkRevision = 0L
@@ -203,7 +205,7 @@ class AgentRepository internal constructor(
             )
         }
         setAttempt(appId, attempt)
-        refreshing?.second
+        refreshing?.job
     }
 
     private fun cancelLaunches() {
@@ -229,7 +231,7 @@ class AgentRepository internal constructor(
             val committed = changes.withLock {
                 if (revision != startedAt) return@withLock false
                 pairings.writeDesktopPairing(newPairing)
-                refreshing?.second?.cancel()
+                refreshing?.job?.cancel()
                 initialRefresh?.second?.cancel()
                 initialRefresh = null
                 cancelLaunches()
@@ -250,7 +252,7 @@ class AgentRepository internal constructor(
     suspend fun unpair() = withContext(NonCancellable) {
         changes.withLock {
             pairings.clearDesktopPairing()
-            refreshing?.second?.cancel()
+            refreshing?.job?.cancel()
             initialRefresh?.second?.cancel()
             initialRefresh = null
             cancelLaunches()
@@ -270,9 +272,9 @@ class AgentRepository internal constructor(
                 if (!mutableState.value.pairingLoaded) loadPairing()
                 val active = pairing ?: return@withLock null
                 if (expectedPairingId != null && active.pairingId != expectedPairingId) return@withLock null
-                val inFlight = refreshing?.takeIf { it.first == active.pairingId }?.second
+                val inFlight = refreshing?.takeIf { it.pairingId == active.pairingId }
                 if (inFlight == null) {
-                    refreshing = active.pairingId to refreshJob
+                    refreshing = Refreshing(active.pairingId, refreshJob, checkRevision)
                     mutableState.value = mutableState.value.copy(connection = AgentConnection.CHECKING)
                 }
                 Triple(active, checkRevision, inFlight)
@@ -280,9 +282,11 @@ class AgentRepository internal constructor(
 
             val (current, startedRevision, inFlight) = plan
             if (inFlight != null) {
-                inFlight.join()
-                val completed = state.value
-                if (completed.desktop?.pairingId != current.pairingId) return@coroutineScope
+                inFlight.job.join()
+                val completed = changes.withLock {
+                    if (pairing?.pairingId != current.pairingId) return@coroutineScope
+                    state.value.takeIf { checkRevision == inFlight.checkRevision }
+                } ?: continue
                 if (completed.connection != AgentConnection.UNCHECKED &&
                     completed.connection != AgentConnection.CHECKING &&
                     !(completed.connection == AgentConnection.CONNECTED && completed.checkedAtElapsed == null)
@@ -322,7 +326,7 @@ class AgentRepository internal constructor(
             } finally {
                 withContext(NonCancellable) {
                     changes.withLock {
-                        if (refreshing?.second === refreshJob) {
+                        if (refreshing?.job === refreshJob) {
                             refreshing = null
                             if (pairing?.pairingId == current.pairingId &&
                                 mutableState.value.connection == AgentConnection.CHECKING
