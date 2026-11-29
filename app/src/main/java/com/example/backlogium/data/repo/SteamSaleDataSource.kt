@@ -4,8 +4,7 @@ import com.example.backlogium.data.remote.SteamSaleApi
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.WishlistSaleDeadline
 import com.example.backlogium.domain.steamStoreCountry
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -18,11 +17,15 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.ResponseBody
+import retrofit2.Call
+import retrofit2.Callback
 import retrofit2.Response
 import java.io.IOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.coroutines.resume
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -101,18 +104,34 @@ class SteamSaleDataSource @Inject constructor(
             finalMinorUnits == other.finalMinorUnits && initialMinorUnits == other.initialMinorUnits &&
             discountPercent == other.discountPercent
 
-    private suspend fun detectCountry(): String? = storefrontRequest {
-        val response = api.storefront()
-        if (!response.isSuccessful) {
-            response.errorBody()?.close()
-            return@storefrontRequest null
-        }
-        withContext(Dispatchers.IO) {
-            response.body()?.use { body ->
-                val html = body.byteStream().readNBytes(96 * 1024).toString(Charsets.UTF_8)
-                storefrontCountry(html)
+    private suspend fun detectCountry(): String? = suspendCancellableCoroutine { continuation ->
+        val call = api.storefront()
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback<ResponseBody> {
+            override fun onResponse(
+                call: Call<ResponseBody>,
+                response: Response<ResponseBody>,
+            ) {
+                val country = try {
+                    if (!response.isSuccessful) {
+                        response.errorBody()?.close()
+                        null
+                    } else {
+                        response.body()?.use { body ->
+                            val html = body.byteStream().readNBytes(96 * 1024).toString(Charsets.UTF_8)
+                            storefrontCountry(html)
+                        }
+                    }
+                } catch (_: IOException) {
+                    null
+                }
+                continuation.resume(country)
             }
-        }
+
+            override fun onFailure(call: Call<ResponseBody>, error: Throwable) {
+                continuation.resume(null)
+            }
+        })
     }
 
     private fun Response<JsonObject>.freshBody(): JsonObject? {

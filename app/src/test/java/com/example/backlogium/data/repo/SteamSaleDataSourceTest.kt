@@ -8,13 +8,27 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okio.ForwardingSource
+import okio.Timeout
+import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Retrofit
 import retrofit2.Response
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class SteamSaleDataSourceTest {
     @Test fun autoConfirmsTheRegionalPriceAndAcceptsExtraContentInTheExactPackage() = runBlocking {
@@ -93,6 +107,67 @@ class SteamSaleDataSourceTest {
         assertNull(storefrontCountry(SALE_STOREFRONT.replace("PH", "ZZ")))
     }
 
+    @Test fun aStalledStreamIsCancelledWithinTheEnrichmentBudgetAndKeepsAppdetailsPrice() = runBlocking {
+        val server = MockWebServer()
+        val bodyClosed = CountDownLatch(1)
+        server.enqueue(
+            MockResponse()
+                .setBodyDelay(12, TimeUnit.SECONDS)
+                .setChunkedBody(SALE_STOREFRONT, 32),
+        )
+        server.start()
+        try {
+            val client = OkHttpClient.Builder().readTimeout(30, TimeUnit.SECONDS).addInterceptor { chain ->
+                val request = chain.request().newBuilder().url(server.url("/")).build()
+                val response = chain.proceed(request)
+                val body = checkNotNull(response.body)
+                val source = object : ForwardingSource(body.source()) {
+                    override fun close() {
+                        try {
+                            super.close()
+                        } finally {
+                            bodyClosed.countDown()
+                        }
+                    }
+                }.buffer()
+                response.newBuilder().body(object : ResponseBody() {
+                    override fun contentType() = body.contentType()
+                    override fun contentLength() = body.contentLength()
+                    override fun source() = source
+                }).build()
+            }.build()
+            val api = Retrofit.Builder()
+                .baseUrl(server.url("/"))
+                .client(client)
+                .build()
+                .create(SteamSaleApi::class.java)
+            val time = object : TimeProvider {
+                override fun nowMillis() = SALE_NOW_SECONDS * 1_000
+                override fun zone(): ZoneId = ZoneId.of("UTC")
+                override fun today(): LocalDate = LocalDate.of(2026, 11, 28)
+            }
+            val saleSource = SteamSaleDataSource(api, time)
+            val priceApi = FakePriceApi { _, _ ->
+                Response.success(
+                    Json.decodeFromString<JsonObject>(
+                        """{"42":{"success":true,"data":{"price_overview":{"currency":"PHP","initial":4000,"final":2000,"discount_percent":50,"initial_formatted":"P40.00","final_formatted":"P20.00"}}}}""",
+                    ),
+                )
+            }
+            val startedAt = System.nanoTime()
+
+            val result = SteamStorePriceDataSource(priceApi, saleSource).pricesFor(listOf(42), null)
+
+            val elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+            assertTrue("optional sale lookup took ${elapsedMillis}ms", elapsedMillis < 11_500)
+            assertEquals("P20.00", (result.prices.getValue(42L) as StorePrice.Amount).formatted)
+            assertNull((result.prices.getValue(42L) as StorePrice.Amount).saleDeadline)
+            assertTrue("stream body was not closed after cancellation", bodyClosed.await(1, TimeUnit.SECONDS))
+        } finally {
+            server.shutdown()
+        }
+    }
+
     private suspend fun verified(api: FixtureSaleApi, prices: Map<Long, StorePrice>) =
         source(api).verifiedOffers(prices, "PH") { _, _ -> error("Unexpected regional lookup") }
 
@@ -122,9 +197,9 @@ internal class FixtureSaleApi(
     val appRequests = mutableListOf<List<Long>>()
     val packageRequests = mutableListOf<List<Long>>()
 
-    override suspend fun storefront(): Response<okhttp3.ResponseBody> {
+    override fun storefront(): Call<ResponseBody> {
         countryRequests++
-        return Response.success(SALE_STOREFRONT.toResponseBody())
+        return FixtureResponseCall(Response.success(SALE_STOREFRONT.toResponseBody()))
     }
 
     override suspend fun offers(input: String): Response<JsonObject> {
@@ -168,4 +243,17 @@ internal class FixtureSaleApi(
          "final_price_in_cents":"2000","original_price_in_cents":"4000","discount_pct":50,
          "active_discounts":[{"discount_end_date":$end}]}
     """.trimIndent()
+}
+
+private class FixtureResponseCall<T>(private val response: Response<T>) : Call<T> {
+    private var canceled = false
+
+    override fun enqueue(callback: Callback<T>) = callback.onResponse(this, response)
+    override fun execute(): Response<T> = response
+    override fun cancel() { canceled = true }
+    override fun isExecuted() = true
+    override fun isCanceled() = canceled
+    override fun clone() = FixtureResponseCall(response)
+    override fun request() = Request.Builder().url("https://store.steampowered.com/").build()
+    override fun timeout() = Timeout.NONE
 }
