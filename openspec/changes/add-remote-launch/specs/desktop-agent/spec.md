@@ -45,3 +45,7 @@ or false launch capability as unsupported.
 #### Scenario: Launch requires the paired trust model
 - **WHEN** a launch-capable agent receives an unsigned, invalidly signed, stale, or replayed launch request
 - **THEN** it refuses the request before invoking Steam under the same authentication rules as reporting
+
+#### Scenario: Launch nonce cannot be persisted
+- **WHEN** the agent cannot durably record the authenticated launch request's nonce
+- **THEN** it returns a typed refusal and does not invoke Steam

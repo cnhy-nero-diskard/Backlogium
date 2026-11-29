@@ -62,6 +62,7 @@ internal fun DesktopLaunchControl(state: DesktopLaunchState, onCheck: () -> Unit
                 LaunchResponse.Refused.NOT_INSTALLED -> R.string.desktop_launch_refused_not_installed
                 LaunchResponse.Refused.INSTALLATION_UNAVAILABLE -> R.string.desktop_launch_refused_unavailable
                 LaunchResponse.Refused.INVOCATION_FAILED -> R.string.desktop_launch_refused_invocation
+                LaunchResponse.Refused.NONCE_PERSISTENCE_FAILED -> R.string.desktop_launch_refused_authorization
             })
             is LaunchAttempt.Acknowledged -> when (attempt.presence) {
                 null -> LaunchStatus(R.string.desktop_launch_checking_steam)

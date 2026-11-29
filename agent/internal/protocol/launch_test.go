@@ -3,9 +3,12 @@ package protocol
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -85,5 +88,58 @@ func TestLaunchAuthenticatesExactRequestAndRecordsDecision(t *testing.T) {
 		if !strings.Contains(logs.String(), entry) {
 			t.Errorf("missing log entry %q", entry)
 		}
+	}
+}
+
+func TestLaunchRefusesWhenNonceCannotBePersisted(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "state")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	state := openPairing(t, dir)
+	pin, err := state.OpenPIN()
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := state.Pair(pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Rename(dir, filepath.Join(root, "moved-state")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var launchCalls int
+	handler := Handler{
+		Pairing: state,
+		Log:     log.New(io.Discard, "", 0),
+		Launch: func(uint32) steam.LaunchRefusal {
+			launchCalls++
+			return ""
+		},
+	}
+	const path = "/v1/launch"
+	const body = `{"appId":42}`
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	sign(req, secret, http.MethodPost, path, body, strconv.FormatInt(time.Now().Unix(), 10), fmt.Sprintf("%032x", 1))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("launch response = %d %s, want 503", response.Code, response.Body)
+	}
+	if got := response.Header().Get("Content-Type"); got != "application/json" {
+		t.Fatalf("launch response content type = %q, want application/json", got)
+	}
+	if got, want := strings.TrimSpace(response.Body.String()), `{"status":"refused","reason":"nonce_persistence_failed"}`; got != want {
+		t.Fatalf("launch response body = %s, want %s", got, want)
+	}
+	if launchCalls != 0 {
+		t.Fatalf("launch invoked %d times after nonce persistence failed", launchCalls)
 	}
 }

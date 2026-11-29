@@ -137,6 +137,8 @@ internal class AgentProtocol @Inject constructor(private val json: Json) : Agent
                             LaunchResponse.Refused.INSTALLATION_UNAVAILABLE
                         response.code == 503 && result.reason == "invocation_failed" ->
                             LaunchResponse.Refused.INVOCATION_FAILED
+                        response.code == 503 && result.reason == "nonce_persistence_failed" ->
+                            LaunchResponse.Refused.NONCE_PERSISTENCE_FAILED
                         else -> throw AgentException(unknown)
                     }
                 }

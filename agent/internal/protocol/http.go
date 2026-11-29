@@ -81,7 +81,11 @@ func (h Handler) report(w http.ResponseWriter, r *http.Request) {
 		r.Header.Get("X-Backlogium-Timestamp"), r.Header.Get("X-Backlogium-Nonce"), r.Header.Get("X-Backlogium-Signature"))
 	if err != nil {
 		h.Log.Print("could not record request nonce")
-		http.Error(w, "could not record request nonce", http.StatusServiceUnavailable)
+		if r.RequestURI == "/v1/launch" {
+			writeLaunch(w, http.StatusServiceUnavailable, "refused", "nonce_persistence_failed")
+		} else {
+			http.Error(w, "could not record request nonce", http.StatusServiceUnavailable)
+		}
 		return
 	}
 	if !authorized {

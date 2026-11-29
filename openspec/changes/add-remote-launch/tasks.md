@@ -3,7 +3,7 @@
 ## 1. Windows agent and LAN protocol
 
 - [x] 1.1 Implement the Windows host launch path using the same registry-resolved Steam root for a fresh complete scan and direct invocation. Test the exact executable and arguments, a fully installed app, incomplete and absent apps, unreadable libraries, and invocation failure.
-- [x] 1.2 Add the signed `POST /v1/launch` and typed responses. Test that invalid bodies, wrong signatures, stale or replayed requests, and unexpected targets never invoke Steam. Verify a valid signed request invokes Steam once.
+- [x] 1.2 Add the signed `POST /v1/launch` and typed responses, including a pre-invocation refusal if the nonce cannot be persisted. Test that invalid bodies, wrong signatures, stale or replayed requests, persistence failure, and unexpected targets never invoke Steam. Verify a valid signed request invokes Steam once.
 - [x] 1.3 Advertise `supportsLaunch` through authenticated hello while retaining version 1. Test that pairing, hello, and installed-state requests remain compatible and that launch is the only operation that acts on the desktop.
 - [x] 1.4 Record authenticated launch decisions in the existing host log. Test that acknowledgement and refusal include the AppID and outcome. Describe the command boundary and log location in `agent/README.md` and update the agent invariant in `CLAUDE.md`.
 

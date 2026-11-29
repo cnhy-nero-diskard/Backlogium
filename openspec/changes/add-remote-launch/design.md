@@ -48,10 +48,14 @@ the existing pin, timeout, and no-redirect configuration, with retries disabled.
 | Result | Representation |
 | --- | --- |
 | Steam invocation started | HTTP 202 with JSON status `accepted` |
-| Definitive refusal | JSON status `refused` with a reason of `invalid_request` (400), `not_installed` (409), `installation_unavailable` (503), or `invocation_failed` (503) |
+| Definitive refusal | JSON status `refused` with a reason of `invalid_request` (400), `not_installed` (409), `installation_unavailable` (503), `invocation_failed` (503), or `nonce_persistence_failed` (503) |
 | Pairing or signature rejected | Existing HTTP 401 behavior |
 | Launch route absent on a verified agent | HTTP 404. Invalidate launch support and refresh identity. |
 | Outcome unknown | Timeout, connection loss, or an unexpected response after the request might have been delivered |
+
+If the agent cannot durably record the authenticated launch nonce, it returns
+`nonce_persistence_failed` before calling the launch handler. It never bypasses durable replay
+protection to invoke Steam.
 
 Before dispatch, a proven connection or identity failure updates availability without entering
 the unknown-outcome state. After possible delivery, the client requires a recognized response to

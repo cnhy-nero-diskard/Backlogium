@@ -114,7 +114,7 @@ sealed interface LaunchResponse {
     data object Accepted : LaunchResponse
     data object RouteAbsent : LaunchResponse
     enum class Refused : LaunchResponse {
-        INVALID_REQUEST, NOT_INSTALLED, INSTALLATION_UNAVAILABLE, INVOCATION_FAILED,
+        INVALID_REQUEST, NOT_INSTALLED, INSTALLATION_UNAVAILABLE, INVOCATION_FAILED, NONCE_PERSISTENCE_FAILED,
     }
 }
 

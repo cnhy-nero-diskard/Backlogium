@@ -78,6 +78,12 @@ class DesktopLaunchControlTest {
             state.value = state.value.copy(attempt = LaunchAttempt.Refused(LaunchResponse.Refused.INVOCATION_FAILED))
         }
         node(R.string.desktop_launch_refused_invocation).assertIsDisplayed()
+        rule.runOnIdle {
+            state.value = state.value.copy(
+                attempt = LaunchAttempt.Refused(LaunchResponse.Refused.NONCE_PERSISTENCE_FAILED),
+            )
+        }
+        node(R.string.desktop_launch_refused_authorization).assertIsDisplayed()
         rule.runOnIdle { state.value = state.value.copy(attempt = LaunchAttempt.Unknown) }
         node(R.string.desktop_launch_unknown).assertIsDisplayed()
     }

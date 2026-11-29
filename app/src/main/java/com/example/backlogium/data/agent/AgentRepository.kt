@@ -264,58 +264,75 @@ class AgentRepository internal constructor(
 
     private suspend fun refresh(expectedPairingId: String?) = coroutineScope {
         val refreshJob = coroutineContext.job
-        val (current, startedRevision) = changes.withLock {
-            if (!mutableState.value.pairingLoaded) loadPairing()
-            val active = pairing ?: return@coroutineScope
-            if (expectedPairingId != null && active.pairingId != expectedPairingId) return@coroutineScope
-            if (active.pairingId == refreshing?.first) return@coroutineScope
-            refreshing = active.pairingId to refreshJob
-            mutableState.value = mutableState.value.copy(connection = AgentConnection.CHECKING)
-            active to checkRevision
-        }
-
-        try {
-            val (address, identity) = findDesktop(current)
-            ensureActive()
-            val games = transport.installed(current, address)
-            changes.withLock {
-                if (pairing?.pairingId != current.pairingId || checkRevision != startedRevision) return@coroutineScope
-                val report = InstalledReport(current.pairingId, nowMillis(), games)
-                val updated = SavedDesktopPairing(
-                    current.pairingId, current.fingerprint, identity.name, address.authority, current.secret,
-                )
-                if (current.address != updated.address || current.name != updated.name) {
-                    pairings.writeDesktopPairing(updated)
-                    pairing = updated
+        while (true) {
+            val plan = changes.withLock {
+                if (!mutableState.value.pairingLoaded) loadPairing()
+                val active = pairing ?: return@withLock null
+                if (expectedPairingId != null && active.pairingId != expectedPairingId) return@withLock null
+                val inFlight = refreshing?.takeIf { it.first == active.pairingId }?.second
+                if (inFlight == null) {
+                    refreshing = active.pairingId to refreshJob
+                    mutableState.value = mutableState.value.copy(connection = AgentConnection.CHECKING)
                 }
-                reports.replace(report)
-                mutableState.value = state.value.copy(
-                    desktop = PairedDesktop(updated.name, address, updated.pairingId),
-                    connection = AgentConnection.CONNECTED,
-                    report = report,
-                    supportsLaunch = identity.supportsLaunch,
-                    checkedAtElapsed = elapsed(),
-                )
+                Triple(active, checkRevision, inFlight)
+            } ?: return@coroutineScope
+
+            val (current, startedRevision, inFlight) = plan
+            if (inFlight != null) {
+                inFlight.join()
+                val completed = state.value
+                if (completed.desktop?.pairingId != current.pairingId) return@coroutineScope
+                if (completed.connection != AgentConnection.UNCHECKED &&
+                    completed.connection != AgentConnection.CHECKING &&
+                    !(completed.connection == AgentConnection.CONNECTED && completed.checkedAtElapsed == null)
+                ) return@coroutineScope
+                continue
             }
-        } catch (failure: AgentException) {
-            updateConnection(current, failure.failure.connection(), startedRevision)
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (_: Exception) {
-            updateConnection(current, AgentConnection.REPORT_UNAVAILABLE, startedRevision)
-        } finally {
-            withContext(NonCancellable) {
+
+            try {
+                val (address, identity) = findDesktop(current)
+                ensureActive()
+                val games = transport.installed(current, address)
                 changes.withLock {
-                    if (refreshing?.second === refreshJob) {
-                        refreshing = null
-                        if (pairing?.pairingId == current.pairingId &&
-                            mutableState.value.connection == AgentConnection.CHECKING
-                        ) {
-                            mutableState.value = mutableState.value.copy(connection = AgentConnection.UNCHECKED)
+                    if (pairing?.pairingId != current.pairingId || checkRevision != startedRevision) return@coroutineScope
+                    val report = InstalledReport(current.pairingId, nowMillis(), games)
+                    val updated = SavedDesktopPairing(
+                        current.pairingId, current.fingerprint, identity.name, address.authority, current.secret,
+                    )
+                    if (current.address != updated.address || current.name != updated.name) {
+                        pairings.writeDesktopPairing(updated)
+                        pairing = updated
+                    }
+                    reports.replace(report)
+                    mutableState.value = state.value.copy(
+                        desktop = PairedDesktop(updated.name, address, updated.pairingId),
+                        connection = AgentConnection.CONNECTED,
+                        report = report,
+                        supportsLaunch = identity.supportsLaunch,
+                        checkedAtElapsed = elapsed(),
+                    )
+                }
+            } catch (failure: AgentException) {
+                updateConnection(current, failure.failure.connection(), startedRevision)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                updateConnection(current, AgentConnection.REPORT_UNAVAILABLE, startedRevision)
+            } finally {
+                withContext(NonCancellable) {
+                    changes.withLock {
+                        if (refreshing?.second === refreshJob) {
+                            refreshing = null
+                            if (pairing?.pairingId == current.pairingId &&
+                                mutableState.value.connection == AgentConnection.CHECKING
+                            ) {
+                                mutableState.value = mutableState.value.copy(connection = AgentConnection.UNCHECKED)
+                            }
                         }
                     }
                 }
             }
+            return@coroutineScope
         }
     }
 

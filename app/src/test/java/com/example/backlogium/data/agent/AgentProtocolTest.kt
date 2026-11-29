@@ -192,6 +192,7 @@ class AgentProtocolTest {
                 Triple(400, """{"status":"refused","reason":"invalid_request"}""", LaunchResponse.Refused.INVALID_REQUEST),
                 Triple(503, """{"status":"refused","reason":"installation_unavailable"}""", LaunchResponse.Refused.INSTALLATION_UNAVAILABLE),
                 Triple(503, """{"status":"refused","reason":"invocation_failed"}""", LaunchResponse.Refused.INVOCATION_FAILED),
+                Triple(503, """{"status":"refused","reason":"nonce_persistence_failed"}""", LaunchResponse.Refused.NONCE_PERSISTENCE_FAILED),
                 Triple(404, "", LaunchResponse.RouteAbsent),
             )
             for ((code, response, outcome) in cases) {

@@ -324,6 +324,50 @@ class AgentRepositoryTest {
     }
 
     @Test
+    fun visibleDetailRestartsARefreshCanceledByAnotherDetailForUnknownAndUnsupportedAgents() = runTest {
+        for (previouslyUnsupported in listOf(false, true)) {
+            val f = Fixture(this)
+            if (previouslyUnsupported) {
+                f.transport.supportsLaunch = false
+                f.pairAndRefresh()
+                assertEquals(LaunchAvailability.UPDATE_REQUIRED, f.availability())
+            } else {
+                f.pairings.saved = SavedDesktopPairing(
+                    "saved-pairing", "a".repeat(64), "Test PC", "192.0.2.1:46827", "b".repeat(64),
+                )
+            }
+
+            val helloCallsBefore = f.transport.helloCalls
+            val installedCallsBefore = f.transport.installedCalls
+            val firstRequest = CompletableDeferred<Unit>()
+            var detailRefreshes = 0
+            f.transport.helloRequest = { pairing, _ ->
+                detailRefreshes++
+                if (detailRefreshes == 1) {
+                    firstRequest.complete(Unit)
+                    awaitCancellation()
+                }
+                AgentIdentity(pairing.fingerprint, pairing.name, 1, supportsLaunch = true)
+            }
+
+            val detailA = launch { f.repository.refreshWhileDetailVisible() }
+            runCurrent()
+            firstRequest.await()
+            val detailB = launch { f.repository.refreshWhileDetailVisible() }
+            runCurrent()
+
+            detailA.cancelAndJoin()
+            runCurrent()
+
+            assertEquals(2, detailRefreshes)
+            assertEquals(helloCallsBefore + 2, f.transport.helloCalls)
+            assertEquals(installedCallsBefore + 1, f.transport.installedCalls)
+            assertEquals(LaunchAvailability.READY, f.availability())
+            detailB.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun activeAttemptsSurviveNavigationAndOnlyAnEligibleExplicitTapCanTryAgain() = runTest {
         val f = Fixture(this)
         f.transport.supportsLaunch = true
@@ -458,6 +502,7 @@ class AgentRepositoryTest {
         var helloFailure: AgentFailure? = null
         var supportsLaunch = false
         var helloCalls = 0
+        var installedCalls = 0
         var launchCalls = 0
         var helloRequest: (suspend (SavedDesktopPairing, AgentAddress) -> AgentIdentity)? = null
         var pairRequest: suspend (VerifiedDesktop, String) -> PairResponse = { verified, _ ->
@@ -474,7 +519,10 @@ class AgentRepositoryTest {
             return helloRequest?.invoke(pairing, address)
                 ?: AgentIdentity(pairing.fingerprint, pairing.name, 1, supportsLaunch)
         }
-        override suspend fun installed(pairing: SavedDesktopPairing, address: AgentAddress) = report()
+        override suspend fun installed(pairing: SavedDesktopPairing, address: AgentAddress): Map<Long, Long> {
+            installedCalls++
+            return report()
+        }
         override suspend fun launch(pairing: SavedDesktopPairing, address: AgentAddress, appId: Long): LaunchResponse {
             launchCalls++
             return launchRequest()

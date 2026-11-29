@@ -48,6 +48,10 @@ mean only that the agent invoked Steam.
 - **WHEN** the agent can definitively refuse the request, including when it cannot start the Steam invocation
 - **THEN** it returns a refusal and the app reports it without waiting for presence
 
+#### Scenario: Launch nonce cannot be persisted
+- **WHEN** the agent cannot durably record the authenticated launch request's nonce
+- **THEN** it returns a typed refusal before invoking Steam, and the app does not report an unknown outcome
+
 #### Scenario: The response is lost
 - **WHEN** the phone cannot determine the result of a request that might have reached the agent
 - **THEN** it reports that the request outcome is unknown and sends no automatic retry
