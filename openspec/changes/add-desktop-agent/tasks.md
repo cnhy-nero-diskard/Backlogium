@@ -60,7 +60,7 @@ session. If SSH is unavailable, transfer the executable and logs manually.
 - [x] 7.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug` on the Mac
 - [x] 7.3 Use the repository-boundary check in `CLAUDE.md` to confirm no new storage imports enter the UI
 - [x] 7.4 Confirm no Firebase client dependency was added to `app/`
-- [ ] 7.5 Manually verify fingerprint confirmation and pairing, then restart the phone and host and confirm the pairing survives. Verify that the tray can revoke the host-side pairing.
+- [x] 7.5 Manually verify fingerprint confirmation and pairing, then restart the phone and host and confirm the pairing survives. Verify that the tray can revoke the host-side pairing.
 - [ ] 7.6 Manually verify the unreachable path: sleep the desktop, confirm installed state remains visible and dated, and that no failure alerts recur
 - [x] 7.7 Verify manual entry when multicast is unavailable and direct connectivity is allowed. Confirm a blocked direct connection is shown as unreachable.
 - [x] 7.8 Unpair while the desktop is offline. Verify that pairing controls remain available in Settings and the app's non-agent features work without a network.
@@ -69,4 +69,7 @@ session. If SSH is unavailable, transfer the executable and logs manually.
 The LAN smoke test used the Windows gaming PC and the Android emulator. The pairing
 survived an Android guest reboot and a Windows agent restart from the Startup shortcut.
 The tray revoked access and the app kept its last confirmation time while the port was
-blocked. The full Windows reboot and physical sleep/wake checks remain pending.
+blocked. The physical Android phone discovered the agent, confirmed its fingerprint, and
+paired. Both devices rebooted. Windows launched the agent from the Startup shortcut,
+and the phone refreshed the report with its saved pairing. The physical sleep/wake
+check remains pending.
