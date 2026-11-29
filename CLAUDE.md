@@ -40,19 +40,21 @@ through a change with a delta spec, which is then synced on archive.
 Read the change-naming guidance in [OpenSpec project context](openspec/config.yaml)
 before scaffolding a new change.
 
-## Two build systems, one repo
+## Build systems
 
 | Path | Toolchain | Command |
 |---|---|---|
 | `app/`, `gamification/` | Gradle / Kotlin | `./gradlew assembleDebug` |
 | `functions/` | npm / TypeScript, Node 22 | `npm --prefix functions run build` |
+| `agent/` | Go | `cd agent && go build ./...` |
 
-They are fully independent. `functions/` is invisible to Gradle; a Gradle build
-neither needs nor touches it. Do not add one to the other's build graph.
+The three builds are independent. Keep `agent/` out of both the Gradle and functions build graphs.
 
-`tools/` is not a third build system. It holds dependency-free repository scripts, including the
-Node 22 HLTB dataset validator/merger; it has no package manifest or install step and belongs to
-neither the Gradle graph nor the `functions/` npm graph.
+The desktop agent is read-only by design. Its LAN API reports its identity and Steam
+installations, and pairing updates its local credentials. Any command verb is a separate design decision.
+
+`tools/` holds dependency-free repository scripts, including the Node 22 HLTB dataset
+validator and merger. It has no install step and runs independently of all three builds.
 
 ```bash
 ./gradlew assembleDebug                              # Android debug APK

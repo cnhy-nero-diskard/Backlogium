@@ -3,9 +3,9 @@
 - [x] 1.1 Create `agent/` with `go.mod`, `cmd/backlogium-agent/main.go`, and a `.gitignore` for build output; confirm Gradle is unaffected by running `./gradlew assembleDebug`
 - [x] 1.2 Add `agent/README.md` covering build, first run, autostart, the Windows Firewall prompt on the Private profile, and the SmartScreen warning for an unsigned binary — firewall first, since it is the most likely cause of "it does not appear"
 - [x] 1.3 Define a `Host` interface for every OS-specific concern (locating Steam, path conventions, autostart, tray) with a Windows implementation, so no OS assumption reaches the protocol layer
-- [ ] 1.4 Add a tray icon exposing the agent's status, its address, local pairing and revocation controls, and quit
-- [ ] 1.5 Add autostart via a Startup-folder shortcut, installable and removable from the tray
-- [ ] 1.6 Write startup, Steam scan, and connection diagnostics to a local log file for tray and Startup runs. Document the log location in `agent/README.md` and exclude pairing codes, shared secrets, and authentication headers from the log.
+- [x] 1.4 Add a tray icon exposing the agent's status, its address, local pairing and revocation controls, and quit
+- [x] 1.5 Add autostart via a Startup-folder shortcut, installable and removable from the tray
+- [x] 1.6 Write startup, Steam scan, and connection diagnostics to a local log file for tray and Startup runs. Document the log location in `agent/README.md` and exclude pairing codes, shared secrets, and authentication headers from the log.
 
 ## 2. Reading Steam's installation records
 
@@ -17,12 +17,12 @@
 
 ## 3. Trust and transport
 
-- [ ] 3.1 Generate a self-signed certificate on first run and persist it beside the agent's state
-- [ ] 3.2 Display the full certificate fingerprint and a short-lived, single-use PIN from the tray. Rate-limit PIN attempts, persist one active secret, and invalidate it on local revocation or successful replacement.
-- [ ] 3.3 Sign the method, request target, body, timestamp, and nonce with HMAC-SHA256. Reject stale timestamps and record accepted nonces atomically and across restarts for the rest of the acceptance window.
-- [ ] 3.4 Expose pairing, `GET /v1/hello` for identity, machine name, and version, and `GET /v1/installed` for the report
-- [ ] 3.5 Test unsigned and modified requests, stale timestamps, replay across restarts, consumed and expired PINs, rejection of old secrets after revocation or replacement, and unknown operations
-- [ ] 3.6 Advertise `_backlogium._tcp` over mDNS, including the agent's identity so a discovered agent can be matched to a pairing
+- [x] 3.1 Generate a self-signed certificate on first run and persist it beside the agent's state
+- [x] 3.2 Display the full certificate fingerprint and a short-lived, single-use PIN from the tray. Rate-limit PIN attempts, persist one active secret, and invalidate it on local revocation or successful replacement.
+- [x] 3.3 Sign the method, request target, body, timestamp, and nonce with HMAC-SHA256. Reject stale timestamps and record accepted nonces atomically and across restarts for the rest of the acceptance window.
+- [x] 3.4 Expose pairing, `GET /v1/hello` for identity, machine name, and version, and `GET /v1/installed` for the report
+- [x] 3.5 Test unsigned and modified requests, stale timestamps, replay across restarts, consumed and expired PINs, rejection of old secrets after revocation or replacement, and unknown operations
+- [x] 3.6 Advertise `_backlogium._tcp` over mDNS, including the agent's identity so a discovered agent can be matched to a pairing
 
 ## 4. App-side client
 
@@ -44,8 +44,8 @@
 
 ## 6. Documentation
 
-- [ ] 6.1 Add the third row to `CLAUDE.md`'s build table (`agent/`, Go, `go build`) and state that it is independent of both existing build systems
-- [ ] 6.2 Record in `CLAUDE.md` that the agent is read-only by design and that a command verb is a separate, later decision
+- [x] 6.1 Add the third row to `CLAUDE.md`'s build table (`agent/`, Go, `go build`) and state that it is independent of both existing build systems
+- [x] 6.2 Record in `CLAUDE.md` that the agent is read-only by design and that a command verb is a separate, later decision
 - [x] 6.3 Note in `agent/README.md` that SteamOS is an open decision, and what would differ — immutable rootfs, persistence across system updates, autostart mechanism
 
 ## 7. Verification
@@ -56,7 +56,7 @@ Windows OpenSSH over the private LAN to stage the Mac-built executable, run comm
 checks, and collect logs. Verify the tray, Startup, and phone pairing in the signed-in Windows
 session. If SSH is unavailable, transfer the executable and logs manually.
 
-- [ ] 7.1 Run `go build ./...` and `go test ./...` in `agent/` on the Mac, then cross-build the Windows executable there
+- [x] 7.1 Run `go build ./...` and `go test ./...` in `agent/` on the Mac, then cross-build the Windows executable there
 - [ ] 7.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug` on the Mac
 - [ ] 7.3 Use the repository-boundary check in `CLAUDE.md` to confirm no new storage imports enter the UI
 - [ ] 7.4 Confirm no Firebase client dependency was added to `app/`
