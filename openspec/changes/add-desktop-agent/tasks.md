@@ -36,11 +36,11 @@
 
 ## 5. App surfaces
 
-- [ ] 5.1 Add Settings controls for discovery, manual entry, certificate verification, pairing, refresh, status, and unpairing
-- [ ] 5.2 Clear pairing credentials, cached state, and the active installation filter on local unpair, including offline. Test that a delayed response cannot restore the cache after unpairing or replacement.
-- [ ] 5.3 Show installed state and its confirmation date on game detail, and nothing at all when unpaired or never reported
-- [ ] 5.4 Add the ready-to-play filter for tracked owned and Family Shared games. Offer it after a successful report, including an empty one, and integrate it with existing active filters, no-matches recovery, and clear all.
-- [ ] 5.5 Verify that the filter composes with search and existing filters and preserves Library sort, grouping, and density
+- [x] 5.1 Add Settings controls for discovery, manual entry, certificate verification, pairing, refresh, status, and unpairing
+- [x] 5.2 Clear pairing credentials, cached state, and the active installation filter on local unpair, including offline. Test that a delayed response cannot restore the cache after unpairing or replacement.
+- [x] 5.3 Show installed state and its confirmation date on game detail, and nothing at all when unpaired or never reported
+- [x] 5.4 Add the ready-to-play filter for tracked owned and Family Shared games. Offer it after a successful report, including an empty one, and integrate it with existing active filters, no-matches recovery, and clear all.
+- [x] 5.5 Verify that the filter composes with search and existing filters and preserves Library sort, grouping, and density
 
 ## 6. Documentation
 
@@ -57,9 +57,9 @@ checks, and collect logs. Verify the tray, Startup, and phone pairing in the sig
 session. If SSH is unavailable, transfer the executable and logs manually.
 
 - [x] 7.1 Run `go build ./...` and `go test ./...` in `agent/` on the Mac, then cross-build the Windows executable there
-- [ ] 7.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug` on the Mac
-- [ ] 7.3 Use the repository-boundary check in `CLAUDE.md` to confirm no new storage imports enter the UI
-- [ ] 7.4 Confirm no Firebase client dependency was added to `app/`
+- [x] 7.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug` on the Mac
+- [x] 7.3 Use the repository-boundary check in `CLAUDE.md` to confirm no new storage imports enter the UI
+- [x] 7.4 Confirm no Firebase client dependency was added to `app/`
 - [ ] 7.5 Manually verify fingerprint confirmation and pairing, then restart the phone and host and confirm the pairing survives. Verify that the tray can revoke the host-side pairing.
 - [ ] 7.6 Manually verify the unreachable path: sleep the desktop, confirm installed state remains visible and dated, and that no failure alerts recur
 - [ ] 7.7 Verify manual entry when multicast is unavailable and direct connectivity is allowed. Confirm a blocked direct connection is shown as unreachable.

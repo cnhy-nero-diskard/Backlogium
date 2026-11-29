@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.gamedetail
 
+import android.text.format.Formatter
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.core.LinearEasing
@@ -41,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.example.backlogium.R
 import com.example.backlogium.domain.AchievementHydrationState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -279,6 +282,7 @@ private fun GameDetailList(
                 appId = appId,
                 artworkFallbackUrls = artworkFallbackUrls,
                 summary = state.summary,
+                installation = state.installation,
                 onRemoveSharedGame = actions.onRemoveSharedGame,
                 onSetManualPlaytime = actions.onSetManualPlaytime,
                 hidePending = state.hidePreviewing,
@@ -379,6 +383,7 @@ private fun GameSummarySection(
     appId: Long,
     artworkFallbackUrls: List<String>,
     summary: GameSummaryUi,
+    installation: DesktopInstallationUi?,
     onRemoveSharedGame: () -> Unit = {},
     onSetManualPlaytime: (Double) -> Unit = {},
     hidePending: Boolean = false,
@@ -432,6 +437,7 @@ private fun GameSummarySection(
                 DetailGroupLabel("Playtime")
                 PlaytimeLine(summary)
                 LastPlayedLine(summary)
+                installation?.let { DesktopInstallationLine(it) }
                 if (summary.isFamilyShared) {
                     ObservedCoverageNotice(summary)
                     SetManualPlaytimeAction(summary.manualMinutes, onSetManualPlaytime)
@@ -549,6 +555,26 @@ private fun HeaderArt(headerUrl: String, fallbackUrls: List<String>, onCoverReso
  * A family-shared game has no Steam total at all, so it leads with what the app tracked and says
  * so on the line itself — the fuller disclosure sits in [ObservedCoverageNotice] below.
  */
+@Composable
+private fun DesktopInstallationLine(installation: DesktopInstallationUi) {
+    val date = UiFormat.dateTime(installation.confirmedAt)
+    val size = installation.sizeBytes
+    Text(
+        text = if (size == null) {
+            stringResource(R.string.desktop_game_not_installed, installation.machine, date)
+        } else {
+            stringResource(
+                R.string.desktop_game_installed,
+                installation.machine,
+                Formatter.formatFileSize(LocalContext.current, size),
+                date,
+            )
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
 @Composable
 private fun PlaytimeLine(summary: GameSummaryUi) {
     Text(

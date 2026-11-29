@@ -103,6 +103,7 @@ internal enum class MainFixtureKind {
     HOME_FIRST_LOAD,
     LIBRARY_POPULATED,
     LIBRARY_NO_RESULTS,
+    LIBRARY_READY_TO_PLAY,
     LIBRARY_SELECTION,
     LIBRARY_WISHLIST_PRICE_SORT,
     LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
@@ -179,6 +180,16 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
             MainFixtureKind.LIBRARY_POPULATED -> LibraryContent(
                 state = populatedLibraryState(),
                 wishlistState = screenshotWishlistState(),
+            )
+            MainFixtureKind.LIBRARY_READY_TO_PLAY -> LibraryContent(
+                populatedLibraryState().let { state ->
+                    state.copy(
+                        filters = LibraryFilters(readyToPlayPairingId = "desktop-fixture"),
+                        readyToPlayConfirmedAt = WISHLIST_FIXTURE_SALE_END,
+                        goalGames = state.goalGames.take(1),
+                        backlog = state.backlog.take(1),
+                    )
+                },
             )
             MainFixtureKind.LIBRARY_NO_RESULTS -> LibraryContent(
                 state = noResultsLibraryState(),

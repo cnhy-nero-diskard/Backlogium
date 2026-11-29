@@ -1,9 +1,11 @@
 package com.example.backlogium.data.agent
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -46,7 +48,7 @@ class AgentRepositoryTest {
             val release = CompletableDeferred<Unit>()
             f.transport.report = {
                 starting.complete(Unit)
-                release.await()
+                withContext(NonCancellable) { release.await() }
                 mapOf(99L to 500L)
             }
             val inFlight = launch { f.repository.refresh() }

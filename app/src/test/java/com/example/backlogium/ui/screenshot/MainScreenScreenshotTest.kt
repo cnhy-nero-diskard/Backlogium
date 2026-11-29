@@ -45,6 +45,18 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
     }
 
     @Test
+    fun libraryReadyToPlayNarrowBaseline() {
+        captureFixture(
+            "alternatives/library/ready-to-play/dark/narrow.png",
+            MainFixtureKind.LIBRARY_READY_TO_PLAY,
+            darkTheme = true,
+        ) {
+            composeRule.onNodeWithText("Ready to play").assertIsDisplayed()
+            composeRule.onNodeWithText("Desktop installations confirmed", substring = true).assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun libraryWishlistPriceSortNarrowBaseline() {
         captureFixture(
             "alternatives/library/wishlist-prices/dark/narrow.png",

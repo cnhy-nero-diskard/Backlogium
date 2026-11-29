@@ -3,6 +3,7 @@ package com.example.backlogium.ui.gamedetail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.backlogium.data.agent.AgentRepository
 import com.example.backlogium.data.repo.AchievementRepository
 import com.example.backlogium.data.repo.CloudPresenceRepository
 import com.example.backlogium.data.repo.FamilySharedGameRepository
@@ -174,6 +175,8 @@ sealed interface LastPlayed {
     data class At(val epochMillis: Long) : LastPlayed
 }
 
+data class DesktopInstallationUi(val machine: String, val sizeBytes: Long?, val confirmedAt: Long)
+
 data class GameDetailUiState(
     val loading: Boolean = true,
     /**
@@ -198,6 +201,7 @@ data class GameDetailUiState(
     val hydration: AchievementHydrationState = AchievementHydrationState.Idle,
     val hasAchievementRows: Boolean = achievements.isNotEmpty() || summary.achievementsTotal > 0,
     val hasUnknownAchievementProgress: Boolean = achievements.any { !it.progressKnown },
+    val installation: DesktopInstallationUi? = null,
 ) {
     /** True once every known achievement for this game is unlocked (100% completion). */
     val allUnlocked: Boolean
@@ -224,6 +228,7 @@ class GameDetailViewModel @Inject constructor(
     private val hiddenGamesRepository: HiddenGamesRepository,
     private val gameVisibility: GameVisibilityUseCase,
     refreshAchievements: RefreshGameAchievementsUseCase,
+    desktopAgent: AgentRepository,
 ) : ViewModel() {
 
     private val appIdState = MutableStateFlow<Long?>(savedStateHandle["appId"])
@@ -315,8 +320,8 @@ class GameDetailViewModel @Inject constructor(
         visit.lens,
         activePlayers,
         refreshingPlayerCount,
-        actionState,
-    ) { content, lens, activePlayers, isRefreshingPlayerCount, actions ->
+        combine(actionState, desktopAgent.state) { actions, desktop -> actions to desktop },
+    ) { content, lens, activePlayers, isRefreshingPlayerCount, (actions, desktop) ->
         val rows = content.achievements.map { it.toUi(content.config) }
         GameDetailUiState(
             loading = false,
@@ -333,6 +338,11 @@ class GameDetailViewModel @Inject constructor(
             hidePreviewing = actions.first.first,
             hideEffect = actions.first.second,
             achievementRefresh = actions.second,
+            installation = content.game?.let { game ->
+                val machine = desktop.desktop ?: return@let null
+                val report = desktop.report ?: return@let null
+                DesktopInstallationUi(machine.name, report.games[game.appId], report.confirmedAt)
+            },
         )
     }.combine(catalogue) { state, catalogue -> state.copy(catalogue = catalogue) }
         .combine(hydration) { state, hydration -> state.copy(hydration = hydration) }

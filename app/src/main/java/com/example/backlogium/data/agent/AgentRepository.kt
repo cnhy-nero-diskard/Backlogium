@@ -3,12 +3,16 @@ package com.example.backlogium.data.agent
 import com.example.backlogium.data.credentials.EncryptedCredentialStore
 import com.example.backlogium.domain.TimeProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -51,7 +55,7 @@ class AgentRepository internal constructor(
     val state = mutableState.asStateFlow()
     private var pairing: SavedDesktopPairing? = null
     private var revision = 0L
-    private var refreshing: String? = null
+    private var refreshing: Pair<String, Job>? = null
 
     fun discover(): Flow<DesktopCandidate> = discovery()
 
@@ -71,6 +75,7 @@ class AgentRepository internal constructor(
             changes.withLock {
                 if (revision != startedAt) return@withLock
                 pairings.writeDesktopPairing(newPairing)
+                refreshing?.second?.cancel()
                 pairing = newPairing
                 revision++
                 mutableState.value = DesktopAgentState(
@@ -86,6 +91,7 @@ class AgentRepository internal constructor(
     suspend fun unpair() = withContext(NonCancellable) {
         changes.withLock {
             pairings.clearDesktopPairing()
+            refreshing?.second?.cancel()
             pairing = null
             revision++
             mutableState.value = DesktopAgentState(pairingLoaded = true)
@@ -93,21 +99,23 @@ class AgentRepository internal constructor(
         }
     }
 
-    suspend fun refresh() {
+    suspend fun refresh() = coroutineScope {
+        val refreshJob = coroutineContext.job
         val current = changes.withLock {
             if (!mutableState.value.pairingLoaded) loadPairing()
-            val active = pairing ?: return
-            if (active.pairingId == refreshing) return
-            refreshing = active.pairingId
+            val active = pairing ?: return@coroutineScope
+            if (active.pairingId == refreshing?.first) return@coroutineScope
+            refreshing = active.pairingId to refreshJob
             mutableState.value = mutableState.value.copy(connection = AgentConnection.CHECKING)
             active
         }
 
         try {
             val (address, identity) = findDesktop(current)
+            ensureActive()
             val games = transport.installed(current, address)
             changes.withLock {
-                if (pairing?.pairingId != current.pairingId) return
+                if (pairing?.pairingId != current.pairingId) return@coroutineScope
                 val report = InstalledReport(current.pairingId, nowMillis(), games)
                 val updated = SavedDesktopPairing(
                     current.pairingId, current.fingerprint, identity.name, address.authority, current.secret,
@@ -135,7 +143,7 @@ class AgentRepository internal constructor(
         } finally {
             withContext(NonCancellable) {
                 changes.withLock {
-                    if (refreshing == current.pairingId) {
+                    if (refreshing?.second === refreshJob) {
                         refreshing = null
                         if (pairing?.pairingId == current.pairingId &&
                             mutableState.value.connection == AgentConnection.CHECKING
@@ -169,18 +177,24 @@ class AgentRepository internal constructor(
             if (failure.failure != AgentFailure.UNREACHABLE && failure.failure != AgentFailure.UNVERIFIED) {
                 throw failure
             }
-            val recovered = withTimeoutOrNull(5_000) {
-                var verified: Pair<AgentAddress, AgentIdentity>? = null
-                discover().filter { it.advertisedId == saved.fingerprint && it.address != original }
-                    .firstOrNull { candidate ->
-                        try {
-                            verified = candidate.address to transport.hello(saved, candidate.address)
-                            true
-                        } catch (_: AgentException) {
-                            false
+            val recovered = try {
+                withTimeoutOrNull(5_000) {
+                    var verified: Pair<AgentAddress, AgentIdentity>? = null
+                    discover().filter { it.advertisedId == saved.fingerprint && it.address != original }
+                        .firstOrNull { candidate ->
+                            try {
+                                verified = candidate.address to transport.hello(saved, candidate.address)
+                                true
+                            } catch (_: AgentException) {
+                                false
+                            }
                         }
-                    }
-                verified
+                    verified
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                null
             }
             return recovered ?: throw failure
         }
