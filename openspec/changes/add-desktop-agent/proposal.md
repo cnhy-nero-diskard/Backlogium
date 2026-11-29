@@ -25,26 +25,23 @@ regardless.
 - **A new `agent/` component**: a small Go daemon for Windows that advertises itself on the local
   network, pairs with one phone, and reports the local Steam installation state. Single static
   binary, tray icon, autostart, no installer.
-- **Discovery over mDNS** as `_backlogium._tcp`, with **manual host entry as a first-class
-  fallback** — AP isolation and guest VLANs break multicast, and a discovery-only design would be
-  intermittently broken on real home networks.
-- **One-time PIN pairing** establishing a shared secret and pinning the agent's self-signed
-  certificate on trust-first-use. The secret lives in the existing Keystore-backed
-  `EncryptedCredentialStore`, beside the Steam key.
-- **Read-only protocol.** The agent exposes a greeting and an installed-set report. It accepts no
-  command that changes anything on the host. A later change adds the launch verb, deliberately not
-  this one.
-- **Installed state in the app**: which owned games are installed, their size on disk, and when the
-  report was last received — surfaced on game detail and as a Library filter.
-- **The feature is absent until paired.** No pairing, no UI, no behaviour change. The app remains
-  fully functional with no agent, no LAN, and no network.
+- **Discovery over mDNS** as `_backlogium._tcp`, with **manual host entry** for networks where
+  direct connections work without multicast.
+- **One-time PIN pairing** verifies the agent's certificate fingerprint against the desktop
+  display before sending the PIN. The app pins the certificate and stores the shared secret in
+  the existing Keystore-backed `EncryptedCredentialStore`. A tray action revokes the pairing.
+- **Read-only reporting.** The agent exposes pairing, a greeting, and an installed-set report.
+  The pairing request changes only the agent's own pairing state. Game launch is a later change.
+- **Installed state in the app** covers tracked owned and Family Shared games, their recorded
+  size on disk, and the report time. It appears on game detail and as a Library filter.
+- **Settings offers pairing.** Installation state appears after a successful report. The app
+  remains fully functional with no agent, no LAN, and no network.
 
 ## Capabilities
 
 ### New Capabilities
-- `desktop-agent`: the agent's identity, discovery, pairing and trust model, the transport's
-  integrity guarantees, and the rule that the agent never acts on the host — including what happens
-  when the agent is unreachable, unpaired, or reporting stale data.
+- `desktop-agent`: discovery, pairing and revocation, authenticated transport, read-only
+  reporting, and how the app behaves when the agent is unreachable or unpaired.
 - `local-library-state`: what installed state means, how it is reported and stored, how staleness
   is expressed rather than hidden, and how the app behaves when the local view and the Steam-owned
   view disagree.
@@ -72,8 +69,9 @@ regardless.
 - **Affected code (new, app):** a `data/agent/` client (discovery, pairing, fetch), a Room table for
   installed state, a repository exposing it as domain models, and the settings pairing surface.
 - **Affected code (modified):** game detail and Library, to show and filter on installed state.
-- **A Room migration** for the installed-state table. It is derived, host-owned data that can always
-  be re-fetched, so it is safe to drop and rebuild rather than migrate carefully.
+- **A Room migration** adds the installed-state cache and report metadata. A future incompatible
+  cache schema can clear those records and fetch a new report while preserving the rest of the
+  database.
 - **Windows-only for now.** Every host-specific assumption — registry lookup for the Steam path,
   path conventions, autostart — sits behind one interface so SteamOS remains an open decision.
 - **Personal use, so no code signing and no installer.** The binary is built locally and started

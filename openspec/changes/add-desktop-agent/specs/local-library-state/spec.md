@@ -1,9 +1,13 @@
+## Purpose
+
+Defines how Backlogium reads Steam installation records from a paired desktop and uses dated
+reports to show installation state for tracked games.
+
 ## ADDED Requirements
 
 ### Requirement: Installed state is reported from the host
-The system SHALL determine which owned games are installed by reading the host's own Steam
-installation records, covering every configured library location rather than a single default one,
-and SHALL report each installed game's identifier and its size on disk.
+The agent SHALL report installed Steam applications from every configured library location.
+Each entry SHALL include the Steam app ID and the on-disk size recorded by Steam.
 
 #### Scenario: Games across several library folders
 - **WHEN** the host has Steam libraries on more than one drive
@@ -18,9 +22,8 @@ and SHALL report each installed game's identifier and its size on disk.
 - **THEN** it is no longer reported as installed
 
 ### Requirement: An unreadable report is not an empty one
-Where the host's installation records cannot be read or understood, the system SHALL treat the
-result as no report rather than as a report that nothing is installed, and SHALL retain the
-previously known state.
+The agent SHALL publish a report only after reading all configured library locations and their
+installation records successfully. A failed refresh SHALL retain the previous report and its date.
 
 #### Scenario: Records in an unrecognised format
 - **WHEN** the host's installation records cannot be parsed
@@ -28,9 +31,9 @@ previously known state.
   empty library
 
 #### Scenario: Records unreadable
-- **WHEN** the records exist but cannot be read
+- **WHEN** a configured library or its installation records cannot be read
 - **THEN** the previously reported state is retained with its original date, and is not replaced by
-  an empty set
+  a partial or empty set
 
 #### Scenario: A genuinely empty library
 - **WHEN** the host has Steam installed with no games installed
@@ -39,7 +42,7 @@ previously known state.
 ### Requirement: Installed state is always dated
 The app SHALL retain the most recent report so that installed state remains available while the
 host is unreachable, and SHALL present when that state was last confirmed wherever it is shown.
-The app SHALL NOT present retained state as a current fact.
+The app SHALL present retained state as of the last successful report.
 
 #### Scenario: Host asleep
 - **WHEN** the host is unreachable and the player views their library
@@ -47,23 +50,28 @@ The app SHALL NOT present retained state as a current fact.
 
 #### Scenario: Freshly reported
 - **WHEN** a report has just been received
-- **THEN** installed state is shown as current
+- **THEN** installed state is shown with the new confirmation time
 
 #### Scenario: State never reported
 - **WHEN** no report has ever been received for a paired agent
 - **THEN** no installed state is claimed for any game
 
 ### Requirement: Ownership and installation are independent facts
-The system SHALL treat Steam ownership and local installation as separate observations and SHALL
-NOT infer either from the other.
+The app SHALL match installation records to tracked games by Steam app ID, including owned and
+Family Shared games. An installation report SHALL leave the tracked library and game sources
+unchanged.
 
 #### Scenario: Owned but not installed
 - **WHEN** a game is owned and absent from the installed report
 - **THEN** it is shown as owned and not installed
 
-#### Scenario: Installed but not owned
-- **WHEN** the host reports a game installed that the player's Steam library does not include
-- **THEN** the app disregards it rather than adding it to the library
+#### Scenario: A tracked Family Shared game is installed
+- **WHEN** the host reports an installed game already tracked as Family Shared
+- **THEN** the app shows the game as installed and preserves its Family Shared source
+
+#### Scenario: Installed but not tracked
+- **WHEN** the host reports an installed app ID the app does not track
+- **THEN** the report does not add it to the Library
 
 #### Scenario: Ownership unaffected by an unreachable host
 - **WHEN** the host has never been reachable

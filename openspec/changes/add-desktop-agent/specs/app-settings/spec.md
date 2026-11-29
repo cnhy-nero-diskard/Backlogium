@@ -10,20 +10,26 @@ offering both discovery and manual address entry, and allowing the pairing to be
 
 #### Scenario: Pairing in progress
 - **WHEN** the player selects an agent
-- **THEN** the section prompts for the code the agent is displaying
+- **THEN** the section asks the player to verify the certificate fingerprint against the
+  desktop display before submitting the pairing code
 
 #### Scenario: Paired and reachable
 - **WHEN** an agent is paired and reachable
-- **THEN** the section names the paired machine and shows when its state was last reported
+- **THEN** the section names the paired machine and shows when its state was last reported,
+  or indicates that a report has yet to arrive
 
 #### Scenario: Paired and unreachable
 - **WHEN** a paired agent cannot be reached
 - **THEN** the section says so plainly, distinguishing it from not being paired at all
 
 #### Scenario: Unpairing
-- **WHEN** the player removes the pairing
-- **THEN** the stored secret is discarded, retained installed state is cleared, and every
-  agent-derived surface disappears
+- **WHEN** the player removes the pairing, including while the desktop is unreachable
+- **THEN** the app deletes its pairing credentials, clears its cached report and active
+  installation filter, and returns Settings to its unpaired state without waiting for the desktop
+
+#### Scenario: A previous pairing's request completes after unpairing
+- **WHEN** an in-flight request from a removed pairing completes
+- **THEN** it cannot restore the removed pairing's installed state or replace a new pairing's report
 
 #### Scenario: Section reflects a failed pairing attempt
 - **WHEN** an entered code is rejected

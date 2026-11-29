@@ -1,14 +1,15 @@
 ## MODIFIED Requirements
 
 ### Requirement: The agent never acts on its host
-The agent SHALL expose exactly one operation that acts on the host: starting an installed Steam
-application through Steam itself. Every other operation it exposes SHALL be a read of host state.
-The agent SHALL NOT accept any request that installs, removes, updates, or stops anything, that
-changes host settings, or that starts anything other than an installed Steam application.
+The agent SHALL expose pairing, identity reporting, installed-state reporting, and one operation
+that starts an installed Steam application through Steam itself. Pairing SHALL change only the
+agent's own pairing state. Reporting SHALL be read-only. No request SHALL install, remove,
+update, or stop an application, change system settings, or start any other application.
 
-#### Scenario: Only one operation acts
+#### Scenario: Only launch acts outside the agent
 - **WHEN** the agent's exposed operations are enumerated
-- **THEN** exactly one changes anything on the host, and it starts an installed Steam application
+- **THEN** launch is the only operation that can change state outside the agent, and it starts an
+  installed Steam application
 
 #### Scenario: The acting operation goes through Steam
 - **WHEN** the agent starts an application
@@ -23,6 +24,6 @@ changes host settings, or that starts anything other than an installed Steam app
   settings
 - **THEN** no such operation exists to accept it
 
-#### Scenario: Reporting operations remain read-only
-- **WHEN** the agent serves its identity or its installed-application report
-- **THEN** nothing on the host changes
+#### Scenario: Reporting is read-only
+- **WHEN** the agent serves its identity or installed-state report
+- **THEN** the request leaves Steam, its library, and host settings unchanged

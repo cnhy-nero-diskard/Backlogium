@@ -11,7 +11,8 @@ Constraints that shape everything below:
 - **Personal use.** No installer, no code signing, no update channel.
 - **Same repo.** `settings.gradle.kts` includes only `:app` and `:gamification`, so a top-level
   `agent/` is invisible to Gradle exactly as `functions/` is.
-- **Read-only.** The command channel is a later change. Nothing here mutates the host.
+- **Read-only reporting.** Pairing changes the agent's own credentials. The command channel is a
+  later change.
 - `EncryptedCredentialStore` already exists, Keystore-backed, holding the Steam key.
 - The app must continue to work with no network and no cloud.
 
@@ -19,12 +20,13 @@ Constraints that shape everything below:
 
 **Goals:**
 
-- The app can tell the player which owned games are installed on their desktop right now.
+- The app can show which tracked games were installed on the paired desktop at the last
+  successful report.
 - Pairing is a one-time act that survives reboots on both sides.
 - A hostile device on the same Wi-Fi cannot impersonate the agent or forge its reports.
-- Nothing the agent exposes can change anything on the host.
+- LAN requests have no effect on Steam, its library, or system settings.
 - Host-specific behaviour is isolated well enough that SteamOS is a later recompile.
-- The feature's absence is invisible: an unpaired app is the app as it is today.
+- Settings offers pairing. Installation surfaces appear once the paired desktop has reported.
 
 **Non-Goals:**
 
@@ -63,57 +65,50 @@ discovery, pairing, certificate pinning, and request signing against the harmles
 dangerous verb arrives on a trust model that has already been reviewed and used, rather than
 arriving alongside it.
 
-### 3. Trust-on-first-use TLS, plus signed requests
+### 3. Verify the TLS certificate at pairing and sign report requests
 
-Android blocks cleartext HTTP by default from API 28, and the escape hatch is a
-`networkSecurityConfig` exception that cannot be scoped cleanly to a LAN address discovered at
-runtime. Rather than widen cleartext policy app-wide for one feature:
+Use HTTPS for LAN communication so the app can keep its existing cleartext policy.
 
-- The agent generates a self-signed certificate on first run and keeps it.
-- Pairing pins its fingerprint on the phone. Subsequent connections require that exact certificate.
-- Every request additionally carries an HMAC-SHA256 over its payload, a nonce, and a timestamp,
-  keyed by the paired secret. The agent rejects a stale timestamp or a replayed nonce.
+- The agent generates and persists a self-signed certificate. The tray displays its full
+  SHA-256 fingerprint and a short-lived, single-use PIN during a pairing session.
+- The phone displays the fingerprint of the endpoint's certificate for the player to compare
+  with the desktop. It submits the PIN only over TLS with the confirmed certificate, including
+  if the connection is reopened between verification and submission. Discovery and manual
+  addresses supply connection candidates. After pairing, the phone pins the verified certificate.
+- Each authenticated request carries an HMAC-SHA256 over an unambiguous encoding of its HTTP
+  method, request target, body, timestamp, and nonce. The agent checks the timestamp window and
+  records nonce acceptance atomically before handling the request. It persists accepted nonces
+  for the rest of that window so a restart still rejects a replay.
 
-Neither half alone is sufficient — TOFU alone trusts whoever answers first at pairing time, and
-HMAC alone leaves the transport readable. Together they cost little and mean the pairing moment is
-the only window of exposure, which is the same trust model SSH has used for decades.
+Comparing the fingerprint with the desktop establishes trust before the phone reveals the PIN.
+Certificate pinning and request signatures then protect subsequent reports.
 
-*Alternative considered:* plain HTTP with HMAC only, on the grounds that "which games are installed"
-is not a secret. Rejected — it requires relaxing the app's cleartext policy, and the same transport
-is about to carry a launch command in the next change. Building the weaker thing now guarantees
-rebuilding it later.
+The phone can forget the pairing and clear its report while the desktop is offline. This clears
+the phone's credentials immediately. Host-side revocation requires the local tray action or a
+successful replacement pairing, either of which invalidates the old secret across restarts.
 
-### 4. mDNS discovery with manual entry as a peer, not a fallback
+### 4. mDNS discovery and manual entry
 
-Multicast DNS fails on AP isolation, guest VLANs, and several consumer mesh systems. A
-discovery-only design would work perfectly in testing and be intermittently broken in the field,
-which is the worst failure mode available.
-
-Manual host entry is therefore a supported path with equal standing in the UI, not a hidden
-troubleshooting step. Discovery is a convenience over it.
+Offer manual host entry alongside discovery. It works when multicast is unavailable and the
+devices can still connect directly. If network isolation blocks direct traffic, the app reports
+that the address is unreachable.
 
 ### 5. Installed state is host-owned, cached, and always dated
 
-The app stores the last received report in Room so the Library filter works while the desktop is
-asleep — which, given awake-only, is most of the time.
+The app stores the entries and confirmation time together in Room. A successful empty report
+still has a confirmation time. A failed refresh preserves the previous entries and date. Each
+surface shows the date the state was confirmed, including when the desktop is asleep.
 
-Cached host data can be wrong, and the honest handling is to date it rather than hide it. Every
-surface showing installed state also carries when it was last confirmed, and the app never presents
-a stale report as current fact. A game uninstalled an hour ago still reads as installed until the
-next report; saying "as of this morning" is the difference between a stale cache and a lie.
+Tie the cache and refresh results to the active pairing so a late response cannot restore a
+removed pairing's report. A future migration may clear the re-fetchable cache tables while
+preserving the rest of the database.
 
-The table is derived and re-fetchable in full, so schema changes drop and rebuild rather than
-migrate.
+### 6. Match installation state to tracked games
 
-### 6. The owned view and the local view are separate facts
-
-Steam ownership comes from the Web API; installed state comes from the host. They can disagree
-legitimately — a family-shared title is installed but not owned; an owned game is installed on a
-different PC.
-
-The app treats them as independent rather than reconciling them. Installed-but-not-owned is simply
-not shown, since the app has no library row to attach it to. Owned-but-not-installed is the
-common, useful case and is exactly what the ready-to-play filter is built on.
+Match the desktop's report to existing Library rows by Steam app ID. Owned and Family Shared
+rows both get installation status. The existing game-source rules govern admission. The
+ready-to-play filter composes with the Library's active filters and uses the same recovery
+controls.
 
 ### 7. One host-specific interface, so SteamOS stays open
 
@@ -161,10 +156,9 @@ so the omission reads as a decision rather than an oversight.
 - **The agent runs unsigned and prompts on install.** → Accepted for personal use, documented
   prominently. It is the first thing a future distribution decision would have to revisit.
 
-- **Pairing has a trust window.** Anyone who can reach the agent during the PIN window and guess a
-  six-digit PIN could pair. → The window is short, opened deliberately by the user at the host, and
-  closes on first successful pair or timeout. Failed attempts are rate-limited. For a LAN-only,
-  personal-use daemon this is proportionate.
+- **Pairing has a trust window.** The six-digit PIN authenticates the phone to the agent. The
+  window is short, opened deliberately by the user at the host, and closes on success or timeout.
+  Failed attempts are rate-limited.
 
 - **Cached installed state can be wrong.** → Every surface dates it, and the ready-to-play filter
   is a convenience rather than a guarantee. The cost of being wrong is a game that needs
