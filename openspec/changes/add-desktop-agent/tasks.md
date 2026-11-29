@@ -5,6 +5,7 @@
 - [ ] 1.3 Define a `Host` interface for every OS-specific concern (locating Steam, path conventions, autostart, tray) with a Windows implementation, so no OS assumption reaches the protocol layer
 - [ ] 1.4 Add a tray icon exposing the agent's status, its address, and quit
 - [ ] 1.5 Add autostart via a Startup-folder shortcut, installable and removable from the tray
+- [ ] 1.6 Write startup, Steam scan, and connection diagnostics to a local log file for tray and Startup runs. Document the log location in `agent/README.md` and exclude pairing codes, shared secrets, and authentication headers from the log.
 
 ## 2. Reading Steam's installation records
 
@@ -49,11 +50,15 @@
 
 ## 7. Verification
 
-- [ ] 7.1 Run `go build ./...` and `go test ./...` in `agent/`
-- [ ] 7.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug`
+Run builds and unit suites on the Mac. Use a hosted Windows runner for any native Windows
+automated tests. Use the gaming PC only for the short hardware smoke checks below.
+
+- [ ] 7.1 Run `go build ./...` and `go test ./...` in `agent/` on the Mac, then cross-build the Windows executable there
+- [ ] 7.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug` on the Mac
 - [ ] 7.3 Confirm the repository-boundary invariant still passes: `grep -rn "^import .*\(data\.local\.entity\|SettingsDataStore\)" app/src/main/java/com/example/backlogium/ui/ --exclude-dir=diagnostics`
 - [ ] 7.4 Confirm no Firebase client dependency was added to `app/`
 - [ ] 7.5 Manually verify pairing end to end, then restart both phone and host and confirm no re-pairing is needed
 - [ ] 7.6 Manually verify the unreachable path: sleep the desktop, confirm installed state remains visible and dated, and that no failure alerts recur
 - [ ] 7.7 Manually verify manual address entry on a network with multicast unavailable
 - [ ] 7.8 Manually verify the app is unchanged with no agent paired and with no network at all
+- [ ] 7.9 On the Windows PC, verify that Steam is found and installed games are reported, that the tray and Startup shortcut work in the signed-in session, and that the local diagnostics can be collected

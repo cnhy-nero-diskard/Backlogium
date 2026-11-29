@@ -126,6 +126,18 @@ write, not a design to redo. SteamOS additionally has an immutable rootfs and up
 remove software outside the home directory, so it will need its own persistence approach
 regardless — which is precisely why it is a separate decision.
 
+Develop and run the Go and Android unit suites on the Mac, and cross-build the Windows
+executable there. Keep Steam parsing, pairing, and protocol tests runnable on macOS with
+Steam file fixtures, temporary directories, and loopback connections. Use a hosted Windows
+runner if automated tests need native Windows APIs. The gaming PC is reserved for short smoke
+tests with its real Steam installation, the signed-in desktop session, and an Android phone.
+
+Write smoke-test diagnostics to a local log file so a developer can collect them from tray and
+Startup runs. Keep pairing codes, shared secrets, and authentication headers out of the logs.
+A developer can copy the build and log manually, or use an existing, authorized LAN SSH
+connection. The desktop agent's protocol remains read-only. Verify the tray and Startup
+behavior in the signed-in Windows session.
+
 ### 8. No installer, no signing, given personal use
 
 The binary is built with `go build` and started from the Startup folder. SmartScreen's unsigned-
