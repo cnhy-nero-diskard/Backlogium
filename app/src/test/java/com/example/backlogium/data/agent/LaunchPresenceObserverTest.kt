@@ -107,9 +107,25 @@ class LaunchPresenceObserverTest {
         assertEquals(1, f.checks.size)
     }
 
+    @Test
+    fun elapsedTimeSpentAsleepSettlesImmediatelyOnReturn() = runTest {
+        val f = Fixture(this)
+        val result = async { f.observer.observe(42, f.now) }
+        runCurrent()
+        f.visible.value = false
+        runCurrent()
+        f.sleepMillis = 180_000
+        f.visible.value = true
+        runCurrent()
+        assertEquals(true, result.isCompleted)
+        assertEquals(LaunchPresence.NO_MATCH, result.await())
+        assertEquals(listOf(0L), f.checks)
+    }
+
     private class Fixture(scope: TestScope) {
         private val scheduler = scope.testScheduler
-        val now get() = scheduler.currentTime
+        var sleepMillis = 0L
+        val now get() = scheduler.currentTime + sleepMillis
         val visible = MutableStateFlow(true)
         val checks = mutableListOf<Long>()
         var online = true

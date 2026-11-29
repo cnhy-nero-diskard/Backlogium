@@ -79,6 +79,7 @@ internal class LaunchPresenceObserver(
                     }
                     delay((nextCheck - elapsed()).coerceAtLeast(0))
                 }
+                emit(if (sawAccount) LaunchPresence.NO_MATCH else LaunchPresence.UNAVAILABLE)
             }.first()
         } ?: if (sawAccount) LaunchPresence.NO_MATCH else LaunchPresence.UNAVAILABLE
     }
