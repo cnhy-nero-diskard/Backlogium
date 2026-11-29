@@ -11,6 +11,7 @@ import com.example.backlogium.di.ApplicationScope
 import com.example.backlogium.domain.PlayerIdentity
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.mergePlayerIdentity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -81,6 +82,14 @@ private data class PresenceFetch(
     val outcome: PresenceOutcome,
     val appId: Long? = null,
     val steamId: String? = null,
+    val observedAccount: String? = null,
+)
+
+internal data class PresenceCheck(
+    val status: LiveStatus,
+    val startedAt: Long,
+    val account: String? = null,
+    val appId: Long? = null,
 )
 
 /**
@@ -223,16 +232,26 @@ class LiveStatusRepository @Inject constructor(
      * loop themselves. A failed fetch retains the last emitted presence rather than throwing, so a
      * transient error doesn't clear the Home card or Library dot abruptly.
      */
-    suspend fun checkNow(trigger: String = "foreground"): LiveStatus = checkMutex.withLock {
+    suspend fun checkNow(trigger: String = "foreground"): LiveStatus =
+        checkPresence(trigger, time::nowMillis).status
+
+    internal suspend fun checkPresence(trigger: String, clock: () -> Long): PresenceCheck = checkMutex.withLock {
+        val startedAt = clock()
         // A failed fetch is not an observation. It says nothing about whether the game ended, so it
         // neither overwrites the last emitted state nor touches the persisted session — treating it
         // as "not playing" would clear a live session on any transient network blip, and on a cold
         // start (where there is no last emitted state to fall back on) it would do exactly that.
-        val fetched = runCatching { fetch() }.getOrNull()
+        val fetched = try {
+            fetch()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
         if (fetched == null) {
             runCatching { recoveryTiming?.breakContinuity(time.nowMillis()) }
             diagnostics?.record(trigger, PresenceOutcome.FAILED, retainedPriorState = true)
-            return _liveStatus.value
+            return PresenceCheck(_liveStatus.value, startedAt)
         }
 
         val now = time.nowMillis()
@@ -288,7 +307,7 @@ class LiveStatusRepository @Inject constructor(
         } else {
             runCatching { recoveryTiming?.observation(fetched.steamId, fetched.appId, now) }
         }
-        return committed
+        return PresenceCheck(committed, startedAt, fetched.observedAccount, fetched.appId)
     }
 
     /**
@@ -341,6 +360,7 @@ class LiveStatusRepository @Inject constructor(
             )
 
         refreshStoredIdentity(player)
+        val observedAccount = player.steamId.takeIf { it == steamId }
 
         // No gameid → not in a game (or profile too private to expose it).
         if (player.gameId.isNullOrBlank()) {
@@ -348,6 +368,7 @@ class LiveStatusRepository @Inject constructor(
                 LiveStatus(NowPlaying.NotPlaying, presenceOf(player)),
                 PresenceOutcome.NOT_PLAYING,
                 steamId = steamId,
+                observedAccount = observedAccount,
             )
         }
 
@@ -366,6 +387,7 @@ class LiveStatusRepository @Inject constructor(
                 PresenceOutcome.HIDDEN_GAME,
                 appId = gameId,
                 steamId = steamId,
+                observedAccount = observedAccount,
             )
         }
         val name = player.gameExtraInfo?.takeIf { it.isNotBlank() }
@@ -384,6 +406,7 @@ class LiveStatusRepository @Inject constructor(
             PresenceOutcome.IN_GAME,
             appId = gameId,
             steamId = steamId,
+            observedAccount = observedAccount,
         )
     }
 

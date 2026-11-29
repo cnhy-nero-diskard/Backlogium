@@ -18,6 +18,12 @@ enum class ConnectivityStatus { UNKNOWN, ONLINE, OFFLINE }
 /** A single shell subscription follows Android's validated default network, never a Steam probe. */
 @Singleton
 class ConnectivityObserver @Inject constructor(@ApplicationContext private val context: Context) {
+    fun hasValidatedInternet(): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
     val status = callbackFlow {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         if (manager == null) {
@@ -27,8 +33,7 @@ class ConnectivityObserver @Inject constructor(@ApplicationContext private val c
         }
         val handler = Handler(Looper.getMainLooper())
         fun snapshot() {
-            val capabilities = manager.activeNetwork?.let(manager::getNetworkCapabilities)
-            trySend(connectivityStatus(capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true))
+            trySend(connectivityStatus(hasValidatedInternet()))
         }
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {

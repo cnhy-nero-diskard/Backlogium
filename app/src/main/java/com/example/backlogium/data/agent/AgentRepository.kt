@@ -41,8 +41,7 @@ class AgentRepository internal constructor(
     private val nowMillis: () -> Long,
     private val scope: CoroutineScope,
     private val elapsed: () -> Long,
-    private val observePresence: suspend (appId: Long, acknowledgedAt: Long) -> LaunchPresence =
-        { _, _ -> LaunchPresence.UNAVAILABLE },
+    private val observePresence: suspend (appId: Long, acknowledgedAt: Long) -> LaunchPresence,
 ) {
     @Inject
     internal constructor(
@@ -51,6 +50,7 @@ class AgentRepository internal constructor(
         protocol: AgentProtocol,
         discovery: AgentDiscovery,
         clock: TimeProvider,
+        presence: LaunchPresenceObserver,
         @ApplicationScope scope: CoroutineScope,
     ) : this(
         object : AgentPairings {
@@ -65,6 +65,7 @@ class AgentRepository internal constructor(
         clock::nowMillis,
         scope,
         SystemClock::elapsedRealtime,
+        presence::observe,
     )
 
     private val changes = Mutex()

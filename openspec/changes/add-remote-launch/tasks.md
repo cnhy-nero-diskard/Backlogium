@@ -17,9 +17,9 @@
 
 ## 3. Foreground Steam account observation
 
-- [ ] 3.1 Expose the freshness, account, and result of live-status checks through the existing serialized fetch path. Test that retained or rehydrated state, a check begun before acknowledgement, and observations for another account cannot resolve an attempt. Preserve existing presence and session behavior.
-- [ ] 3.2 Run the bounded foreground check after acknowledgement even when Live Monitor is off. With a fake clock, test the immediate check, ten-second cadence, two-minute deadline, and a fresh account match. Verify that an already-running game only yields current account presence.
-- [ ] 3.3 Distinguish no match, no internet, and unavailable Steam presence or credentials. Test recovery after a transient error, background pause and foreground resume, and ordinary late presence leaving the prior attempt outcome intact.
+- [x] 3.1 Expose the freshness, account, and result of live-status checks through the existing serialized fetch path. Test that retained or rehydrated state, a check begun before acknowledgement, and observations for another account cannot resolve an attempt. Preserve existing presence and session behavior.
+- [x] 3.2 Run the bounded foreground check after acknowledgement even when Live Monitor is off. With a fake clock, test the immediate check, ten-second cadence, two-minute deadline, and a fresh account match. Verify that an already-running game only yields current account presence.
+- [x] 3.3 Distinguish no match, no internet, and unavailable Steam presence or credentials. Test recovery after a transient error, background pause and foreground resume, and ordinary late presence leaving the prior attempt outcome intact.
 
 ## 4. Game detail
 

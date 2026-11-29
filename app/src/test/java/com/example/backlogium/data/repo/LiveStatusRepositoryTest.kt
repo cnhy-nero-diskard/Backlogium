@@ -1203,6 +1203,37 @@ class LiveStatusRepositoryTest {
         lastPlaytime = 0,
     )
 
+    @Test
+    fun launchChecksReturnOnlyFreshAccountEvidenceFromTheirOwnSerializedFetch() = runTest {
+        val api = FakeSteamApi().apply { setInGame(42, "Game") }
+        val repo = repository(api, FakeSettingsRepository(), FakeTimeProvider(1_000L), this)
+        val firstFetch = CompletableDeferred<Unit>()
+        api.fetchGate = firstFetch
+        var elapsed = 1L
+        val prior = async { repo.checkPresence("foreground") { elapsed } }
+        runCurrent()
+        assertEquals(1, api.callCount)
+        elapsed = 2L
+        val launchCheck = async { repo.checkPresence("desktop_launch") { elapsed } }
+        runCurrent()
+        assertEquals(1, api.callCount)
+        firstFetch.complete(Unit)
+        assertEquals(1L, prior.await().startedAt)
+        val fresh = launchCheck.await()
+        assertEquals(2L, fresh.startedAt)
+        assertEquals("1", fresh.account)
+        assertEquals(42L, fresh.appId)
+
+        api.throwOnNextCall = true
+        val retained = repo.checkPresence("desktop_launch") { elapsed }
+        assertEquals(fresh.status, retained.status)
+        assertNull(retained.account)
+        assertNull(retained.appId)
+
+        api.setInGame(42, "Game", account = "2")
+        assertNull(repo.checkPresence("desktop_launch") { elapsed }.account)
+    }
+
     private fun repository(
         steamApi: FakeSteamApi,
         settings: FakeSettingsRepository,
@@ -1339,11 +1370,11 @@ class LiveStatusRepositoryTest {
             private set
         var fetchGate: CompletableDeferred<Unit>? = null
 
-        fun setInGame(gameId: Long, name: String) {
+        fun setInGame(gameId: Long, name: String, account: String = "1") {
             // A reported gameid means the player is around: Steam reports personastate 1-6
             // while gaming, never 0. The default 0 would read as offline.
             players = listOf(
-                PlayerSummaryDto(gameId = gameId.toString(), gameExtraInfo = name, personaState = 1),
+                PlayerSummaryDto(steamId = account, gameId = gameId.toString(), gameExtraInfo = name, personaState = 1),
             )
         }
 
