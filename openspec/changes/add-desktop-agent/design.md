@@ -134,9 +134,12 @@ tests with its real Steam installation, the signed-in desktop session, and an An
 
 Write smoke-test diagnostics to a local log file so a developer can collect them from tray and
 Startup runs. Keep pairing codes, shared secrets, and authentication headers out of the logs.
-A developer can copy the build and log manually, or use an existing, authorized LAN SSH
-connection. The desktop agent's protocol remains read-only. Verify the tray and Startup
-behavior in the signed-in Windows session.
+
+Use Windows OpenSSH on the private LAN for remote smoke checks. Give the Mac key-based
+access and verify the Windows host key at setup. During a test session, use SCP to copy the
+Mac-built executable to the PC and collect its logs, and use SSH for short command-line checks.
+Run tray, Startup, and phone pairing checks in the signed-in Windows session. If SSH is
+unavailable, transfer the build and log manually. The desktop agent's protocol remains read-only.
 
 ### 8. No installer, no signing, given personal use
 

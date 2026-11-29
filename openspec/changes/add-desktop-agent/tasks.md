@@ -51,7 +51,10 @@
 ## 7. Verification
 
 Run builds and unit suites on the Mac. Use a hosted Windows runner for any native Windows
-automated tests. Use the gaming PC only for the short hardware smoke checks below.
+automated tests. Use the gaming PC only for the short hardware smoke checks below. Use
+Windows OpenSSH over the private LAN to stage the Mac-built executable, run command-line
+checks, and collect logs. Verify the tray, Startup, and phone pairing in the signed-in Windows
+session. If SSH is unavailable, transfer the executable and logs manually.
 
 - [ ] 7.1 Run `go build ./...` and `go test ./...` in `agent/` on the Mac, then cross-build the Windows executable there
 - [ ] 7.2 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew assembleDebug` on the Mac
