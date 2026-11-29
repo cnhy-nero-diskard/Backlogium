@@ -1,17 +1,23 @@
 package com.example.backlogium.data.agent
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import java.util.concurrent.TimeUnit
 
 class AgentProtocolTest {
     private val protocol = AgentProtocol(Json)
@@ -67,6 +73,52 @@ class AgentProtocolTest {
             server.enqueue(MockResponse().setResponseCode(503))
             val error = runCatching { protocol.installed(pairing, server.address()) }.exceptionOrNull()
             assertEquals(AgentFailure.REPORT_UNAVAILABLE, (error as AgentException).failure)
+        }
+    }
+
+    @Test
+    fun canceledHelloStopsCallsWaitingForHeadersOrBodyAndAllowsRecovery() = runTest {
+        val identityTemplate = """{"id":"%s","name":"Test PC","version":1}"""
+        for (delayBody in listOf(false, true)) {
+            tlsServer().use { server ->
+                val verified = protocol.verify(server.address())
+                val pairing = SavedDesktopPairing(
+                    "test", verified.fingerprint, "Test PC", server.address().authority, "00".repeat(32),
+                )
+                val identity = identityTemplate.format(verified.fingerprint)
+                val delayed = MockResponse().setBody(identity)
+                if (delayBody) {
+                    delayed.setBodyDelay(3, TimeUnit.SECONDS)
+                } else {
+                    delayed.setHeadersDelay(3, TimeUnit.SECONDS)
+                }
+                server.enqueue(delayed)
+
+                val startedAt = System.nanoTime()
+                val failure = withContext(Dispatchers.Default) {
+                    runCatching { withTimeout(300) { protocol.hello(pairing, server.address()) } }.exceptionOrNull()
+                }
+                val elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+
+                assertTrue(failure is TimeoutCancellationException)
+                assertTrue("canceled ${if (delayBody) "body" else "headers"} call took ${elapsedMillis}ms", elapsedMillis < 2_000)
+                assertEquals("/v1/hello", server.takeRequest(1, TimeUnit.SECONDS)?.path)
+
+                server.enqueue(MockResponse().setBody(identity))
+                assertEquals("Test PC", protocol.hello(pairing, server.address()).name)
+            }
+        }
+    }
+
+    @Test
+    fun lostPairResponseIsReportedAsAnUnknownPairingOutcome() = runTest {
+        tlsServer().use { server ->
+            val verified = protocol.verify(server.address())
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+
+            val failure = runCatching { protocol.pair(verified, "123456") }.exceptionOrNull()
+
+            assertEquals(AgentFailure.PAIRING_OUTCOME_UNKNOWN, (failure as AgentException).failure)
         }
     }
 

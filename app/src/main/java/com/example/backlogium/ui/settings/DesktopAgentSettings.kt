@@ -165,6 +165,7 @@ internal class DesktopAgentSettingsViewModel @Inject constructor(
                     AgentFailure.UNVERIFIED -> R.string.desktop_unverified
                     AgentFailure.PIN_REJECTED -> R.string.desktop_pin_rejected
                     AgentFailure.AUTHENTICATION_FAILED -> R.string.desktop_authentication_failed
+                    AgentFailure.PAIRING_OUTCOME_UNKNOWN -> R.string.desktop_pairing_outcome_unknown
                     AgentFailure.REPORT_UNAVAILABLE -> R.string.desktop_pairing_failed
                 }
                 mutablePairingUi.update { it.copy(error = message) }

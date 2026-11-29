@@ -62,16 +62,16 @@ class AgentRepository internal constructor(
     suspend fun verify(address: AgentAddress): VerifiedDesktop = transport.verify(address)
 
     suspend fun pair(verified: VerifiedDesktop, pin: String) = pairingAttempts.withLock {
-        val startedAt = changes.withLock { revision }
-        val response = transport.pair(verified, pin)
-        val newPairing = SavedDesktopPairing(
-            pairingId = UUID.randomUUID().toString(),
-            fingerprint = verified.fingerprint,
-            name = response.name,
-            address = verified.address.authority,
-            secret = response.secret,
-        )
         withContext(NonCancellable) {
+            val startedAt = changes.withLock { revision }
+            val response = transport.pair(verified, pin)
+            val newPairing = SavedDesktopPairing(
+                pairingId = UUID.randomUUID().toString(),
+                fingerprint = verified.fingerprint,
+                name = response.name,
+                address = verified.address.authority,
+                secret = response.secret,
+            )
             changes.withLock {
                 if (revision != startedAt) return@withLock
                 pairings.writeDesktopPairing(newPairing)
@@ -134,6 +134,7 @@ class AgentRepository internal constructor(
                 AgentFailure.UNREACHABLE -> AgentConnection.UNREACHABLE
                 AgentFailure.UNVERIFIED -> AgentConnection.UNVERIFIED
                 AgentFailure.AUTHENTICATION_FAILED, AgentFailure.PIN_REJECTED -> AgentConnection.AUTHENTICATION_FAILED
+                AgentFailure.PAIRING_OUTCOME_UNKNOWN -> AgentConnection.UNREACHABLE
                 AgentFailure.REPORT_UNAVAILABLE -> AgentConnection.REPORT_UNAVAILABLE
             })
         } catch (failure: CancellationException) {

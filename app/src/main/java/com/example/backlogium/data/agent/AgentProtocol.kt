@@ -1,14 +1,18 @@
 package com.example.backlogium.data.agent
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -60,9 +64,15 @@ internal class AgentProtocol @Inject constructor(private val json: Json) : Agent
         val request = Request.Builder().url(verified.address.url("/v1/pair"))
             .post(json.encodeToString(PinRequest(pin)).toRequestBody("application/json".toMediaType()))
             .build()
-        return execute<PairResponse>(verified.fingerprint, request, AgentFailure.PIN_REJECTED).also {
+        return execute<PairResponse>(
+            verified.fingerprint,
+            request,
+            unauthorized = AgentFailure.PIN_REJECTED,
+            responseFailure = AgentFailure.PAIRING_OUTCOME_UNKNOWN,
+            networkFailure = AgentFailure.PAIRING_OUTCOME_UNKNOWN,
+        ).also {
             if (it.id != verified.fingerprint || it.version != 1 || it.name.isBlank() || !it.secret.isAgentHex(32)) {
-                throw AgentException(AgentFailure.UNVERIFIED)
+                throw AgentException(AgentFailure.PAIRING_OUTCOME_UNKNOWN)
             }
         }
     }
@@ -107,37 +117,59 @@ internal class AgentProtocol @Inject constructor(private val json: Json) : Agent
         fingerprint: String,
         request: Request,
         unauthorized: AgentFailure,
-    ): T = withContext(Dispatchers.IO) {
+        responseFailure: AgentFailure = AgentFailure.REPORT_UNAVAILABLE,
+        networkFailure: AgentFailure = AgentFailure.UNREACHABLE,
+    ): T {
         val trust = AgentTrust(fingerprint)
         // The pin is the endpoint identity. IP addresses and hostnames can change.
         val pinnedClient = client.newBuilder()
             .sslSocketFactory(trust.sslContext().socketFactory, trust)
             .hostnameVerifier { _, _ -> true }
             .build()
-        try {
-            pinnedClient.newCall(request).execute().use { response ->
-                if (response.code == 401) throw AgentException(unauthorized)
-                if (!response.isSuccessful) throw AgentException(AgentFailure.REPORT_UNAVAILABLE)
-                val source = response.body?.source() ?: throw AgentException(AgentFailure.REPORT_UNAVAILABLE)
-                if (source.request(2L * 1024 * 1024 + 1)) {
-                    throw AgentException(AgentFailure.REPORT_UNAVAILABLE)
-                }
-                json.decodeFromString<T>(source.readUtf8())
+        val call = pinnedClient.newCall(request)
+        return try {
+            suspendCancellableCoroutine<T> { continuation ->
+                continuation.invokeOnCancellation { call.cancel() }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        continuation.resumeWith(Result.failure(transportFailure(e, networkFailure)))
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        val result: Result<T> = try {
+                            Result.success(response.use {
+                                if (it.code == 401) throw AgentException(unauthorized)
+                                if (!it.isSuccessful) throw AgentException(responseFailure)
+                                val source = it.body?.source() ?: throw AgentException(responseFailure)
+                                if (source.request(2L * 1024 * 1024 + 1)) {
+                                    throw AgentException(responseFailure)
+                                }
+                                json.decodeFromString<T>(source.readUtf8())
+                            })
+                        } catch (failure: AgentException) {
+                            Result.failure(failure)
+                        } catch (failure: SerializationException) {
+                            Result.failure(AgentException(responseFailure, failure))
+                        } catch (failure: IOException) {
+                            Result.failure(transportFailure(failure, networkFailure))
+                        } catch (failure: Exception) {
+                            Result.failure(failure)
+                        }
+                        continuation.resumeWith(result)
+                    }
+                })
             }
-        } catch (failure: AgentException) {
-            throw failure
-        } catch (failure: SerializationException) {
-            throw AgentException(AgentFailure.REPORT_UNAVAILABLE, failure)
-        } catch (failure: IOException) {
-            throw transportFailure(failure)
         } finally {
             pinnedClient.connectionPool.evictAll()
         }
     }
 
-    private fun transportFailure(failure: IOException): AgentException =
+    private fun transportFailure(
+        failure: IOException,
+        networkFailure: AgentFailure = AgentFailure.UNREACHABLE,
+    ): AgentException =
         AgentException(
-            if (failure is SSLException) AgentFailure.UNVERIFIED else AgentFailure.UNREACHABLE,
+            if (failure is SSLException) AgentFailure.UNVERIFIED else networkFailure,
             failure,
         )
 
