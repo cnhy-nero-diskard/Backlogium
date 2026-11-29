@@ -9,7 +9,7 @@
 
 ## 2. Android client, availability, and request outcome
 
-- [ ] 2.1 Extend the paired client to use the existing pin and sign the exact POST body it sends. Test recognized outcomes, a lost response after delivery, and the absence of any automatic resend or redirect.
+- [x] 2.1 Extend the paired client to use the existing pin and sign the exact POST body it sends. Test recognized outcomes, a lost response after delivery, and the absence of any automatic resend or redirect.
 - [ ] 2.2 Learn launch support from authenticated hello, default missing support to false, and track the freshness of successful checks in memory. Test upgraded and older agents, stale saved reports, invalidated eligibility after a failed refresh, and preservation of dated installation state.
 - [ ] 2.3 Recheck when game detail becomes visible or resumes and at the specified visible cadence. Test that an unpaired or hidden detail starts no refresh loop, that a paired desktop can be checked again, and that a sleeping desktop ages out without a queued POST.
 - [ ] 2.4 Reserve one in-memory attempt per pairing and AppID before network I/O. Test the sending, acknowledged, refused, and unknown states, duplicate taps and navigation, and clearing an attempt on unpair or replacement. Verify that retry requires a fresh tap and current eligibility.

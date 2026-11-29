@@ -315,5 +315,7 @@ class AgentRepositoryTest {
             return helloRequest?.invoke(pairing, address) ?: AgentIdentity(pairing.fingerprint, pairing.name, 1)
         }
         override suspend fun installed(pairing: SavedDesktopPairing, address: AgentAddress) = report()
+        override suspend fun launch(pairing: SavedDesktopPairing, address: AgentAddress, appId: Long) =
+            LaunchResponse.Accepted
     }
 }

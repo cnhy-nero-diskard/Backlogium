@@ -151,7 +151,7 @@ class AgentRepository internal constructor(
                 AgentFailure.UNREACHABLE -> AgentConnection.UNREACHABLE
                 AgentFailure.UNVERIFIED -> AgentConnection.UNVERIFIED
                 AgentFailure.AUTHENTICATION_FAILED, AgentFailure.PIN_REJECTED -> AgentConnection.AUTHENTICATION_FAILED
-                AgentFailure.PAIRING_OUTCOME_UNKNOWN -> AgentConnection.UNREACHABLE
+                AgentFailure.PAIRING_OUTCOME_UNKNOWN, AgentFailure.LAUNCH_OUTCOME_UNKNOWN -> AgentConnection.UNREACHABLE
                 AgentFailure.REPORT_UNAVAILABLE -> AgentConnection.REPORT_UNAVAILABLE
             })
         } catch (failure: CancellationException) {

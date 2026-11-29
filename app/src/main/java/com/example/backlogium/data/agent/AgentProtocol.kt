@@ -8,9 +8,11 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
@@ -22,6 +24,7 @@ import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
@@ -97,20 +100,73 @@ internal class AgentProtocol @Inject constructor(private val json: Json) : Agent
         return games
     }
 
+    override suspend fun launch(pairing: SavedDesktopPairing, address: AgentAddress, appId: Long): LaunchResponse {
+        require(appId in 1L..0xFFFF_FFFFL)
+        val bytes = json.encodeToString(LaunchRequest(appId)).encodeToByteArray()
+        val body = bytes.toRequestBody("application/json".toMediaType())
+        val oneShot = object : RequestBody() {
+            override fun contentType() = body.contentType()
+            override fun contentLength() = body.contentLength()
+            override fun writeTo(sink: okio.BufferedSink) = body.writeTo(sink)
+            override fun isOneShot() = true
+        }
+        val request = signedRequest(pairing, address, "/v1/launch", "POST", bytes).post(oneShot).build()
+        val sending = AtomicBoolean()
+        val events = object : EventListener() {
+            override fun requestHeadersStart(call: Call) { sending.set(true) }
+        }
+        val unknown = AgentFailure.LAUNCH_OUTCOME_UNKNOWN
+        return exchange(pairing.fingerprint, request, events, networkFailure = { failure ->
+            if (sending.get()) AgentException(unknown, failure) else transportFailure(failure)
+        }) { response ->
+            when (response.code) {
+                401 -> throw AgentException(AgentFailure.AUTHENTICATION_FAILED)
+                404 -> LaunchResponse.RouteAbsent
+                else -> {
+                    val result = decode<LaunchResult>(response, unknown, 1024)
+                    when {
+                        response.code == 202 && result.status == "accepted" && result.reason == null ->
+                            LaunchResponse.Accepted
+                        result.status != "refused" -> throw AgentException(unknown)
+                        response.code == 400 && result.reason == "invalid_request" ->
+                            LaunchResponse.Refused.INVALID_REQUEST
+                        response.code == 409 && result.reason == "not_installed" ->
+                            LaunchResponse.Refused.NOT_INSTALLED
+                        response.code == 503 && result.reason == "installation_unavailable" ->
+                            LaunchResponse.Refused.INSTALLATION_UNAVAILABLE
+                        response.code == 503 && result.reason == "invocation_failed" ->
+                            LaunchResponse.Refused.INVOCATION_FAILED
+                        else -> throw AgentException(unknown)
+                    }
+                }
+            }
+        }
+    }
+
     private suspend inline fun <reified T> signed(
         pairing: SavedDesktopPairing,
         address: AgentAddress,
         path: String,
-    ): T {
+    ): T = execute(
+        pairing.fingerprint,
+        signedRequest(pairing, address, path).build(),
+        AgentFailure.AUTHENTICATION_FAILED,
+    )
+
+    private fun signedRequest(
+        pairing: SavedDesktopPairing,
+        address: AgentAddress,
+        path: String,
+        method: String = "GET",
+        body: ByteArray = byteArrayOf(),
+    ): Request.Builder {
         val timestamp = (nowMillis() / 1_000L).toString()
         val nonce = ByteArray(16).also(random::nextBytes).toHexString()
         val signingKey = pairing.secret.hexToByteArray()
-        val request = Request.Builder().url(address.url(path))
+        return Request.Builder().url(address.url(path))
             .header("X-Backlogium-Timestamp", timestamp)
             .header("X-Backlogium-Nonce", nonce)
-            .header("X-Backlogium-Signature", signAgentRequest(signingKey, "GET", path, byteArrayOf(), timestamp, nonce))
-            .build()
-        return execute(pairing.fingerprint, request, AgentFailure.AUTHENTICATION_FAILED)
+            .header("X-Backlogium-Signature", signAgentRequest(signingKey, method, path, body, timestamp, nonce))
     }
 
     private suspend inline fun <reified T> execute(
@@ -119,12 +175,35 @@ internal class AgentProtocol @Inject constructor(private val json: Json) : Agent
         unauthorized: AgentFailure,
         responseFailure: AgentFailure = AgentFailure.REPORT_UNAVAILABLE,
         networkFailure: AgentFailure = AgentFailure.UNREACHABLE,
+    ): T = exchange(fingerprint, request, networkFailure = { transportFailure(it, networkFailure) }) {
+        if (it.code == 401) throw AgentException(unauthorized)
+        if (!it.isSuccessful) throw AgentException(responseFailure)
+        decode<T>(it, responseFailure, 2L * 1024 * 1024)
+    }
+
+    private inline fun <reified T> decode(response: Response, failure: AgentFailure, maxBytes: Long): T {
+        val source = response.body?.source() ?: throw AgentException(failure)
+        if (source.request(maxBytes + 1)) throw AgentException(failure)
+        return try {
+            json.decodeFromString<T>(source.readUtf8())
+        } catch (invalid: SerializationException) {
+            throw AgentException(failure, invalid)
+        }
+    }
+
+    private suspend fun <T> exchange(
+        fingerprint: String,
+        request: Request,
+        events: EventListener = EventListener.NONE,
+        networkFailure: (IOException) -> AgentException,
+        read: (Response) -> T,
     ): T {
         val trust = AgentTrust(fingerprint)
         // The pin is the endpoint identity. IP addresses and hostnames can change.
         val pinnedClient = client.newBuilder()
             .sslSocketFactory(trust.sslContext().socketFactory, trust)
             .hostnameVerifier { _, _ -> true }
+            .eventListener(events)
             .build()
         val call = pinnedClient.newCall(request)
         return try {
@@ -132,26 +211,16 @@ internal class AgentProtocol @Inject constructor(private val json: Json) : Agent
                 continuation.invokeOnCancellation { call.cancel() }
                 call.enqueue(object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
-                        continuation.resumeWith(Result.failure(transportFailure(e, networkFailure)))
+                        continuation.resumeWith(Result.failure(networkFailure(e)))
                     }
 
                     override fun onResponse(call: Call, response: Response) {
                         val result: Result<T> = try {
-                            Result.success(response.use {
-                                if (it.code == 401) throw AgentException(unauthorized)
-                                if (!it.isSuccessful) throw AgentException(responseFailure)
-                                val source = it.body?.source() ?: throw AgentException(responseFailure)
-                                if (source.request(2L * 1024 * 1024 + 1)) {
-                                    throw AgentException(responseFailure)
-                                }
-                                json.decodeFromString<T>(source.readUtf8())
-                            })
+                            Result.success(response.use(read))
                         } catch (failure: AgentException) {
                             Result.failure(failure)
-                        } catch (failure: SerializationException) {
-                            Result.failure(AgentException(responseFailure, failure))
                         } catch (failure: IOException) {
-                            Result.failure(transportFailure(failure, networkFailure))
+                            Result.failure(networkFailure(failure))
                         } catch (failure: Exception) {
                             Result.failure(failure)
                         }
@@ -175,6 +244,12 @@ internal class AgentProtocol @Inject constructor(private val json: Json) : Agent
 
     @Serializable
     private data class PinRequest(val pin: String)
+
+    @Serializable
+    private data class LaunchRequest(val appId: Long)
+
+    @Serializable
+    private data class LaunchResult(val status: String, val reason: String? = null)
 
     @Serializable
     private data class InstalledResponse(val installed: List<InstalledEntry>)

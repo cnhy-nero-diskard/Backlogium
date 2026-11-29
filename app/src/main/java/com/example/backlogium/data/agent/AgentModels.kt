@@ -64,9 +64,18 @@ enum class AgentFailure {
     AUTHENTICATION_FAILED,
     PAIRING_OUTCOME_UNKNOWN,
     REPORT_UNAVAILABLE,
+    LAUNCH_OUTCOME_UNKNOWN,
 }
 
 internal class AgentException(val failure: AgentFailure, cause: Throwable? = null) : IOException(null, cause)
+
+sealed interface LaunchResponse {
+    data object Accepted : LaunchResponse
+    data object RouteAbsent : LaunchResponse
+    enum class Refused : LaunchResponse {
+        INVALID_REQUEST, NOT_INSTALLED, INSTALLATION_UNAVAILABLE, INVOCATION_FAILED,
+    }
+}
 
 @Serializable
 internal class SavedDesktopPairing(
@@ -98,10 +107,16 @@ internal interface AgentTransport {
     suspend fun pair(verified: VerifiedDesktop, pin: String): PairResponse
     suspend fun hello(pairing: SavedDesktopPairing, address: AgentAddress): AgentIdentity
     suspend fun installed(pairing: SavedDesktopPairing, address: AgentAddress): Map<Long, Long>
+    suspend fun launch(pairing: SavedDesktopPairing, address: AgentAddress, appId: Long): LaunchResponse
 }
 
 @Serializable
-internal data class AgentIdentity(val id: String, val name: String, val version: Int)
+internal data class AgentIdentity(
+    val id: String,
+    val name: String,
+    val version: Int,
+    val supportsLaunch: Boolean = false,
+)
 
 @Serializable
 internal class PairResponse(val id: String, val name: String, val version: Int, val secret: String)
