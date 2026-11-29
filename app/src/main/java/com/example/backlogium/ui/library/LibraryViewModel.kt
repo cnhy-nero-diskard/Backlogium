@@ -33,12 +33,13 @@ import com.example.backlogium.ui.search.gameSearchMatchTier
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -327,7 +328,10 @@ class LibraryViewModel @Inject constructor(
             )
         },
         settings.libraryDensity,
-        desktopAgent.state.map { it.report }.distinctUntilChanged(),
+        desktopAgent.state.map { it.report }.distinctUntilChanged().onEach {
+            // The retained visit also gates Library's first presentation when returning to the tab.
+            filters.update { current -> current.forReport(desktopAgent.state.value.report) }
+        },
     ) { prefs, density, report -> prefs.copy(density = density, report = report) }
 
     val uiState: StateFlow<LibraryUiState> = combine(

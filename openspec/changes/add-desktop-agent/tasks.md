@@ -62,6 +62,11 @@ session. If SSH is unavailable, transfer the executable and logs manually.
 - [x] 7.4 Confirm no Firebase client dependency was added to `app/`
 - [ ] 7.5 Manually verify fingerprint confirmation and pairing, then restart the phone and host and confirm the pairing survives. Verify that the tray can revoke the host-side pairing.
 - [ ] 7.6 Manually verify the unreachable path: sleep the desktop, confirm installed state remains visible and dated, and that no failure alerts recur
-- [ ] 7.7 Verify manual entry when multicast is unavailable and direct connectivity is allowed. Confirm a blocked direct connection is shown as unreachable.
-- [ ] 7.8 Unpair while the desktop is offline. Verify that pairing controls remain available in Settings and the app's non-agent features work without a network.
+- [x] 7.7 Verify manual entry when multicast is unavailable and direct connectivity is allowed. Confirm a blocked direct connection is shown as unreachable.
+- [x] 7.8 Unpair while the desktop is offline. Verify that pairing controls remain available in Settings and the app's non-agent features work without a network.
 - [x] 7.9 On the Windows PC, verify that Steam is found and installed games are reported, that the tray and Startup shortcut work in the signed-in session, and that the local diagnostics can be collected
+
+The LAN smoke test used the Windows gaming PC and the Android emulator. The pairing
+survived an Android guest reboot and a Windows agent restart from the Startup shortcut.
+The tray revoked access and the app kept its last confirmation time while the port was
+blocked. The full Windows reboot and physical sleep/wake checks remain pending.
