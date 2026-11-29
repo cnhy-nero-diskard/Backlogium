@@ -61,9 +61,17 @@ The agent supports one paired phone at a time. Pairing a new phone replaces the 
 
 ## If setup gets stuck
 
-- **If your PC doesn’t appear**, confirm that the tray icon is running and that Windows Firewall
-  allows the agent on the Private profile. Try manual address entry. A guest network may block
-  connections between devices even when both are connected to it.
+- **If your PC doesn’t appear or Android can’t connect**, confirm that the tray icon is running
+  and Windows Firewall allows the agent on **Private networks**. Automatic discovery uses mDNS
+  over UDP port 5353; pairing and later requests use TCP port 46827. If there was no firewall
+  prompt, add the executable under **Allow an app through firewall** and enable it for Private
+  networks. Wi-Fi and Ethernet can work together when they share a trusted LAN and multicast is
+  allowed between them. A guest network, client isolation, or separate VLAN may block discovery
+  or the connection.
+- **If entering an address manually**, use the PC’s active Ethernet or Wi-Fi address on the LAN
+  reachable from the phone, including `:46827`. If the PC lists several addresses, avoid virtual
+  machine, host-only, Wi-Fi Direct, and `169.254.*` addresses. Manual entry bypasses discovery;
+  it still requires the phone to reach the PC through the firewall and network.
 - **If the code expires or is rejected**, choose **Pair phone** again on the PC for a fresh code.
   If the PC says **Phone paired** and Android says pairing may have succeeded, revoke it from the
   tray and try with a new code.
