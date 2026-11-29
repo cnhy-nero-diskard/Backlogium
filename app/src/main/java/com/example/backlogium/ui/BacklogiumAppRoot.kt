@@ -54,6 +54,7 @@ import com.example.backlogium.ui.navigation.navigateToTopLevelDestination
 import com.example.backlogium.ui.onboarding.OnboardingScreen
 import com.example.backlogium.ui.setup.SetupScreen
 import com.example.backlogium.ui.review.HltbReviewScreen
+import com.example.backlogium.ui.settings.DesktopAgentSettings
 import com.example.backlogium.ui.settings.SettingsDetailScreen
 import com.example.backlogium.ui.settings.SettingsGraphScreen
 import com.example.backlogium.ui.settings.SettingsGroup
@@ -294,6 +295,7 @@ internal fun BacklogiumAppRoot(
                         } else {
                             SettingsDetailScreen(
                                 group = SettingsGroup.ACCOUNT_SYNC,
+                                desktopContent = { DesktopAgentSettings() },
                                 state = settings.state,
                                 actions = settings.actions,
                                 onBack = { navController.popBackStack() },

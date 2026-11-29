@@ -1,0 +1,45 @@
+name: Desktop agent CI
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "agent/**"
+      - ".github/workflows/agent.yml"
+  pull_request:
+    paths:
+      - "agent/**"
+      - ".github/workflows/agent.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    name: Go tests, vet, and Windows cross-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: agent/go.mod
+          cache-dependency-path: agent/go.sum
+
+      - name: Run tests with the race detector
+        run: go test -race ./...
+        working-directory: agent
+
+      - name: Run go vet
+        run: go vet ./...
+        working-directory: agent
+
+      - name: Cross-build the Windows agent
+        run: go build -o "${RUNNER_TEMP}/backlogium-agent.exe" ./cmd/backlogium-agent
+        working-directory: agent
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: 0

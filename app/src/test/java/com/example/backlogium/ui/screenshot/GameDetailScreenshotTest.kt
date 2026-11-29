@@ -13,6 +13,10 @@ import org.robolectric.annotation.*
 @Config(sdk = [35], qualifiers = NARROW_SCREEN_QUALIFIERS)
 internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
     @Test fun owned() = captureFixture("detail/owned/dark/narrow.png", MainFixtureKind.DETAIL_OWNED, true)
+    @Test fun installed() = captureFixture("detail/installed/dark/narrow.png", MainFixtureKind.DETAIL_INSTALLED, true) {
+        composeRule.onNodeWithText("Installed on Gaming PC").assertIsDisplayed()
+        composeRule.onNodeWithText("on disk · checked", substring = true).assertIsDisplayed()
+    }
     @Test fun missing() = captureFixture("detail/missing/light/narrow.png", MainFixtureKind.DETAIL_MISSING, false) {
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Choose cover").fetchSemanticsNodes().isNotEmpty() }

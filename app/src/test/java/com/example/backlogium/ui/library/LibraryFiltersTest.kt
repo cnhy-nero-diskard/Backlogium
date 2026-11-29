@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.library
 
+import com.example.backlogium.data.agent.InstalledReport
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.HltbMatchState
 import com.example.backlogium.domain.LibrarySortDirection
@@ -107,6 +108,33 @@ class LibraryFiltersTest {
         assertEquals(LibrarySortKey.RECENT_ACTIVITY, prefs.focus)
         assertEquals(LibrarySortKey.XP_CONTRIBUTED, prefs.library)
         assertEquals(LibrarySortDirection.ASCENDING, prefs.libraryDirection)
+    }
+
+    @Test
+    fun readyToPlayComposesWithSearchAndFiltersWithinEachSortedGroup() {
+        val report = InstalledReport("paired", 200, mapOf(1L to 200L, 2L to 400L, 99L to 5L))
+        val ready = LibraryFilters(readyToPlayPairingId = report.pairingId)
+
+        assertEquals(
+            listOf(2L, 1L),
+            rows.filterByLibraryFilters(ready, report)
+                .sortedFor(LibrarySortKey.NAME, LibrarySortDirection.ASCENDING, ready.query)
+                .map { it.appId },
+        )
+        assertEquals(
+            listOf(1L),
+            rows.filterByLibraryFilters(
+                ready.copy(query = "por", selectedGenreIds = setOf("action"), familySharedOnly = true, notCoveredOnly = true),
+                report,
+            ).map { it.appId },
+        )
+        assertTrue(rows.filterByLibraryFilters(ready.copy(query = "Hades"), report).isEmpty())
+        assertTrue(rows.filterByLibraryFilters(ready, report.copy(games = emptyMap())).isEmpty())
+        assertEquals(LibraryEmptyReason.READY_TO_PLAY, ready.emptyReason())
+        assertEquals(listOf(LibraryFilterChipKind.READY_TO_PLAY), ready.activeChips(emptyList()).map { it.kind })
+        assertFalse(ready.forReport(null).hasActiveFilters)
+        assertFalse(ready.forReport(report.copy(pairingId = "replacement")).hasActiveFilters)
+        assertFalse(ready.clearAll().hasActiveFilters)
     }
 
     @Test

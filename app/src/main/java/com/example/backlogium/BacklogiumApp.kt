@@ -8,6 +8,7 @@ import coil.ImageLoaderFactory
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Configuration
+import com.example.backlogium.data.agent.AgentRepository
 import com.example.backlogium.data.local.PresenceMonitoringAvailability
 import com.example.backlogium.data.repo.LiveStatus
 import com.example.backlogium.data.repo.LiveStatusRepository
@@ -94,6 +95,9 @@ class BacklogiumApp : Application(), Configuration.Provider, ImageLoaderFactory 
 
     @Inject
     lateinit var updateScheduler: UpdateScheduler
+
+    @Inject
+    lateinit var desktopAgent: AgentRepository
 
     @Inject
     lateinit var liveStatusRepository: LiveStatusRepository
@@ -294,6 +298,15 @@ class BacklogiumApp : Application(), Configuration.Provider, ImageLoaderFactory 
         private var detectionJob: Job? = null
 
         override fun onStart(owner: LifecycleOwner) {
+            scope.launch {
+                try {
+                    desktopAgent.refresh()
+                } catch (failure: kotlinx.coroutines.CancellationException) {
+                    throw failure
+                } catch (_: Exception) {
+                    Timber.w("Desktop agent state could not be loaded")
+                }
+            }
             detectionJob?.cancel()
             detectionJob = scope.launch {
                 // Android may stop a long-running monitor. Re-start it only from this visible

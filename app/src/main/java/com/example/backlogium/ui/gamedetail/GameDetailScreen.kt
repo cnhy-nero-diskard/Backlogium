@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.gamedetail
 
+import android.text.format.Formatter
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.core.LinearEasing
@@ -41,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.example.backlogium.R
 import com.example.backlogium.domain.AchievementHydrationState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -279,6 +282,7 @@ private fun GameDetailList(
                 appId = appId,
                 artworkFallbackUrls = artworkFallbackUrls,
                 summary = state.summary,
+                installation = state.installation,
                 onRemoveSharedGame = actions.onRemoveSharedGame,
                 onSetManualPlaytime = actions.onSetManualPlaytime,
                 hidePending = state.hidePreviewing,
@@ -379,6 +383,7 @@ private fun GameSummarySection(
     appId: Long,
     artworkFallbackUrls: List<String>,
     summary: GameSummaryUi,
+    installation: DesktopInstallationUi?,
     onRemoveSharedGame: () -> Unit = {},
     onSetManualPlaytime: (Double) -> Unit = {},
     hidePending: Boolean = false,
@@ -438,6 +443,7 @@ private fun GameSummarySection(
                     RemoveSharedGameAction(name, onRemoveSharedGame)
                 }
                 DetailGroupLabel("Game information")
+                installation?.let { DesktopInstallationLine(it) }
                 if (summary.genres.isEmpty()) Text("No genre metadata cached.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else GenreTiles(summary.genres)
@@ -540,6 +546,34 @@ private fun HeaderArt(headerUrl: String, fallbackUrls: List<String>, onCoverReso
         onImageResolved = { result -> onCoverResolved((result.drawable as? BitmapDrawable)?.bitmap, false) },
         onExhausted = { onCoverResolved(null, true) },
     )
+}
+
+@Composable
+private fun DesktopInstallationLine(installation: DesktopInstallationUi) {
+    val size = installation.sizeBytes
+    val date = UiFormat.dateTime(installation.confirmedAt)
+        .replace(" AM", "\u00a0AM")
+        .replace(" PM", "\u00a0PM")
+    val status = if (size == null) R.string.desktop_game_not_installed else R.string.desktop_game_installed
+    Column(
+        modifier = Modifier.padding(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(stringResource(status, installation.machine), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = if (size == null) {
+                stringResource(R.string.desktop_game_checked, date)
+            } else {
+                stringResource(
+                    R.string.desktop_game_size_checked,
+                    Formatter.formatShortFileSize(LocalContext.current, size),
+                    date,
+                )
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /**

@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.library
 
+import com.example.backlogium.data.agent.InstalledReport
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.HltbMatchState
 
@@ -14,15 +15,18 @@ data class LibraryFilters(
     val selectedGenreIds: Set<String> = emptySet(),
     val notCoveredOnly: Boolean = false,
     val familySharedOnly: Boolean = false,
+    val readyToPlayPairingId: String? = null,
 ) {
+    val readyToPlayOnly: Boolean get() = readyToPlayPairingId != null
+
     val hasActiveFilters: Boolean
         get() = query.isNotBlank() || selectedGenreIds.isNotEmpty() ||
-            notCoveredOnly || familySharedOnly
+            notCoveredOnly || familySharedOnly || readyToPlayOnly
 
     /** Number of removable chips, with each selected genre represented separately. */
     val activeFilterCount: Int
         get() = (query.isNotBlank()).toInt() + selectedGenreIds.size +
-            (notCoveredOnly).toInt() + (familySharedOnly).toInt()
+            notCoveredOnly.toInt() + familySharedOnly.toInt() + readyToPlayOnly.toInt()
 
     /** Number of filter categories, used to choose truthful combined-filter recovery copy. */
     val activeCategoryCount: Int
@@ -31,6 +35,7 @@ data class LibraryFilters(
             selectedGenreIds.isNotEmpty(),
             notCoveredOnly,
             familySharedOnly,
+            readyToPlayOnly,
         ).count { it }
 
     fun toggleGenre(id: String): LibraryFilters = copy(
@@ -38,6 +43,9 @@ data class LibraryFilters(
     )
 
     fun clearGenre(id: String): LibraryFilters = copy(selectedGenreIds = selectedGenreIds - id)
+
+    fun forReport(report: InstalledReport?): LibraryFilters =
+        if (readyToPlayPairingId == report?.pairingId) this else copy(readyToPlayPairingId = null)
 
     fun clearAll(): LibraryFilters = LibraryFilters()
 
@@ -49,6 +57,7 @@ data class LibraryFilters(
         selectedGenreIds.isNotEmpty() -> LibraryEmptyReason.GENRES
         notCoveredOnly -> LibraryEmptyReason.NOT_COVERED
         familySharedOnly -> LibraryEmptyReason.FAMILY_SHARED
+        readyToPlayOnly -> LibraryEmptyReason.READY_TO_PLAY
         else -> null
     }
 
@@ -77,6 +86,7 @@ data class LibraryFilters(
             if (familySharedOnly) {
                 add(LibraryFilterChip(LibraryFilterChipKind.FAMILY_SHARED))
             }
+            if (readyToPlayOnly) add(LibraryFilterChip(LibraryFilterChipKind.READY_TO_PLAY))
         }
     }
 }
@@ -86,6 +96,7 @@ enum class LibraryEmptyReason {
     GENRES,
     NOT_COVERED,
     FAMILY_SHARED,
+    READY_TO_PLAY,
     COMBINED,
 }
 
@@ -94,6 +105,7 @@ enum class LibraryFilterChipKind {
     GENRE,
     NOT_COVERED,
     FAMILY_SHARED,
+    READY_TO_PLAY,
 }
 
 data class LibraryFilterChip(
@@ -103,12 +115,18 @@ data class LibraryFilterChip(
 )
 
 /** Apply the complete immutable filter set in one place, preserving the input order. */
-internal fun <T : LibraryRow> List<T>.filterByLibraryFilters(filters: LibraryFilters): List<T> =
-    matching(filters.query)
+internal fun <T : LibraryRow> List<T>.filterByLibraryFilters(
+    filters: LibraryFilters,
+    report: InstalledReport? = null,
+): List<T> {
+    val installed = report?.takeIf { it.pairingId == filters.readyToPlayPairingId }?.games
+    return matching(filters.query)
         .filter { game ->
             filters.selectedGenreIds.isEmpty() || game.genres.any { it.id in filters.selectedGenreIds }
         }
         .filter { game -> !filters.notCoveredOnly || game.hltbStatus == HltbMatchState.NOT_COVERED }
         .filter { game -> !filters.familySharedOnly || game.isFamilyShared }
+        .filter { game -> installed == null || game.appId in installed }
+}
 
 private fun Boolean.toInt(): Int = if (this) 1 else 0

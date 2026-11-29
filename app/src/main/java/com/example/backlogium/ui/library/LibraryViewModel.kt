@@ -2,6 +2,8 @@ package com.example.backlogium.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.backlogium.data.agent.AgentRepository
+import com.example.backlogium.data.agent.InstalledReport
 import com.example.backlogium.data.hltb.HltbCandidate
 import com.example.backlogium.data.repo.AchievementRepository
 import com.example.backlogium.data.repo.AchievementCountSummary
@@ -35,6 +37,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -182,6 +187,7 @@ data class LibraryUiState(
     val needsAttentionAppId: Long? = null,
     val refreshing: Boolean = false,
     val filters: LibraryFilters = LibraryFilters(),
+    val readyToPlayConfirmedAt: Long? = null,
     val focusSort: LibrarySortKey = LibrarySortKey.NAME,
     val librarySort: LibrarySortKey = LibrarySortKey.PLAYTIME,
     val focusSortDirection: LibrarySortDirection = focusSort.defaultDirection,
@@ -222,6 +228,7 @@ class LibraryViewModel @Inject constructor(
     private val credentials: CredentialsRepository,
     private val liveStatusRepository: LiveStatusRepository,
     val visit: LibraryVisitState,
+    private val desktopAgent: AgentRepository,
 ) : ViewModel() {
 
     /** Per-game manual-lookup state, keyed by appId. Not persisted — cleared on success. */
@@ -321,7 +328,11 @@ class LibraryViewModel @Inject constructor(
             )
         },
         settings.libraryDensity,
-    ) { prefs, density -> prefs.copy(density = density) }
+        desktopAgent.state.map { it.report }.distinctUntilChanged().onEach {
+            // The retained visit also gates Library's first presentation when returning to the tab.
+            filters.update { current -> current.forReport(desktopAgent.state.value.report) }
+        },
+    ) { prefs, density, report -> prefs.copy(density = density, report = report) }
 
     val uiState: StateFlow<LibraryUiState> = combine(
         content,
@@ -330,9 +341,10 @@ class LibraryViewModel @Inject constructor(
         viewPrefs,
         selectionLookup,
     ) { content, xp, counts, view, lookup ->
+        val filters = view.filters.forReport(view.report)
         val goals = content.goals
             .map { it.toGoalUi(xp, counts, view.ops, content.playingAppId) }
-            .filterByLibraryFilters(view.filters)
+            .filterByLibraryFilters(filters, view.report)
             .sortedFor(
                 key = view.sort.focus,
                 direction = view.sort.focusDirection,
@@ -340,7 +352,7 @@ class LibraryViewModel @Inject constructor(
             )
         val backlog = content.backlog
             .map { it.toBacklogUi(xp, counts, view.ops, content.playingAppId) }
-            .filterByLibraryFilters(view.filters)
+            .filterByLibraryFilters(filters, view.report)
             .sortedFor(
                 key = view.sort.library,
                 direction = view.sort.libraryDirection,
@@ -361,7 +373,8 @@ class LibraryViewModel @Inject constructor(
             pickerManualLinkStates = view.pickerManualLinkStates,
             needsAttentionAppId = view.needsAttention,
             refreshing = lookup.running,
-            filters = view.filters,
+            filters = filters,
+            readyToPlayConfirmedAt = view.report?.confirmedAt,
             focusSort = view.sort.focus,
             librarySort = view.sort.library,
             focusSortDirection = view.sort.focusDirection,
@@ -419,6 +432,11 @@ class LibraryViewModel @Inject constructor(
 
     fun setFamilySharedOnly(enabled: Boolean) {
         filters.update { it.copy(familySharedOnly = enabled) }
+    }
+
+    fun setReadyToPlayOnly(enabled: Boolean) {
+        val pairingId = desktopAgent.state.value.report?.pairingId.takeIf { enabled }
+        filters.update { it.copy(readyToPlayPairingId = pairingId) }
     }
 
     fun clearFilters() {
@@ -662,6 +680,7 @@ private data class ViewPrefs(
     val needsAttention: Long? = null,
     val sort: LibrarySortPrefs,
     val density: GameListDensity,
+    val report: InstalledReport? = null,
 )
 
 private data class SelectionPrefs(

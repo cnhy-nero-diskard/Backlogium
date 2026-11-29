@@ -168,6 +168,7 @@ internal fun shouldShowFullScreenLibraryEmptyState(
     wishlistState: WishlistUiState,
 ): Boolean = libraryState.libraryEmpty &&
     !wishlistState.configured &&
+    libraryState.readyToPlayConfirmedAt == null &&
     !libraryState.filters.hasActiveFilters
 
 internal fun shouldShowWishlistSection(
@@ -176,7 +177,8 @@ internal fun shouldShowWishlistSection(
     selectedGenreSet: Set<String>,
 ): Boolean = wishlistState.configured &&
     selectedGenreSet.isEmpty() &&
-    !libraryState.filters.notCoveredOnly && !libraryState.filters.familySharedOnly
+    !libraryState.filters.notCoveredOnly && !libraryState.filters.familySharedOnly &&
+    !libraryState.filters.readyToPlayOnly
 
 /**
  * Whether Library's transient selection resets when the screen's
@@ -261,6 +263,7 @@ fun LibraryScreen(
                 onClearGenreFilters = viewModel::clearGenreFilters,
                 onSetNotCoveredOnly = viewModel::setNotCoveredOnly,
                 onSetFamilySharedOnly = viewModel::setFamilySharedOnly,
+                onSetReadyToPlayOnly = viewModel::setReadyToPlayOnly,
                 onSetFocusSort = viewModel::setFocusSort,
                 onSetFocusSortDirection = viewModel::setFocusSortDirection,
                 onSetLibrarySort = viewModel::setLibrarySort,
@@ -303,6 +306,7 @@ internal data class LibraryContentActions(
     val onClearGenreFilters: () -> Unit = {},
     val onSetNotCoveredOnly: (Boolean) -> Unit = {},
     val onSetFamilySharedOnly: (Boolean) -> Unit = {},
+    val onSetReadyToPlayOnly: (Boolean) -> Unit = {},
     val onSetFocusSort: (LibrarySortKey) -> Unit = {},
     val onSetFocusSortDirection: (LibrarySortDirection) -> Unit = {},
     val onSetLibrarySort: (LibrarySortKey) -> Unit = {},
@@ -349,6 +353,7 @@ internal fun LibraryContent(
             LibraryFilterChipKind.GENRE -> chip.value?.let(actions.onClearGenreFilter)
             LibraryFilterChipKind.NOT_COVERED -> actions.onSetNotCoveredOnly(false)
             LibraryFilterChipKind.FAMILY_SHARED -> actions.onSetFamilySharedOnly(false)
+            LibraryFilterChipKind.READY_TO_PLAY -> actions.onSetReadyToPlayOnly(false)
         }
     }
     val visibleWishlist = remember(state, wishlistState) { wishlistForLibrary(state, wishlistState) }
@@ -427,7 +432,7 @@ internal fun LibraryContent(
         return
     }
 
-    if (state.libraryEmpty) {
+    if (state.libraryEmpty && state.readyToPlayConfirmedAt == null) {
         Column(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
@@ -532,6 +537,15 @@ internal fun LibraryContent(
                             onClearAll = actions.onClearFilters,
                         )
                     }
+                    if (filters.readyToPlayOnly) {
+                        state.readyToPlayConfirmedAt?.let {
+                            Text(
+                                stringResource(R.string.library_ready_to_play_confirmed, UiFormat.dateTime(it)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -634,6 +648,9 @@ internal fun LibraryContent(
 
             // Inside the column, beneath the search field: the query that produced no matches
             // stays visible and clearable.
+            if (state.libraryEmpty && !noVisibleMatches) {
+                item(key = "library-empty") { LibraryEmptyNotice() }
+            }
             if (noVisibleMatches) {
                 item(key = "library-no-matches") {
                     NoMatchesRow(
@@ -644,6 +661,7 @@ internal fun LibraryContent(
                         onClearGenres = actions.onClearGenreFilters,
                         onClearCoverage = { actions.onSetNotCoveredOnly(false) },
                         onClearFamilyShared = { actions.onSetFamilySharedOnly(false) },
+                        onClearReadyToPlay = { actions.onSetReadyToPlayOnly(false) },
                     )
                 }
             }
@@ -835,6 +853,13 @@ internal fun LibraryContent(
                         selected = filters.familySharedOnly,
                         onClick = { actions.onSetFamilySharedOnly(!filters.familySharedOnly) },
                         label = { Text(stringResource(R.string.library_family_shared)) },
+                    )
+                }
+                if (state.readyToPlayConfirmedAt != null) {
+                    FilterChip(
+                        selected = filters.readyToPlayOnly,
+                        onClick = { actions.onSetReadyToPlayOnly(!filters.readyToPlayOnly) },
+                        label = { Text(stringResource(R.string.library_ready_to_play)) },
                     )
                 }
                 Spacer(Modifier.height(12.dp))
@@ -1127,6 +1152,7 @@ private fun ActiveFilterChips(
                                 LibraryFilterChipKind.GENRE -> chip.label.orEmpty()
                                 LibraryFilterChipKind.NOT_COVERED -> stringResource(R.string.library_filter_chip_not_covered)
                                 LibraryFilterChipKind.FAMILY_SHARED -> stringResource(R.string.library_filter_chip_family_shared)
+                                LibraryFilterChipKind.READY_TO_PLAY -> stringResource(R.string.library_ready_to_play)
                             },
                         )
                     },
@@ -1570,6 +1596,7 @@ private fun NoMatchesRow(
     onClearGenres: () -> Unit,
     onClearCoverage: () -> Unit,
     onClearFamilyShared: () -> Unit,
+    onClearReadyToPlay: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
         Text(
@@ -1581,6 +1608,7 @@ private fun NoMatchesRow(
                 LibraryEmptyReason.GENRES -> stringResource(R.string.library_no_matches_genres)
                 LibraryEmptyReason.NOT_COVERED -> stringResource(R.string.library_no_matches_not_covered)
                 LibraryEmptyReason.FAMILY_SHARED -> stringResource(R.string.library_no_matches_family_shared)
+                LibraryEmptyReason.READY_TO_PLAY -> stringResource(R.string.library_no_matches_ready_to_play)
                 LibraryEmptyReason.COMBINED -> stringResource(R.string.library_no_matches_combined)
             },
             style = MaterialTheme.typography.bodyMedium,
@@ -1603,6 +1631,9 @@ private fun NoMatchesRow(
             }
             if (filters.familySharedOnly) {
                 TextButton(onClick = onClearFamilyShared) { Text(stringResource(R.string.library_show_all_games)) }
+            }
+            if (filters.readyToPlayOnly) {
+                TextButton(onClick = onClearReadyToPlay) { Text(stringResource(R.string.library_clear_ready_to_play)) }
             }
         }
     }

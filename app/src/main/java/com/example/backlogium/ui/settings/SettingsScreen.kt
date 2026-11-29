@@ -132,6 +132,7 @@ fun SettingsScreen(
                 onOpenHiddenGames = onOpenHiddenGames,
                 onOpenReview = onOpenReview,
                 actions = it.actions,
+                desktopContent = { DesktopAgentSettings() },
             )
         }
     }
@@ -339,6 +340,7 @@ fun SettingsScreen(
     onOpenHiddenGames: () -> Unit = {},
     onOpenReview: () -> Unit = {},
     actions: SettingsActions,
+    desktopContent: @Composable () -> Unit = {},
 ) {
     if (state.loading) {
         SettingsLoadingContent()
@@ -359,6 +361,7 @@ fun SettingsScreen(
             onOpenSetup = onOpenSetup,
             onOpenUpdate = onOpenUpdate,
         )
+        desktopContent()
         GameplaySettingsContent(
             state = state,
             actions = actions,
@@ -536,6 +539,7 @@ internal fun SettingsDetailScreen(
     onOpenUpdate: () -> Unit = {},
     onOpenHiddenGames: () -> Unit = {},
     onOpenReview: () -> Unit = {},
+    desktopContent: @Composable () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -564,13 +568,10 @@ internal fun SettingsDetailScreen(
             SettingsLoadingRows()
         } else {
             when (group) {
-                SettingsGroup.ACCOUNT_SYNC -> AccountSyncSettingsContent(
-                    state,
-                    actions,
-                    onEditCredentials,
-                    onOpenSetup,
-                    onOpenUpdate,
-                )
+                SettingsGroup.ACCOUNT_SYNC -> {
+                    AccountSyncSettingsContent(state, actions, onEditCredentials, onOpenSetup, onOpenUpdate)
+                    desktopContent()
+                }
                 SettingsGroup.GAMEPLAY -> GameplaySettingsContent(state, actions, onOpenHiddenGames, onOpenReview)
                 SettingsGroup.DATA_PRIVACY -> DataPrivacySettingsContent(state, actions)
                 SettingsGroup.ADVANCED -> AdvancedSettingsContent(state, actions, onOpenDiagnostics)
