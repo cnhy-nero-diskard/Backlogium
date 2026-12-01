@@ -112,6 +112,38 @@ class HistoryClarityDeviceTest {
         }
     }
 
+    @Test fun longRecoverySheetNormal() = checkRecoverySheet(1f)
+    @Test fun longRecoverySheetLarge() = checkRecoverySheet(1.5f)
+
+    private fun checkRecoverySheet(font: Float) {
+        val entries = List(24) { index ->
+            HistoryAllocationUi(
+                placementId = "recovery-$index", appId = 1, date = today, minutes = index + 1,
+                method = HistoryAllocationMethod.entries[index % HistoryAllocationMethod.entries.size],
+                window = HistoryAllocationWindow(today.minusDays(1), today, "UTC", index + 1),
+            )
+        }
+        val days = groupHistory(
+            emptyList(), listOf(LibraryGame(1, "Primary Game", "", playtimeForever = 0)),
+            emptyList(), emptyList(), ZoneId.of("UTC"), allocations = entries,
+        )
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, font)) {
+                BacklogiumTheme {
+                    HistoryContent(HistoryUiState(loading = false, today = today.toString(), days = days))
+                }
+            }
+        }
+        rule.onNodeWithTag(TAG_HISTORY_DAY_ESTIMATE_HELP).performScrollTo().performClick()
+        rule.waitForIdle()
+        screenshot("recovery-$font")
+        rule.onNodeWithText("Got it").assertIsDisplayed()
+        rule.onAllNodesWithText("Attributed in the UTC timezone.").onLast().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Got it").performClick()
+        rule.onNodeWithText("Estimated playtime").assertDoesNotExist()
+    }
+
     private fun screenshot(name: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val stage = InstrumentationRegistry.getArguments().getString("captureStage") ?: "revised"

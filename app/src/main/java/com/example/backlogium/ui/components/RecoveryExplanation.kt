@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -135,39 +137,44 @@ fun RecoveryExplanationControl(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                shares.forEach { share ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = estimateBody(share),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (share.kind == RecoveryExplanationKind.MULTI_DAY_ESTIMATE &&
-                            share.shareMinutes != share.windowTotalMinutes
-                        ) {
+                Column(
+                    modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    shares.forEach { share ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = stringResource(
-                                    R.string.recovery_explanation_share,
-                                    UiFormat.localizedMinutes(share.shareMinutes),
-                                    UiFormat.localizedMinutes(share.windowTotalMinutes),
-                                ),
+                                text = estimateBody(share),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                        }
-                        if (share.creditedDate != null &&
-                            (share.windowStart != share.creditedDate || share.windowEnd != share.creditedDate)
-                        ) {
-                            Text(stringResource(
-                                R.string.recovery_explanation_observations,
-                                formatRecoveryDate(share.windowStart),
-                                formatRecoveryDate(share.windowEnd),
-                            ), style = MaterialTheme.typography.bodySmall)
-                        }
-                        share.zone?.let { zone ->
-                            Text(
-                                text = stringResource(R.string.recovery_explanation_zone, zone),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            if (share.kind == RecoveryExplanationKind.MULTI_DAY_ESTIMATE &&
+                                share.shareMinutes != share.windowTotalMinutes
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.recovery_explanation_share,
+                                        UiFormat.localizedMinutes(share.shareMinutes),
+                                        UiFormat.localizedMinutes(share.windowTotalMinutes),
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                            if (share.creditedDate != null &&
+                                (share.windowStart != share.creditedDate || share.windowEnd != share.creditedDate)
+                            ) {
+                                Text(stringResource(
+                                    R.string.recovery_explanation_observations,
+                                    formatRecoveryDate(share.windowStart),
+                                    formatRecoveryDate(share.windowEnd),
+                                ), style = MaterialTheme.typography.bodySmall)
+                            }
+                            share.zone?.let { zone ->
+                                Text(
+                                    text = stringResource(R.string.recovery_explanation_zone, zone),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

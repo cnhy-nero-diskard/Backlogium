@@ -3,7 +3,7 @@
 ## 1. Repair shared estimate explanations
 
 - [x] 1.1 Carry the credited date separately from the frozen observation window into the shared explanation. Verify single-day recovery spanning two observation dates, targeted dates, multi-day shares, and separately credited contributions with identical windows after restore.
-- [ ] 1.2 Make the explanation body scroll and keep dismissal reachable. Add a Compose regression for a long mixed estimate list and capture the before and after in History offline at normal and 150% text. Verify the same component from Home and Analytics.
+- [x] 1.2 Make the explanation body scroll and keep dismissal reachable. Add a Compose regression for a long mixed estimate list and capture the before and after in History offline at normal and 150% text. Verify the same component from Home and Analytics.
 
 ## 2. Establish shell and feedback behavior
 
