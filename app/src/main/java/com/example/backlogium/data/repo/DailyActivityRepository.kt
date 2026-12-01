@@ -60,7 +60,7 @@ class DailyActivityRepository @Inject constructor(
                     is PlaytimeActivity.PendingDateUnknown -> continue
                 }
                 val game = games[activity.appId]
-                add(DailyActivityEvidence(activity.appId, game?.name, minutes, game != null))
+                add(DailyActivityEvidence(activity.appId, game?.name, minutes, game != null, game?.iconUrl.orEmpty()))
             }
         }
         return dailyActivity(

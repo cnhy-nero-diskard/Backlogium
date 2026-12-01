@@ -23,6 +23,7 @@ data class DailyActivityGame(
     val minutes: Long,
     val detailAvailable: Boolean,
     val allocations: List<CreditedAllocation> = emptyList(),
+    val iconUrl: String = "",
 )
 
 data class DailyActivityEvidence(
@@ -30,6 +31,7 @@ data class DailyActivityEvidence(
     val name: String?,
     val minutes: Long,
     val detailAvailable: Boolean,
+    val iconUrl: String = "",
 )
 
 fun dailyActivity(
@@ -47,7 +49,7 @@ fun dailyActivity(
         DailyActivityGame(
             appId, activity.first().name?.takeIf { it.isNotBlank() },
             activity.sumOf { it.minutes }, activity.first().detailAvailable,
-            allocationsByGame[appId].orEmpty(),
+            allocationsByGame[appId].orEmpty(), activity.first().iconUrl,
         )
     }.sortedWith { a, b ->
         compareValues(b.minutes, a.minutes).takeIf { it != 0 }

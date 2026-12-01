@@ -48,10 +48,11 @@ class HomeDailyActivityTest {
             }
         }
         rule.onNodeWithText("Show today’s game breakdown").performScrollTo().performClick()
-        rule.onNodeWithText("Open A game with a longer title for accessible wrapping details")
+        rule.onNodeWithText("A game with a longer title for accessible wrapping")
             .performScrollTo().performClick()
         rule.runOnIdle { homeVisible.value = true }
         rule.onNodeWithText("Hide today’s game breakdown").assertExists()
+        rule.onNodeWithText("Totals differ · View details").performScrollTo().performClick()
         rule.onNodeWithText("Stored daily minutes: 60").assertExists()
         rule.onNodeWithText("Stored Focus minutes: 25").assertExists()
     }
@@ -84,8 +85,10 @@ class HomeDailyActivityTest {
 
         rule.onNodeWithText("Focus play today · 25 mins of 30 mins").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Show today’s game breakdown").performScrollTo().performClick()
-        rule.onNodeWithText("Stored daily minutes: 60").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Totals differ · View details").performScrollTo().performClick()
+        rule.onNodeWithText("Stored daily minutes: 60").assertIsDisplayed()
         rule.onNodeWithText("Stored Focus minutes: 25").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Close").performClick()
         rule.onNodeWithContentDescription("Estimated playtime — show explanation")
             .performScrollTo().performClick()
         rule.onNodeWithText("Exact session times are unavailable", substring = true).assertIsDisplayed()
@@ -103,10 +106,8 @@ class HomeDailyActivityTest {
         rule.onNodeWithText("Show today’s game breakdown").performScrollTo().assertIsDisplayed()
         captureImage("$name-collapsed")
         rule.onNodeWithText("Show today’s game breakdown").performClick()
-        rule.onNodeWithText("Visible recorded minutes: 40").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Stored daily minutes: 60").assertExists()
-        rule.onNodeWithText("Stored Focus minutes: 25").assertExists()
-        rule.onNodeWithText("Open A game with a longer title for accessible wrapping details")
+        rule.onNodeWithText("40 mins · 2 games").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("A game with a longer title for accessible wrapping")
             .performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         captureImage("$name-expanded")
     }
@@ -118,7 +119,7 @@ class HomeDailyActivityTest {
             HomeContent(current.value, HomeContentActions(onOpenDailyGame = { opened = it }))
         } }
         rule.onNodeWithText("Show today’s game breakdown").performScrollTo().performClick()
-        rule.onNodeWithText("Open A game with a longer title for accessible wrapping details")
+        rule.onNodeWithText("A game with a longer title for accessible wrapping")
             .performScrollTo().performClick()
         assertEquals(1L, opened)
         // A normal local refresh keeps expansion; a new date/account starts collapsed.
@@ -130,6 +131,31 @@ class HomeDailyActivityTest {
         rule.runOnIdle { current.value = state(account = "fixture-b", day = date.plusDays(1)) }
         rule.onNodeWithText("Show today’s game breakdown").assertExists()
         rule.onNodeWithText("Stored daily minutes: 60").assertDoesNotExist()
+    }
+
+    @Test fun threeGameBreakdownAndStreakStates() {
+        val fixture = state()
+        val games = listOf(
+            DailyActivityGame(1, "A long localized adventure title – Édition intégrale", 182, true),
+            DailyActivityGame(2, "Second game", 126, true),
+            DailyActivityGame(3, "Missing cover", 7, true),
+        )
+        val current = mutableStateOf(fixture.copy(
+            todayMinutes = 315, currentStreak = 5, longestStreak = 5,
+            dailyActivity = fixture.dailyActivity!!.copy(games = games, storedMinutes = 315),
+        ))
+        rule.setContent { BacklogiumTheme { HomeContent(current.value) } }
+        rule.onNodeWithText("Show today’s game breakdown").performScrollTo().performClick()
+        rule.onAllNodesWithText("Missing cover", substring = true).onFirst().performScrollTo()
+        rule.onNodeWithText("5 hrs 15 mins · 3 games").assertExists()
+        captureImage("home-315")
+        for ((now, best) in listOf(5 to 5, 3 to 5, 0 to 0)) {
+            rule.runOnIdle { current.value = current.value.copy(currentStreak = now, longestStreak = best) }
+            rule.onAllNodesWithText("Longest", substring = true, ignoreCase = true).onFirst().performScrollTo()
+            if (now > 0 && now == best) rule.onNodeWithText("Personal best").assertExists()
+            else rule.onNodeWithText("Personal best").assertDoesNotExist()
+            captureImage("home-streak-$now-$best")
+        }
     }
 
     private fun captureImage(name: String) {

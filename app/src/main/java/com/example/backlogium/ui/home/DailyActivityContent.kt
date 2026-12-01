@@ -1,5 +1,8 @@
 package com.example.backlogium.ui.home
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +16,10 @@ import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.domain.DailyActivity
 import com.example.backlogium.domain.DailyActivityKey
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.pluralStringResource
+import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecoveryExplanationControl
 import com.example.backlogium.ui.history.recoveryShares
 import com.example.backlogium.ui.history.toHistoryAllocationUi
@@ -43,52 +50,67 @@ internal fun DailyActivityDisclosure(
 internal fun DailyActivityContent(activity: DailyActivity, onOpenGame: (Long) -> Unit) {
     var explanation by rememberSaveable(activity.accountId, activity.date.toString()) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        Text(UiFormat.date(activity.date), style = MaterialTheme.typography.labelLarge)
+        val count = activity.games.size
+        Text(stringResource(R.string.activity_duration_count, UiFormat.localizedMinutes(activity.recordedMinutes),
+            pluralStringResource(R.plurals.home_collection_games, count, UiFormat.count(count))),
+            style = MaterialTheme.typography.titleMedium)
+        Text(UiFormat.date(activity.date), style = MaterialTheme.typography.labelMedium)
         if (activity.updating) Text(stringResource(R.string.activity_updating))
-        Text(stringResource(R.string.activity_recorded_total, UiFormat.count(activity.recordedMinutes)))
-        Text(activity.storedMinutes?.let { stringResource(R.string.activity_stored_total, UiFormat.count(it)) }
-            ?: stringResource(R.string.activity_credit_unavailable))
-        activity.storedFocusMinutes?.let {
-            Text(stringResource(R.string.activity_stored_focus_total, UiFormat.count(it)))
-        }
-        val difference = activity.differenceMinutes
-        if (difference != null && difference != 0L) {
-            Text(stringResource(
-                if (difference > 0) R.string.activity_credit_difference else R.string.activity_recorded_difference,
-                UiFormat.count(abs(difference)),
-            ))
-        }
         if (activity.games.isEmpty()) {
             Text(stringResource(if (activity.storedMinutes != null)
                 R.string.activity_allocation_unavailable else R.string.activity_no_records))
         }
         activity.games.forEach { game ->
             val name = game.name ?: stringResource(R.string.activity_app_fallback, UiFormat.count(game.appId))
-            Column(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.activity_game_minutes, name, UiFormat.count(game.minutes)),
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (game.allocations.isNotEmpty()) {
-                        RecoveryExplanationControl(
-                            shares = recoveryShares(game.allocations.map { it.toHistoryAllocationUi() }),
-                        )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val openLabel = stringResource(R.string.activity_open_game, name)
+                val open = if (game.detailAvailable) Modifier.clickable(onClickLabel = openLabel, role = Role.Button) {
+                    onOpenGame(game.appId)
+                } else Modifier
+                Row(Modifier.weight(1f).then(open).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GameIcon(game.iconUrl, iconSize = 32.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (!game.detailAvailable) Text(stringResource(R.string.activity_detail_unavailable),
+                            style = MaterialTheme.typography.labelSmall)
                     }
+                    Text(UiFormat.localizedMinutes(game.minutes), style = MaterialTheme.typography.labelLarge)
                 }
-                if (game.detailAvailable) {
-                    TextButton(onClick = { onOpenGame(game.appId) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.activity_open_game, name))
-                    }
-                } else Text(stringResource(R.string.activity_detail_unavailable))
+                if (game.allocations.isNotEmpty()) RecoveryExplanationControl(
+                    shares = recoveryShares(game.allocations.map { it.toHistoryAllocationUi() }),
+                )
             }
         }
-        TextButton(onClick = { explanation = true }) { Text(stringResource(R.string.activity_measurement_help)) }
+        val label = when {
+            activity.differenceMinutes?.let { it != 0L } == true -> R.string.activity_difference_details
+            (activity.storedFocusMinutes ?: 0L) > 0L -> R.string.activity_focus_details
+            else -> R.string.activity_measurement_help
+        }
+        TextButton(onClick = { explanation = true }) { Text(stringResource(label)) }
     }
     if (explanation) AlertDialog(
         onDismissRequest = { explanation = false },
         title = { Text(stringResource(R.string.activity_measurement_help)) },
-        text = { Text(stringResource(R.string.activity_measurement_explanation)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.activity_recorded_total, UiFormat.count(activity.recordedMinutes)))
+                Text(activity.storedMinutes?.let { stringResource(R.string.activity_stored_total, UiFormat.count(it)) }
+                    ?: stringResource(R.string.activity_credit_unavailable))
+                activity.storedFocusMinutes?.let {
+                    Text(stringResource(R.string.activity_stored_focus_total, UiFormat.count(it)))
+                }
+                val difference = activity.differenceMinutes
+                if (difference != null && difference != 0L) {
+                    Text(stringResource(
+                        if (difference > 0) R.string.activity_credit_difference else R.string.activity_recorded_difference,
+                        UiFormat.count(abs(difference)),
+                    ))
+                }
+                Text(stringResource(R.string.activity_measurement_explanation))
+            }
+        },
         confirmButton = { TextButton(onClick = { explanation = false }) { Text(stringResource(R.string.activity_close)) } },
     )
 }

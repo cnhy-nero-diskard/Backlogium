@@ -130,6 +130,27 @@ class CollectionShortcutBehaviorTest {
         assertEquals("Portal", library.value.query)
     }
 
+    @Test fun smartCardReadsItsCurrentCountAndOnlyOverlaysOverflow() {
+        var count by mutableIntStateOf(0)
+        var opened = -1
+        compose.setContent {
+            BacklogiumTheme {
+                DerivedCollectionCard("Favorites", "You marked these as favorites.", count, emptyList(), { opened = count })
+            }
+        }
+        for (size in listOf(0, 1, 3, 5, 1)) {
+            compose.runOnIdle { count = size }
+            val unit = if (size == 1) "game" else "games"
+            compose.onNodeWithContentDescription("Open Favorites Smart Collection, $size $unit")
+                .assertHasClickAction().performClick()
+            assertEquals(size, opened)
+            compose.onNodeWithContentDescription("Membership is set by the collection rule", useUnmergedTree = true)
+                .assertIsDisplayed()
+            val overflow = compose.onNodeWithText("+3", useUnmergedTree = true)
+            if (size == 5) overflow.assertIsDisplayed() else overflow.assertDoesNotExist()
+        }
+    }
+
     @Test fun heartCommitsOfflineAndWorksAtLargeFontScale() {
         val preferences = GamePreferenceRepository(db, identity)
         val controller = FavoriteActionController(scope, preferences::favorite, preferences::setFavorite)

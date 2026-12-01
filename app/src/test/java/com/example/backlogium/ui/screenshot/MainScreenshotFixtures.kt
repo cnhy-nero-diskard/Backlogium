@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.backlogium.ui.components.smartCollectionCaption
 import com.example.backlogium.ui.components.DerivedCollectionCard
 import com.example.backlogium.domain.DerivedCollectionArtwork
 import androidx.compose.runtime.DisposableEffect
@@ -174,10 +175,11 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
             }
             MainFixtureKind.DERIVED_COLLECTIONS -> Column(Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DerivedCollectionCard("Favorites", "Games you marked with a heart.", 2,
+                DerivedCollectionCard("Favorites", smartCollectionCaption(SmartCollectionId.FAVORITES), 5,
                     listOf(DerivedCollectionArtwork(220, fixtureArt("favorite-owned")),
-                        DerivedCollectionArtwork(610, fixtureArt("favorite-shared"))), {}, Modifier.fillMaxWidth())
-                DerivedCollectionCard("Played recently", "Dated play in the last 14 local calendar days.", 1,
+                        DerivedCollectionArtwork(610, fixtureArt("favorite-shared")),
+                        DerivedCollectionArtwork(440, fixtureArt("outer-wilds-action"))), {}, Modifier.fillMaxWidth())
+                DerivedCollectionCard("Played recently", smartCollectionCaption(SmartCollectionId.PLAYED_RECENTLY), 1,
                     listOf(DerivedCollectionArtwork(610, fixtureArt("favorite-shared"))), {}, Modifier.fillMaxWidth())
             }
             MainFixtureKind.HOME_POPULATED -> HomeContent(populatedHomeState())

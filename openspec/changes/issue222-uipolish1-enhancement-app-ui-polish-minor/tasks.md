@@ -19,9 +19,9 @@
 
 ## 4. Refine Home and Smart Collections
 
-- [ ] 4.1 Update player-facing Smart Collections labels and all membership captions. Preserve full rule disclosure. Update both card callers and verify accessible lock state, 0/1/exact-fit/overflow counts, navigation and accessibility labels, missing art, and count changes after membership updates. Capture Home and Collections before and after.
-- [ ] 4.2 Present today's human-readable total and compact tappable game rows with independently accessible estimate actions. Verify 0/1/3/many games, missing art, long names, estimates, mismatched totals, positive Focus, and offline collapse, scroll, and return. Capture the 182/126/7-minute fixture before and after.
-- [ ] 4.3 Move the longest streak into the preceding row and emphasize a positive personal best. Capture tied, different and zero streak states and verify readability and accessibility with enlarged text.
+- [x] 4.1 Update player-facing Smart Collections labels and all membership captions. Preserve full rule disclosure. Update both card callers and verify accessible lock state, 0/1/exact-fit/overflow counts, navigation and accessibility labels, missing art, and count changes after membership updates. Capture Home and Collections before and after.
+- [x] 4.2 Present today's human-readable total and compact tappable game rows with independently accessible estimate actions. Verify 0/1/3/many games, missing art, long names, estimates, mismatched totals, positive Focus, and offline collapse, scroll, and return. Capture the 182/126/7-minute fixture before and after.
+- [x] 4.3 Move the longest streak into the preceding row and emphasize a positive personal best. Capture tied, different and zero streak states and verify readability and accessibility with enlarged text.
 
 ## 5. Refine History and Cloud Activity
 

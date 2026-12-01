@@ -1,5 +1,7 @@
 package com.example.backlogium.ui.collections
 
+import com.example.backlogium.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.backlogium.domain.SmartCollectionId
 import com.example.backlogium.ui.components.GameListDensityControl
+import com.example.backlogium.ui.components.smartCollectionCaption
 import com.example.backlogium.ui.components.DerivedCollectionCard
 import com.example.backlogium.domain.DerivedCollectionArtwork
 import compose.icons.TablerIcons
@@ -128,7 +131,7 @@ fun CollectionsScreen(
             if (state.customCollections.isEmpty() && state.visibleSmartCollections.isEmpty()) {
                 item {
                     Text(
-                        text = "Derived lists appear when your local library has enough data to qualify games.",
+                        text = stringResource(R.string.smart_empty_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
@@ -169,9 +172,8 @@ private fun CollectionsHeader(
         )
         IconButton(
             onClick = onManageVisibility,
-            modifier = Modifier.semantics { contentDescription = "Manage derived collections" },
         ) {
-            Icon(TablerIcons.Settings, contentDescription = "Manage derived collections")
+            Icon(TablerIcons.Settings, contentDescription = stringResource(R.string.smart_manage))
         }
     }
 }
@@ -206,7 +208,7 @@ private fun SmartCollectionsSectionHeader() {
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.size(8.dp))
-        Text("Derived collections", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.home_derived_collections), style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -248,7 +250,7 @@ private fun CustomCollectionCard(
 @Composable
 private fun SmartCollectionCard(collection: SmartCollectionCardUi, onClick: () -> Unit) {
     DerivedCollectionCard(
-        name = collection.name, rule = collection.rule, memberCount = collection.members.size,
+        name = collection.name, caption = smartCollectionCaption(collection.id), memberCount = collection.members.size,
         artwork = collection.members.take(3).map { DerivedCollectionArtwork(it.appId, it.headerUrl) },
         onClick = onClick, modifier = Modifier.fillMaxWidth(),
     )
@@ -273,11 +275,11 @@ private fun SmartCollectionVisibilityDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Derived collections") },
+        title = { Text(stringResource(R.string.home_derived_collections)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Choose which non-empty derived lists appear on Collections.",
+                    text = stringResource(R.string.smart_visibility_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
