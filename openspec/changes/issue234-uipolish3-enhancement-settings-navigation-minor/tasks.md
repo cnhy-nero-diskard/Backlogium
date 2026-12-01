@@ -1,0 +1,31 @@
+# Tasks
+
+## 1. Inventory and preserve current behavior
+
+- [ ] 1.1 Extend the existing inventory to enumerate every current control, status, permission, dialog, launcher, action target, and guarded branch. Record each old and proposed canonical route for debug and release, configured and unconfigured, and conditional features. Verify that each visible operation has one owner, including newer notification, storefront, matching, and desktop controls.
+- [ ] 1.2 Record and test the current deep entry and return contracts for onboarding, setup, manual sync, diagnostics, hidden games, Match Center, updates, and rule drafts. Capture the current Settings overview and major pages in light and dark, including narrow and standard layouts.
+
+## 2. Build the Settings graph and reusable layout
+
+- [ ] 2.1 Add the Steam account entry and three preference sections, with shared Material 3 row, switch, header, status, and destructive-action components. Verify initial loading, quiet healthy states, unconfigured help, error summaries, active sync, and update availability using existing overview and foundation tests.
+- [ ] 2.2 Keep graph-level state, launchers and dialogs while adding sticky detail headers and nested pages compatible with the shell insets. Update the navigation contract tests for Back, search origin, restored overview scroll, registered direct entry, and rule draft save/discard.
+
+## 3. Move controls by task and verify parity
+
+- [ ] 3.1 Move credentials and setup to Steam account, shared/hidden games and storefront to Library & games, and monitor/quest/rules to Gameplay & tracking. Update unconfigured guidance and verify masked credentials, unconfigured setup, and existing import, hide, and quest behavior.
+- [ ] 3.2 Move achievement watch, unlock and progress notifications to Notifications. Keep access to permission actions and the Live Monitor prerequisite. Test independent preferences, denied permission, offline toggles and persisted values.
+- [ ] 3.3 Move Steam sync, reconciliation, cloud connection and bounded history acquisition, import, transfer and re-filing into Synchronization and focused pages. Verify measured operation progress and constraint waits, persisted work, failure/retry, cancellation, consent, preview, apply and undo.
+- [ ] 3.4 Move existing pairing, connection status, refresh and unpair to Desktop companion. Coordinate with #232 and verify address text and cursor visibility at 360 dp and 150% text with the keyboard open. Exercise the fingerprint and PIN step, draft restoration, and pairing and unpair safeguards.
+- [ ] 3.5 Move offline Steam assets, backups and snapshots to Storage & backups. Verify durable progress, asset download mode and cancellation, retention and interval updates, manual import/export, restore, account mismatch, and destructive confirmations.
+- [ ] 3.6 Put dataset, contribution and Match Center in Completion times, permission and data disclosures in Privacy & permissions, diagnostics and expert rules in Advanced & diagnostics, and version and eligible update actions in About & updates. Test canonical links, consent, draft handling, and release-only update visibility.
+- [ ] 3.7 Capture before and after for the overview and major destinations in both themes, including healthy, unconfigured, error, syncing and update-available states. Update the existing inventory and screen tests for the verified control parity.
+
+## 4. Add and validate local Settings search
+
+- [ ] 4.1 Index local resource-backed labels and synonyms using canonical route and availability metadata. Verify matches across locales, no-results, prerequisites, build gates, and an index free of private account or credential data.
+- [ ] 4.2 Open the destination and identify its setting without triggering the action. Verify Back returns to the query and result scroll position, including a nested page, recreation, and changed availability.
+
+## 5. Verify Settings through the app shell
+
+- [ ] 5.1 Verify long text, narrow width, font scaling, contrast, TalkBack labels and roles, touch targets, insets/keyboard, and Back. Smoke-test navigation, draft dialogs, recovery and backup flows, and notification controls through the real shell.
+- [ ] 5.2 Re-record affected screenshot baselines and run Roborazzi verification. Run the Settings inventory, navigation, unit, Compose and instrumented regressions using the documented GPU emulator launcher and explicit serial for device runs.
