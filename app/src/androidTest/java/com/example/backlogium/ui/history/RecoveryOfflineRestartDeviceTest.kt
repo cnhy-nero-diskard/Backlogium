@@ -318,6 +318,27 @@ class RecoveryOfflineRestartDeviceTest {
                 .first().single { it.appId == multiDayApp && it.date == LocalDate.parse("2026-07-24") }
             assertEquals(26, restoredFridayAllocation.minutes)
             assertEquals(105, restoredFridayAllocation.windowTotalMinutes)
+
+            // A second game earned the same amount between the same two observations.
+            val secondApp = 571L
+            source.gameDao().upsertAll(listOf(game(secondApp, "Another recovery", 500, tuesday)))
+            commit(
+                database = source, clock = clock, account = account, config = config,
+                observedAt = wednesday, games = listOf(observed(secondApp, "Another recovery", 570)),
+            )
+            restoreEngine.merge(exportMapper(source, context, clock, account).buildExport(), config)
+            val creditedDate = LocalDate.parse("2026-07-22")
+            val restoredLeaves = sessionRepository(restored!!, clock, context)
+                .datedAllocationsBetween(creditedDate, creditedDate).first()
+                .filter { it.appId in setOf(singleDayApp, secondApp) }
+            val explanations = recoveryShares(restoredLeaves.map { it.toHistoryAllocationUi() })
+            assertEquals(2, explanations.size)
+            explanations.forEach {
+                assertEquals(70, it.shareMinutes)
+                assertEquals(creditedDate, it.creditedDate)
+                assertEquals(creditedDate.minusDays(1), it.windowStart)
+                assertEquals(creditedDate, it.windowEnd)
+            }
         } finally {
             runCatching { source.close() }
             runCatching { restored?.close() }

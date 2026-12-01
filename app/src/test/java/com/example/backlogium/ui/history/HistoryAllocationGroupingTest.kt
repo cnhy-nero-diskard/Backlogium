@@ -156,6 +156,21 @@ class HistoryAllocationGroupingTest {
     }
 
     @Test
+    fun identicalWindowsRetainContributionMethodAndCreditedDate() {
+        val window = HistoryAllocationWindow(LocalDate.parse("2026-07-26"), LocalDate.parse("2026-07-27"), "UTC", 70)
+        val leaf = allocation("2026-07-27", 70, HistoryAllocationMethod.SINGLE_DAY_ESTIMATE, window)
+        val shares = recoveryShares(listOf(
+            leaf, leaf.copy(contributionId = "another"),
+            leaf.copy(date = window.windowStartDate),
+            leaf.copy(method = HistoryAllocationMethod.KNOWN_TARGETED_DATE),
+        ))
+        assertEquals(4, shares.size)
+        assertEquals(3, shares.count { it.creditedDate == window.windowEndDate })
+        assertEquals(window.windowStartDate, shares.first().creditedDate)
+        assertEquals(4, shares.count { it.shareMinutes == 70 && it.windowStart == window.windowStartDate })
+    }
+
+    @Test
     fun goalTotals_UseTheFrozenAllocationFactWhenPresent() {
         val allocation = allocation(
             date = "2026-07-27",
@@ -250,6 +265,7 @@ class HistoryAllocationGroupingTest {
         goalAtCredit: Boolean? = null,
     ) = HistoryAllocationUi(
         placementId = "a|$date|$minutes",
+        contributionId = "test-recovery",
         appId = appId,
         date = LocalDate.parse(date),
         minutes = minutes,

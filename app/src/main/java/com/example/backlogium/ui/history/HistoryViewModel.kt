@@ -213,6 +213,7 @@ internal fun CreditedAllocation.toHistoryAllocationUi(): HistoryAllocationUi {
     val windowStart = windowStartDate ?: date
     val windowEnd = windowEndDate ?: date
     return HistoryAllocationUi(
+        contributionId = contributionId,
         placementId = placementId,
         appId = appId,
         date = date,

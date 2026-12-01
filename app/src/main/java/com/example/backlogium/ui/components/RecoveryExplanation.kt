@@ -62,6 +62,7 @@ data class RecoveryWindowShare(
     val windowTotalMinutes: Int,
     /** How many of those minutes fall on the surface this control sits on. */
     val shareMinutes: Int,
+    val creditedDate: LocalDate?,
 )
 
 /**
@@ -152,6 +153,15 @@ fun RecoveryExplanationControl(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
+                        if (share.creditedDate != null &&
+                            (share.windowStart != share.creditedDate || share.windowEnd != share.creditedDate)
+                        ) {
+                            Text(stringResource(
+                                R.string.recovery_explanation_observations,
+                                formatRecoveryDate(share.windowStart),
+                                formatRecoveryDate(share.windowEnd),
+                            ), style = MaterialTheme.typography.bodySmall)
+                        }
                         share.zone?.let { zone ->
                             Text(
                                 text = stringResource(R.string.recovery_explanation_zone, zone),
@@ -181,7 +191,7 @@ private fun estimateBody(share: RecoveryWindowShare): String {
     return when (share.kind) {
         RecoveryExplanationKind.MULTI_DAY_ESTIMATE -> stringResource(
             R.string.recovery_explanation_multi_day,
-            minutes,
+            UiFormat.localizedMinutes(share.windowTotalMinutes),
             start,
             end,
         )
@@ -189,13 +199,13 @@ private fun estimateBody(share: RecoveryWindowShare): String {
         RecoveryExplanationKind.SINGLE_DAY_ESTIMATE -> stringResource(
             R.string.recovery_explanation_single_day,
             minutes,
-            start,
+            formatRecoveryDate(requireNotNull(share.creditedDate)),
         )
 
         RecoveryExplanationKind.KNOWN_TARGETED_DATE -> stringResource(
             R.string.recovery_explanation_targeted_date,
             minutes,
-            start,
+            formatRecoveryDate(requireNotNull(share.creditedDate)),
         )
     }
 }

@@ -665,6 +665,7 @@
     <string name="recovery_explanation_single_day">%1$s were recovered from a cumulative Steam total and placed on %2$s. Exact session times are unavailable; the whole amount falls on one date.</string>
     <string name="recovery_explanation_targeted_date">%1$s were recovered from a cumulative Steam total and attributed to %2$s from a targeted check. The exact session time is unavailable.</string>
     <string name="recovery_explanation_share">%1$s of that window fall on this day; the window recovered %2$s in total.</string>
+    <string name="recovery_explanation_observations">Steam observation window from %1$s to %2$s.</string>
     <string name="recovery_explanation_zone">Attributed in the %1$s timezone.</string>
     <string name="analytics_steam_not_configured">Steam not configured</string>
     <string name="analytics_steam_not_configured_message">Connect your Steam account from Settings to see your analytics.</string>

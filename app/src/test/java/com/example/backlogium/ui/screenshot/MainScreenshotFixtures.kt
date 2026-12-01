@@ -872,6 +872,7 @@ private fun analyticsAllocationsOnlyState(): AnalyticsUiState {
     val shareFor = { date: LocalDate, minutes: Int ->
         RecoveryWindowShare(
             kind = RecoveryExplanationKind.MULTI_DAY_ESTIMATE,
+            creditedDate = null,
             windowStart = FIXED_TODAY.minusDays(3),
             windowEnd = FIXED_TODAY,
             zone = "UTC",
