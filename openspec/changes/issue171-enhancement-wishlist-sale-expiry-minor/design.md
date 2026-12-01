@@ -68,8 +68,11 @@ The package-details endpoint rejected a comma-separated pair with HTTP 400, even
 The Steam homepage, search page and Outer Wilds app page returned `country_code: PH` in
 `data-userinfo` without a country parameter, account ID or API key. The anonymous appdetails
 price used PHP. This is Steam's selected anonymous storefront. Signed-in purchasing country
-comes from the account, so Account & sync offers a country-code override. A saved override
-takes precedence over Auto. Changing the selection invalidates the next-on-open refresh gate.
+comes from the account, so Settings offers a country-code override. Account & sync owns it
+in the four-group layout. With the task-based Settings layout, the app-settings contract
+assigns its sole destination. The active layout determines placement independently of
+implementation or archive order. A saved override takes precedence over Auto. Changing
+the selection invalidates the next-on-open refresh gate.
 
 Auto leaves the ordinary price request anonymous and reads at most 96 KiB of the public
 homepage when a discounted amount can be verified. The follow-up checks discounted entries in
