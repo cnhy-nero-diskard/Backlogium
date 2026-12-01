@@ -18,6 +18,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -103,6 +107,9 @@ internal fun CloudActivityContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                item(key = "cloud-reader-status") {
+                    CloudReaderStatus(state.cloudReadSummary, state.statusNow)
+                }
                 if (activity.hasContributions) {
                     cloudGroup(CloudContributionGroup.RECOVERED, activity.recovered, onOpenSession)
                     cloudGroup(CloudContributionGroup.TIMED, activity.timed, onOpenSession)
@@ -114,9 +121,6 @@ internal fun CloudActivityContent(
                             modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                         )
                     }
-                }
-                item(key = "cloud-reader-status") {
-                    CloudReaderStatus(state.cloudReadSummary, state.statusNow)
                 }
             }
         }
@@ -136,9 +140,14 @@ private const val OBSERVATION_STALE_AFTER_MILLIS = 24L * 60L * 60L * 1000L
 
 @Composable
 private fun CloudReaderStatus(summary: CloudReadSummary, now: Long) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val disclosureState = stringResource(if (expanded) R.string.history_expanded else R.string.history_collapsed)
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.history_cloud_reader_status), style = MaterialTheme.typography.titleMedium)
+        TextButton(onClick = { expanded = !expanded },
+            modifier = Modifier.semantics { stateDescription = disclosureState }) {
+            Text(stringResource(R.string.history_cloud_reader_status))
+        }
         val outcome = when (summary.lastOutcome) {
             CloudReadSummaryOutcome.COMPLETE -> R.string.history_cloud_read_complete
             CloudReadSummaryOutcome.NO_NEW_DATA -> R.string.history_cloud_read_no_transitions
@@ -149,6 +158,7 @@ private fun CloudReaderStatus(summary: CloudReadSummary, now: Long) {
         Text(stringResource(R.string.history_cloud_last_attempt,
             summary.lastAttemptAt?.let(UiFormat::dateTime) ?: stringResource(R.string.history_cloud_unknown),
             stringResource(outcome)))
+        if (!expanded) return@Column
         Text(stringResource(R.string.history_cloud_last_success,
             summary.lastSuccessAt?.let(UiFormat::dateTime) ?: stringResource(R.string.history_cloud_unknown)))
         Text(stringResource(R.string.history_cloud_last_observation,
@@ -172,6 +182,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.cloudGroup(
     entries: List<HistoryContribution>,
     onOpen: (HistoryContribution) -> Unit,
 ) {
+    if (entries.isEmpty()) return
     item {
         Text(pluralStringResource(group.countResource, entries.size, entries.size),
             style = MaterialTheme.typography.titleMedium,
@@ -198,6 +209,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.cloudGroup(
                     formatHistoryDate(item.date), UiFormat.approxTime(item.session.startAt),
                     UiFormat.localizedMinutes(item.session.minutes)),
                     style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.history_show_session), color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge)
+
             }
         }
     }

@@ -9,6 +9,7 @@ import com.example.backlogium.data.local.entity.Session
 import com.example.backlogium.domain.SystemTimeProvider
 import java.time.LocalDate
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,6 +76,14 @@ class DailyActivityRepositoryTest {
             assertEquals(listOf(1L), snapshot.games.map { it.appId })
             assertEquals(listOf(progress.date), snapshot.progress.map { it.date })
             assertTrue(snapshot.hasOlder)
+            val olderDate = date.minusDays(31)
+            val olderDay = DailyActivityRepository(db, time)
+                .observeWindow(olderDate, olderDate, "account", checkOlder = false).first()
+            assertEquals(olderDate, olderDay.start)
+            assertEquals(olderDate, olderDay.endInclusive)
+            assertEquals(listOf(at(olderDate)), olderDay.sessions.map { it.startAt })
+            assertTrue(olderDay.progress.isEmpty())
+            assertFalse(olderDay.hasOlder)
             assertEquals(before, db.sessionDao().getAll())
             assertEquals(progress, db.dailyProgressDao().getByDate(progress.date))
         } finally { db.close() }

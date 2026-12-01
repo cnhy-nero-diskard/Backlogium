@@ -26,6 +26,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.unit.Density
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -360,6 +362,8 @@ class CloudCatchUpDeviceExerciseTest {
             composeRule.onNodeWithText("Cloud activity").performClick()
             composeRule.onNodeWithText("Recovered play · 1 contribution").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText("Cloud-timed Steam play · 1 contribution").performScrollTo().assertIsDisplayed()
+            composeRule.onNode(hasScrollToIndexAction()).performScrollToKey("cloud-reader-status")
+            composeRule.onNodeWithText("Reader status").performClick()
             composeRule.onNodeWithText("Reader request failed", substring = true)
                 .performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText("The latest observation is over a day old.").performScrollTo().assertIsDisplayed()
@@ -374,9 +378,8 @@ class CloudCatchUpDeviceExerciseTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Deep Quest").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText("Cloud activity").assertDoesNotExist()
-            composeRule.onAllNodesWithText("45 mins played", substring = true)
-                .assertCountEquals(2)
-            composeRule.onAllNodesWithText("45 mins played", substring = true)[0].assertIsDisplayed()
+            composeRule.onNodeWithText("45 mins").assertIsDisplayed()
+            composeRule.onNodeWithText("Recorded: 45 mins", substring = true).assertIsDisplayed()
             composeRule.onNodeWithTag(TAG_HISTORY_CLOUD_MARK).assertDoesNotExist()
         } finally {
             store.clearAccountDerivedState()
@@ -438,13 +441,14 @@ class CloudCatchUpDeviceExerciseTest {
             "No cloud contributions are recorded in this loaded History window.",
         ).assertIsDisplayed()
         captureScreenshot("cloud-activity-empty-compact.png", context)
-        composeRule.onNodeWithText("Reader status").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Reader status").performScrollTo().performClick()
         composeRule.onNodeWithText("Reader request failed", substring = true)
             .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("The latest observation is over a day old.")
             .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Recovered play · 0 contributions").assertDoesNotExist()
 
+        composeRule.onNodeWithText("Reader status").performScrollTo().performClick()
         composeRule.runOnIdle { darkTheme.value = true }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("No cloud contributions are recorded in this loaded History window.")
@@ -460,6 +464,8 @@ class CloudCatchUpDeviceExerciseTest {
         composeRule.onNodeWithText("No cloud contributions are recorded in this loaded History window.")
             .performScrollTo().assertIsDisplayed()
         captureScreenshot("cloud-activity-empty-large-font.png", context)
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToKey("cloud-reader-status")
+        composeRule.onNodeWithText("Reader status").performClick()
         composeRule.onNodeWithText("Reader request failed", substring = true)
             .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("The latest observation is over a day old.")

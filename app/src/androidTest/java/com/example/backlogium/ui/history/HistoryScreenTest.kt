@@ -19,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -58,7 +60,7 @@ class HistoryScreenTest {
 
         composeRule.onNodeWithText("Today").assertIsDisplayed()
         composeRule.onNodeWithText("Quest met").assertIsDisplayed()
-        composeRule.onNodeWithText("Earlier history").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Previous days").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag(TAG_HISTORY_MEASUREMENT_HELP).performClick()
         composeRule.onNodeWithText("How tracked sessions are measured").assertIsDisplayed()
@@ -270,6 +272,8 @@ class HistoryScreenTest {
         val accessibleItem = composeRule.onNodeWithText("Accessible target")
         accessibleItem.performScrollTo().assertIsDisplayed()
         accessibleItem.assert(hasClickAction())
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToKey("cloud-reader-status")
+        composeRule.onNodeWithText("Reader status").performClick()
         composeRule.onNodeWithText("The latest observation is over a day old.")
             .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(
@@ -314,8 +318,8 @@ class HistoryScreenTest {
         composeRule.waitForIdle()
         gameNode.assert(hasStateDescription("Expanded"))
         val playtimeNodes = composeRule.onAllNodesWithText("Recorded: 45 mins", substring = true)
-        playtimeNodes.assertCountEquals(2)
-        playtimeNodes[1].performScrollTo().assertIsDisplayed()
+        playtimeNodes.assertCountEquals(1)
+        playtimeNodes[0].performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -380,6 +384,7 @@ class HistoryScreenTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(historySessionTestTag(targetSession.id)).assertIsDisplayed()
+            .assert(hasStateDescription("Selected session"))
 
         composeRule.runOnIdle {
             reveal.value = HistoryReveal(targetDate, 991L, targetSession.id + 1)
@@ -684,7 +689,7 @@ class HistoryScreenTest {
         }
 
         composeRule.onNodeWithText("Cloud activity").performClick()
-        composeRule.onNodeWithText("Activity target").performScrollTo().performClick()
+        composeRule.onNodeWithText("Show session").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag(historySessionTestTag(targetSession.id))
                 .fetchSemanticsNodes().isNotEmpty()

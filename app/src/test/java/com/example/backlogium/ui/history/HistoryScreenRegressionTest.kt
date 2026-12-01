@@ -134,15 +134,15 @@ class HistoryScreenRegressionTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Visible recorded: 50 mins").assertIsDisplayed()
+        composeRule.onNodeWithText("Total Gametime · 50 mins").assertIsDisplayed()
         composeRule.onNodeWithText("Ordinary target").performScrollTo().performClick()
         composeRule.onNodeWithText("Approximate start: ${UiFormat.timeOfDay(ordinaryStart)} · Recorded: 20 mins", substring = true)
             .performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("20 mins from a timestamped session").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Includes 20 mins funded from Steam on this date").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Timed target").performScrollTo().performClick()
         composeRule.onNodeWithText("Approximate start: ${UiFormat.timeOfDay(cloudStart)} · Recorded: 30 mins", substring = true)
             .performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("30 mins from a timestamped session").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Includes 30 mins funded from Steam on this date").performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithTag(TAG_HISTORY_CLOUD_MARK).assertCountEquals(1)
 
         composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
@@ -215,7 +215,7 @@ class HistoryScreenRegressionTest {
         composeRule.waitForIdle()
 
         fun assertHistoricalSummary() {
-            composeRule.onNodeWithText("Visible recorded: 1 hr").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Total Gametime · 1 hr").performScrollTo().assertIsDisplayed()
             composeRule.onAllNodesWithText("visible Focus play", substring = true).assertCountEquals(0)
         }
 

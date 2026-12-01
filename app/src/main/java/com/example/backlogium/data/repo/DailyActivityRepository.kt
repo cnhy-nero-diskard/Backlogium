@@ -82,6 +82,7 @@ class DailyActivityRepository @Inject constructor(
         endInclusive: LocalDate,
         accountId: String,
         zone: ZoneId,
+        checkOlder: Boolean = true,
     ): DailyActivityWindow {
         val endExclusive = endInclusive.plusDays(1)
         val from = start.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -98,8 +99,8 @@ class DailyActivityRepository @Inject constructor(
         }
         return DailyActivityWindow(
             start, endInclusive, accountId, rawSessions, games, progress, achievements,
-            hasOlder = dao.hasProgressBefore(start.toString()) ||
-                sessions.readEarliestCanonicalActivityDate(zone)?.let { it < start } == true,
+            hasOlder = checkOlder && (dao.hasProgressBefore(start.toString()) ||
+                sessions.readEarliestCanonicalActivityDate(zone)?.let { it < start } == true),
             activities = activities,
             zone = zone,
         )
@@ -110,9 +111,10 @@ class DailyActivityRepository @Inject constructor(
         endInclusive: LocalDate,
         accountId: String,
         zone: ZoneId = time.zone(),
+        checkOlder: Boolean = true,
     ): Flow<DailyActivityWindow> =
         observeSnapshot("achievements", markUpdating = { it.copy(updating = true) }) {
-            readWindowSnapshot(start, endInclusive, accountId, zone)
+            readWindowSnapshot(start, endInclusive, accountId, zone, checkOlder)
         }
 
     private suspend fun readGames(appIds: List<Long>) =

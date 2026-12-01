@@ -1,5 +1,7 @@
 package com.example.backlogium.ui.history
 
+import java.time.LocalDate
+import com.example.backlogium.data.repo.DailyActivityWindow
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -139,19 +141,7 @@ class HistoryViewModel @Inject constructor(
                     HistoryUiState(
                         loading = false,
                         accountId = snapshot.accountId,
-                        days = groupHistory(
-                            sessions = snapshot.sessions,
-                            games = snapshot.games,
-                            dailyProgress = snapshot.progress,
-                            achievementUnlocks = snapshot.achievements,
-                            zone = snapshot.zone,
-                            sessionActivities = snapshot.activities.filterIsInstance<PlaytimeActivity.TimestampedSession>(),
-                            allocations = snapshot.activities.filterIsInstance<PlaytimeActivity.DatedAllocation>()
-                                .map { it.toCreditedAllocation().toHistoryAllocationUi() },
-                            windowStartDate = snapshot.start.toString(),
-                            windowEndDate = snapshot.endInclusive.toString(),
-                            accountId = snapshot.accountId,
-                        ),
+                        days = snapshot.historyDays(),
                         today = snapshot.endInclusive.toString(), windowStartDate = snapshot.start.toString(),
                         hasOlderHistory = snapshot.hasOlder, updating = snapshot.updating,
                     ).also { previous = it }
@@ -177,13 +167,23 @@ class HistoryViewModel @Inject constructor(
         .combine(detailUnavailable) { state, unavailable -> state.copy(detailUnavailable = unavailable) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUiState())
 
-    fun openGame(appId: Long, onOpen: (Long) -> Unit) {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal fun observeDate(accountId: String, date: LocalDate) =
+        combine(credentials.steamIdFlow, calendar, ::Pair).flatMapLatest { (currentAccount, day) ->
+            if (currentAccount != accountId) flowOf(null)
+            else activity.observeWindow(date, date, accountId, day.second, checkOlder = false).map {
+                if (credentials.currentCredentials()?.steamId == accountId) it.historyDays().singleOrNull() else null
+            }.flowOn(Dispatchers.Default)
+        }
+
+    fun openGame(appId: Long, onOpen: (Long) -> Unit, date: LocalDate? = null, account: String = uiState.value.accountId) {
         viewModelScope.launch {
-            val account = uiState.value.accountId
-            if (credentials.currentCredentials()?.steamId == account && activity.detailAvailable(appId) &&
-                credentials.currentCredentials()?.steamId == account && uiState.value.accountId == account && uiState.value.days.any { day ->
-                    day.games.any { it.appId == appId && it.detailAvailable }
-                }) {
+            if (credentials.currentCredentials()?.steamId != account) return@launch
+            val available = if (date == null) uiState.value.days.any { day ->
+                day.games.any { it.appId == appId && it.detailAvailable }
+            } else activity.readDay(date, account).games.any { it.appId == appId && it.detailAvailable }
+            if (available && activity.detailAvailable(appId) &&
+                credentials.currentCredentials()?.steamId == account && uiState.value.accountId == account) {
                 detailUnavailable.value = false
                 onOpen(appId)
             } else detailUnavailable.value = true
@@ -235,3 +235,17 @@ private fun PlaytimeRecoveryStatus.toRecoveryStatusUi(): RecoveryStatusUi = when
     PlaytimeRecoveryStatus.UNCHANGED_NO_KNOWN_PLAY -> RecoveryStatusUi.UNCHANGED_NO_KNOWN_PLAY
     PlaytimeRecoveryStatus.KNOWN_GOOD -> RecoveryStatusUi.KNOWN_GOOD
 }
+
+private fun DailyActivityWindow.historyDays() = groupHistory(
+    sessions = this.sessions,
+    games = this.games,
+    dailyProgress = this.progress,
+    achievementUnlocks = this.achievements,
+    zone = this.zone,
+    sessionActivities = this.activities.filterIsInstance<PlaytimeActivity.TimestampedSession>(),
+    allocations = this.activities.filterIsInstance<PlaytimeActivity.DatedAllocation>()
+        .map { it.toCreditedAllocation().toHistoryAllocationUi() },
+    windowStartDate = this.start.toString(),
+    windowEndDate = this.endInclusive.toString(),
+    accountId = this.accountId,
+)

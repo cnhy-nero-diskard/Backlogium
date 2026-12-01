@@ -24,7 +24,7 @@ import com.example.backlogium.ui.components.RecoveryExplanationControl
 import com.example.backlogium.ui.history.recoveryShares
 import com.example.backlogium.ui.history.toHistoryAllocationUi
 import com.example.backlogium.ui.util.UiFormat
-import kotlin.math.abs
+import com.example.backlogium.ui.components.DailyActivityDetails
 
 @Composable
 internal fun DailyActivityDisclosure(
@@ -90,27 +90,5 @@ internal fun DailyActivityContent(activity: DailyActivity, onOpenGame: (Long) ->
         }
         TextButton(onClick = { explanation = true }) { Text(stringResource(label)) }
     }
-    if (explanation) AlertDialog(
-        onDismissRequest = { explanation = false },
-        title = { Text(stringResource(R.string.activity_measurement_help)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.activity_recorded_total, UiFormat.count(activity.recordedMinutes)))
-                Text(activity.storedMinutes?.let { stringResource(R.string.activity_stored_total, UiFormat.count(it)) }
-                    ?: stringResource(R.string.activity_credit_unavailable))
-                activity.storedFocusMinutes?.let {
-                    Text(stringResource(R.string.activity_stored_focus_total, UiFormat.count(it)))
-                }
-                val difference = activity.differenceMinutes
-                if (difference != null && difference != 0L) {
-                    Text(stringResource(
-                        if (difference > 0) R.string.activity_credit_difference else R.string.activity_recorded_difference,
-                        UiFormat.count(abs(difference)),
-                    ))
-                }
-                Text(stringResource(R.string.activity_measurement_explanation))
-            }
-        },
-        confirmButton = { TextButton(onClick = { explanation = false }) { Text(stringResource(R.string.activity_close)) } },
-    )
+    if (explanation) DailyActivityDetails(activity) { explanation = false }
 }

@@ -25,10 +25,10 @@
 
 ## 5. Refine History and Cloud Activity
 
-- [ ] 5.1 Put contextual measurement help in the History title and simplify collapsed day cards and expanded game summaries. Test that visible minutes, exact stored credits, Focus minutes, estimate actions and authoritative outcomes remain available, including a mismatch and progress-only date.
-- [ ] 5.2 Implement the per-game bars outside the timeline gutter and the linked session presentation. Verify proportional widths and accessible values, zero/unknown omission, same-date funded shares, cross-date and unknown-time placement, long-title semantics, and the correct Game details target. Capture a scan of collapsed days and a busy mixed-recovery day before and after.
-- [ ] 5.3 Add the Previous days date finder and tests for a loaded date, an older date needing a bounded read, and a date with no activity. Verify Back, valid expansion state, account safety, and local date boundaries.
-- [ ] 5.4 Move Cloud Activity reader status within immediate reach, omit empty contribution groups, and add Show session with exact-row highlighting. Verify an older row, unavailable destination, mixed and partially known evidence, offline operation, and reduced motion. Capture the busy and empty views before and after.
+- [x] 5.1 Put contextual measurement help in the History title and simplify collapsed day cards and expanded game summaries. Test that visible minutes, exact stored credits, Focus minutes, estimate actions and authoritative outcomes remain available, including a mismatch and progress-only date.
+- [x] 5.2 Implement the per-game bars outside the timeline gutter and the linked session presentation. Verify proportional widths and accessible values, zero/unknown omission, same-date funded shares, cross-date and unknown-time placement, long-title semantics, and the correct Game details target. Capture a scan of collapsed days and a busy mixed-recovery day before and after.
+- [x] 5.3 Add the Previous days date finder and tests for a loaded date, an older date needing a bounded read, and a date with no activity. Verify Back, valid expansion state, account safety, and local date boundaries.
+- [x] 5.4 Move Cloud Activity reader status within immediate reach, omit empty contribution groups, and add Show session with exact-row highlighting. Verify an older row, unavailable destination, mixed and partially known evidence, offline operation, and reduced motion. Capture the busy and empty views before and after.
 
 ## 6. Verify integrated presentation
 
