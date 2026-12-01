@@ -81,7 +81,12 @@ Every existing Settings control SHALL remain reachable at one canonical destinat
 
 #### Scenario: Preferences and pairing
 - **WHEN** the player looks for library, tracking, notification, or desktop controls
-- **THEN** Library & games owns shared and hidden games and storefront, Gameplay & tracking owns the Live Monitor, daily quests and player-facing tracking rules, Notifications owns watch and alert controls, and Desktop companion owns the existing pairing and connection controls
+- **THEN** Library & games owns shared and hidden games, Gameplay & tracking owns the Live Monitor, daily quests and player-facing tracking rules, Notifications owns watch and alert controls, and Desktop companion owns the existing pairing and connection controls
+
+#### Scenario: Wishlist storefront in the task-based layout
+- **WHEN** the task-based Settings layout is active and the wishlist storefront control is available
+- **THEN** Library & games is its sole destination for changing the country override or returning to Auto
+- **AND** search and direct links open that destination and the saved selection carries into the new layout
 
 #### Scenario: Permissions and shared prerequisites
 - **WHEN** the player uses Privacy & permissions or encounters a prerequisite in another destination

@@ -12,7 +12,7 @@
 
 ## 3. Move controls by task and verify parity
 
-- [ ] 3.1 Move credentials and setup to Steam account, shared/hidden games and storefront to Library & games, and monitor/quest/rules to Gameplay & tracking. Update unconfigured guidance and verify masked credentials, unconfigured setup, and existing import, hide, and quest behavior.
+- [ ] 3.1 Move credentials and setup to Steam account, shared/hidden games and the existing storefront control to Library & games, and monitor/quest/rules to Gameplay & tracking. Update unconfigured guidance and verify masked credentials, unconfigured setup, and existing import, hide, and quest behavior. Verify the storefront has one destination, search opens it, a saved country survives the move, and changing it or switching back to Auto refreshes the wishlist on its next opening.
 - [ ] 3.2 Move achievement watch, unlock and progress notifications to Notifications. Keep access to permission actions and the Live Monitor prerequisite. Test independent preferences, denied permission, offline toggles and persisted values.
 - [ ] 3.3 Move Steam sync, reconciliation, cloud connection and bounded history acquisition, import, transfer and re-filing into Synchronization and focused pages. Verify measured operation progress and constraint waits, persisted work, failure/retry, cancellation, consent, preview, apply and undo.
 - [ ] 3.4 Move existing pairing, connection status, refresh and unpair to Desktop companion. Coordinate with #232 and verify address text and cursor visibility at 360 dp and 150% text with the keyboard open. Exercise the fingerprint and PIN step, draft restoration, and pairing and unpair safeguards.

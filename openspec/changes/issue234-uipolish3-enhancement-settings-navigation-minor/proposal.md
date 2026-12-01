@@ -25,7 +25,7 @@ None.
 
 ## Impact
 
-Settings overview and detail Compose screens, nested navigation, localized string resources, the existing control inventory, and Settings tests and visual baselines. The Settings graph continues to own the existing shared operation state and effects.
+Settings overview and detail Compose screens, nested navigation, localized string resources, the existing control inventory, and Settings tests and visual baselines. The Settings graph continues to own the existing shared operation state and effects. The task-based layout takes ownership of the existing wishlist storefront control under Library & games when it ships.
 
 Series `uiPolish`, position 3. The prerequisite `issue222-uipolish1-enhancement-app-ui-polish-minor` supplies the floating navigation, insets, and app-wide feedback patterns. [#232](https://github.com/cnhy-nero-diskard/Backlogium/issues/232) owns the keyboard fix and is an acceptance dependency for the desktop pairing screen.
 

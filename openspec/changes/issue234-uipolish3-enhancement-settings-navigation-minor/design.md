@@ -18,7 +18,7 @@ The following table is the starting ownership map. Expand the current inventory 
 | Current entry or feature | Canonical destination |
 | --- | --- |
 | Steam credentials and setup | Steam account. Open the existing credential editor and setup checklist. |
-| Shared game import and restore, removed shared games, hidden games, wishlist storefront | Library & games. Reuse the Hidden games route and existing visibility safeguards. |
+| Shared game import and restore, removed shared games, hidden games, wishlist storefront | Library & games. Reuse the Hidden games route, existing visibility safeguards, and saved storefront preference. |
 | Live Monitor, daily quest and player-facing rules | Gameplay & tracking. Keep expert rule constants in Advanced & diagnostics. |
 | Achievement watch and its Live Monitor prerequisite, achievement unlock alerts, progress alerts, system notification settings | Notifications. Prerequisite prompts link directly to Live Monitor. |
 | Steam sync and reconciliation, operation status, cloud reader, Steam history import or reset, cloud range acquisition, apply and re-file or undo | Synchronization. Complex cloud connection and history actions open focused pages. |
@@ -30,6 +30,8 @@ The following table is the starting ownership map. Expand the current inventory 
 | Installed version, check, release notes, and update preview | About & updates. About can show the installed version everywhere. Update controls and results are limited to upgradeable builds. |
 
 Steam account is above the three sections. Preferences contains Library & games, Gameplay & tracking, and Notifications. Connectivity & data contains Synchronization, Desktop companion, Storage & backups, and Completion times. Application contains Privacy & permissions, Advanced & diagnostics, and About & updates. Keep the current top-level Settings entry and make each complete task reachable from its overview row. Cross-links use the canonical route, including readiness prompts that currently carry their own action button.
+
+The wishlist change `issue171-enhancement-wishlist-sale-expiry-minor` defines storefront behavior and defers to app-settings for placement in the task-based layout. Account & sync owns the control while the four-group layout is active. When the task-based layout ships, Library & games becomes the sole destination for the same Auto and country override preference. Search and any retained arrival paths route to that destination. The active layout determines placement in either implementation and archive order.
 
 ### Keep operation ownership at the graph
 
