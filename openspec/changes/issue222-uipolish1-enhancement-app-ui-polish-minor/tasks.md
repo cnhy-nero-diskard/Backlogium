@@ -7,8 +7,8 @@
 
 ## 2. Establish shell and feedback behavior
 
-- [ ] 2.1 Adapt the shell and five-item navigation to an inset capsule with a legible translucent fallback. Add route and selection regression coverage, including restoration after a pushed route and reachable final items on each tab.
-- [ ] 2.2 Check gesture and three-button navigation, large text, narrow width, offline status, and overlay or IME transitions on the emulator. Capture shell comparisons with scroll content underneath in both themes and verify the rendering cost of the glass treatment or its fallback.
+- [x] 2.1 Adapt the shell and five-item navigation to an inset capsule with a legible translucent fallback. Add route and selection regression coverage, including restoration after a pushed route and reachable final items on each tab.
+- [x] 2.2 Check gesture and three-button navigation, large text, narrow width, offline status, and overlay or IME transitions on the emulator. Capture shell comparisons with scroll content underneath in both themes and verify the rendering cost of the glass treatment or its fallback.
 - [ ] 2.3 Audit transient status rows across customer-facing screens. Apply the shared feedback rules and verify committed state presentation, one confirmation per action, and persistent error or operation progress across navigation.
 
 ## 3. Refine Game Detail

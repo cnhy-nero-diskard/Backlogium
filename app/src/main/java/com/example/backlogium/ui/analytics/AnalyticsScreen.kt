@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.R
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.gamification.RarityTier
@@ -143,6 +144,7 @@ internal fun AnalyticsContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .padding(bottom = LocalNavigationClearance.current)
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

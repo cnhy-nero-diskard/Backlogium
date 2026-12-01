@@ -4,10 +4,11 @@ import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.key
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,8 +23,12 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -36,7 +41,20 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.backlogium.data.network.ConnectivityStatus
+import com.example.backlogium.ui.analytics.AnalyticsActions
+import com.example.backlogium.ui.analytics.AnalyticsContent
+import com.example.backlogium.ui.analytics.AnalyticsGame
+import com.example.backlogium.ui.analytics.AnalyticsUiState
+import com.example.backlogium.ui.components.OfflineStatus
+import com.example.backlogium.ui.history.HistoryContent
+import com.example.backlogium.ui.history.HistoryUiState
+import com.example.backlogium.ui.home.HomeContent
+import com.example.backlogium.ui.home.HomeUiState
+import com.example.backlogium.ui.settings.SettingsOverviewScreen
+import com.example.backlogium.ui.settings.SettingsUiState
 import com.example.backlogium.domain.GameListDensity
+import com.example.backlogium.ui.navigation.NavigationViewport
 import com.example.backlogium.ui.navigation.AppBottomNavigation
 import com.example.backlogium.ui.navigation.Destination
 import com.example.backlogium.ui.theme.BacklogiumTheme
@@ -76,6 +94,68 @@ class LibraryInsetCaptureTest {
         }
     }
 
+    @Test fun narrowOfflineTabsLeaveTheLastContentReachableAtLargeText() {
+        val tab = mutableStateOf(Destination.HOME)
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
+                BacklogiumTheme {
+                    Scaffold(
+                        modifier = Modifier.width(320.dp),
+                        topBar = { OfflineStatus(ConnectivityStatus.OFFLINE) },
+                        bottomBar = {
+                            AppBottomNavigation(tab.value.route, { tab.value = it }, Modifier.testTag("app-bottom-bar"))
+                        },
+                    ) { padding ->
+                        NavigationViewport(tab.value.route, padding) {
+                            key(tab.value) {
+                                when (tab.value) {
+                                    Destination.HOME -> HomeContent(HomeUiState(loading = false))
+                                    Destination.LIBRARY -> LibraryContent(
+                                        LibraryUiState(loading = false, libraryEmpty = false, backlog = (1..20).map {
+                                            BacklogGameUi(it.toLong(), "Library game $it", "", playtimeForever = 60)
+                                        }),
+                                    )
+                                    Destination.HISTORY -> HistoryContent(HistoryUiState(loading = false, hasOlderHistory = true))
+                                    Destination.ANALYTICS -> AnalyticsContent(
+                                        AnalyticsUiState(loading = false, topGames = listOf(AnalyticsGame(1, "Last game", "", 60))), AnalyticsActions(),
+                                    )
+                                    Destination.SETTINGS -> SettingsOverviewScreen(SettingsUiState()) {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val targets = listOf(
+            Destination.HOME to hasText("New"),
+            Destination.LIBRARY to hasText("Library game 20"),
+            Destination.HISTORY to hasText("Load older"),
+            Destination.ANALYTICS to hasText("Last game"),
+            Destination.SETTINGS to androidx.compose.ui.test.hasTestTag("settings-group-advanced"),
+        )
+        for ((destination, target) in targets) {
+            val tabButton = composeRule.onNode(hasContentDescription(destination.label))
+            tabButton.performClick().assertIsSelected()
+            composeRule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100000f) }
+            composeRule.waitForIdle()
+            val item = composeRule.onAllNodes(target).onLast()
+            item.assertIsDisplayed()
+            assertTrue(destination.label, item.getBoundsInRoot().bottom <=
+                composeRule.onNodeWithTag("app-bottom-bar").getBoundsInRoot().top)
+            if (destination == Destination.HOME) {
+                composeRule.onNode(hasContentDescription("Collection actions")).performClick()
+                composeRule.onNodeWithText("View all").assertIsDisplayed()
+                ParcelFileDescriptor.AutoCloseInputStream(
+                    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input keyevent 4"),
+                ).use { it.readBytes() }
+                composeRule.onNodeWithText("View all").assertDoesNotExist()
+                tabButton.assertIsSelected()
+            }
+        }
+    }
+
     @Test fun finalItemsAndSystemBackRespectTheShellInBothThemesAndAtLargeFont() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val output = File(instrumentation.targetContext.getExternalFilesDir(null), "library-insets")
@@ -83,6 +163,7 @@ class LibraryInsetCaptureTest {
         val density = mutableStateOf(GameListDensity.LIST)
         val dark = mutableStateOf(false)
         val fontScale = mutableStateOf(1f)
+        val visit = LibraryVisitState()
         var scaffoldBottomPx = 0
         var systemBottomPx = 0
         composeRule.setContent {
@@ -110,10 +191,11 @@ class LibraryInsetCaptureTest {
                             }
                             systemBottomPx = navigationInsets.getBottom(localDensity)
                         }
+                        NavigationViewport(entry?.destination?.route, innerPadding) {
                         NavHost(
                             navController,
                             startDestination = "library",
-                            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+                            modifier = Modifier.fillMaxSize(),
                         ) {
                             composable("library") {
                                 LibraryContent(
@@ -130,6 +212,7 @@ class LibraryInsetCaptureTest {
                                             )
                                         },
                                     ),
+                                    visit = visit,
                                     actions = LibraryContentActions(
                                         onOpenGameDetail = { navController.navigate("game_detail/$it") },
                                     ),
@@ -138,6 +221,7 @@ class LibraryInsetCaptureTest {
                             composable("game_detail/{appId}") {
                                 Box(Modifier.fillMaxSize()) { Text("Pushed game detail") }
                             }
+                        }
                         }
                     }
                 }
@@ -153,16 +237,28 @@ class LibraryInsetCaptureTest {
                         density.value = mode
                     }
                     composeRule.waitForIdle()
+                    if (mode == GameListDensity.LIST && scale == 1f) {
+                        composeRule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) {
+                            it(0f, -100000f)
+                        }
+                        composeRule.waitForIdle()
+                        val theme = if (darkTheme) "dark" else "light"
+                        File(output, "$theme-under-capsule.png").outputStream().use {
+                            instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                    }
                     composeRule.onNode(hasScrollAction())
                         .performScrollToNode(hasText("Fixture Final Game"))
+                    composeRule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 2000f) }
+                    composeRule.waitForIdle()
                     val viewport = composeRule.onNode(hasScrollAction()).getBoundsInRoot()
                     val bar = composeRule.onNodeWithTag("app-bottom-bar").getBoundsInRoot()
-                    assertEquals("Library viewport must reach the app bar", bar.top.value, viewport.bottom.value, 1f)
+                    assertTrue("Content scrolls behind the capsule", viewport.bottom > bar.bottom)
                     val finalItem = composeRule.onNode(hasText("Fixture Final Game") and hasClickAction())
                     finalItem.assertIsDisplayed()
                     val finalBounds = finalItem.getBoundsInRoot()
                     assertTrue("Final item must fit above the bar", finalBounds.bottom <= bar.top)
-                    composeRule.onNodeWithText("Library").assertIsSelected()
+                    composeRule.onNode(hasText("Library") or hasContentDescription("Library")).assertIsSelected()
                     val name = "${if (darkTheme) "dark" else "light"}-${if (scale > 1f) "large" else "standard"}-${mode.name.lowercase()}"
                     metrics += "$name: systemBottomPx=$systemBottomPx scaffoldBottomPx=$scaffoldBottomPx " +
                         "viewportBottom=${viewport.bottom} barTop=${bar.top} finalItemBottom=${finalBounds.bottom}"
@@ -181,14 +277,14 @@ class LibraryInsetCaptureTest {
                         instrumentation.uiAutomation.executeShellCommand("input keyevent 4"),
                     ).use { it.readBytes() }
                     composeRule.waitUntil(timeoutMillis = 5_000) {
-                        composeRule.onAllNodesWithText("Library").fetchSemanticsNodes().isNotEmpty()
+                        composeRule.onAllNodes(hasText("Library") or hasContentDescription("Library")).fetchSemanticsNodes().isNotEmpty()
                     }
                     composeRule.waitForIdle()
-                    composeRule.onNodeWithText("Library").assertIsSelected()
+                    composeRule.onNode(hasText("Library") or hasContentDescription("Library")).assertIsSelected()
                     composeRule.onNode(hasText("Fixture Final Game") and hasClickAction()).assertIsDisplayed()
                     val restoredViewport = composeRule.onNode(hasScrollAction()).getBoundsInRoot()
                     val restoredBar = composeRule.onNodeWithTag("app-bottom-bar").getBoundsInRoot()
-                    assertEquals(restoredBar.top.value, restoredViewport.bottom.value, 1f)
+                    assertTrue(restoredViewport.bottom > restoredBar.bottom)
                 }
             }
         }

@@ -99,6 +99,7 @@ import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.gamification.QuestMode
 import com.example.backlogium.R
 import com.example.backlogium.data.local.PresenceMonitoringAvailability
@@ -231,7 +232,8 @@ internal fun HomeContent(
 
     if (!state.configured || state.firstRunSetupActive) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(32.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(bottom = LocalNavigationClearance.current).padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -305,6 +307,7 @@ internal fun HomeContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
+            .padding(bottom = LocalNavigationClearance.current)
             .onGloballyPositioned { coordinates ->
                 val topLeft = coordinates.positionInRoot()
                 scrollViewport = Rect(
@@ -709,6 +712,7 @@ internal fun HomeLoadingContent(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .padding(bottom = LocalNavigationClearance.current)
             .padding(horizontal = 16.dp, vertical = 24.dp)
             .testTag(HOME_LOADING_TAG),
         verticalArrangement = Arrangement.spacedBy(16.dp),

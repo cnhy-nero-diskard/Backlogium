@@ -63,6 +63,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import androidx.compose.ui.res.stringResource
+import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.R
 import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameIcon
@@ -200,6 +201,7 @@ internal fun HistoryContent(
         }
         LazyColumn(
             state = listState,
+            contentPadding = PaddingValues(bottom = LocalNavigationClearance.current),
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
