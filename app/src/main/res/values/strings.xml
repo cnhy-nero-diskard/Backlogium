@@ -1103,4 +1103,20 @@
     <string name="library_ready_to_play_confirmed">Desktop checked %1$s</string>
     <string name="library_no_matches_ready_to_play">No games are ready to play on your desktop.</string>
     <string name="library_clear_ready_to_play">Clear ready to play</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="favorite_on">Favorite</string>
+    <string name="favorite_off">Not a favorite</string>
+    <string name="favorite_retry">Retry favorite</string>
+    <string name="favorite_account_changed">Account changed. Reopen the game.</string>
+    <string name="favorite_write_failed">Could not update favorites.</string>
+    <string name="detail_steam_players">%1$s playing now on Steam</string>
+    <string name="detail_show_playtime">Show tracked and imported playtime</string>
+    <string name="detail_hide_playtime">Hide tracked and imported playtime</string>
+    <string name="reverse_sort">Reverse sort direction</string>
+    <string name="sort_oldest_first">Oldest first</string>
+    <string name="sort_newest_first">Newest first</string>
+    <string name="sort_common_first">Most common first</string>
+    <string name="sort_rarest_first">Rarest first</string>
+    <string name="settings_restoring_game">Restoring…</string>
 </resources>

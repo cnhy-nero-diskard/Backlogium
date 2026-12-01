@@ -1,5 +1,7 @@
 package com.example.backlogium.ui.gamedetail
 
+import androidx.annotation.StringRes
+import com.example.backlogium.R
 import com.example.backlogium.domain.GameFavorite
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -13,7 +15,8 @@ import kotlinx.coroutines.launch
 data class FavoriteActionState(
     val favorite: GameFavorite? = null,
     val pending: Boolean = false,
-    val feedback: String? = null,
+    @param:StringRes val feedback: Int? = null,
+    val commitCount: Long = 0,
     val failed: Boolean = false,
 )
 
@@ -39,7 +42,7 @@ class FavoriteActionController(
                 if (boundIdentity == null) boundIdentity = favorite.steamId
                 mutableState.update {
                     if (boundIdentity == favorite.steamId) it.copy(favorite = favorite)
-                    else it.copy(favorite = null, feedback = "Account changed. Reopen the game.", failed = true)
+                    else it.copy(favorite = null, feedback = R.string.favorite_account_changed, failed = true)
                 }
             }
         }
@@ -58,7 +61,7 @@ class FavoriteActionController(
                     if (it.favorite?.steamId == favorite.steamId) {
                         it.copy(
                             favorite = favorite.copy(isFavorite = desired),
-                            feedback = if (desired) "Added to favorites" else "Removed from favorites",
+                            commitCount = it.commitCount + 1,
                         )
                     } else it
                 }
@@ -66,7 +69,7 @@ class FavoriteActionController(
                 throw cancelled
             } catch (_: Exception) {
                 if (appId == favorite.appId) mutableState.update {
-                    it.copy(feedback = "Could not update favorites. Retry.", failed = true)
+                    it.copy(feedback = R.string.favorite_write_failed, failed = true)
                 }
             } finally {
                 if (appId == favorite.appId) mutableState.update { it.copy(pending = false) }

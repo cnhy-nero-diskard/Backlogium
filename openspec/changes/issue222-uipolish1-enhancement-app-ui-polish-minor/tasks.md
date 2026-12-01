@@ -9,13 +9,13 @@
 
 - [x] 2.1 Adapt the shell and five-item navigation to an inset capsule with a legible translucent fallback. Add route and selection regression coverage, including restoration after a pushed route and reachable final items on each tab.
 - [x] 2.2 Check gesture and three-button navigation, large text, narrow width, offline status, and overlay or IME transitions on the emulator. Capture shell comparisons with scroll content underneath in both themes and verify the rendering cost of the glass treatment or its fallback.
-- [ ] 2.3 Audit transient status rows across customer-facing screens. Apply the shared feedback rules and verify committed state presentation, one confirmation per action, and persistent error or operation progress across navigation.
+- [x] 2.3 Audit transient status rows across customer-facing screens. Apply the shared feedback rules and verify committed state presentation, one confirmation per action, and persistent error or operation progress across navigation.
 
 ## 3. Refine Game Detail
 
-- [ ] 3.1 Move the icon-only favorite heart into the shared title row and implement its committed-state pop and reduced-motion behavior. Test successful offline persistence, pending repeats, failure/retry, and both full-screen and collection detail entries.
-- [ ] 3.2 Put the player count on the banner, tighten metadata and genre spacing, place the Steam and hide actions together, and move the tracked/imported distinction into a compact disclosure. Shorten rarity placement copy. Verify missing art and count, valid zero, imported and shared play, conservative standing and rounding, long titles, and existing hide confirmation. Capture before and after for representative variants.
-- [ ] 3.3 Align the achievement controls and enable direction changes using visit state. Test both sort keys and directions, mixed locked/unlocked order, unknown values and ties, filter changes, recreation and the default on a new visit. Verify the existing availability and empty-filter behavior.
+- [x] 3.1 Move the icon-only favorite heart into the shared title row and implement its committed-state pop and reduced-motion behavior. Test successful offline persistence, pending repeats, failure/retry, and both full-screen and collection detail entries.
+- [x] 3.2 Put the player count on the banner, tighten metadata and genre spacing, place the Steam and hide actions together, and move the tracked/imported distinction into a compact disclosure. Shorten rarity placement copy. Verify missing art and count, valid zero, imported and shared play, conservative standing and rounding, long titles, and existing hide confirmation. Capture before and after for representative variants.
+- [x] 3.3 Align the achievement controls and enable direction changes using visit state. Test both sort keys and directions, mixed locked/unlocked order, unknown values and ties, filter changes, recreation and the default on a new visit. Verify the existing availability and empty-filter behavior.
 
 ## 4. Refine Home and Smart Collections
 

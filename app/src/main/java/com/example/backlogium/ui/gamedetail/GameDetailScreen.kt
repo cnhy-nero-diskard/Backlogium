@@ -1,5 +1,10 @@
 package com.example.backlogium.ui.gamedetail
 
+import androidx.compose.ui.semantics.stateDescription
+import compose.icons.tablericons.InfoCircle
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material3.FilledTonalButton
 import android.text.format.Formatter
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
@@ -181,7 +186,7 @@ fun GameDetailScreen(
         GameDetailActions(
             onFavorite = favoriteViewModel::toggle, onArtwork = artworkViewModel::select,
             onRemoveSharedGame = viewModel::removeSharedGame, onSetManualPlaytime = viewModel::setManualPlaytime,
-            onHide = viewModel::requestHide, onSort = viewModel::setSort, onFilter = viewModel::setFilter,
+            onHide = viewModel::requestHide, onSort = viewModel::setSort, onReverseSort = viewModel::reverseSort, onFilter = viewModel::setFilter,
             onRefreshAchievements = viewModel::refreshAchievements,
             onRetryAchievementCatalogue = viewModel::retryAchievements,
             onRefreshPlayerCount = viewModel::refreshPlayerCount,
@@ -197,6 +202,7 @@ internal data class GameDetailActions(
     val onSetManualPlaytime: (Double) -> Unit = {},
     val onHide: () -> Unit = {},
     val onSort: (AchievementSort) -> Unit = {},
+    val onReverseSort: () -> Unit = {},
     val onFilter: (AchievementFilter) -> Unit = {},
     val onRefreshAchievements: () -> Unit = {},
     val onRetryAchievementCatalogue: () -> Unit = {},
@@ -331,6 +337,8 @@ private fun GameDetailList(
                 AchievementFilterControl(state.filter, actions.onFilter)
                 AchievementSortControl(
                     selected = state.sort,
+                    reversed = state.sortReversed,
+                    onReverse = actions.onReverseSort,
                     onSelect = actions.onSort,
                 )
             }
@@ -425,12 +433,32 @@ private fun GameSummarySection(
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column {
-            if (summary.headerUrl.isNotBlank() || artworkFallbackUrls.isNotEmpty()) {
-                HeaderArt(
-                    headerUrl = summary.headerUrl,
-                    fallbackUrls = artworkFallbackUrls,
-                    onCoverResolved = onCoverResolved,
-                )
+            if (summary.headerUrl.isNotBlank() || artworkFallbackUrls.isNotEmpty() || summary.activePlayers != null) {
+                Box {
+                    HeaderArt(
+                        headerUrl = summary.headerUrl,
+                        fallbackUrls = artworkFallbackUrls,
+                        onCoverResolved = onCoverResolved,
+                    )
+                    summary.activePlayers?.let { count ->
+                        val amount = UiFormat.count(count)
+                        val label = stringResource(R.string.detail_steam_players, amount)
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                                .clearAndSetSemantics { contentDescription = label },
+                            shape = RoundedCornerShape(50),
+                            color = Color.Black.copy(alpha = 0.78f),
+                            contentColor = Color.White,
+                        ) {
+                            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(TablerIcons.User, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(amount, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
             }
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -457,8 +485,9 @@ private fun GameSummarySection(
                         state = summary.recencyState,
                         modifier = Modifier.padding(start = 8.dp),
                     )
+                    GameFavoriteAction(favoriteState, onFavorite)
                 }
-                GameFavoriteAction(favoriteState, onFavorite)
+                FavoriteFailure(favoriteState, onFavorite)
                 artworkControls()
                 DetailGroupLabel("Playtime")
                 PlaytimeLine(summary)
@@ -474,46 +503,45 @@ private fun GameSummarySection(
                 if (summary.genres.isEmpty()) Text("No genre metadata cached.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else GenreTiles(summary.genres)
-                ActivePlayersLine(summary)
                 DetailGroupLabel("Completion estimates")
                 if (summary.hasHltb) HltbLengths(summary)
                 else Text("No completion estimates cached.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DetailGroupLabel("Achievement progress")
                 CompletionLine(summary)
-                TextButton(
-                    onClick = { uriHandler.openUri("$STEAM_STORE_URL_PREFIX$appId") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = linkLabel },
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
-                ) {
-                    Icon(
-                        imageVector = TablerIcons.ExternalLink,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("View on Steam")
-                }
-                // Hiding is reachable from the game's own surface, which is where the player is
-                // when they decide a thing is not a game they want to see. The action is never
-                // offered for an already-hidden game, since that game is not reachable.
-                TextButton(
-                    onClick = onHide,
-                    enabled = !hidePending,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = hideLabel },
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
-                ) {
-                    Icon(
-                        imageVector = TablerIcons.CircleMinus,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (hidePending) "Checking effect…" else "Hide this game")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = { uriHandler.openUri("$STEAM_STORE_URL_PREFIX$appId") },
+                        modifier = Modifier
+                            .semantics { contentDescription = linkLabel },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = TablerIcons.ExternalLink,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("View on Steam")
+                    }
+                    // Hiding is reachable from the game's own surface, which is where the player is
+                    // when they decide a thing is not a game they want to see. The action is never
+                    // offered for an already-hidden game, since that game is not reachable.
+                    FilledTonalButton(
+                        onClick = onHide,
+                        enabled = !hidePending,
+                        modifier = Modifier
+                            .semantics { contentDescription = hideLabel },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = TablerIcons.CircleMinus,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (hidePending) "Checking effect…" else "Hide this game")
+                    }
                 }
             }
         }
@@ -522,7 +550,7 @@ private fun GameSummarySection(
 
 @Composable
 private fun DetailGroupLabel(label: String) {
-    HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 10.dp))
+    HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 6.dp))
     Text(label, style = MaterialTheme.typography.titleSmall,
         modifier = Modifier.padding(bottom = 4.dp))
 }
@@ -532,7 +560,7 @@ private fun DetailGroupLabel(label: String) {
 @Composable
 private fun GenreTiles(genres: List<com.example.backlogium.data.repo.GameGenre>) {
     if (genres.isEmpty()) return
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(2.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         genres.forEach { genre ->
             Surface(
@@ -612,20 +640,30 @@ private fun DesktopInstallationLine(installation: DesktopInstallationUi) {
  */
 @Composable
 private fun PlaytimeLine(summary: GameSummaryUi) {
-    Text(
-        text = if (summary.isFamilyShared) {
-            "${UiFormat.minutes(summary.headlineMinutes)} tracked + estimated"
-        } else {
-            "Steam lifetime: ${UiFormat.minutes(summary.headlineMinutes)}"
-        },
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    var splitExpanded by rememberSaveable { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = if (summary.isFamilyShared) {
+                "${UiFormat.minutes(summary.headlineMinutes)} tracked + estimated"
+            } else {
+                "Steam lifetime: ${UiFormat.minutes(summary.headlineMinutes)}"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (summary.showPlaytimeSplit) {
+            IconButton(onClick = { splitExpanded = !splitExpanded }) {
+                Icon(TablerIcons.InfoCircle, stringResource(
+                    if (splitExpanded) R.string.detail_hide_playtime else R.string.detail_show_playtime,
+                ))
+            }
+        }
+    }
     if (summary.isFamilyShared) Text(
         "${UiFormat.minutes(summary.trackedMinutes)} tracked · ${UiFormat.minutes(summary.manualMinutes)} manual estimate",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (summary.showPlaytimeSplit) {
+    if (summary.showPlaytimeSplit && splitExpanded) {
         Text(
             text = "${UiFormat.minutes(summary.trackedMinutes)} tracked · " +
                 "${UiFormat.minutes(summary.importedMinutes)} imported",
@@ -870,21 +908,6 @@ private fun LastPlayedLine(summary: GameSummaryUi) {
 }
 
 /**
- * The game's current Steam concurrent-player count, fetched by the screen's poller or a manual
- * refresh. Renders nothing while a fetch is in flight or if it fails — no zero, no dash, no spinner
- * — the same omit-rather-than-placeholder treatment [HltbLengths] gives an unresolved length.
- */
-@Composable
-private fun ActivePlayersLine(summary: GameSummaryUi) {
-    Text(
-        text = summary.activePlayers?.let { "${UiFormat.count(it)} playing now on Steam" }
-            ?: "Live player count unavailable.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-/**
  * The HowLongToBeat lengths that resolved. Each is omitted individually when unknown and the whole
  * block is gated on at least one being present, so nothing here ever renders as a zero or a dash.
  */
@@ -968,20 +991,23 @@ internal fun AchievementFilterControl(selected: AchievementFilter, onSelect: (Ac
 @OptIn(ExperimentalLayoutApi::class)
 private fun AchievementSortControl(
     selected: AchievementSort,
+    reversed: Boolean,
+    onReverse: () -> Unit,
     onSelect: (AchievementSort) -> Unit,
 ) {
+    val direction = when (selected) {
+        AchievementSort.DATE_ACHIEVED -> if (reversed) R.string.sort_oldest_first else R.string.sort_newest_first
+        AchievementSort.RARITY -> if (reversed) R.string.sort_common_first else R.string.sort_rarest_first
+    }
     FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = TablerIcons.ArrowsSort,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
+        val description = stringResource(direction)
+        IconButton(onClick = onReverse, modifier = Modifier.semantics { stateDescription = description }) {
+            Icon(TablerIcons.ArrowsSort, stringResource(R.string.reverse_sort), Modifier.size(20.dp))
+        }
         AchievementSort.entries.forEach { option ->
             FilterChip(
                 selected = option == selected,
@@ -1160,7 +1186,7 @@ internal fun rarityStandingHeadline(standing: RarityStanding.Result): String? {
     return if (standing.totalAchievements > 0 &&
         standing.unlockedAchievements == standing.totalAchievements
     ) {
-        "At most $formatted% of owners have completed the game"
+        "At most $formatted% completed"
     } else {
         "Top $formatted% or better"
     }

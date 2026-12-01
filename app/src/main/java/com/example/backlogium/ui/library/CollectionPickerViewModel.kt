@@ -59,7 +59,6 @@ class CollectionPickerViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 memberships.add(collectionId, appId, picker.steamId)
-                mutableState.update { it.copy(feedback = "${current.gameName} added to ${target.name}") }
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (_: Exception) {
                 mutableState.update { it.copy(feedback = "Could not add to collection. Refresh the picker and retry.", failed = true) }

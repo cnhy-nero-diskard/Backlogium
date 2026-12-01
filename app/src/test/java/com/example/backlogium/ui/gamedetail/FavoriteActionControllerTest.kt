@@ -26,7 +26,8 @@ class FavoriteActionControllerTest {
         gate.complete(Unit); runCurrent()
         assertTrue(controller.state.value.favorite!!.isFavorite)
         assertFalse(controller.state.value.pending)
-        assertEquals("Added to favorites", controller.state.value.feedback)
+        assertNull(controller.state.value.feedback)
+        assertEquals(1L, controller.state.value.commitCount)
     }
 
     @Test fun failedWritePreservesStateAndRetryUsesTheSameAccount() = runTest {
@@ -57,6 +58,6 @@ class FavoriteActionControllerTest {
         assertNull(controller.state.value.favorite)
         assertFalse(controller.state.value.pending)
         assertTrue(controller.state.value.failed)
-        assertEquals("Account changed. Reopen the game.", controller.state.value.feedback)
+        assertEquals(com.example.backlogium.R.string.favorite_account_changed, controller.state.value.feedback)
     }
 }

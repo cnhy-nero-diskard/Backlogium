@@ -93,8 +93,8 @@ class CollectionShortcutBehaviorTest {
             compose.waitUntil { picker.state.value.picker != null }
             if (density == GameListDensity.LIST) {
                 compose.onNodeWithTag("collection-target-$collectionId").performClick()
-                compose.waitUntil { picker.state.value.feedback != null }
-                compose.onNodeWithText("Portal added to Weekend").assertIsDisplayed()
+                compose.waitUntil { picker.state.value.picker?.targets?.any { it.id == collectionId && it.alreadyMember } == true }
+                compose.onNodeWithText("Weekend · Already in collection").assertIsDisplayed()
             }
             compose.onNodeWithTag("collection-target-$collectionId").assertIsNotEnabled()
             capture("picker-${density.name}")
@@ -148,11 +148,11 @@ class CollectionShortcutBehaviorTest {
             }
         }
         compose.waitUntil { controller.state.value.favorite != null }
-        compose.onNodeWithText("Add to favorites").performClick()
+        compose.onNodeWithContentDescription("Add to favorites").performClick()
         compose.waitUntil { controller.state.value.favorite?.isFavorite == true }
-        compose.onNodeWithText("Remove from favorites").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove from favorites").assertIsDisplayed()
         capture("favorite-large-font")
-        compose.onNodeWithText("Remove from favorites").performClick()
+        compose.onNodeWithContentDescription("Remove from favorites").performClick()
         compose.waitUntil { controller.state.value.favorite?.isFavorite == false && !controller.state.value.pending }
         runBlocking { assertFalse(db.gamePreferenceDao().getAll().single().isFavorite) }
     }

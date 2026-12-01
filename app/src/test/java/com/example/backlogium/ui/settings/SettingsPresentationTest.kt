@@ -122,7 +122,6 @@ class SettingsPresentationTest {
                 tone = ManualImportFeedbackTone.ERROR,
                 title = SettingsText(R.string.settings_shared_game_feedback_title_unavailable),
                 message = SettingsText(R.string.settings_shared_game_feedback_store_unavailable),
-                toastMessage = SettingsText(R.string.settings_shared_game_toast_not_added),
             ),
         )
 
@@ -141,7 +140,6 @@ class SettingsPresentationTest {
                     tone = ManualImportFeedbackTone.SUCCESS,
                     title = SettingsText(R.string.settings_shared_game_feedback_title_imported),
                     message = SettingsText(R.string.settings_shared_game_feedback_imported),
-                    toastMessage = SettingsText(R.string.settings_shared_game_toast_added),
                 ),
             ),
         ).single { it.group == SettingsGroup.GAMEPLAY }

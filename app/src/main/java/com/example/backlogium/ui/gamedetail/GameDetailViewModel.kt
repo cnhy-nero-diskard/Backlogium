@@ -195,6 +195,7 @@ data class GameDetailUiState(
     val rarityStanding: RarityStanding.Result? = null,
     val achievements: List<AchievementUi> = emptyList(),
     val sort: AchievementSort = AchievementSort.DATE_ACHIEVED,
+    val sortReversed: Boolean = false,
     val filter: AchievementFilter = AchievementFilter.ALL,
     val isRefreshingPlayerCount: Boolean = false,
     val achievementRefresh: AchievementRefreshActionState = AchievementRefreshActionState(),
@@ -343,6 +344,7 @@ class GameDetailViewModel @Inject constructor(
             hasAchievementRows = rows.isNotEmpty(),
             hasUnknownAchievementProgress = rows.any { !it.progressKnown },
             sort = lens.sort,
+            sortReversed = lens.reversed,
             filter = lens.filter,
             isRefreshingPlayerCount = isRefreshingPlayerCount,
             hidePreviewing = actions.first.first,
@@ -432,6 +434,8 @@ class GameDetailViewModel @Inject constructor(
             delay(ACTIVE_PLAYERS_POLL_INTERVAL_MS)
         }
     }
+
+    fun reverseSort() = visit.reverseSort()
 
     fun setSort(value: AchievementSort) {
         visit.setSort(value)
@@ -685,16 +689,14 @@ internal fun GameAchievement.toUi(config: RuleConfig): AchievementUi {
 }
 
 /** Mixed ordering: unknown keys last, then stable display-name and API-name ties. */
-internal fun AchievementSort.comparator(): Comparator<AchievementUi> {
-    return when (this) {
-        // Most recent first.
-        AchievementSort.DATE_ACHIEVED -> compareByDescending<AchievementUi> { it.unlockedAt ?: Long.MIN_VALUE }
-            .thenBy { it.displayName }
-            .thenBy { it.apiName }
-
-        // Rarest first — the *lowest* percent is the rarest.
-        AchievementSort.RARITY -> compareBy<AchievementUi> { it.unlockPercent ?: Double.MAX_VALUE }
-            .thenBy { it.displayName }
-            .thenBy { it.apiName }
+internal fun AchievementSort.comparator(reversed: Boolean = false): Comparator<AchievementUi> {
+    val byKey: Comparator<AchievementUi> = when (this) {
+        AchievementSort.DATE_ACHIEVED -> compareBy(nullsLast(if (reversed) naturalOrder<Long>() else reverseOrder())) {
+            it.unlockedAt
+        }
+        AchievementSort.RARITY -> compareBy(nullsLast(if (reversed) reverseOrder<Double>() else naturalOrder())) {
+            it.unlockPercent
+        }
     }
+    return byKey.thenBy { it.displayName }.thenBy { it.apiName }
 }
