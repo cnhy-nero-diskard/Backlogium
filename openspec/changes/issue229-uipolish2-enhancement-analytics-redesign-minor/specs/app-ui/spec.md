@@ -206,23 +206,23 @@ SHALL show at most five entries.
 - **THEN** the Analytics screen presents a not-configured state rather than empty charts
 
 ### Requirement: Analytics chart inspection is accessible without precise touch
-Every represented day SHALL be inspectable through explicit date navigation or the activity calendar and accessible semantics. The trend SHALL keep its highlighted bucket and exact date synchronized. Chart meaning SHALL also be available as text, including the selected bucket when grouped and the date, minutes, goal state, and per-game breakdown directly beneath the trend.
+Every represented day SHALL be inspectable through explicit date navigation or the activity calendar and accessible semantics. The trend SHALL derive its highlight from the inspected date. In a daily trend with active-days-only enabled, an inspected zero-minute date SHALL retain its selection and show a labeled, accessible selected-gap marker on the filtered axis. Chart meaning SHALL also be available as text, including the selected bucket when grouped and the date, minutes, goal state, and per-game breakdown directly beneath the trend.
 
 #### Scenario: Inspect next day
-- **WHEN** the player activates the next-day control and a later day exists in the current group or daily navigation
-- **THEN** that day becomes selected and its date, minutes, goal state, and game breakdown are updated and announced
+- **WHEN** the player activates the next-day control and a later represented date exists in the current group or daily navigation
+- **THEN** the next represented date, including a quiet date, becomes selected and its date, minutes, goal state, and game breakdown are updated and announced
 
 #### Scenario: Inspect previous day
-- **WHEN** the player activates the previous-day control and an earlier day exists in the current group or daily navigation
-- **THEN** that day becomes selected and its details are updated and announced
+- **WHEN** the player activates the previous-day control and an earlier represented date exists in the current group or daily navigation
+- **THEN** the preceding represented date, including a quiet date, becomes selected and its details are updated and announced
 
 #### Scenario: Selection reaches a boundary
 - **WHEN** the selected day is the first or last date reachable by that control
 - **THEN** the unavailable direction is disabled and its state is exposed to assistive technology
 
 #### Scenario: Direct chart touch remains available
-- **WHEN** a sighted touch user selects a chart position
-- **THEN** the nearest plotted day, week, or month is selected with the same detail and announcement behavior as explicit navigation
+- **WHEN** the player taps a plotted day, week, or month
+- **THEN** the tapped day, week, or month is selected with the same detail and announcement behavior as explicit navigation
 
 #### Scenario: Inspect an August bucket from another month
 - **WHEN** a selected year shows December day details and the player selects the August bucket by touch, keyboard, or an accessible control
@@ -230,7 +230,17 @@ Every represented day SHALL be inspectable through explicit date navigation or t
 
 #### Scenario: Calendar selects an exact date
 - **WHEN** the player opens the on-demand calendar and selects a represented date, including a quiet date
-- **THEN** the date, its enclosing plotted bucket, and the day details agree, and the calendar distinguishes active, quiet, and selected dates in text or accessible state
+- **THEN** the day details use that exact date and the calendar distinguishes active, quiet, and selected dates in text or accessible state
+- **AND** the trend highlights its day or aggregate bucket when plotted, or shows its selected-gap marker when the daily filter hides it
+
+#### Scenario: Day navigation traverses a gap
+- **WHEN** next or previous day navigation reaches a quiet date in a filtered daily trend
+- **THEN** the inspector selects that date, shows zero recorded time, and moves the selected-gap marker to it without highlighting a neighboring bar
+- **AND** the controls continue through adjacent represented dates, with boundary availability based on those dates
+
+#### Scenario: Toggling active days with a quiet date selected
+- **WHEN** the player turns active-days-only off or on while inspecting a quiet date
+- **THEN** the inspector retains the same date and details, and the selection moves between that date's zero-minute axis position and its selected-gap marker
 
 #### Scenario: Selected snapshot refreshes
 - **WHEN** figures for the same represented period update or the period is changed
