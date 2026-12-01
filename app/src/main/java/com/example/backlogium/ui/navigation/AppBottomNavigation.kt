@@ -18,6 +18,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,7 +57,14 @@ internal fun AppBottomNavigation(
 ) {
     val selected = topLevelDestination(currentRoute) ?: return
     BoxWithConstraints(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        val showLabels = maxWidth / Destination.entries.size >= 52.dp * LocalDensity.current.fontScale
+        val measurer = rememberTextMeasurer()
+        val labelStyle = MaterialTheme.typography.labelMedium
+        val longestLabelPx = remember(measurer, labelStyle) {
+            Destination.entries.maxOf { measurer.measure(it.label, style = labelStyle, softWrap = false).size.width }
+        }
+        // Material leaves 8 dp between neighboring items. Use the width left for each label.
+        val itemWidth = (maxWidth - 8.dp * (Destination.entries.size - 1)) / Destination.entries.size
+        val showLabels = with(LocalDensity.current) { longestLabelPx <= itemWidth.toPx() }
         NavigationBar(
             modifier = modifier.clip(CircleShape),
             windowInsets = WindowInsets(0),
@@ -68,7 +77,7 @@ internal fun AppBottomNavigation(
                     onClick = { onDestinationSelected(destination) },
                     icon = { Icon(destination.icon, contentDescription = if (showLabels) null else destination.label) },
                     label = if (showLabels) {
-                        { Text(destination.label, maxLines = 1) }
+                        { Text(destination.label, style = labelStyle, maxLines = 1, softWrap = false) }
                     } else null,
                 )
             }

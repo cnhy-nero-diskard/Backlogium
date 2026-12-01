@@ -3,6 +3,12 @@ package com.example.backlogium.ui.home
 import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import com.example.backlogium.ui.navigation.AppBottomNavigation
+import com.example.backlogium.ui.navigation.Destination
+import com.example.backlogium.ui.navigation.NavigationViewport
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalDensity
@@ -92,6 +98,45 @@ class HomeDailyActivityTest {
         rule.onNodeWithContentDescription("Estimated playtime — show explanation")
             .performScrollTo().performClick()
         rule.onNodeWithText("Exact session times are unavailable", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun enlargedNarrowShellKeepsEstimateAndGameActionsIndependentAsMembershipChanges() {
+        val fixture = state()
+        val activity = requireNotNull(fixture.dailyActivity)
+        val name = "Les aventures extraordinaires – Édition intégrale"
+        val estimate = CreditedAllocation("recovered", 1, date, 15, PlaytimeAllocationMethod.SINGLE_DAY_ESTIMATE,
+            "UTC", date, date, 15, false)
+        val game = DailyActivityGame(1, name, 15, true, allocations = listOf(estimate))
+        var games by mutableStateOf(emptyList<DailyActivityGame>())
+        var opened: Long? = null
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
+                BacklogiumTheme {
+                    Scaffold(Modifier.width(320.dp), bottomBar = { AppBottomNavigation(Destination.HOME.route, {}) }) { padding ->
+                        NavigationViewport(Destination.HOME.route, padding) {
+                            HomeContent(fixture.copy(dailyActivity = activity.copy(games = games)),
+                                HomeContentActions(onOpenDailyGame = { opened = it }))
+                        }
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Show today’s game breakdown").performScrollTo().performClick()
+        rule.onNodeWithText("Per-game allocation unavailable").performScrollTo().assertIsDisplayed()
+        rule.runOnIdle { games = listOf(game) }
+        rule.onNodeWithText("15 mins · 1 game").performScrollTo().assertIsDisplayed()
+        val button = rule.onNodeWithContentDescription("Estimated playtime — show explanation")
+        button.performScrollTo().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        rule.onNodeWithText("Got it").performClick()
+        assertEquals(null, opened)
+        rule.onNodeWithText(name).performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1L, opened)
+        rule.runOnIdle { games = listOf(game) + (2L..15L).map { DailyActivityGame(it, "Game $it", 1, true) } }
+        rule.onNodeWithText("29 mins · 15 games").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Game 15").performScrollTo().performClick()
+        assertEquals(15L, opened)
+        rule.onNodeWithContentDescription("Home").assertIsSelected()
     }
 
     private fun capture(dark: Boolean, fontScale: Float, name: String) {

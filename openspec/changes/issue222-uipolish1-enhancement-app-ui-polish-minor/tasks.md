@@ -32,5 +32,5 @@
 
 ## 6. Verify integrated presentation
 
-- [ ] 6.1 Review light and dark captures, narrow and standard layouts, 150% text and localized long names. Exercise accessibility focus, independent provenance controls, and touch targets in the full shell. Use the repository's GPU-verified emulator launcher and explicit device targeting.
-- [ ] 6.2 Re-record affected Roborazzi baselines alongside the UI changes and run verification. Run the targeted Compose and local presentation regressions for favorite, sort, overview, collection overflow, date finder, timeline bars, provenance, and shell navigation.
+- [x] 6.1 Review light and dark captures, narrow and standard layouts, 150% text and localized long names. Exercise accessibility focus, independent provenance controls, and touch targets in the full shell. Use the repository's GPU-verified emulator launcher and explicit device targeting.
+- [x] 6.2 Re-record affected Roborazzi baselines alongside the UI changes and run verification. Run the targeted Compose and local presentation regressions for favorite, sort, overview, collection overflow, date finder, timeline bars, provenance, and shell navigation.
