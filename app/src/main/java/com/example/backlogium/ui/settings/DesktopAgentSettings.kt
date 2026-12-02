@@ -182,6 +182,25 @@ internal class DesktopAgentSettingsViewModel @Inject constructor(
 internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hiltViewModel()) {
     val state by viewModel.desktop.collectAsStateWithLifecycle()
     val pairing by viewModel.pairingUi.collectAsStateWithLifecycle()
+    DesktopAgentSettingsContent(
+        state, pairing, viewModel::discover, viewModel::verify, viewModel::verify, viewModel::refresh,
+        viewModel::unpair, viewModel::cancelVerification, viewModel::pair,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+internal fun DesktopAgentSettingsContent(
+    state: com.example.backlogium.data.agent.DesktopAgentState,
+    pairing: DesktopPairingUi,
+    onDiscover: () -> Unit,
+    onVerifyCandidate: (DesktopCandidate) -> Unit,
+    onVerifyAddress: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onUnpair: () -> Unit,
+    onDismiss: () -> Unit,
+    onPair: (VerifiedDesktop, String) -> Unit,
+) {
     var manualAddress by rememberSaveable { mutableStateOf("") }
     var enteringAddress by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
@@ -191,7 +210,7 @@ internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hil
             if (desktop == null) {
                 Text(stringResource(R.string.desktop_pair_instructions), style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = viewModel::discover, enabled = !pairing.searching && !pairing.busy) {
+                    TextButton(onClick = onDiscover, enabled = !pairing.searching && !pairing.busy) {
                         Text(stringResource(
                             if (pairing.searching) R.string.desktop_searching else R.string.desktop_search,
                         ))
@@ -206,7 +225,7 @@ internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hil
                 val candidatesByName = pairing.candidates.groupingBy { it.name.ifBlank { fallbackName } }.eachCount()
                 pairing.candidates.forEach { candidate ->
                     val name = candidate.name.ifBlank { fallbackName }
-                    TextButton(onClick = { viewModel.verify(candidate) }, enabled = !pairing.busy) {
+                    TextButton(onClick = { onVerifyCandidate(candidate) }, enabled = !pairing.busy) {
                         Text(
                             if (candidatesByName.getValue(name) > 1) {
                                 stringResource(R.string.desktop_discovered_at_address, name, candidate.address.authority)
@@ -225,7 +244,7 @@ internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hil
                     val continueToPairing = {
                         if (canContinue) {
                             focus.clearFocus()
-                            viewModel.verify(manualAddress)
+                            onVerifyAddress(manualAddress)
                         }
                     }
                     val addressForm = remember { BringIntoViewRequester() }
@@ -277,10 +296,10 @@ internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hil
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
-                        onClick = viewModel::refresh,
+                        onClick = onRefresh,
                         enabled = !pairing.busy && state.connection != AgentConnection.CHECKING,
                     ) { Text(stringResource(R.string.desktop_refresh)) }
-                    TextButton(onClick = { viewModel.unpair() }, enabled = !pairing.busy) {
+                    TextButton(onClick = onUnpair, enabled = !pairing.busy) {
                         Text(stringResource(R.string.desktop_unpair))
                     }
                 }
@@ -293,8 +312,8 @@ internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hil
         }
     }
     pairing.verified?.let { verified ->
-        DesktopFingerprintDialog(verified, pairing, viewModel::cancelVerification) {
-            viewModel.pair(verified, it)
+        DesktopFingerprintDialog(verified, pairing, onDismiss) {
+            onPair(verified, it)
         }
     }
 }

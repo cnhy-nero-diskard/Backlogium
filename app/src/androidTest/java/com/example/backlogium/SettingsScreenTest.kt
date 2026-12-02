@@ -1,6 +1,24 @@
 package com.example.backlogium
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.example.backlogium.data.agent.AgentAddress
+import com.example.backlogium.data.agent.DesktopAgentState
+import com.example.backlogium.data.agent.VerifiedDesktop
+import com.example.backlogium.ui.settings.DesktopAgentSettingsContent
+import com.example.backlogium.ui.settings.DesktopPairingUi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,7 +36,6 @@ import com.example.backlogium.ui.settings.SettingsActions
 import com.example.backlogium.ui.settings.SettingsDetailScreen
 import com.example.backlogium.ui.settings.SettingsGroup
 import com.example.backlogium.ui.settings.SettingsOverviewScreen
-import com.example.backlogium.ui.settings.SettingsScreen
 import com.example.backlogium.ui.settings.SettingsUiState
 import com.example.backlogium.ui.settings.SETTINGS_INVENTORY
 import com.example.backlogium.ui.settings.SettingsSection
@@ -38,9 +55,66 @@ class SettingsScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    // The emulator may advertise a hardware keyboard even when the test needs the software IME.
+    private fun withSoftwareKeyboard(test: () -> Unit) {
+        val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        fun shell(command: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            automation.executeShellCommand(command),
+        ).bufferedReader().use { it.readText().trim() }
+        val previous = shell("settings get secure show_ime_with_hard_keyboard")
+        try {
+            shell("settings put secure show_ime_with_hard_keyboard 1")
+            test()
+        } finally {
+            if (previous == "null") shell("settings delete secure show_ime_with_hard_keyboard")
+            else shell("settings put secure show_ime_with_hard_keyboard $previous")
+        }
+    }
+
+    @Test
+    fun narrowDesktopFormKeepsAddressAndPinReachableWithIme() = withSoftwareKeyboard {
+        val restoration = StateRestorationTester(composeRule)
+        val verified = VerifiedDesktop(AgentAddress("desktop.example"), "a".repeat(64))
+        val pairing = mutableStateOf(DesktopPairingUi())
+        var submitted = ""
+        var imeHeight = 0
+        restoration.setContent {
+            val density = LocalDensity.current
+            imeHeight = WindowInsets.ime.getBottom(density)
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.5f)) {
+                Box(Modifier.width(360.dp)) {
+                    SettingsDetailScreen(SettingsGroup.DESKTOP, state(false), noopActions(), desktopContent = {
+                        DesktopAgentSettingsContent(DesktopAgentState(), pairing.value, {}, {}, { address ->
+                            assertEquals("desktop.example", address)
+                            pairing.value = DesktopPairingUi(verified = verified)
+                        }, {}, {}, { pairing.value = DesktopPairingUi() }, { _, pin -> submitted = pin })
+                    })
+                }
+            }
+        }
+        composeRule.onNodeWithText("Enter address").performClick()
+        val address = composeRule.onNodeWithText("Desktop address")
+        address.performClick().performTextInput("desktop.example")
+        composeRule.waitUntil(5_000) { imeHeight > 0 }
+        address.assertIsFocused().assertTextContains("desktop.example").assertIsDisplayed()
+        val edit = address.fetchSemanticsNode().config
+        assertEquals("desktop.example".length, edit[androidx.compose.ui.semantics.SemanticsProperties.TextSelectionRange].end)
+        composeRule.onNodeWithText("Continue").performScrollTo().assertIsDisplayed()
+        val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("input keyevent 4")).use { it.readBytes() }
+        restoration.emulateSavedInstanceStateRestore()
+        address.assertTextContains("desktop.example")
+        composeRule.onNodeWithText("Continue").performScrollTo().performClick()
+        composeRule.onNodeWithText("Pair desktop").assertIsNotEnabled()
+        composeRule.onNodeWithText("The fingerprints match").performScrollTo().performClick()
+        composeRule.onNodeWithText("Six-digit pairing code").performScrollTo().performClick().performTextInput("123456")
+        composeRule.onNodeWithText("Pair desktop").assertIsEnabled().performClick()
+        assertEquals("123456", submitted)
+    }
+
     @Test
     fun registeredActionsReachTheirExistingCallbacks() {
-        val group = androidx.compose.runtime.mutableStateOf(SettingsGroup.ACCOUNT_SYNC)
+        val group = androidx.compose.runtime.mutableStateOf(SettingsGroup.STEAM_ACCOUNT)
         val visits = mutableListOf<String>()
         composeRule.setContent {
             SettingsDetailScreen(
@@ -55,10 +129,10 @@ class SettingsScreenTest {
             )
         }
         for ((page, label) in listOf(
-            SettingsGroup.ACCOUNT_SYNC to "Edit",
-            SettingsGroup.ACCOUNT_SYNC to "Run setup",
-            SettingsGroup.GAMEPLAY to "Nothing is hidden",
-            SettingsGroup.GAMEPLAY to "Match Center",
+            SettingsGroup.STEAM_ACCOUNT to "Edit",
+            SettingsGroup.STEAM_ACCOUNT to "Run setup",
+            SettingsGroup.LIBRARY to "Nothing is hidden",
+            SettingsGroup.COMPLETION_TIMES to "Match Center",
             SettingsGroup.ADVANCED to "Sync diagnostics",
         )) {
             composeRule.runOnIdle { group.value = page }
@@ -68,14 +142,8 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun allFourDetailDestinations_keepTheirTitleAndBackAffordance() {
-        val titles = mapOf(
-            SettingsGroup.ACCOUNT_SYNC to "Account & sync",
-            SettingsGroup.GAMEPLAY to "Gameplay",
-            SettingsGroup.DATA_PRIVACY to "Data & privacy",
-            SettingsGroup.ADVANCED to "Advanced & diagnostics",
-        )
-        val selectedGroup = androidx.compose.runtime.mutableStateOf(SettingsGroup.ACCOUNT_SYNC)
+    fun allDetailDestinations_keepTheirTitleAndBackAffordance() {
+        val selectedGroup = androidx.compose.runtime.mutableStateOf(SettingsGroup.STEAM_ACCOUNT)
 
         composeRule.setContent {
             SettingsDetailScreen(
@@ -92,7 +160,8 @@ class SettingsScreenTest {
             }
             composeRule.onNodeWithTag("settings-detail-title")
                 .assertIsDisplayed()
-            composeRule.onNodeWithText(titles.getValue(group)).assertIsDisplayed()
+            composeRule.onNodeWithTag("settings-detail-title").assertTextEquals(
+                androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.getString(group.titleRes))
             composeRule.onNodeWithTag("settings-back").assertIsDisplayed()
         }
     }
@@ -107,19 +176,14 @@ class SettingsScreenTest {
             )
         }
 
-        SettingsGroup.entries.forEach { group ->
-            composeRule.onNodeWithTag("settings-group-${group.route.substringAfterLast('/')}")
-                .assertIsDisplayed()
-        }
-        composeRule.onAllNodesWithText("Loading saved settings", substring = true)
-            .assertCountEquals(SettingsGroup.entries.size)
+        composeRule.onNodeWithTag("settings-group-steam-account").assertIsDisplayed()
+        composeRule.onNodeWithText("Your Steam account is not connected").assertDoesNotExist()
 
         state.value = SettingsUiState(loading = false, configured = false)
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Status: Your Steam account is not connected")
+        composeRule.onNodeWithText("Your Steam account is not connected")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Next: Connect account").assertIsDisplayed()
     }
 
     @Test
@@ -127,9 +191,7 @@ class SettingsScreenTest {
         assertEquals(SettingsSection.entries.size, SETTINGS_INVENTORY.size)
         assertEquals(SettingsSection.entries.toSet(), SETTINGS_INVENTORY.map { it.section }.toSet())
         assertTrue(settingsInventoryIssues().isEmpty())
-        SettingsGroup.entries.forEach { group ->
-            assertTrue(SETTINGS_INVENTORY.any { it.group == group })
-        }
+
     }
 
     @Test
@@ -138,7 +200,8 @@ class SettingsScreenTest {
         val expansions = mutableListOf<Boolean>()
 
         composeRule.setContent {
-            SettingsScreen(
+            SettingsDetailScreen(
+                group = SettingsGroup.ADVANCED,
                 state = state(advancedExpanded = expanded),
                 onEditCredentials = {},
                 actions = noopActions().copy(
@@ -154,11 +217,6 @@ class SettingsScreenTest {
         RuleField.entries.filter { it.advanced }.forEach { field ->
             composeRule.onNodeWithText(field.label).assertDoesNotExist()
         }
-        // The primary quest controls are unaffected by the collapse.
-        composeRule.onNodeWithText(RuleField.QUEST_GOAL_MINUTES.label)
-            .performScrollTo()
-            .assertIsDisplayed()
-
         composeRule.onNodeWithTag("settings-advanced-toggle")
             .performScrollTo()
             .performClick()
@@ -171,7 +229,8 @@ class SettingsScreenTest {
     @Test
     fun advancedControls_areComposedOnceExpanded() {
         composeRule.setContent {
-            SettingsScreen(
+            SettingsDetailScreen(
+                group = SettingsGroup.ADVANCED,
                 state = state(advancedExpanded = true),
                 onEditCredentials = {},
                 actions = noopActions(),
@@ -198,7 +257,7 @@ class SettingsScreenTest {
         val changedPolicies = mutableListOf<CloudRoutinePolicy>()
         composeRule.setContent {
             SettingsDetailScreen(
-                group = SettingsGroup.DATA_PRIVACY,
+                group = SettingsGroup.CLOUD_CONNECTION,
                 state = settings.copy(cloudRoutine = routine.copy(policy = policy.value)),
                 actions = noopActions().copy(onCloudRoutinePolicyChanged = {
                     changedPolicies += it

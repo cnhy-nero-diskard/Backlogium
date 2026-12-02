@@ -410,7 +410,7 @@
     <string name="library_no_games_title">No games yet</string>
     <string name="library_no_games_message">Once a sync completes, your Steam library appears here. If it stays empty, your profile may be private.</string>
     <string name="library_steam_not_configured">Steam not configured</string>
-    <string name="library_steam_not_configured_message">Connect your Steam account from Settings to load your library.</string>
+    <string name="library_steam_not_configured_message">Open Steam account in Settings to load your library.</string>
     <string name="library_focus_section">Focus</string>
     <string name="library_your_games_section">Your games</string>
     <string name="library_tools">Library tools</string>
@@ -632,7 +632,7 @@
     <string name="history_load_older">Load older</string>
     <string name="history_all_loaded">All recorded history loaded</string>
     <string name="history_steam_not_configured">Steam not configured</string>
-    <string name="history_steam_not_configured_message">Connect your Steam account from Settings to track sessions.</string>
+    <string name="history_steam_not_configured_message">Open Steam account in Settings to track sessions.</string>
     <string name="history_empty_title">No history yet</string>
     <string name="history_empty_message">Play a game and, after the next sync, your sessions and daily stats will appear here.</string>
     <string name="history_day_summary">Total Gametime · %1$s</string>
@@ -676,7 +676,7 @@
     <string name="recovery_explanation_observations">Steam observation window from %1$s to %2$s.</string>
     <string name="recovery_explanation_zone">Attributed in the %1$s timezone.</string>
     <string name="analytics_steam_not_configured">Steam not configured</string>
-    <string name="analytics_steam_not_configured_message">Connect your Steam account from Settings to see your analytics.</string>
+    <string name="analytics_steam_not_configured_message">Open Steam account in Settings to see your analytics.</string>
     <string name="analytics_title">Analytics</string>
     <string name="analytics_subtitle">See how your play is building over time.</string>
     <string name="analytics_updating_window">Updating the selected window...</string>

@@ -1,0 +1,39 @@
+package com.example.backlogium.ui.settings
+
+import android.content.res.Configuration
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import java.util.Locale
+
+@RunWith(RobolectricTestRunner::class)
+class SettingsSearchTest {
+    private val resources = RuntimeEnvironment.getApplication().resources
+    private val configured = SettingsUiState(loading = false, configured = true, wishlistStoreCountry = "DE",
+        steamId = "private-account", apiKeyMasked = "private-key", cloudEndpoint = "private-reader",
+        cloudTokenMasked = "private-token")
+
+    @Test fun storefrontAndBuildGatedResultsUseOnlyAvailableRoutes() {
+        val result = searchSettings(resources, "country", configured, false).single()
+        assertEquals(SettingsSection.STOREFRONT, result.section)
+        assertEquals("settings/library?setting=STOREFRONT", result.group.target(result.section))
+        assertTrue(searchSettings(resources, "country", configured.copy(configured = false), false).isEmpty())
+        assertTrue(searchSettings(resources, "release notes", configured, false).isEmpty())
+        assertEquals(SettingsSection.UPDATES, searchSettings(resources, "release notes", configured, true).single().section)
+        assertTrue(searchSettings(resources, "cutoff", configured.copy(cloudEndpoint = ""), true).isEmpty())
+        assertTrue(searchSettings(resources, "xyznotasetting", configured, true).isEmpty())
+    }
+
+    @Test fun fallbackLocaleUsesPublicLabelsAndSynonyms() {
+        val context = RuntimeEnvironment.getApplication()
+        val config = Configuration(resources.configuration).apply { setLocale(Locale.GERMANY) }
+        val localized = context.createConfigurationContext(config).resources
+        assertEquals(searchSettings(resources, "REGION", configured, false),
+            searchSettings(localized, "region", configured, false))
+        for (value in listOf(configured.steamId, configured.apiKeyMasked, configured.cloudEndpoint, configured.cloudTokenMasked)) {
+            assertTrue(searchSettings(localized, value, configured, false).isEmpty())
+        }
+    }
+}

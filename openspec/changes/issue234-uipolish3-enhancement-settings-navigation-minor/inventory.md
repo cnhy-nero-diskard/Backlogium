@@ -25,3 +25,7 @@ The source routes below refer to the four-group layout at b9fae2b2. The Kotlin S
 ## Return paths
 
 Onboarding completion pops to its caller. Setup, hidden games, Match Center and diagnostics are registered shell destinations and system Back returns to their initiating detail. Update preview is a sheet over its caller. Starting manual sync and leaving its page keeps the graph-owned feedback collector alive. Rule editing and recomputation share the Settings graph's state across pages. Selecting Settings again returns to its overview. Leaving Settings for another tab clears its graph and restores the selected tab's saved state.
+
+## Visual comparisons
+
+Commit 7b282295 contains the original overview and four detail groups in light and dark at 320 and 412 dp. The original overview status captures at 412 dp are in `evidence/original-statuses`. Compare them with `app/src/test/snapshots/settings-states` for healthy, unconfigured, failed sync, active sync and update-available fixtures. The update fixture uses release eligibility. The redesigned detail pages are in `app/src/test/snapshots/settings-pages`.

@@ -60,6 +60,9 @@ import com.example.backlogium.ui.settings.SettingsGraphScreen
 import com.example.backlogium.ui.settings.SettingsGroup
 import com.example.backlogium.ui.settings.SettingsLoadingContent
 import com.example.backlogium.ui.settings.SettingsOverviewScreen
+import com.example.backlogium.ui.settings.SettingsSearchScreen
+import com.example.backlogium.ui.settings.SettingsUiState
+import com.example.backlogium.ui.settings.SettingsSection
 import com.example.backlogium.ui.settings.SettingsRoutes
 import com.example.backlogium.ui.settings.SettingsViewModel
 import com.example.backlogium.ui.settings.hidden.HiddenGamesScreen
@@ -283,68 +286,48 @@ internal fun BacklogiumAppRoot(
                     route = SettingsRoutes.GRAPH,
                 ) {
                     composable(SettingsRoutes.OVERVIEW) {
-                        if (settings == null) {
-                            SettingsLoadingContent()
-                        } else {
-                            SettingsOverviewScreen(
-                                state = settings.state,
-                                onOpenGroup = { group -> navController.navigate(group.route) },
-                            )
+                        SettingsOverviewScreen(
+                            state = settings?.state ?: SettingsUiState(),
+                            onOpenGroup = { group -> navController.navigate(group.route) },
+                            onSearch = { navController.navigate(SettingsRoutes.SEARCH) },
+                        )
+                    }
+                    composable(SettingsRoutes.SEARCH) {
+                        SettingsSearchScreen(settings?.state ?: SettingsUiState(), onBack = { navController.popBackStack() }) { group, section ->
+                            navController.navigate(group.target(section))
                         }
                     }
-                    composable(SettingsRoutes.ACCOUNT_SYNC) {
-                        if (settings == null) {
-                            SettingsLoadingContent()
-                        } else {
-                            SettingsDetailScreen(
-                                group = SettingsGroup.ACCOUNT_SYNC,
-                                desktopContent = { DesktopAgentSettings() },
-                                state = settings.state,
-                                actions = settings.actions,
-                                onBack = { navController.popBackStack() },
-                                onEditCredentials = { navController.navigate(ROUTE_ONBOARDING) },
-                                onOpenSetup = { navController.navigate(ROUTE_SETUP) },
-                                onOpenUpdate = { updateSheetVisible = true },
-                            )
+                    for (group in SettingsGroup.entries) {
+                        val routes = when (group) {
+                            SettingsGroup.STEAM_ACCOUNT -> listOf(group.route, SettingsRoutes.ACCOUNT_SYNC)
+                            SettingsGroup.PRIVACY -> listOf(group.route, SettingsRoutes.DATA_PRIVACY)
+                            else -> listOf(group.route)
                         }
-                    }
-                    composable(SettingsRoutes.GAMEPLAY) {
-                        if (settings == null) {
-                            SettingsLoadingContent()
-                        } else {
-                            SettingsDetailScreen(
-                                group = SettingsGroup.GAMEPLAY,
-                                state = settings.state,
-                                actions = settings.actions,
-                                onBack = { navController.popBackStack() },
-                                onOpenHiddenGames = { navController.navigate(ROUTE_HIDDEN_GAMES) },
-                                onOpenReview = { navController.navigate(hltbReviewRoute(null)) },
-                            )
-                        }
-                    }
-                    composable(SettingsRoutes.DATA_PRIVACY) {
-                        if (settings == null) {
-                            SettingsLoadingContent()
-                        } else {
-                            SettingsDetailScreen(
-                                group = SettingsGroup.DATA_PRIVACY,
-                                state = settings.state,
-                                actions = settings.actions,
-                                onBack = { navController.popBackStack() },
-                            )
-                        }
-                    }
-                    composable(SettingsRoutes.ADVANCED) {
-                        if (settings == null) {
-                            SettingsLoadingContent()
-                        } else {
-                            SettingsDetailScreen(
-                                group = SettingsGroup.ADVANCED,
-                                state = settings.state,
-                                actions = settings.actions,
-                                onBack = { navController.popBackStack() },
-                                onOpenDiagnostics = { navController.navigate(ROUTE_DIAGNOSTICS) },
-                            )
+                        for (route in routes) {
+                            composable("$route?setting={setting}", arguments = listOf(
+                                navArgument("setting") { type = NavType.StringType; nullable = true; defaultValue = null },
+                            )) { entry ->
+                                if (settings == null) {
+                                    SettingsLoadingContent()
+                                } else {
+                                    val section = SettingsSection.entries.find { it.name == entry.arguments?.getString("setting") }
+                                    SettingsDetailScreen(
+                                        group = group,
+                                        state = settings.state,
+                                        actions = settings.actions,
+                                        selected = section,
+                                        onOpen = { page, item -> navController.navigate(page.target(item)) },
+                                        desktopContent = { DesktopAgentSettings() },
+                                        onBack = { navController.popBackStack() },
+                                        onEditCredentials = { navController.navigate(ROUTE_ONBOARDING) },
+                                        onOpenSetup = { navController.navigate(ROUTE_SETUP) },
+                                        onOpenUpdate = { updateSheetVisible = true },
+                                        onOpenHiddenGames = { navController.navigate(ROUTE_HIDDEN_GAMES) },
+                                        onOpenReview = { navController.navigate(hltbReviewRoute(null)) },
+                                        onOpenDiagnostics = { navController.navigate(ROUTE_DIAGNOSTICS) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }

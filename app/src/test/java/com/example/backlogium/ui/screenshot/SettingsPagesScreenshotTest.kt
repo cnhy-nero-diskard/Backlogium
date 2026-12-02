@@ -40,12 +40,17 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         composeRule.mainClock.autoAdvance = true
         var group by mutableStateOf(SettingsGroup.entries.first())
         val theme = if (dark) "dark" else "light"
-        val state = SettingsUiState(loading = false, configured = true)
+        val state = SettingsUiState(loading = false, configured = true, steamId = "76561198000000000", apiKeyMasked = "••••1234", cloudEndpoint = "https://reader.example")
         val actions = noopActions()
         composeRule.setContent {
             BacklogiumTheme(darkTheme = dark) {
                 Surface(Modifier.fillMaxSize()) {
-                    key(group) { SettingsDetailScreen(group, state, actions) }
+                    key(group) {
+                        SettingsDetailScreen(group, state, actions, installedVersion = "2.0.0", desktopContent = {
+                            DesktopAgentSettingsContent(com.example.backlogium.data.agent.DesktopAgentState(),
+                                DesktopPairingUi(), {}, {}, {}, {}, {}, {}, { _, _ -> })
+                        })
+                    }
                 }
             }
         }

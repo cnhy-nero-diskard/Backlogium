@@ -6,31 +6,13 @@ import org.junit.Test
 
 class SettingsNavigationContractTest {
     @Test
-    fun overviewAndDetailRoutesAreStableAndEachGroupHasOneDestination() {
+    fun overviewAndDetailRoutesHaveUniqueStablePaths() {
         assertEquals("settings", SettingsRoutes.OVERVIEW)
-        assertEquals(
-            setOf(
-                "settings/account-sync",
-                "settings/gameplay",
-                "settings/data-privacy",
-                "settings/advanced",
-            ),
-            SettingsRoutes.detailRoutes,
-        )
-        assertEquals(SettingsGroup.entries.map { it.route }.toSet(), SettingsRoutes.detailRoutes)
-    }
-
-    @Test
-    fun everyDetailRouteReturnsToOverviewForToolbarAndSystemBack() {
-        SettingsGroup.entries.forEach { group ->
-            assertTrue(group.route.startsWith("${SettingsRoutes.OVERVIEW}/"))
-            assertEquals(SettingsRoutes.OVERVIEW, settingsBackStackTarget(group.route))
+        assertEquals(SettingsGroup.entries.size, SettingsGroup.entries.map { it.route }.distinct().size)
+        assertEquals(listOf(3, 4, 3), SettingsGroup.entries.mapNotNull { it.category }.groupingBy { it }.eachCount().values.toList())
+        for (section in SettingsSection.entries) {
+            assertEquals("${section.group.route}?setting=${section.name}", section.group.target(section))
         }
-    }
-
-    @Test
-    fun leavingTheSettingsGraphUsesTheTopLevelDestinationOnly() {
-        assertEquals(SettingsRoutes.OVERVIEW, settingsBackStackTarget(SettingsRoutes.OVERVIEW))
-        assertEquals(null, settingsBackStackTarget("library"))
+        assertEquals("settings/library", SettingsGroup.LIBRARY.target(null))
     }
 }

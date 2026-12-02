@@ -19,16 +19,16 @@ class SettingsLocalizationTest {
     @Test
     fun settingsCopyFallsBackToDefaultResourcesForUnsupportedLocales() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val english = context.getString(R.string.settings_group_account_sync_title)
+        val english = context.getString(R.string.settings_page_steam_account)
         val frenchConfiguration = Configuration(context.resources.configuration).apply {
             setLocales(LocaleList(Locale.FRANCE))
         }
 
         val french = context
             .createConfigurationContext(frenchConfiguration)
-            .getString(R.string.settings_group_account_sync_title)
+            .getString(R.string.settings_page_steam_account)
 
-        assertEquals("Account & sync", english)
+        assertEquals("Steam account", english)
         assertEquals(english, french)
     }
 

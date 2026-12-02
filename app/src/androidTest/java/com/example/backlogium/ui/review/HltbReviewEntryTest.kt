@@ -93,7 +93,7 @@ class HltbReviewEntryTest {
                 composable("home") {
                     Column {
                         Button(onClick = { controller.navigate("library") }) { Text("Open Library") }
-                        Button(onClick = { controller.navigate("settings/gameplay") }) { Text("Open Gameplay") }
+                        Button(onClick = { controller.navigate("settings/completion-times") }) { Text("Open Completion times") }
                     }
                 }
                 composable("library") {
@@ -111,9 +111,9 @@ class HltbReviewEntryTest {
                         ),
                     )
                 }
-                composable("settings/gameplay") {
+                composable("settings/completion-times") {
                     SettingsDetailScreen(
-                        SettingsGroup.GAMEPLAY, SettingsUiState(loading = false), noopSettingsActions(),
+                        SettingsGroup.COMPLETION_TIMES, SettingsUiState(loading = false), noopSettingsActions(),
                         onBack = { controller.popBackStack() },
                         onOpenReview = { controller.navigate("hltb_review") },
                     )
@@ -159,7 +159,8 @@ class HltbReviewEntryTest {
         scrollToGame(id)
         capture("${density.value.name}-library-action-$id")
         if (density.value == GameListDensity.LIST) {
-            compose.onNode(hasContentDescription("Manage focus") and hasAnyAncestor(hasText("Steam game $id"))).performClick()
+            compose.onNodeWithContentDescription("Actions for Steam game $id").performClick()
+            compose.onNodeWithText("Manage Focus and completion times").performClick()
         } else {
             compose.onNodeWithContentDescription("Completion times for Steam game $id").performClick()
         }
@@ -210,10 +211,10 @@ class HltbReviewEntryTest {
         }
     }
 
-    @Test fun gameplayShortcutOpensGeneralReviewWithAndWithoutAttention() {
+    @Test fun completionTimesShortcutOpensGeneralReviewWithAndWithoutAttention() {
         for (hasAttention in listOf(true, false)) {
             compose.runOnIdle { queue.value = if (hasAttention) initialQueue() else emptyList() }
-            compose.onNodeWithText("Open Gameplay").performClick()
+            compose.onNodeWithText("Open Completion times").performClick()
             compose.onNodeWithText("Match Center").assertIsDisplayed()
             capture("settings-gameplay-$hasAttention")
             compose.onNodeWithText("Match Center").assertIsDisplayed().performClick()

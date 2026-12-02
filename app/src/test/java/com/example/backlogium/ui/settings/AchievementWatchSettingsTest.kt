@@ -24,10 +24,10 @@ class AchievementWatchSettingsTest {
             AchievementWatchSettings(prefs, false) { prefs = it }
         } }
         compose.onNodeWithText("Requires Live monitor. Achievement browsing is always available.").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Achievement unlock alerts").performClick().assertIsOff()
-        compose.onNodeWithContentDescription("Watch active-game achievements").assertIsOn()
+        compose.onNodeWithText("Achievement unlock alerts").performClick().assertIsOff()
+        compose.onNodeWithText("Watch active-game achievements").assertIsOn()
         compose.onNodeWithText("30 seconds").performClick().assertIsSelected()
-        compose.onNodeWithContentDescription("Watch active-game achievements").performClick().assertIsOff()
+        compose.onNodeWithText("Watch active-game achievements").performClick().assertIsOff()
         compose.onRoot().captureRoboImage("achievement-watch/settings/dark-standard.png")
     }
 }
