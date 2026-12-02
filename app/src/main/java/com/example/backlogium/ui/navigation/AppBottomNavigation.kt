@@ -1,30 +1,40 @@
 package com.example.backlogium.ui.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 
 /** Exact destination routes keep pushed screens and graph routes outside the tab bar. */
@@ -35,7 +45,12 @@ internal val LocalNavigationClearance = compositionLocalOf { 0.dp }
 
 /** Scroll content owns the measured capsule clearance. Pushed destinations use ordinary insets. */
 @Composable
-internal fun NavigationViewport(route: String?, insets: PaddingValues, content: @Composable () -> Unit) {
+internal fun NavigationViewport(
+    route: String?,
+    insets: PaddingValues,
+    backdrop: NavigationBackdrop? = null,
+    content: @Composable () -> Unit,
+) {
     val direction = LocalLayoutDirection.current
     val isTab = topLevelDestination(route) != null
     val viewport = PaddingValues(
@@ -45,41 +60,77 @@ internal fun NavigationViewport(route: String?, insets: PaddingValues, content: 
         bottom = if (isTab) 0.dp else insets.calculateBottomPadding(),
     )
     CompositionLocalProvider(LocalNavigationClearance provides if (isTab) insets.calculateBottomPadding() else 0.dp) {
-        Box(Modifier.padding(viewport).consumeWindowInsets(insets)) { content() }
+        Box(
+            Modifier.padding(viewport).consumeWindowInsets(insets)
+                .captureNavigationBackdrop(backdrop.takeIf { isTab }),
+        ) { content() }
     }
 }
+
+private val CapsuleInset = 8.dp
+private val TabSpacing = 2.dp
+private val TabContentPadding = 4.dp
 
 @Composable
 internal fun AppBottomNavigation(
     currentRoute: String?,
     onDestinationSelected: (Destination) -> Unit,
     modifier: Modifier = Modifier,
+    backdrop: NavigationBackdrop? = null,
 ) {
     val selected = topLevelDestination(currentRoute) ?: return
     BoxWithConstraints(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        val colors = MaterialTheme.colorScheme
+        val labelStyles = listOf(MaterialTheme.typography.labelMedium, MaterialTheme.typography.labelSmall)
         val measurer = rememberTextMeasurer()
-        val labelStyle = MaterialTheme.typography.labelMedium
-        val longestLabelPx = remember(measurer, labelStyle) {
-            Destination.entries.maxOf { measurer.measure(it.label, style = labelStyle, softWrap = false).size.width }
+        val widestLabels = remember(measurer, labelStyles) {
+            labelStyles.associateWith { style ->
+                Destination.entries.maxOf { measurer.measure(it.label, style = style, softWrap = false).size.width }
+            }
         }
-        // Material leaves 8 dp between neighboring items. Use the width left for each label.
-        val itemWidth = (maxWidth - 8.dp * (Destination.entries.size - 1)) / Destination.entries.size
-        val showLabels = with(LocalDensity.current) { longestLabelPx <= itemWidth.toPx() }
-        NavigationBar(
-            modifier = modifier.clip(CircleShape),
-            windowInsets = WindowInsets(0),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
-            tonalElevation = 0.dp,
+        val tabWidth = (maxWidth - CapsuleInset * 2 - TabSpacing * (Destination.entries.size - 1)) /
+            Destination.entries.size
+        val labelWidthPx = with(LocalDensity.current) { (tabWidth - TabContentPadding * 2).toPx() }
+        val labelStyle = labelStyles.firstOrNull { widestLabels.getValue(it) <= labelWidthPx }
+        val selection = Brush.verticalGradient(
+            listOf(colors.primaryContainer.copy(alpha = 0.96f), colors.primaryContainer.copy(alpha = 0.72f)),
+        )
+        Row(
+            modifier = modifier.fillMaxWidth().navigationGlass(backdrop)
+                .padding(CapsuleInset)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(TabSpacing),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Destination.entries.forEach { destination ->
-                NavigationBarItem(
-                    selected = destination == selected,
-                    onClick = { onDestinationSelected(destination) },
-                    icon = { Icon(destination.icon, contentDescription = if (showLabels) null else destination.label) },
-                    label = if (showLabels) {
-                        { Text(destination.label, style = labelStyle, maxLines = 1, softWrap = false) }
-                    } else null,
-                )
+                val isSelected = destination == selected
+                val contentColor = if (isSelected) colors.onPrimaryContainer else colors.onSurface
+                val indicator = if (isSelected) {
+                    Modifier.background(selection, CircleShape)
+                        .border(1.dp, colors.primary.copy(alpha = 0.22f), CircleShape)
+                } else Modifier
+                Column(
+                    modifier = Modifier.weight(1f).heightIn(min = 54.dp)
+                        .clip(CircleShape).then(indicator)
+                        .selectable(
+                            selected = isSelected,
+                            onClick = { onDestinationSelected(destination) },
+                            role = Role.Tab,
+                        )
+                        .padding(TabContentPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(
+                        imageVector = destination.icon,
+                        contentDescription = if (labelStyle == null) destination.label else null,
+                        modifier = Modifier.size(22.dp),
+                        tint = contentColor,
+                    )
+                    if (labelStyle != null) {
+                        Text(destination.label, style = labelStyle, color = contentColor, maxLines = 1, softWrap = false)
+                    }
+                }
             }
         }
     }

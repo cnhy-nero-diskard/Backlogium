@@ -50,6 +50,7 @@ import com.example.backlogium.ui.navigation.NavigationViewport
 import com.example.backlogium.ui.navigation.AppBottomNavigation
 import com.example.backlogium.ui.navigation.navigateToSettingsTab
 import com.example.backlogium.ui.navigation.navigateToTopLevelDestination
+import com.example.backlogium.ui.navigation.rememberNavigationBackdrop
 import com.example.backlogium.ui.onboarding.OnboardingScreen
 import com.example.backlogium.ui.setup.SetupScreen
 import com.example.backlogium.ui.review.HltbReviewScreen
@@ -182,6 +183,7 @@ internal fun BacklogiumAppRoot(
     // dead on a fresh install, and no screen is a natural owner of an app-wide permission.
     NotificationPermissionRequest()
 
+    val navigationBackdrop = rememberNavigationBackdrop()
     Box(modifier = Modifier.fillMaxSize()) {
         ScreenBackdrop(accentColor = accentColor)
         Scaffold(
@@ -219,11 +221,12 @@ internal fun BacklogiumAppRoot(
                             navController.navigateToTopLevelDestination(destination.route)
                         }
                     },
+                    backdrop = navigationBackdrop,
                 )
             },
         ) { innerPadding ->
             SettingsGraphScreen(viewModel = settingsViewModel) { settings ->
-                NavigationViewport(currentDestination?.route, innerPadding) {
+                NavigationViewport(currentDestination?.route, innerPadding, navigationBackdrop) {
                     NavHost(
                         navController = navController,
                         startDestination = Destination.HOME.route,

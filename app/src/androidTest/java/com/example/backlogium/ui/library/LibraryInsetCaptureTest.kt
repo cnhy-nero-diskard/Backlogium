@@ -2,6 +2,7 @@ package com.example.backlogium.ui.library
 
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
@@ -16,10 +17,18 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
@@ -57,6 +66,7 @@ import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.ui.navigation.NavigationViewport
 import com.example.backlogium.ui.navigation.AppBottomNavigation
 import com.example.backlogium.ui.navigation.Destination
+import com.example.backlogium.ui.navigation.rememberNavigationBackdrop
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -72,15 +82,30 @@ class LibraryInsetCaptureTest {
 
     @Test fun onlyTheFiveTopLevelRoutesShowTheirSelectedTab() {
         val route = mutableStateOf<String?>(null)
+        val output = File(
+            InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
+            "library-insets",
+        ).apply { mkdirs() }
         composeRule.setContent {
             BacklogiumTheme {
-                AppBottomNavigation(route.value, {}, Modifier.testTag("app-bottom-bar"))
+                Box(Modifier.width(375.dp)) {
+                    AppBottomNavigation(route.value, {}, Modifier.testTag("app-bottom-bar"))
+                }
             }
         }
         Destination.entries.forEach { destination ->
             composeRule.runOnUiThread { route.value = destination.route }
-            composeRule.onNodeWithTag("app-bottom-bar").assertIsDisplayed()
-            composeRule.onNodeWithText(destination.label).assertIsSelected()
+            val barNode = composeRule.onNodeWithTag("app-bottom-bar").assertIsDisplayed()
+            val bar = barNode.getBoundsInRoot()
+            val tab = composeRule.onNodeWithText(destination.label).assertIsSelected()
+                .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).getBoundsInRoot()
+            assertTrue(destination.label, tab.left >= bar.left + 7.dp && tab.right <= bar.right - 7.dp)
+            assertTrue(destination.label, tab.top >= bar.top + 7.dp && tab.bottom <= bar.bottom - 7.dp)
+            if (destination == Destination.HOME || destination == Destination.SETTINGS) {
+                File(output, "capsule-${destination.route}.png").outputStream().use {
+                    barNode.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
         }
         listOf(
             null, "settings_graph", "onboarding", "setup", "hltb_review?appId={appId}",
@@ -92,6 +117,41 @@ class LibraryInsetCaptureTest {
             composeRule.runOnUiThread { route.value = pushedRoute }
             composeRule.onNodeWithTag("app-bottom-bar").assertDoesNotExist()
         }
+    }
+
+    @Test fun capsuleBlursAndUpdatesTheContentBehindIt() {
+        val reversed = mutableStateOf(false)
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = false) {
+                val backdrop = rememberNavigationBackdrop()
+                val route = Destination.HOME.route
+                Scaffold(bottomBar = {
+                    AppBottomNavigation(route, {}, Modifier.testTag("app-bottom-bar"), backdrop)
+                }) { insets ->
+                    NavigationViewport(route, insets, backdrop) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val left = if (reversed.value) Color.White else Color.Black
+                            val right = if (reversed.value) Color.Black else Color.White
+                            val half = size.width / 2f
+                            drawRect(left, size = Size(half, size.height))
+                            drawRect(right, topLeft = Offset(half, 0f), size = Size(half, size.height))
+                        }
+                    }
+                }
+            }
+        }
+        fun sample(): Triple<Float, Float, Float> {
+            val image = composeRule.onNodeWithTag("app-bottom-bar").captureToImage()
+            val pixels = image.toPixelMap()
+            val y = image.height / 8
+            return Triple(pixels[image.width / 3, y].red, pixels[image.width / 2, y].red,
+                pixels[image.width * 2 / 3, y].red)
+        }
+        val (dark, seam, light) = sample()
+        assertTrue("Backdrop seam should be softened across the capsule", seam > dark + 0.025f && seam < light - 0.025f)
+        composeRule.runOnIdle { reversed.value = true }
+        val (newLight, _, newDark) = sample()
+        assertTrue("Backdrop should follow content changes", newLight > dark + 0.06f && newDark < light - 0.06f)
     }
 
     @Test fun narrowOfflineTabsLeaveTheLastContentReachableAtLargeText() {
@@ -137,7 +197,7 @@ class LibraryInsetCaptureTest {
         )
         for ((destination, target) in targets) {
             val tabButton = composeRule.onNode(hasContentDescription(destination.label))
-            tabButton.performClick().assertIsSelected()
+            tabButton.performClick().assertIsSelected().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
             composeRule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100000f) }
             composeRule.waitForIdle()
             val item = composeRule.onAllNodes(target).onLast()
@@ -176,12 +236,14 @@ class LibraryInsetCaptureTest {
                     val entry by navController.currentBackStackEntryAsState()
                     val localDensity = LocalDensity.current
                     val navigationInsets = WindowInsets.navigationBars
+                    val backdrop = rememberNavigationBackdrop()
                     Scaffold(
                         bottomBar = {
                             AppBottomNavigation(
                                 entry?.destination?.route,
                                 { navController.navigate(it.route) },
                                 Modifier.testTag("app-bottom-bar"),
+                                backdrop,
                             )
                         },
                     ) { innerPadding ->
@@ -191,7 +253,7 @@ class LibraryInsetCaptureTest {
                             }
                             systemBottomPx = navigationInsets.getBottom(localDensity)
                         }
-                        NavigationViewport(entry?.destination?.route, innerPadding) {
+                        NavigationViewport(entry?.destination?.route, innerPadding, backdrop) {
                         NavHost(
                             navController,
                             startDestination = "library",
