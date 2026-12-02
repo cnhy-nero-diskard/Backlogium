@@ -124,6 +124,7 @@ class GameDetailBehaviorTest {
             compose.onNodeWithText("The hidden route").assertDoesNotExist()
             scroll("Locked").performClick()
             scroll("Current rarity").performClick()
+            compose.onNodeWithContentDescription("Reverse sort direction").performClick()
             scroll("The hidden route").assertIsDisplayed()
             compose.onNodeWithText("First steps").assertDoesNotExist()
             scroll("1/2 achievements", substring = true).assertIsDisplayed()
@@ -159,7 +160,7 @@ class GameDetailBehaviorTest {
         compose.waitUntil { artwork.state.value.preference != null && favorite.state.value.favorite != null }
         compose.waitUntil { requests.size >= 5 }
         compose.onNodeWithTag("game-detail-cover").assertHeightIsEqualTo(120.dp)
-        scroll("Add to favorites").performClick()
+        compose.onNodeWithContentDescription("Add to favorites").performScrollTo().performClick()
         compose.waitUntil { favorite.state.value.favorite?.isFavorite == true }
         availableUrl = SteamIconMapper.artworkUrl(10, GameArtworkVariant.WIDE_CAPSULE)
         scroll("Choose cover").performClick()
@@ -172,7 +173,7 @@ class GameDetailBehaviorTest {
         capture("cover-selected-large-font")
         scroll("Reset cover").performClick()
         compose.waitUntil { artwork.state.value.preference?.variant == null && !artwork.state.value.pending }
-        scroll("Remove from favorites").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove from favorites").performScrollTo().assertIsDisplayed()
         runBlocking { assertEquals(null, db.gamePreferenceDao().get(10)?.artworkVariant); assertTrue(db.gamePreferenceDao().get(10)!!.isFavorite) }
     }
 
@@ -271,6 +272,19 @@ class GameDetailBehaviorTest {
         }
     }
 
+    @Test fun zeroSteamPlayersAndImportedPlayRemainInspectableWithMissingArtwork() {
+        val count = mutableStateOf<Int?>(0)
+        compose.setContent { Frame(largeFont = true) {
+            GameDetailContent(GameDetailUiState(loading = false, gameName = "Long title – Édition intégrale",
+                summary = summary.copy(activePlayers = count.value)), 10)
+        } }
+        compose.onNodeWithContentDescription("0 playing now on Steam").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show tracked and imported playtime").performScrollTo().performClick()
+        scroll("1h tracked · 4h imported").assertIsDisplayed()
+        compose.runOnIdle { count.value = null }
+        compose.onNodeWithContentDescription("0 playing now on Steam").assertDoesNotExist()
+    }
+
     @Test fun sharedAndMissingDataExplainSourcesWithoutInventedValues() {
         val shared = mutableStateOf(true)
         compose.setContent { Frame {
@@ -318,9 +332,9 @@ class GameDetailBehaviorTest {
             Frame(largeFont = origin == "Collection") {
                 val detail: @Composable () -> Unit = {
                     GameDetailContent(GameDetailUiState(loading = false, gameName = "Portal", summary = summary,
-                        achievements = rows.visibleThrough(lens), sort = lens.sort, filter = lens.filter), 10,
+                        achievements = rows.visibleThrough(lens), sort = lens.sort, sortReversed = lens.reversed, filter = lens.filter), 10,
                         presentation = if (origin == "Collection") GameDetailPresentation.COLLECTION_OVERLAY else GameDetailPresentation.FULL_DESTINATION,
-                        actions = GameDetailActions(onSort = model.visit::setSort, onFilter = model.visit::setFilter))
+                        actions = GameDetailActions(onSort = model.visit::setSort, onReverseSort = model.visit::reverseSort, onFilter = model.visit::setFilter))
                 }
                 if (open && origin != "Collection") detail() else {
                     when (origin) {

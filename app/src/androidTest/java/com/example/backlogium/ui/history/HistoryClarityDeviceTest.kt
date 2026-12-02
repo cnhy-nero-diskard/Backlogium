@@ -50,6 +50,79 @@ class HistoryClarityDeviceTest {
             days = groupHistory(sessions, games, progress, emptyList(), ZoneId.of("UTC")), cloudReaderConfigured = true)
     }
 
+    @Test fun findingLoadedOlderAndEmptyLocalDatesPreservesTheTimeline() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+        val state = mutableStateOf(fixture(false).copy(accountId = "first", today = "2026-10-06",
+            windowStartDate = "2026-10-02", days = fixture(false).days.take(2)))
+        val reads = mutableListOf<Pair<String, LocalDate>>()
+        rule.setContent {
+            BacklogiumTheme {
+                HistoryContent(state.value, observeDate = { account, date ->
+                    reads.add(account to date)
+                    kotlinx.coroutines.flow.flowOf(state.value.days.first().copy(date = date.toString()))
+                })
+            }
+        }
+        fun find(day: Int) {
+            rule.onNode(hasScrollToIndexAction()).performScrollToKey("earlier-history-heading")
+            rule.onNodeWithText("Find date").performClick()
+            rule.onNode(hasText("October $day,", substring = true) and hasClickAction()).performClick()
+            rule.onNode(hasText("Find date") and hasAnyAncestor(isDialog())).performClick()
+        }
+        find(2)
+        rule.onNodeWithTag(historyDayTestTag("2026-10-02")).assert(hasStateDescription("Expanded"))
+        find(1)
+        rule.onNodeWithTag(historyDayTestTag("2026-10-01")).assertIsDisplayed()
+        rule.onNodeWithText("Back to History").performClick()
+        rule.onNodeWithTag(historyDayTestTag("2026-10-02")).assert(hasStateDescription("Expanded"))
+        find(4)
+        rule.onNodeWithText("No recorded activity on this date.").assertIsDisplayed()
+        rule.runOnIdle { state.value = state.value.copy(accountId = "replacement") }
+        rule.onNodeWithText("Back to History").assertDoesNotExist()
+        assertEquals(listOf("first" to LocalDate.of(2026, 10, 1)), reads)
+    }
+
+    @Test fun mismatchedDayHasSeparateDetailsAndProportionalGameBars() {
+        rule.setContent { BacklogiumTheme { HistoryContent(fixture(false)) } }
+        rule.onNodeWithText("Total Gametime · 1 hr 30 mins").assertIsDisplayed()
+        val share = rule.onNodeWithContentDescription("1 hr of 1 hr 30 mins recorded this day")
+            .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(2f / 3f, share.current, 0.001f)
+        rule.onNodeWithTag(historyDayTestTag(today.toString()))
+            .onChildren().filterToOne(hasText("Totals differ · View details")).performClick()
+        rule.onNodeWithText("Stored daily minutes: 110").assertExists()
+        rule.onNodeWithText("Close").performClick()
+    }
+
+    @Test fun cloudWindowCaptures() {
+        val state = mutableStateOf(fixture(false))
+        rule.setContent { BacklogiumTheme { Surface { CloudActivityContent(state.value) } } }
+        rule.waitForIdle()
+        screenshot("cloud-busy")
+        rule.runOnIdle { state.value = state.value.copy(days = emptyList()) }
+        rule.waitForIdle()
+        screenshot("cloud-empty")
+    }
+
+    @Test fun mixedAndCollapsedCaptures() {
+        val state = fixture(false)
+        val extra = HistoryAllocationUi("mixed", 1, today, 10, HistoryAllocationMethod.SINGLE_DAY_ESTIMATE,
+            HistoryAllocationWindow(today, today, "UTC", 10))
+        val day = state.days.first()
+        val game = day.games.first()
+        val updated = game.copy(allocations = listOf(extra), recordedMinutes = game.recordedMinutes + 10)
+        val games = listOf(updated) + day.games.drop(1)
+        val mixed = day.copy(games = games, estimatedMinutes = 10, activity = day.activity?.copy(
+            games = day.activity!!.games.map { if (it.appId == 1L) it.copy(minutes = it.minutes + 10) else it }))
+        rule.setContent { BacklogiumTheme { Surface { HistoryContent(state.copy(days = listOf(mixed) + state.days.drop(1))) } } }
+        rule.onNodeWithText("Primary Game").performClick()
+        rule.onNodeWithTag(historyAllocationTestTag("mixed")).performScrollTo().assertIsDisplayed()
+        screenshot("mixed")
+        rule.onNodeWithTag(historyDayTestTag(day.date)).performClick()
+        rule.onNodeWithTag(historyDayTestTag(day.date)).assert(hasStateDescription("Collapsed"))
+        screenshot("collapsed")
+    }
+
     @Test fun multiGameLight() = capture(false, 1f, false, "multi-light")
     @Test fun multiGameDarkLarge() = capture(true, 1.5f, false, "multi-dark-large")
     @Test fun sparseAndProgressOnlyLight() = capture(false, 1f, true, "sparse-light")
@@ -112,7 +185,41 @@ class HistoryClarityDeviceTest {
         }
     }
 
+    @Test fun longRecoverySheetNormal() = checkRecoverySheet(1f)
+    @Test fun longRecoverySheetLarge() = checkRecoverySheet(1.5f)
+
+    private fun checkRecoverySheet(font: Float) {
+        val entries = List(24) { index ->
+            HistoryAllocationUi(
+                placementId = "recovery-$index", appId = 1, date = today, minutes = index + 1,
+                method = HistoryAllocationMethod.entries[index % HistoryAllocationMethod.entries.size],
+                window = HistoryAllocationWindow(today.minusDays(1), today, "UTC", index + 1),
+            )
+        }
+        val days = groupHistory(
+            emptyList(), listOf(LibraryGame(1, "Primary Game", "", playtimeForever = 0)),
+            emptyList(), emptyList(), ZoneId.of("UTC"), allocations = entries,
+        )
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, font)) {
+                BacklogiumTheme {
+                    HistoryContent(HistoryUiState(loading = false, today = today.toString(), days = days))
+                }
+            }
+        }
+        rule.onNodeWithTag(TAG_HISTORY_DAY_ESTIMATE_HELP).performScrollTo().performClick()
+        rule.waitForIdle()
+        screenshot("recovery-$font")
+        rule.onNodeWithText("Got it").assertIsDisplayed()
+        rule.onAllNodesWithText("Attributed in the UTC timezone.").onLast().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Got it").performClick()
+        rule.onNodeWithText("Estimated playtime").assertDoesNotExist()
+    }
+
     private fun screenshot(name: String) {
+        rule.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(100, 2000)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val stage = InstrumentationRegistry.getArguments().getString("captureStage") ?: "revised"
         val file = File(instrumentation.targetContext.getExternalFilesDir(null), "history-$stage-$name.png")

@@ -15,6 +15,8 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -99,6 +101,7 @@ import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.gamification.QuestMode
 import com.example.backlogium.R
 import com.example.backlogium.data.local.PresenceMonitoringAvailability
@@ -110,6 +113,7 @@ import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.domain.ProgressEvent
 import com.example.backlogium.domain.SmartCollectionId
 import com.example.backlogium.ui.components.GameIcon
+import com.example.backlogium.ui.components.smartCollectionCaption
 import com.example.backlogium.ui.components.DerivedCollectionCard
 import com.example.backlogium.ui.components.RecencyBadge
 import com.example.backlogium.ui.components.accessibilityLabel
@@ -231,7 +235,8 @@ internal fun HomeContent(
 
     if (!state.configured || state.firstRunSetupActive) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(32.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(bottom = LocalNavigationClearance.current).padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -305,6 +310,7 @@ internal fun HomeContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
+            .padding(bottom = LocalNavigationClearance.current)
             .onGloballyPositioned { coordinates ->
                 val topLeft = coordinates.positionInRoot()
                 scrollViewport = Rect(
@@ -364,6 +370,7 @@ internal fun HomeContent(
 }
 
 /** Everything below the now-playing panel, at the screen's normal 16dp inset. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InnerHomeContent(
     state: HomeUiState,
@@ -617,41 +624,58 @@ private fun InnerHomeContent(
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = TablerIcons.Flame,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            // While today's quest is still unmet, "N days" would read as if
-                            // today already counts. "N-day streak" carries the same intact
-                            // count without that implication; once met, the plain "days"
-                            // phrasing applies exactly as it would for any other completed day.
-                            text = if (state.questMet) {
-                                pluralStringResource(
-                                    R.plurals.home_streak_days,
-                                    state.currentStreak,
-                                    UiFormat.count(state.currentStreak),
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.home_streak_pending,
-                                    UiFormat.count(state.currentStreak),
-                                )
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = TablerIcons.Flame,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                // While today's quest is still unmet, "N days" would read as if
+                                // today already counts. "N-day streak" carries the same intact
+                                // count without that implication; once met, the plain "days"
+                                // phrasing applies exactly as it would for any other completed day.
+                                text = if (state.questMet) {
+                                    pluralStringResource(
+                                        R.plurals.home_streak_days,
+                                        state.currentStreak,
+                                        UiFormat.count(state.currentStreak),
+                                    )
+                                } else {
+                                    stringResource(
+                                        R.string.home_streak_pending,
+                                        UiFormat.count(state.currentStreak),
+                                    )
+                                },
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.home_longest,
+                                    UiFormat.count(state.longestStreak),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            if (state.currentStreak > 0 && state.currentStreak == state.longestStreak) {
+                                Text(stringResource(R.string.home_personal_best), style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                     }
-                    Text(
-                        text = stringResource(
-                            R.string.home_longest,
-                            UiFormat.count(state.longestStreak),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
                 }
                 val pendingMilestone = state.pendingStreakMilestone
                 CelebrationAnimation(
@@ -709,6 +733,7 @@ internal fun HomeLoadingContent(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .padding(bottom = LocalNavigationClearance.current)
             .padding(horizontal = 16.dp, vertical = 24.dp)
             .testTag(HOME_LOADING_TAG),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1106,17 +1131,6 @@ private fun smartCollectionName(id: SmartCollectionId): String = when (id) {
     SmartCollectionId.COMPLETED -> stringResource(R.string.home_smart_completed)
 }
 
-@Composable
-private fun smartCollectionRule(id: SmartCollectionId): String = when (id) {
-    SmartCollectionId.FAVORITES -> stringResource(R.string.home_smart_rule_favorites)
-    SmartCollectionId.PLAYED_RECENTLY -> stringResource(R.string.home_smart_rule_played_recently)
-    SmartCollectionId.QUICK_WINS -> stringResource(R.string.home_smart_rule_quick_wins)
-    SmartCollectionId.NEVER_STARTED -> stringResource(R.string.home_smart_rule_never_started)
-    SmartCollectionId.ALMOST_DONE -> stringResource(R.string.home_smart_rule_almost_done)
-    SmartCollectionId.DROPPED -> stringResource(R.string.home_smart_rule_dropped)
-    SmartCollectionId.COMPLETED -> stringResource(R.string.home_smart_rule_completed)
-}
-
 /**
  * Home's derived collections: fixed membership, fixed order, no affordance to change either.
  *
@@ -1178,7 +1192,7 @@ private fun SmartCollectionCard(
     modifier: Modifier = Modifier,
 ) {
     DerivedCollectionCard(
-        name = smartCollectionName(card.id), rule = smartCollectionRule(card.id),
+        name = smartCollectionName(card.id), caption = smartCollectionCaption(card.id),
         memberCount = card.memberCount, artwork = card.artwork, onClick = onClick, modifier = modifier,
     )
 }

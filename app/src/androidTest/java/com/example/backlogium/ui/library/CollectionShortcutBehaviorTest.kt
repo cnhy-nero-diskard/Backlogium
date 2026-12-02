@@ -93,8 +93,8 @@ class CollectionShortcutBehaviorTest {
             compose.waitUntil { picker.state.value.picker != null }
             if (density == GameListDensity.LIST) {
                 compose.onNodeWithTag("collection-target-$collectionId").performClick()
-                compose.waitUntil { picker.state.value.feedback != null }
-                compose.onNodeWithText("Portal added to Weekend").assertIsDisplayed()
+                compose.waitUntil { picker.state.value.picker?.targets?.any { it.id == collectionId && it.alreadyMember } == true }
+                compose.onNodeWithText("Weekend · Already in collection").assertIsDisplayed()
             }
             compose.onNodeWithTag("collection-target-$collectionId").assertIsNotEnabled()
             capture("picker-${density.name}")
@@ -130,6 +130,27 @@ class CollectionShortcutBehaviorTest {
         assertEquals("Portal", library.value.query)
     }
 
+    @Test fun smartCardReadsItsCurrentCountAndOnlyOverlaysOverflow() {
+        var count by mutableIntStateOf(0)
+        var opened = -1
+        compose.setContent {
+            BacklogiumTheme {
+                DerivedCollectionCard("Favorites", "You marked these as favorites.", count, emptyList(), { opened = count })
+            }
+        }
+        for (size in listOf(0, 1, 3, 5, 1)) {
+            compose.runOnIdle { count = size }
+            val unit = if (size == 1) "game" else "games"
+            compose.onNodeWithContentDescription("Open Favorites Smart Collection, $size $unit")
+                .assertHasClickAction().performClick()
+            assertEquals(size, opened)
+            compose.onNodeWithContentDescription("Membership is set by the collection rule", useUnmergedTree = true)
+                .assertIsDisplayed()
+            val overflow = compose.onNodeWithText("+3", useUnmergedTree = true)
+            if (size == 5) overflow.assertIsDisplayed() else overflow.assertDoesNotExist()
+        }
+    }
+
     @Test fun heartCommitsOfflineAndWorksAtLargeFontScale() {
         val preferences = GamePreferenceRepository(db, identity)
         val controller = FavoriteActionController(scope, preferences::favorite, preferences::setFavorite)
@@ -148,11 +169,11 @@ class CollectionShortcutBehaviorTest {
             }
         }
         compose.waitUntil { controller.state.value.favorite != null }
-        compose.onNodeWithText("Add to favorites").performClick()
+        compose.onNodeWithContentDescription("Add to favorites").performClick()
         compose.waitUntil { controller.state.value.favorite?.isFavorite == true }
-        compose.onNodeWithText("Remove from favorites").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove from favorites").assertIsDisplayed()
         capture("favorite-large-font")
-        compose.onNodeWithText("Remove from favorites").performClick()
+        compose.onNodeWithContentDescription("Remove from favorites").performClick()
         compose.waitUntil { controller.state.value.favorite?.isFavorite == false && !controller.state.value.pending }
         runBlocking { assertFalse(db.gamePreferenceDao().getAll().single().isFavorite) }
     }

@@ -108,6 +108,7 @@ data class CreditedAllocation(
     val windowEndDate: LocalDate?,
     val windowTotalMinutes: Int,
     val goalAtCredit: Boolean?,
+    val contributionId: String = placementId,
 )
 
 /** Honest recovery-availability vocabulary disclosed alongside dated rows (tasks 7.4). */

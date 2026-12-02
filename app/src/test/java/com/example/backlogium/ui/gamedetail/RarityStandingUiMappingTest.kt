@@ -61,7 +61,7 @@ class RarityStandingUiMappingTest {
         )
         assertNull(rarityStandingHeadline(RarityStanding.Result(40, 30, 20.0, 50.0)))
         assertEquals(
-            "At most 0.1% of owners have completed the game",
+            "At most 0.1% completed",
             rarityStandingHeadline(RarityStanding.Result(3, 3, 0.2, 0.0)),
         )
     }

@@ -7,51 +7,13 @@ import com.example.backlogium.data.repo.PlayerDataProbe
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class ManualSharedGameToastTest {
-    @Test
-    fun importedGameShowsAddedToast() {
-        val feedback = manualImportFeedback(
-            ManualSharedGameImportResult.Imported(
-                620,
-                "Portal 2",
-                false,
-                PlayerDataProbe.NoData,
-            ),
-        )
-
-        assertEquals(R.string.settings_shared_game_toast_added, manualImportToast(feedback).resId)
-    }
-
-    @Test
-    fun alreadyTrackedGameShowsAlreadyTrackedToast() {
-        val feedback = manualImportFeedback(
-            ManualSharedGameImportResult.Imported(
-                620,
-                "Portal 2",
-                true,
-                PlayerDataProbe.NoData,
-            ),
-        )
-
-        assertEquals(R.string.settings_shared_game_toast_already_tracked, manualImportToast(feedback).resId)
-    }
-
-    @Test
-    fun rejectedGameShowsNotAddedToast() {
-        val feedback = manualImportFeedback(
-            ManualSharedGameImportResult.NotAGame(620),
-        )
-
-        assertEquals(R.string.settings_shared_game_toast_not_added, manualImportToast(feedback).resId)
-    }
-
+class ManualSharedGameFeedbackTest {
     @Test
     fun invalidInputShowsCheckTheLinkFeedback() {
         val feedback = manualImportFeedback(ManualSharedGameImportResult.InvalidInput)
 
         assertEquals(ManualImportFeedbackTone.ERROR, feedback.tone)
         assertEquals(R.string.settings_shared_game_feedback_title_invalid_input, feedback.title.resId)
-        assertEquals(R.string.settings_shared_game_toast_not_added, manualImportToast(feedback).resId)
     }
 
     @Test
@@ -62,7 +24,6 @@ class ManualSharedGameToastTest {
         assertEquals(R.string.settings_shared_game_feedback_title_owned, feedback.title.resId)
         assertEquals(R.string.settings_shared_game_feedback_owned, feedback.message.resId)
         assertEquals(listOf("Team Fortress 2"), feedback.message.args)
-        assertEquals(R.string.settings_shared_game_toast_not_added, manualImportToast(feedback).resId)
     }
 
     @Test
@@ -71,7 +32,6 @@ class ManualSharedGameToastTest {
 
         assertEquals(ManualImportFeedbackTone.ERROR, feedback.tone)
         assertEquals(R.string.settings_shared_game_feedback_title_excluded, feedback.title.resId)
-        assertEquals(R.string.settings_shared_game_toast_not_added, manualImportToast(feedback).resId)
     }
 
     @Test
@@ -82,7 +42,6 @@ class ManualSharedGameToastTest {
 
         assertEquals(ManualImportFeedbackTone.ERROR, feedback.tone)
         assertEquals(R.string.settings_shared_game_feedback_owned_unavailable, feedback.message.resId)
-        assertEquals(R.string.settings_shared_game_toast_not_added, manualImportToast(feedback).resId)
     }
 
     @Test
@@ -93,7 +52,6 @@ class ManualSharedGameToastTest {
 
         assertEquals(ManualImportFeedbackTone.ERROR, feedback.tone)
         assertEquals(R.string.settings_shared_game_feedback_store_unavailable, feedback.message.resId)
-        assertEquals(R.string.settings_shared_game_toast_not_added, manualImportToast(feedback).resId)
     }
 
     @Test
@@ -112,7 +70,6 @@ class ManualSharedGameToastTest {
         val probe = feedback.message.args[1] as SettingsText
         assertEquals(R.plurals.settings_shared_game_feedback_achievements_returned, probe.resId)
         assertEquals(listOf(12, 4), probe.args)
-        assertEquals(R.string.settings_shared_game_toast_added, manualImportToast(feedback).resId)
     }
 
     @Test
@@ -128,7 +85,6 @@ class ManualSharedGameToastTest {
 
         val probe = feedback.message.args[1] as SettingsText
         assertEquals(R.string.settings_shared_game_feedback_no_achievements, probe.resId)
-        assertEquals(R.string.settings_shared_game_toast_added, manualImportToast(feedback).resId)
     }
 
     @Test
@@ -139,6 +95,5 @@ class ManualSharedGameToastTest {
 
         val probe = feedback.message.args[1] as SettingsText
         assertEquals(R.string.settings_shared_game_feedback_achievement_check_unavailable, probe.resId)
-        assertEquals(R.string.settings_shared_game_toast_already_tracked, manualImportToast(feedback).resId)
     }
 }

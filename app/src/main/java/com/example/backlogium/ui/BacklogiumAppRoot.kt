@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import com.example.backlogium.ui.components.OfflineStatus
 import com.example.backlogium.data.network.ConnectivityStatus
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -48,9 +46,11 @@ import com.example.backlogium.ui.library.LibraryScreen
 import com.example.backlogium.ui.library.LibraryVisitEffects
 import com.example.backlogium.ui.library.LibraryVisitViewModel
 import com.example.backlogium.ui.navigation.Destination
+import com.example.backlogium.ui.navigation.NavigationViewport
 import com.example.backlogium.ui.navigation.AppBottomNavigation
 import com.example.backlogium.ui.navigation.navigateToSettingsTab
 import com.example.backlogium.ui.navigation.navigateToTopLevelDestination
+import com.example.backlogium.ui.navigation.rememberNavigationBackdrop
 import com.example.backlogium.ui.onboarding.OnboardingScreen
 import com.example.backlogium.ui.setup.SetupScreen
 import com.example.backlogium.ui.review.HltbReviewScreen
@@ -183,6 +183,7 @@ internal fun BacklogiumAppRoot(
     // dead on a fresh install, and no screen is a natural owner of an app-wide permission.
     NotificationPermissionRequest()
 
+    val navigationBackdrop = rememberNavigationBackdrop()
     Box(modifier = Modifier.fillMaxSize()) {
         ScreenBackdrop(accentColor = accentColor)
         Scaffold(
@@ -220,15 +221,17 @@ internal fun BacklogiumAppRoot(
                             navController.navigateToTopLevelDestination(destination.route)
                         }
                     },
+                    backdrop = navigationBackdrop,
                 )
             },
         ) { innerPadding ->
             SettingsGraphScreen(viewModel = settingsViewModel) { settings ->
-                NavHost(
-                    navController = navController,
-                    startDestination = Destination.HOME.route,
-                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
-                ) {
+                NavigationViewport(currentDestination?.route, innerPadding, navigationBackdrop) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = Destination.HOME.route,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
                 composable(Destination.HOME.route) {
                     HomeRoute(
                         onOpenOnboarding = {
@@ -447,7 +450,8 @@ internal fun BacklogiumAppRoot(
                         },
                     )
                 }
-            }
+                    }
+                }
             }
         }
         if (!BuildConfig.DEBUG && updateSheetVisible && updateState.available != null) {

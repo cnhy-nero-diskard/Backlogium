@@ -133,58 +133,47 @@ data class HistoryAllocationUi(
     val window: HistoryAllocationWindow = HistoryAllocationWindow(date, date, null, minutes),
     /** Focus eligibility at credit time; null remains unknown rather than using today's Focus set. */
     val goalAtCredit: Boolean? = null,
+    val contributionId: String = placementId,
 ) {
     init {
         require(minutes > 0) { "allocation leaves only carry positive shares" }
     }
 }
 
-/** One window's share of a day's (or game's) estimated minutes, for aggregate `!` copy. */
-data class HistoryEstimatedShare(
+/** Only multi-day slices of the same recovery can span credited dates in one explanation. */
+private data class RecoveryGroup(
+    val contributionId: String,
     val window: HistoryAllocationWindow,
     val method: HistoryAllocationMethod,
-    val shareMinutes: Int,
+    val creditedDate: LocalDate?,
 )
 
-/**
- * Group unknown-time allocations by their frozen recovery window, summing each window's share on
- * the surface being explained. Deterministic order: earliest window first, then method, then id.
- */
-fun estimatedShares(allocations: List<HistoryAllocationUi>): List<HistoryEstimatedShare> {
-    if (allocations.isEmpty()) return emptyList()
-    val grouped = LinkedHashMap<String, HistoryEstimatedShare>()
-    for (allocation in allocations.sortedWith(
+fun recoveryShares(allocations: List<HistoryAllocationUi>): List<RecoveryWindowShare> =
+    allocations.sortedWith(
         compareBy<HistoryAllocationUi> { it.window.windowStartDate }
             .thenBy { it.date }
             .thenBy { it.window.zone.orEmpty() }
             .thenBy { it.placementId },
-    )) {
-        val window = allocation.window
-        val key = "${window.windowStartDate}|${window.windowEndDate}|${window.zone}|${window.totalMinutes}"
-        val existing = grouped[key]
-        grouped[key] = if (existing == null) {
-            HistoryEstimatedShare(window = window, method = allocation.method, shareMinutes = allocation.minutes)
-        } else {
-            existing.copy(shareMinutes = existing.shareMinutes + allocation.minutes)
-        }
-    }
-    return grouped.values.toList()
-}
-
-/** The component-facing `!` facts for a set of allocations, sharing one window → one paragraph. */
-fun recoveryShares(allocations: List<HistoryAllocationUi>): List<RecoveryWindowShare> =
-    estimatedShares(allocations).map { share ->
+    ).groupBy { allocation ->
+        RecoveryGroup(
+            allocation.contributionId,
+            allocation.window,
+            allocation.method,
+            allocation.date.takeUnless { allocation.method == HistoryAllocationMethod.MULTI_DAY_ESTIMATE },
+        )
+    }.map { (share, slices) ->
         RecoveryWindowShare(
             kind = when (share.method) {
                 HistoryAllocationMethod.SINGLE_DAY_ESTIMATE -> RecoveryExplanationKind.SINGLE_DAY_ESTIMATE
                 HistoryAllocationMethod.MULTI_DAY_ESTIMATE -> RecoveryExplanationKind.MULTI_DAY_ESTIMATE
                 HistoryAllocationMethod.KNOWN_TARGETED_DATE -> RecoveryExplanationKind.KNOWN_TARGETED_DATE
             },
+            creditedDate = share.creditedDate,
             windowStart = share.window.windowStartDate,
             windowEnd = share.window.windowEndDate,
             zone = share.window.zone,
             windowTotalMinutes = share.window.totalMinutes,
-            shareMinutes = share.shareMinutes,
+            shareMinutes = slices.sumOf { it.minutes },
         )
     }
 

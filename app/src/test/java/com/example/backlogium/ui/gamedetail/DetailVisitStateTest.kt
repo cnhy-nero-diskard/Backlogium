@@ -12,10 +12,11 @@ class DetailVisitStateTest {
         val visit = DetailVisitState(saved)
         visit.open("first")
         visit.setSort(AchievementSort.RARITY)
+        visit.reverseSort()
         visit.setFilter(AchievementFilter.LOCKED)
         val recreated = DetailVisitState(SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) }))
         recreated.open("first")
-        assertEquals(AchievementLens(AchievementSort.RARITY, AchievementFilter.LOCKED), recreated.lens.value)
+        assertEquals(AchievementLens(AchievementSort.RARITY, AchievementFilter.LOCKED, reversed = true), recreated.lens.value)
         recreated.open("second")
         assertEquals(AchievementLens(), recreated.lens.value)
     }
@@ -35,6 +36,24 @@ class DetailVisitStateTest {
             achievements = emptyList(), filter = AchievementFilter.LOCKED)
         assertTrue(complete.allUnlocked)
     }
+    @Test fun reversingChangesOnlyKnownValuesAndChangingKeyRestoresDefault() {
+        val first = GameAchievement("a", "Tie", null, true, null, 10.0).toUi(RuleConfig()).copy(unlockedAt = 1)
+        val rows = listOf(first.copy(apiName = "unknown", unlockPercent = null, unlockedAt = null),
+            first.copy(apiName = "b"), first.copy(apiName = "later", unlockPercent = 20.0, unlockedAt = 2), first)
+        val visit = DetailVisitState(SavedStateHandle())
+        fun order() = rows.visibleThrough(visit.lens.value).map { it.apiName }
+        val asc = listOf("a", "b", "later", "unknown")
+        val desc = listOf("later", "a", "b", "unknown")
+        assertEquals(desc, order())
+        visit.reverseSort()
+        assertEquals(asc, order())
+        visit.setSort(AchievementSort.RARITY)
+        assertFalse(visit.lens.value.reversed)
+        assertEquals(asc, order())
+        visit.reverseSort()
+        assertEquals(desc, order())
+    }
+
     @Test fun catalogueOnlyObjectiveAppearsOnlyInAll() {
         val objective = GameAchievement("objective", "Objective", null, false, null, 1.0, progressKnown = false)
             .toUi(RuleConfig())

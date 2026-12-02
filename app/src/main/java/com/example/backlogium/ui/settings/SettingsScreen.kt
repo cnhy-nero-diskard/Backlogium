@@ -455,6 +455,7 @@ internal fun GameplaySettingsContent(
         SectionHeader(stringResource(R.string.settings_section_removed_shared_games))
         RemovedSharedGamesCard(
             removed = state.removedSharedGames,
+            statuses = state.sharedRestoreStatus,
             onRestore = actions.onRestoreSharedGame,
         )
     }
@@ -1839,6 +1840,7 @@ private fun LiveMonitorCard(
 @Composable
 private fun RemovedSharedGamesCard(
     removed: List<RemovedSharedGame>,
+    statuses: Map<Long, SharedRestoreStatus>,
     onRestore: (Long) -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -1858,9 +1860,13 @@ private fun RemovedSharedGamesCard(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { onRestore(game.appId) }) {
-                        Text(stringResource(R.string.settings_track_again))
+                    TextButton(onClick = { onRestore(game.appId) }, enabled = statuses[game.appId] != SharedRestoreStatus.PENDING) {
+                        Text(stringResource(if (statuses[game.appId] == SharedRestoreStatus.PENDING)
+                            R.string.settings_restoring_game else R.string.settings_track_again))
                     }
+                }
+                if (statuses[game.appId] == SharedRestoreStatus.FAILED) {
+                    Text(stringResource(R.string.settings_shared_game_toast_restore_failed), color = MaterialTheme.colorScheme.error)
                 }
             }
         }

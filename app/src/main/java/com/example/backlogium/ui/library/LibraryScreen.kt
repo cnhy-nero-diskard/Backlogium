@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.data.hltb.HltbCandidate
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.data.repo.HltbMatchState
@@ -432,12 +433,16 @@ internal fun LibraryContent(
         return
     }
 
+    val listPadding = PaddingValues(
+        start = 16.dp, end = 16.dp, top = 16.dp,
+        bottom = 16.dp + LocalNavigationClearance.current,
+    )
     if (state.libraryEmpty && state.readyToPlayConfirmedAt == null) {
         Column(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = listPadding,
             ) {
                 item(key = "library-controls") {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -492,7 +497,7 @@ internal fun LibraryContent(
             state = listState,
             // Spacing scrolls with the content; the viewport itself reaches the shell's bar.
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = listPadding,
         ) {
             item(key = "library-controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

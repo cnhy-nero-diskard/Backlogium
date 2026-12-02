@@ -1,8 +1,13 @@
 package com.example.backlogium.ui.history
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,8 +22,11 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -32,9 +40,14 @@ import com.example.backlogium.data.repo.CloudReadSummaryOutcome
 import com.example.backlogium.data.repo.ContributionState
 import com.example.backlogium.data.repo.SessionCloudContribution
 import com.example.backlogium.ui.theme.BacklogiumTheme
+import com.example.backlogium.ui.navigation.AppBottomNavigation
+import com.example.backlogium.ui.navigation.Destination
+import com.example.backlogium.ui.navigation.NavigationViewport
+import com.example.backlogium.ui.navigation.rememberNavigationBackdrop
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,7 +71,7 @@ class HistoryScreenTest {
 
         composeRule.onNodeWithText("Today").assertIsDisplayed()
         composeRule.onNodeWithText("Quest met").assertIsDisplayed()
-        composeRule.onNodeWithText("Earlier history").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Previous days").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag(TAG_HISTORY_MEASUREMENT_HELP).performClick()
         composeRule.onNodeWithText("How tracked sessions are measured").assertIsDisplayed()
@@ -270,6 +283,8 @@ class HistoryScreenTest {
         val accessibleItem = composeRule.onNodeWithText("Accessible target")
         accessibleItem.performScrollTo().assertIsDisplayed()
         accessibleItem.assert(hasClickAction())
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToKey("cloud-reader-status")
+        composeRule.onNodeWithText("Reader status").performClick()
         composeRule.onNodeWithText("The latest observation is over a day old.")
             .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(
@@ -314,8 +329,8 @@ class HistoryScreenTest {
         composeRule.waitForIdle()
         gameNode.assert(hasStateDescription("Expanded"))
         val playtimeNodes = composeRule.onAllNodesWithText("Recorded: 45 mins", substring = true)
-        playtimeNodes.assertCountEquals(2)
-        playtimeNodes[1].performScrollTo().assertIsDisplayed()
+        playtimeNodes.assertCountEquals(1)
+        playtimeNodes[0].performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -380,6 +395,7 @@ class HistoryScreenTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(historySessionTestTag(targetSession.id)).assertIsDisplayed()
+            .assert(hasStateDescription("Selected session"))
 
         composeRule.runOnIdle {
             reveal.value = HistoryReveal(targetDate, 991L, targetSession.id + 1)
@@ -388,6 +404,105 @@ class HistoryScreenTest {
         composeRule.onNodeWithText(
             "That cloud-assisted session is no longer in the loaded History window.",
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun shellRevealKeepsSelectedSessionAndCloudActionAboveCapsuleAtNarrowLargeText() {
+        val targetSessionId = 36L
+        val targetGameId = 991L
+        val targetSessions = (1L..targetSessionId).map { id ->
+            HistorySessionUi(
+                id = id,
+                startAt = 1_758_432_000_000L + id,
+                minutes = 30,
+                open = false,
+                cloudContribution = if (id == targetSessionId) {
+                    SessionCloudContribution(recoveredSharedPlay = ContributionState.FULL)
+                } else SessionCloudContribution(),
+            )
+        }
+        val targetDay = HistoryDayGroup(
+            date = TODAY,
+            minutesPlayed = targetSessions.sumOf { it.minutes },
+            goalMinutesPlayed = 0,
+            questMet = false,
+            games = listOf(
+                HistoryGameGroup(
+                    appId = targetGameId,
+                    name = "Session near the capsule",
+                    iconUrl = "",
+                    minutesPlayed = targetSessions.sumOf { it.minutes },
+                    sessions = targetSessions,
+                ),
+            ),
+            achievements = HistoryAchievements(iconUrls = emptyList(), overflowCount = 0),
+        )
+        val followingDate = LocalDate.parse(TODAY).minusDays(1).toString()
+        val state = HistoryUiState(
+            loading = false,
+            configured = true,
+            today = TODAY,
+            days = listOf(targetDay, day(followingDate, game(
+                appId = 992L,
+                name = "Content after the selected session",
+                session = HistorySessionUi(1_000L, 1_758_432_000_000L, 18, false),
+            ))),
+            cloudReaderConfigured = true,
+        )
+        val fontScale = mutableStateOf(1f)
+        val reveal = mutableStateOf<HistoryReveal?>(null)
+        val handledReveals = mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val physicalDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(physicalDensity.density, fontScale.value)) {
+                BacklogiumTheme {
+                    val backdrop = rememberNavigationBackdrop()
+                    Scaffold(
+                        modifier = Modifier.width(320.dp),
+                        bottomBar = {
+                            AppBottomNavigation(
+                                Destination.HISTORY.route,
+                                {},
+                                Modifier.testTag("history-shell-bottom-bar"),
+                                backdrop,
+                            )
+                        },
+                    ) { insets ->
+                        NavigationViewport(Destination.HISTORY.route, insets, backdrop) {
+                            HistoryContent(
+                                state = state,
+                                reveal = reveal.value,
+                                onRevealHandled = {
+                                    handledReveals.intValue++
+                                    reveal.value = null
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        listOf(1f, 1.5f).forEachIndexed { index, scale ->
+            composeRule.runOnIdle { fontScale.value = scale }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                reveal.value = HistoryReveal(TODAY, targetGameId, targetSessionId)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                handledReveals.intValue == index + 1
+            }
+
+            val session = composeRule.onNodeWithTag(historySessionTestTag(targetSessionId))
+                .assertIsDisplayed().assert(hasStateDescription("Selected session"))
+            val cloudAction = composeRule.onNodeWithTag(TAG_HISTORY_CLOUD_MARK).assertIsDisplayed()
+            val capsuleTop = composeRule.onNodeWithTag("history-shell-bottom-bar").getBoundsInRoot().top
+            assertTrue("selected row must clear the capsule at font scale $scale",
+                session.getBoundsInRoot().bottom <= capsuleTop)
+            assertTrue("cloud action must clear the capsule at font scale $scale",
+                cloudAction.getBoundsInRoot().bottom <= capsuleTop)
+        }
     }
 
     @Test
@@ -684,7 +799,7 @@ class HistoryScreenTest {
         }
 
         composeRule.onNodeWithText("Cloud activity").performClick()
-        composeRule.onNodeWithText("Activity target").performScrollTo().performClick()
+        composeRule.onNodeWithText("Show session").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag(historySessionTestTag(targetSession.id))
                 .fetchSemanticsNodes().isNotEmpty()

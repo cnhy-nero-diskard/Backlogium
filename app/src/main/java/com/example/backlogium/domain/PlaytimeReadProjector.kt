@@ -585,6 +585,7 @@ object PlaytimeReadProjector {
 
     /** Map a dated allocation activity to the History/Analytics leaf model. */
     fun PlaytimeActivity.DatedAllocation.toCreditedAllocation(): CreditedAllocation = CreditedAllocation(
+        contributionId = contributionId,
         placementId = placementId ?: "recipe|$contributionId|$date",
         appId = appId,
         date = date,

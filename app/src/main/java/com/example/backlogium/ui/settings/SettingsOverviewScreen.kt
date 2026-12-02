@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.R
 
 @Composable
@@ -36,6 +37,7 @@ internal fun SettingsOverviewScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
+            .padding(bottom = LocalNavigationClearance.current)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

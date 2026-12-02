@@ -21,6 +21,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.backlogium.ui.components.RecoveryWindowShare
+import com.example.backlogium.ui.components.RecoveryExplanationKind
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -80,6 +82,24 @@ class AnalyticsScreenTest {
         composeRule.onNodeWithText("No games tracked on this day")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun mostPlayedEstimateOpensAndDismisses() {
+        val initial = analyticsState()
+        val share = RecoveryWindowShare(
+            kind = RecoveryExplanationKind.KNOWN_TARGETED_DATE,
+            windowStart = TODAY.minusDays(1), windowEnd = TODAY, creditedDate = TODAY,
+            windowTotalMinutes = 70, shareMinutes = 70, zone = "UTC",
+        )
+        setContent(initial.copy(
+            topGames = initial.topGames.map { it.copy(estimatedMinutes = 70) },
+            estimatedShares = listOf(share),
+        ))
+        composeRule.onNodeWithTag(TAG_ANALYTICS_ESTIMATE_HELP).performScrollTo().performClick()
+        composeRule.onNodeWithText("from a targeted check", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Got it").performClick()
+        composeRule.onNodeWithText("Estimated playtime").assertDoesNotExist()
     }
 
     @Test

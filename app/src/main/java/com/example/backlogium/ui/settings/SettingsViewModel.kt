@@ -218,6 +218,8 @@ private fun CloudPresenceRefilingResult.toSettingsText(): SettingsText = when (o
     CloudPresenceRefilingOperation.NO_OP -> SettingsText(R.string.settings_cloud_refiling_not_needed)
 }
 
+enum class SharedRestoreStatus { PENDING, FAILED }
+
 data class SettingsUiState(
     val loading: Boolean = true,
     val configured: Boolean = false,
@@ -305,6 +307,7 @@ data class SettingsUiState(
      * explanation of a feature most players never touch.
      */
     val removedSharedGames: List<RemovedSharedGame> = emptyList(),
+    val sharedRestoreStatus: Map<Long, SharedRestoreStatus> = emptyMap(),
     /** Gathered-at time of the currently applied HLTB dataset; null if none has ever been applied. */
     val hltbDatasetGatheredAt: Long? = null,
     /** How many of the user's owned games the applied dataset covers. */
@@ -378,6 +381,7 @@ class SettingsViewModel @Inject constructor(
     private val updateCheckSeverity = MutableStateFlow<SettingsResultSeverity?>(null)
     private val manualSharedGameInput = MutableStateFlow("")
     private val manualSharedGameBusy = MutableStateFlow(false)
+    private val sharedRestoreStatus = MutableStateFlow<Map<Long, SharedRestoreStatus>>(emptyMap())
     private val manualSharedGameFeedback = MutableStateFlow<ManualImportFeedback?>(null)
     private val hltbDatasetCheckInProgress = MutableStateFlow(false)
     private val hltbDatasetCheckMessage = MutableStateFlow<SettingsText?>(null)
@@ -522,6 +526,8 @@ class SettingsViewModel @Inject constructor(
         )
     }.combine(sharedGames.removedGames) { state, removed ->
         state.copy(removedSharedGames = removed)
+    }.combine(sharedRestoreStatus) { state, statuses ->
+        state.copy(sharedRestoreStatus = statuses)
     }.combine(hiddenState) { state, hidden ->
         state.copy(hiddenGameCount = hidden.first, nonGameCandidateCount = hidden.second)
     }
@@ -1244,7 +1250,6 @@ class SettingsViewModel @Inject constructor(
                         ManualImportFeedbackTone.ERROR,
                         SettingsText(R.string.settings_shared_game_title_account_required),
                         SettingsText(R.string.settings_shared_game_message_account_required),
-                        SettingsText(R.string.settings_shared_game_toast_not_added),
                     )
                 } else {
                     manualImportFeedback(
@@ -1256,7 +1261,6 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
                 manualSharedGameFeedback.value = feedback
-                _toastMessages.tryEmit(manualImportToast(feedback))
                 when (feedback.tone) {
                     ManualImportFeedbackTone.SUCCESS -> _hapticIntents.tryEmit(HapticIntent.Confirm)
                     ManualImportFeedbackTone.ERROR -> _hapticIntents.tryEmit(HapticIntent.Reject)
@@ -1269,10 +1273,8 @@ class SettingsViewModel @Inject constructor(
                     ManualImportFeedbackTone.ERROR,
                     SettingsText(R.string.settings_shared_game_title_import_failed),
                     SettingsText(R.string.settings_shared_game_message_import_failed),
-                    SettingsText(R.string.settings_shared_game_toast_not_added),
                 )
                 manualSharedGameFeedback.value = feedback
-                _toastMessages.tryEmit(manualImportToast(feedback))
                 _hapticIntents.tryEmit(HapticIntent.Reject)
             } finally {
                 manualSharedGameBusy.value = false
@@ -1652,23 +1654,21 @@ class SettingsViewModel @Inject constructor(
         backupMessage.value = null
     }
 
-    /** Restore a removed Family Shared game and report the outcome through a toast. */
     fun restoreSharedGame(appId: Long) {
+        if (sharedRestoreStatus.value[appId] == SharedRestoreStatus.PENDING) return
+        sharedRestoreStatus.update { it + (appId to SharedRestoreStatus.PENDING) }
         viewModelScope.launch {
-            try {
-                if (sharedGames.reverseRemoval(appId)) {
-                    _toastMessages.tryEmit(SettingsText(R.string.settings_shared_game_toast_restored))
-                    _hapticIntents.tryEmit(HapticIntent.Confirm)
-                } else {
-                    _toastMessages.tryEmit(SettingsText(R.string.settings_shared_game_toast_restore_failed))
-                    _hapticIntents.tryEmit(HapticIntent.Reject)
-                }
+            val restored = try {
+                sharedGames.reverseRemoval(appId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _toastMessages.tryEmit(SettingsText(R.string.settings_shared_game_toast_restore_failed))
-                _hapticIntents.tryEmit(HapticIntent.Reject)
+                false
             }
+            sharedRestoreStatus.update {
+                if (restored) it - appId else it + (appId to SharedRestoreStatus.FAILED)
+            }
+            _hapticIntents.tryEmit(if (restored) HapticIntent.Confirm else HapticIntent.Reject)
         }
     }
 
@@ -1784,7 +1784,6 @@ data class ManualImportFeedback(
     val tone: ManualImportFeedbackTone,
     val title: SettingsText,
     val message: SettingsText,
-    val toastMessage: SettingsText,
 )
 
 internal fun manualImportFeedback(result: ManualSharedGameImportResult): ManualImportFeedback = when (result) {
@@ -1792,25 +1791,21 @@ internal fun manualImportFeedback(result: ManualSharedGameImportResult): ManualI
         ManualImportFeedbackTone.ERROR,
         SettingsText(R.string.settings_shared_game_feedback_title_invalid_input),
         SettingsText(R.string.settings_shared_game_feedback_invalid_input),
-        SettingsText(R.string.settings_shared_game_toast_not_added),
     )
     is ManualSharedGameImportResult.Owned -> ManualImportFeedback(
         ManualImportFeedbackTone.INFO,
         SettingsText(R.string.settings_shared_game_feedback_title_owned),
         SettingsText(R.string.settings_shared_game_feedback_owned, listOf(result.name)),
-        SettingsText(R.string.settings_shared_game_toast_not_added),
     )
     is ManualSharedGameImportResult.Excluded -> ManualImportFeedback(
         ManualImportFeedbackTone.ERROR,
         SettingsText(R.string.settings_shared_game_feedback_title_excluded),
         SettingsText(R.string.settings_shared_game_feedback_excluded, listOf(result.appId)),
-        SettingsText(R.string.settings_shared_game_toast_not_added),
     )
     is ManualSharedGameImportResult.NotAGame -> ManualImportFeedback(
         ManualImportFeedbackTone.ERROR,
         SettingsText(R.string.settings_shared_game_feedback_title_not_game),
         SettingsText(R.string.settings_shared_game_feedback_not_game, listOf(result.appId)),
-        SettingsText(R.string.settings_shared_game_toast_not_added),
     )
     is ManualSharedGameImportResult.Unavailable -> ManualImportFeedback(
         ManualImportFeedbackTone.ERROR,
@@ -1821,7 +1816,6 @@ internal fun manualImportFeedback(result: ManualSharedGameImportResult): ManualI
                 ManualImportUnavailableAt.STORE -> R.string.settings_shared_game_feedback_store_unavailable
             },
         ),
-        SettingsText(R.string.settings_shared_game_toast_not_added),
     )
     is ManualSharedGameImportResult.Imported -> {
         val probe = when (val data = result.playerData) {
@@ -1855,15 +1849,9 @@ internal fun manualImportFeedback(result: ManualSharedGameImportResult): ManualI
                     probe,
                 ),
             ),
-            SettingsText(
-                if (result.alreadyTracked) R.string.settings_shared_game_toast_already_tracked
-                else R.string.settings_shared_game_toast_added,
-            ),
         )
     }
 }
 
 internal fun manualImportMessage(result: ManualSharedGameImportResult): SettingsText =
     manualImportFeedback(result).message
-
-internal fun manualImportToast(feedback: ManualImportFeedback): SettingsText = feedback.toastMessage
