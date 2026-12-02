@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.gamification.RarityTier
+import com.example.backlogium.ui.components.RecoveryExplanationControl
 import com.example.backlogium.ui.theme.rarityHalo
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
@@ -123,26 +124,73 @@ private fun AchievementInsights(state: AnalyticsUiState, scope: String) {
 @Composable
 private fun RecordInsights(state: AnalyticsUiState) {
     val records = state.records
+    val busiestDay = records.busiestDay
+    val estimatedMinutes = busiestDay?.let { record ->
+        state.dailyMinutes.firstOrNull { it.date == record.date }?.estimatedMinutes?.toLong()
+            ?.coerceIn(0, record.amount)
+    } ?: 0L
+    val estimateShares = busiestDay?.let { state.estimatedSharesByDate[it.date].orEmpty() }.orEmpty()
+    val hasEstimateExplanation = estimatedMinutes > 0 && estimateShares.isNotEmpty()
     var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
     InsightHeader(
         title = stringResource(R.string.analytics_records_title),
         icon = TablerIcons.Award,
-        summary = records.busiestDay?.let {
-            stringResource(R.string.analytics_record_busy_summary, UiFormat.minutes(it.amount))
+        summary = busiestDay?.let {
+            if (estimatedMinutes > 0) {
+                stringResource(
+                    R.string.analytics_record_busy_summary_estimated,
+                    UiFormat.minutes(it.amount),
+                    UiFormat.localizedMinutes(estimatedMinutes),
+                )
+            } else {
+                stringResource(R.string.analytics_record_busy_summary, UiFormat.minutes(it.amount))
+            }
         },
         expanded = expanded,
         action = stringResource(if (expanded) R.string.analytics_hide_records else R.string.analytics_show_records),
         onClick = { expanded = !expanded },
     )
+    if (!expanded && hasEstimateExplanation) {
+        Row(Modifier.fillMaxWidth().testTag("analytics-record-busy-summary-help"), horizontalArrangement = Arrangement.End) {
+            RecoveryExplanationControl(
+                estimateShares,
+                Modifier.testTag("analytics-record-busy-summary-estimate-help"),
+                label = stringResource(R.string.analytics_estimate_explanation_short),
+            )
+        }
+    }
     if (expanded) {
         AnalyticsDetailSection(stringResource(R.string.analytics_record_play)) {
+            AnalyticsDetailNote(stringResource(R.string.analytics_record_credited_evidence_note))
             records.longestSession?.let {
                 AnalyticsDetailRow(stringResource(R.string.analytics_record_session), UiFormat.localizedMinutes(it.minutes),
                     Modifier.testTag("analytics-record-session"),
                     caption = "${insightsGameName(state, it.appId)}\n${insightsDate(state, it.startAt)}")
             } ?: AnalyticsDetailNote(stringResource(R.string.analytics_record_session_missing))
-            records.busiestDay?.let {
-                AnalyticsDetailRow(stringResource(R.string.analytics_record_busy), UiFormat.localizedMinutes(it.amount), caption = UiFormat.date(it.date))
+            busiestDay?.let {
+                Row(Modifier.fillMaxWidth().testTag("analytics-record-busy-row"), verticalAlignment = Alignment.CenterVertically) {
+                    val amount = if (estimatedMinutes > 0) {
+                        stringResource(
+                            R.string.analytics_record_busy_amount_estimated,
+                            UiFormat.localizedMinutes(it.amount),
+                            UiFormat.localizedMinutes(estimatedMinutes),
+                        )
+                    } else {
+                        UiFormat.localizedMinutes(it.amount)
+                    }
+                    AnalyticsDetailRow(
+                        stringResource(R.string.analytics_record_busy), amount,
+                        modifier = Modifier.weight(1f),
+                        caption = UiFormat.date(it.date),
+                    )
+                    if (hasEstimateExplanation) {
+                        RecoveryExplanationControl(
+                            estimateShares,
+                            Modifier.testTag("analytics-record-busy-row-estimate-help"),
+                            label = stringResource(R.string.analytics_estimate_explanation_short),
+                        )
+                    }
+                }
             }
             records.mostVariedDay?.let {
                 AnalyticsDetailRow(stringResource(R.string.analytics_record_varied),

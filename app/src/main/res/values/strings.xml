@@ -1079,6 +1079,7 @@
     <string name="analytics_unlock_comparison_missing">Needs unlocks on 3 days in both ranges.</string>
     <string name="analytics_unlock_coverage">Gaps across saved history</string>
     <string name="analytics_achievement_scope_note">Dates show when the full set was first seen.</string>
+    <string name="analytics_estimate_explanation_short">About estimate</string>
     <string name="analytics_records_title">Records</string>
     <string name="analytics_show_records">Show records</string>
     <string name="analytics_hide_records">Hide records</string>
@@ -1086,6 +1087,9 @@
     <string name="analytics_record_session_missing">No finished sessions</string>
     <string name="analytics_record_busy">Busiest day</string>
     <string name="analytics_record_busy_summary">Busiest day · %1$s</string>
+    <string name="analytics_record_busy_summary_estimated">Busiest day · %1$s · %2$s estimated</string>
+    <string name="analytics_record_busy_amount_estimated">%1$s · %2$s estimated</string>
+    <string name="analytics_record_credited_evidence_note">Busiest-day and game-run records use credited play dates and may include estimated allocations. Longest session uses finalized sessions with recorded timing.</string>
     <string name="analytics_record_varied">Most games played</string>
     <string name="analytics_record_run">Play streaks by game</string>
     <string name="analytics_record_return">Longest break</string>

@@ -12,12 +12,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.data.repo.GameGenre
+import com.example.backlogium.data.repo.PlaySession
 import com.example.backlogium.domain.DatedCreditedTotal
+import com.example.backlogium.ui.components.RecoveryExplanationKind
+import com.example.backlogium.ui.components.RecoveryWindowShare
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -92,6 +97,27 @@ class CorePlayInsightsUiTest {
         )
     }
 
+    private fun busiestDayFixture(
+        date: LocalDate,
+        totalMinutes: Long,
+        estimatedMinutes: Int,
+        sessions: List<PlaySession>,
+        share: RecoveryWindowShare? = null,
+    ): AnalyticsUiState {
+        val totals = listOf(DatedCreditedTotal(date, totalMinutes, mapOf(1L to totalMinutes)))
+        val window = AnalyticsWindow(date, AnalyticsWindowLength.TWO_WEEKS)
+        return AnalyticsUiState(
+            loading = false,
+            window = window,
+            windowBounds = window.resolve(),
+            dailyMinutes = listOf(AnalyticsDay(date, totalMinutes.toInt(), estimatedMinutes)),
+            records = deriveRecords(totals, sessions, emptyMap(), emptyList()),
+            estimatedSharesByDate = share?.let { mapOf(date to listOf(it)) }.orEmpty(),
+            gameNames = mapOf(1L to "Fixture game"),
+            insightsZone = ZoneId.of("UTC"),
+        )
+    }
+
     private fun alignAdvancedTitle(title: String, useContentDescription: Boolean = false) {
         val node = (if (useContentDescription) rule.onNodeWithContentDescription(title) else rule.onNodeWithText(title))
             .performScrollTo()
@@ -142,6 +168,102 @@ class CorePlayInsightsUiTest {
         rule.onRoot().captureRoboImage("alternatives/analytics/advanced-records-large/dark/narrow.png")
         rule.onNodeWithText("Longest break").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Fixture unlock").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun busiestDayEstimateAndExplanationFollowTheSelectedPeriod() {
+        val mixedDate = date
+        val allocatedDate = date.plusDays(14)
+        val timedDate = date.plusDays(28)
+        val mixed = busiestDayFixture(
+            mixedDate,
+            totalMinutes = 120,
+            estimatedMinutes = 40,
+            sessions = listOf(
+                PlaySession(1, 1, mixedDate.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli(), 80, false),
+                PlaySession(2, 1, mixedDate.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli(), 999, true),
+            ),
+            share = RecoveryWindowShare(
+                RecoveryExplanationKind.MULTI_DAY_ESTIMATE,
+                mixedDate.minusDays(1), mixedDate, "UTC", 80, 40, mixedDate,
+            ),
+        )
+        val allocationOnly = busiestDayFixture(
+            allocatedDate,
+            totalMinutes = 75,
+            estimatedMinutes = 75,
+            sessions = emptyList(),
+            share = RecoveryWindowShare(
+                RecoveryExplanationKind.SINGLE_DAY_ESTIMATE,
+                allocatedDate, allocatedDate, "UTC", 75, 75, allocatedDate,
+            ),
+        )
+        val timedOnly = busiestDayFixture(
+            timedDate,
+            totalMinutes = 90,
+            estimatedMinutes = 0,
+            sessions = listOf(PlaySession(
+                3, 1, timedDate.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli(), 90, false,
+            )),
+        )
+        val periods = listOf(mixed, allocationOnly, timedOnly)
+        val selected = mutableStateOf(0)
+
+        rule.setContent {
+            BacklogiumTheme {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    TextButton(onClick = { selected.value++ }) { Text("Next period") }
+                    val state = periods[selected.value]
+                    AdvancedPlayInsights(state, UiFormat.dateRange(state.windowBounds.start, state.windowBounds.endInclusive))
+                }
+            }
+        }
+
+        rule.onNodeWithText("Busiest day · 2h · 40 mins estimated").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("analytics-record-busy-summary-help")
+            .assert(hasAnyDescendant(hasTestTag("analytics-record-busy-summary-estimate-help")))
+        rule.onNodeWithTag("analytics-record-busy-summary-estimate-help").assertIsDisplayed()
+            .assert(hasContentDescription("Estimated playtime — show explanation"))
+            .performClick()
+        rule.onNodeWithText("Recovered · 1 hr 20 mins").assertIsDisplayed()
+        rule.onNodeWithText("Shown here · 40 mins").assertIsDisplayed()
+        rule.onNodeWithText("Got it").performClick()
+
+        rule.onNodeWithText("Records").performScrollTo().performClick()
+        rule.onNodeWithTag("analytics-record-busy-row")
+            .assert(hasAnyDescendant(hasTestTag("analytics-record-busy-row-estimate-help")))
+        rule.onNode(hasText("2 hrs · 40 mins estimated", substring = true) and
+            hasAnyAncestor(hasTestTag("analytics-record-busy-row")), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("analytics-record-session").assertTextContains("1 hr 20 mins")
+        rule.onNodeWithText("Busiest-day and game-run records use credited play dates and may include estimated allocations.", substring = true)
+            .assertIsDisplayed()
+        rule.onNodeWithTag("analytics-record-busy-row-estimate-help").performClick()
+        rule.onNodeWithText("Shown here · 40 mins").assertIsDisplayed()
+        rule.onNodeWithText("Got it").performClick()
+
+        rule.onNodeWithText("Next period").performScrollTo().performClick()
+        rule.onNodeWithText("Busiest day · 1h 15m · 1 hr 15 mins estimated").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("analytics-record-busy-summary-estimate-help").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Recovered · 1 hr 15 mins").assertIsDisplayed()
+        rule.onNodeWithText("One estimated day").assertIsDisplayed()
+        rule.onNodeWithText("Got it").performClick()
+        rule.onNodeWithText("Records").performScrollTo().performClick()
+        rule.onNodeWithTag("analytics-record-busy-row")
+            .assert(hasAnyDescendant(hasTestTag("analytics-record-busy-row-estimate-help")))
+        rule.onNode(hasText("1 hr 15 mins · 1 hr 15 mins estimated", substring = true) and
+            hasAnyAncestor(hasTestTag("analytics-record-busy-row")), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("analytics-record-busy-row-estimate-help").performClick()
+        rule.onNodeWithText("Recovered · 1 hr 15 mins").assertIsDisplayed()
+        rule.onNodeWithText("One estimated day").assertIsDisplayed()
+        rule.onNodeWithText("Got it").performClick()
+
+        rule.onNodeWithText("Next period").performScrollTo().performClick()
+        rule.onNodeWithText("Busiest day · 1h 30m").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("analytics-record-busy-summary-estimate-help").assertDoesNotExist()
+        rule.onNodeWithText("Records").performScrollTo().performClick()
+        rule.onNode(hasText("1 hr 30 mins") and hasAnyAncestor(hasTestTag("analytics-record-busy-row")),
+            useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasText("estimated", substring = true) and hasAnyAncestor(hasTestTag("analytics-record-busy-row")),
+            useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun genreChartsKeepSharesAndSignedChangesReadableAtLargeText() {
