@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,15 +36,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.ui.util.rememberReducedMotion
-import kotlin.math.roundToInt
 
 /** Exact destination routes keep pushed screens and graph routes outside the tab bar. */
 internal fun topLevelDestination(route: String?): Destination? =
@@ -111,14 +110,15 @@ internal fun AppBottomNavigation(
         val selection = Brush.verticalGradient(
             listOf(colors.primaryContainer.copy(alpha = 0.96f), colors.primaryContainer.copy(alpha = 0.72f)),
         )
+        val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
         Box(modifier.fillMaxWidth().navigationGlass(backdrop).padding(CapsuleInset)) {
             Box(Modifier.matchParentSize()) {
                 Box(
-                    Modifier.offset {
-                        IntOffset((indicatorPosition.value * (tabWidth + TabSpacing).toPx()).roundToInt(), 0)
-                    }
-                        .width(tabWidth)
+                    Modifier.width(tabWidth)
                         .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = indicatorPosition.value * (tabWidth + TabSpacing).toPx() * direction
+                        }
                         .background(selection, CircleShape)
                         .border(1.dp, colors.primary.copy(alpha = 0.22f), CircleShape)
                         .testTag("app-bottom-indicator"),

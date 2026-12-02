@@ -82,17 +82,24 @@ internal fun Modifier.navigationGlass(backdrop: NavigationBackdrop?): Modifier {
             val fallback = Brush.verticalGradient(
                 listOf(surface.copy(alpha = 0.97f), surface.copy(alpha = 0.90f)),
             )
+            val offset = if (backdrop != null && backdrop.origin.isSpecified && origin.isSpecified) {
+                backdrop.origin - origin
+            } else Offset.Unspecified
+            val blurSupported = effect.isSupported()
+            var cropRecorded = false
             blurLayer.renderEffect = effect
             onDrawBehind {
-                val blurred = backdrop != null && backdrop.origin.isSpecified && origin.isSpecified &&
-                    backdrop.layer.size != IntSize.Zero && effect.isSupported() &&
+                val blurred = backdrop != null && offset.isSpecified &&
+                    backdrop.layer.size != IntSize.Zero && blurSupported &&
                     drawContext.canvas.nativeCanvas.isHardwareAccelerated
                 if (blurred) {
-                    val offset = backdrop.origin - origin
-                    // Only the capsule-sized layer is rasterized for the blur.
-                    blurLayer.record {
-                        drawRect(colors.background)
-                        translate(offset.x, offset.y) { drawLayer(backdrop.layer) }
+                    if (!cropRecorded) {
+                        // The recorded crop references the live source layer, even as that layer redraws.
+                        blurLayer.record {
+                            drawRect(colors.background)
+                            translate(offset.x, offset.y) { drawLayer(backdrop.layer) }
+                        }
+                        cropRecorded = true
                     }
                     drawLayer(blurLayer)
                 }
