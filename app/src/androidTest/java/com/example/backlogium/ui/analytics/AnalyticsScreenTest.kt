@@ -258,12 +258,12 @@ class AnalyticsScreenTest {
         gap.assertTextContains("Sep 19, 2026 · hidden quiet day")
 
         composeRule.onNodeWithText("3 quiet days hidden").performScrollTo().performClick()
-        composeRule.onNodeWithText("Sep 17, 2026 · 1 quiet date omitted").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Sep 21, 2026 · 1 quiet date omitted").assertExists()
+        composeRule.onNodeWithTag("analytics-gap-2026-09-17").performScrollTo().assertTextContains("1 day").assertIsDisplayed()
+        composeRule.onNodeWithTag("analytics-gap-2026-09-21").assertTextContains("1 day")
         composeRule.onNodeWithText("Session details").performScrollTo().performClick()
-        composeRule.onNodeWithText("Timing details").performScrollTo().performClick()
+        composeRule.onNodeWithText("List view").performScrollTo().performClick()
         composeRule.onNodeWithText("By local start time").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Minutes grouped by local session start", substring = true)
+        composeRule.onNodeWithText("Open and finished sessions use their local start time", substring = true)
             .performScrollTo().assertIsDisplayed()
     }
 
@@ -381,8 +381,8 @@ class AnalyticsScreenTest {
         )
         options.forEach { (label, length) ->
             composeRule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).performScrollTo().performClick()
-            composeRule.onNodeWithText("Rolling durations").assertIsDisplayed()
-            composeRule.onNodeWithText("Calendar periods").assertIsDisplayed()
+            composeRule.onNodeWithText("By number of days").assertIsDisplayed()
+            composeRule.onNodeWithText("By calendar").assertIsDisplayed()
             composeRule.onNodeWithTag("$TAG_ANALYTICS_WINDOW_OPTIONS-$length")
                 .assertTextContains(label).performClick()
             assertEquals(length, selectedLength)

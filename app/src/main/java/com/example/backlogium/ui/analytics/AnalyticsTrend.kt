@@ -251,7 +251,17 @@ internal fun AnalyticsTrendInspector(
                     }
                 }
             }
-            if (filter && showGapDates) gapLabels.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (filter && showGapDates && gaps.isNotEmpty()) {
+                AnalyticsDetailSection(stringResource(R.string.analytics_quiet_date_ranges)) {
+                    gaps.forEach { gap ->
+                        AnalyticsDetailRow(
+                            UiFormat.dateRange(days[gap.first].date, days[gap.last].date),
+                            pluralStringResource(R.plurals.analytics_days_count, gap.count(), UiFormat.count(gap.count())),
+                            Modifier.testTag("analytics-gap-${days[gap.first].date}"),
+                        )
+                    }
+                }
+            }
         }
     }
     if (calendarOpen) AnalyticsActivityCalendar(days, day.date, onDismiss = { calendarOpen = false }) {

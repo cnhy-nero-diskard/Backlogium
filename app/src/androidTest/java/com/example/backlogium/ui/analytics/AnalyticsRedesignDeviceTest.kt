@@ -40,7 +40,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.data.network.ConnectivityStatus
 import com.example.backlogium.data.repo.PlaySession
+import com.example.backlogium.data.repo.AchievementEvidenceSnapshot
 import com.example.backlogium.data.repo.DatedAchievementEvidence
+import com.example.backlogium.data.repo.DatedCompletionEvidence
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.domain.DatedCreditedTotal
 import com.example.backlogium.domain.MomentumAvailability
@@ -243,9 +245,26 @@ class AnalyticsRedesignDeviceTest {
         alignSection("Your sessions")
         capture("$kind-session-insights", dark, enlarged)
         alignSection("Achievements")
-        rule.onNodeWithText(if (kind == "allocations-only") "Unlocks with dates · 0" else "Unlocks with dates · 1")
-            .assertIsDisplayed()
-        capture("$kind-achievement-insights", dark, enlarged)
+        rule.onNodeWithTag("analytics-achievement-unlocks").assertIsDisplayed()
+            .assertTextContains(if (kind == "allocations-only") "0" else "1")
+        if (kind == "30-day") {
+            rule.onNodeWithText("Show achievement details").performScrollTo().performClick()
+            alignSection("Achievements")
+            rule.onNodeWithTag("analytics-unlocks-rarity-LEGENDARY").assertIsDisplayed()
+            capture("achievement-details", dark, enlarged)
+            rule.onNodeWithText("Hide achievement details").performScrollTo().performClick()
+
+            rule.onNodeWithText("Genre details").performScrollTo().performClick()
+            alignSection("Genres")
+            capture("genre-details", dark, enlarged)
+            rule.onNodeWithText("Hide genre details").performScrollTo().performClick()
+
+            rule.onNodeWithText("Show records").performScrollTo().performClick()
+            alignSection("Records")
+            capture("record-details", dark, enlarged)
+        } else {
+            capture("$kind-achievement-insights", dark, enlarged)
+        }
     }
 
     private fun alignSection(title: String) {
@@ -318,7 +337,14 @@ class AnalyticsRedesignDeviceTest {
             focusShare = deriveFocusShare(totals, setOf(1)), variety = deriveVariety(totals, emptyMap()),
             estimatedShares = estimate, estimatedSharesByDate = mapOf(allocated to estimate),
             estimatedSharesByGame = mapOf(2L to estimate),
-            achievementActivity = AnalyticsAchievementActivity(unlocks = unlocks, unsupportedUnlocks = 2),
+            achievementActivity = deriveAchievementActivity(
+                AchievementEvidenceSnapshot(
+                    unlocks = unlocks,
+                    completions = unlocks.take(1).map { DatedCompletionEvidence(it.appId, it.at) },
+                    unsupportedUnlocks = 2,
+                ),
+                bounds, comparison, ZoneOffset.UTC,
+            ),
             genreMix = deriveGenreMix(totals, mapOf(1L to listOf(GameGenre("adventure", "Adventure")),
                 2L to listOf(GameGenre("action", "Action")))),
             records = deriveRecords(totals, windowSessions, emptyMap(), unlocks),

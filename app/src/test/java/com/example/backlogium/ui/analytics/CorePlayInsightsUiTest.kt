@@ -78,9 +78,10 @@ class CorePlayInsightsUiTest {
             com.example.backlogium.data.repo.GameGenre("a", "Action"), com.example.backlogium.data.repo.GameGenre("p", "Puzzle")))),
             clockMatrix = deriveClockMatrix(listOf(session), ZoneId.of("UTC")),
             timeOfDayPattern = deriveTimeOfDayPattern(listOf(session), ZoneId.of("UTC")),
-            achievementActivity = AnalyticsAchievementActivity(listOf(unlock), rarity = mapOf(com.example.backlogium.gamification.RarityTier.LEGENDARY to 1), unsupportedUnlocks = 2, unsupportedCompletions = 1),
+            achievementActivity = AnalyticsAchievementActivity(listOf(unlock),
+                completions = listOf(com.example.backlogium.data.repo.DatedCompletionEvidence(2, session.startAt)), rarity = mapOf(com.example.backlogium.gamification.RarityTier.LEGENDARY to 1), unsupportedUnlocks = 2, unsupportedCompletions = 1),
             records = deriveRecords(totals, listOf(session), mapOf(1L to com.example.backlogium.data.repo.RecordedActivityBounds(date.minusDays(60), date.minusDays(31))), listOf(unlock)),
-            gameNames = mapOf(1L to "Fixture game"), insightsZone = ZoneId.of("UTC"),
+            gameNames = mapOf(1L to "Fixture game", 2L to "The Game With A Long Edition Name"), insightsZone = ZoneId.of("UTC"),
             rarityBreakdown = RarityBreakdown(legendary = 4),
             rarestAchievements = listOf(AnalyticsRarityAchievement(1, "Fixture game", "Lifetime unlock", 0.1, com.example.backlogium.gamification.RarityTier.LEGENDARY)),
         )
@@ -107,27 +108,31 @@ class CorePlayInsightsUiTest {
         rule.onRoot().captureRoboImage("alternatives/analytics/advanced-clock-large/dark/narrow.png")
         rule.onNodeWithContentDescription("Afternoon").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Friday · Night: 61 min").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Timing details").performScrollTo().performClick()
-        rule.onNodeWithText("Monday · Morning: 0 min").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Hide timing details").performScrollTo().performClick()
+        rule.onNodeWithText("List view").performScrollTo().performClick()
+        rule.onNodeWithTag("analytics-clock-MONDAY-MORNING").performScrollTo()
+            .assertTextContains("Morning").assertTextContains("0 min").assertIsDisplayed()
+        rule.onNodeWithText("Grid view").performScrollTo().performClick()
         rule.onNodeWithText("Genre details").performScrollTo().performClick()
         alignAdvancedTitle("Genres")
         rule.onRoot().captureRoboImage("alternatives/analytics/advanced-genre-large/dark/narrow.png")
-        rule.onNodeWithText("Action: 30.5 min · 50%").performScrollTo().assertIsDisplayed()
-        alignAdvancedTitle("Achievements")
-        rule.onRoot().captureRoboImage("alternatives/analytics/advanced-achievements-large/dark/narrow.png")
-        rule.onNodeWithText("Unlocks with dates · 1").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("analytics-genre-a").performScrollTo().assertIsDisplayed()
+            .assertTextContains("Action").assertTextContains("30.5 min").assertTextContains("50%")
+        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().assertTextContains("1")
         rule.onNodeWithText("Show achievement details").performScrollTo().performClick()
-        rule.onNodeWithText("2 unlocks without a supported date or confirmation", substring = true)
-            .performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Legendary dated unlocks: 1", substring = true).performScrollTo().assertIsDisplayed()
+        alignAdvancedTitle("Unlocks by rarity")
+        rule.onRoot().captureRoboImage("alternatives/analytics/advanced-achievements-large/dark/narrow.png")
+        rule.onNodeWithText("Unlocks needing a date or confirmation").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("analytics-unlocks-rarity-LEGENDARY").performScrollTo()
+            .assertTextContains("Legendary").assertTextContains("1").assertIsDisplayed()
+        rule.onNodeWithText("The Game With A Long Edition Name").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Hide achievement details").performScrollTo().performClick()
         rule.onNodeWithText("Show records").performScrollTo().performClick()
-        rule.onNodeWithText("Longest finalized session: Fixture game · 61 min · Nov 27, 2026").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("analytics-record-session").performScrollTo()
+            .assertTextContains("Longest session").assertTextContains("1 hr 1 min").assertIsDisplayed()
         alignAdvancedTitle("Records")
         rule.onRoot().captureRoboImage("alternatives/analytics/advanced-records-large/dark/narrow.png")
-        rule.onNodeWithText("Longest qualifying return:", substring = true).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Rarest dated unlock: Fixture unlock", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Longest break").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Fixture unlock").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun clockMatrixHasAnAccessibleValueForEveryDayAndBucket() {
@@ -140,7 +145,7 @@ class CorePlayInsightsUiTest {
         rule.onNodeWithText("Average session: 30 mins").assertIsDisplayed()
         rule.onNodeWithText("Longest session: 40 mins").assertIsDisplayed()
         rule.onNodeWithText("Session details").performScrollTo().performClick()
-        rule.onNodeWithText("120 min or more: 0 sessions").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("120+ min").performScrollTo().assertIsDisplayed()
         alignAdvancedTitle("Morning", useContentDescription = true)
         rule.onRoot().captureRoboImage("alternatives/analytics/advanced-clock-values/dark/narrow.png")
         java.time.DayOfWeek.entries.forEach { day -> TimeOfDayBucket.entries.forEach { bucket ->
@@ -155,9 +160,9 @@ class CorePlayInsightsUiTest {
         val state = mutableStateOf(advancedFixture())
         rule.setContent { BacklogiumTheme { AnalyticsContent(state.value) } }
         rule.onNodeWithText("Achievements").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Unlocks with dates · 1").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().assertTextContains("1").assertIsDisplayed()
         rule.runOnIdle { state.value = state.value.copy(updating = true) }
-        rule.onNodeWithText("Unlocks with dates · 1").assertExists()
+        rule.onNodeWithTag("analytics-achievement-unlocks").assertTextContains("1")
         val earlier = date.minusDays(14)
         rule.runOnIdle {
             state.value = state.value.copy(updating = false,
@@ -165,7 +170,7 @@ class CorePlayInsightsUiTest {
                 windowBounds = AnalyticsWindow(earlier, AnalyticsWindowLength.TWO_WEEKS).resolve(),
                 dailyMinutes = listOf(AnalyticsDay(earlier, 10)), achievementActivity = AnalyticsAchievementActivity())
         }
-        rule.onNodeWithText("Unlocks with dates · 0").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().assertTextContains("0").assertIsDisplayed()
         listOf("genre", "clock", "achievement", "records").forEach {
             rule.onNodeWithTag("analytics-advanced-$it-scope").assertTextContains("Nov 13, 2026", substring = true)
         }
@@ -177,7 +182,7 @@ class CorePlayInsightsUiTest {
             state.value = AnalyticsUiState(loading = false, window = state.value.window, windowBounds = state.value.windowBounds)
         }
         rule.onNodeWithText("Show records").performScrollTo().performClick()
-        rule.onNodeWithText("Rarest unlock · unavailable", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("No dated unlocks with rarity").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Fixture unlock", substring = true).assertDoesNotExist()
         rule.onNodeWithText("4 unlocked").assertDoesNotExist()
     }
@@ -226,10 +231,11 @@ class CorePlayInsightsUiTest {
         rule.onNodeWithText("Focus (today’s tags) · 60 of 80 min").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Quest met · 1 of 2 days with results").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("More play stats").performScrollTo().performClick()
-        rule.onNodeWithText("Days you played · 1 of 1 quests met · 1 without results")
-            .performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Quests met").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("1 of 1").assertIsDisplayed()
+        rule.onNodeWithText("Days without results").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("How we count").performScrollTo().performClick()
-        rule.onNodeWithText("Focus share uses games tagged Focus today", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Your current Focus games as a share of visible playtime.").assertIsDisplayed()
         rule.onNodeWithText("OK").performClick()
     }
 

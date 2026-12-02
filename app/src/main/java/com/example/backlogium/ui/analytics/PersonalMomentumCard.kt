@@ -67,8 +67,22 @@ internal fun PersonalMomentumCard(state: MomentumUiState, onOpenGame: (Long) -> 
     }
     if (explain) AlertDialog(onDismissRequest = { explain = false },
         title = { Text(stringResource(R.string.momentum_explain)) },
-        text = { Text(stringResource(R.string.momentum_criteria),
-            modifier = Modifier.verticalScroll(rememberScrollState())) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AnalyticsDetailSection(stringResource(R.string.momentum_count_title)) {
+                    AnalyticsDetailNote(stringResource(R.string.momentum_count_note))
+                    AnalyticsDetailNote(stringResource(R.string.momentum_history_note))
+                }
+                AnalyticsDetailSection(stringResource(R.string.momentum_include_title)) {
+                    AnalyticsDetailNote(stringResource(R.string.momentum_include_note))
+                    AnalyticsDetailNote(stringResource(R.string.momentum_rise_note))
+                    AnalyticsDetailNote(stringResource(R.string.momentum_new_note))
+                }
+                AnalyticsDetailSection(stringResource(R.string.momentum_order_title)) {
+                    AnalyticsDetailNote(stringResource(R.string.momentum_order_note))
+                }
+            }
+        },
         confirmButton = { TextButton(onClick = { explain = false }) {
             Text(stringResource(android.R.string.ok))
         } })

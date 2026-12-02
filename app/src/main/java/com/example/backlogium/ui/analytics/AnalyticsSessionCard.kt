@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,21 +80,27 @@ internal fun AnalyticsSessionCard(state: AnalyticsUiState, scope: String) {
                 }
             }
             if (expanded && sessions.sessionCount > 0) {
-                sessions.medianMinutes?.let { median ->
-                    val number = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
-                    Text(stringResource(R.string.analytics_median_duration, number.format(median)))
-                }
-                val labels = listOf(R.plurals.analytics_session_under_30, R.plurals.analytics_session_30_59,
-                    R.plurals.analytics_session_60_119, R.plurals.analytics_session_120_plus)
-                labels.zip(sessions.durationBuckets).forEach { (label, count) ->
-                    Text(pluralStringResource(label, count, UiFormat.count(count)), style = MaterialTheme.typography.bodySmall)
+                AnalyticsDetailSection(stringResource(R.string.analytics_session_lengths)) {
+                    sessions.medianMinutes?.let { median ->
+                        val number = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
+                        AnalyticsDetailRow(
+                            stringResource(R.string.analytics_median_duration),
+                            stringResource(R.string.analytics_axis_minutes, number.format(median)),
+                        )
+                    }
+                    val labels = listOf(R.string.analytics_session_under_30, R.string.analytics_session_30_59,
+                        R.string.analytics_session_60_119, R.string.analytics_session_120_plus)
+                    labels.zip(sessions.durationBuckets).forEach { (label, count) ->
+                        AnalyticsDetailRow(stringResource(label),
+                            pluralStringResource(R.plurals.analytics_finalized_session_count, count, UiFormat.count(count)))
+                    }
                 }
             }
             if (expanded && matrix.cells.isNotEmpty()) {
-                HorizontalDivider()
-                Text(stringResource(R.string.analytics_clock_title), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.analytics_session_start_attribution), style = MaterialTheme.typography.labelLarge)
-                SessionClockMatrix(state)
+                AnalyticsDetailSection(stringResource(R.string.analytics_clock_title)) {
+                    AnalyticsDetailNote(stringResource(R.string.analytics_session_start_attribution))
+                    SessionClockMatrix(state)
+                }
             }
         }
     }
@@ -109,6 +114,29 @@ private fun SessionClockMatrix(state: AnalyticsUiState) {
     val locale = Locale.getDefault()
     val buckets = TimeOfDayBucket.entries
     val labels = buckets.map { clockLabel(it) }
+    var textValues by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
+    TextButton(onClick = { textValues = !textValues }) {
+        Text(stringResource(if (textValues) R.string.analytics_hide_clock_values else R.string.analytics_show_clock_values))
+    }
+    if (textValues) {
+        AnalyticsDetailNote(stringResource(R.string.analytics_clock_basis, state.insightsZone.id))
+        val ranges = listOf(R.string.analytics_clock_morning_hours, R.string.analytics_clock_afternoon_hours,
+            R.string.analytics_clock_evening_hours, R.string.analytics_clock_night_hours)
+        labels.zip(ranges).forEach { (label, range) -> AnalyticsDetailRow(label, stringResource(range)) }
+        DayOfWeek.entries.forEach { day ->
+            AnalyticsDetailSection(day.getDisplayName(TextStyle.FULL, locale)) {
+                buckets.forEachIndexed { index, bucket ->
+                    AnalyticsDetailRow(
+                        labels[index],
+                        stringResource(R.string.analytics_axis_minutes, UiFormat.count(cells[day to bucket]?.minutes ?: 0)),
+                        Modifier.testTag("analytics-clock-${day.name}-${bucket.name}"),
+                    )
+                }
+            }
+        }
+        return
+    }
+
     val headers = listOf(R.string.analytics_morning_short, R.string.analytics_afternoon_short, R.string.analytics_evening_short, R.string.analytics_night)
     val peak = state.timeOfDayPattern.peakBucket
     Row(Modifier.fillMaxWidth().testTag("analytics-clock-headers"), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -155,23 +183,8 @@ private fun SessionClockMatrix(state: AnalyticsUiState) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
-    var textValues by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
-    TextButton(onClick = { textValues = !textValues }) {
-        Text(stringResource(if (textValues) R.string.analytics_hide_clock_values else R.string.analytics_show_clock_values))
-    }
-    if (textValues) {
-        Text(stringResource(R.string.analytics_clock_basis, state.insightsZone.id), style = MaterialTheme.typography.bodySmall)
-        Text(stringResource(R.string.analytics_clock_hours), style = MaterialTheme.typography.bodySmall)
-        if (matrix.dominant == null) Text(stringResource(R.string.analytics_clock_sparse), style = MaterialTheme.typography.bodySmall)
-        DayOfWeek.entries.forEach { day ->
-            buckets.forEachIndexed { index, bucket ->
-                Text(stringResource(R.string.analytics_clock_cell, day.getDisplayName(TextStyle.FULL, locale), labels[index],
-                    UiFormat.count(cells[day to bucket]?.minutes ?: 0)))
-            }
-        }
-    }
-}
 
+}
 
 @Composable
 private fun clockLabel(bucket: TimeOfDayBucket): String = stringResource(when (bucket) {

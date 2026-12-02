@@ -573,8 +573,8 @@ class HistoryScreenTest {
                 hasAnyAncestor(hasTestTag(historyAllocationTestTag("leaf-1"))),
         ).performClick()
         composeRule.onNodeWithText("Estimated playtime").assertIsDisplayed()
-        composeRule.onNodeWithText("placed on", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("and distributed evenly", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("One estimated day", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Split evenly across these dates", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Got it").performClick()
         composeRule.onNodeWithText("Estimated playtime").assertDoesNotExist()
     }
@@ -627,9 +627,9 @@ class HistoryScreenTest {
         composeRule.onNodeWithTag(TAG_HISTORY_DAY_ESTIMATE_HELP)
             .performScrollTo().performClick()
         composeRule.onNodeWithText("Estimated playtime").assertIsDisplayed()
-        composeRule.onNodeWithText("26 mins of that window fall on this day", substring = true)
+        composeRule.onNodeWithText("Shown here · 26 mins", substring = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithText("recovered 1 hr 45 mins in total", substring = true)
+        composeRule.onNodeWithText("Recovered · 1 hr 45 mins", substring = true)
             .assertIsDisplayed()
     }
 

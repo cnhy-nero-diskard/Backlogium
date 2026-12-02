@@ -30,7 +30,6 @@ import java.text.NumberFormat
 internal fun CorePlayInsights(state: AnalyticsUiState, scope: String, snapshot: AnalyticsOverviewSnapshot) {
     var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
     var showMethodology by rememberSaveable { mutableStateOf(false) }
-    fun name(id: Long) = state.gameNames[id] ?: state.topGames.firstOrNull { it.appId == id }?.name ?: "App $id"
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.analytics_core_insights), style = MaterialTheme.typography.titleMedium)
@@ -67,26 +66,32 @@ internal fun CorePlayInsights(state: AnalyticsUiState, scope: String, snapshot: 
             }
             if (expanded) {
                 if (state.variety.firstRecorded.isNotEmpty()) {
-                    Text(stringResource(R.string.analytics_first_recorded, state.variety.firstRecorded.joinToString(transform = ::name)))
+                    AnalyticsDetailSection(stringResource(R.string.analytics_first_recorded)) {
+                        state.variety.firstRecorded.forEach { Text(insightsGameName(state, it)) }
+                    }
                 }
                 if (state.variety.returned.isNotEmpty()) {
-                    Text(stringResource(R.string.analytics_returned, state.variety.returned.joinToString(transform = ::name)))
+                    AnalyticsDetailSection(stringResource(R.string.analytics_returned)) {
+                        state.variety.returned.forEach { Text(insightsGameName(state, it)) }
+                    }
                 }
 
                 val quest = state.activeQuestConsistency
-                if (quest.availableDays > 0) {
-                    Text(
-                        stringResource(R.string.analytics_active_quest_consistency, quest.metDays, quest.availableDays, quest.unavailableDays),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                } else if (quest.unavailableDays > 0) {
-                    Text(
-                        pluralStringResource(R.plurals.analytics_active_quest_unavailable, quest.unavailableDays, UiFormat.count(quest.unavailableDays)),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                if (quest.availableDays > 0 || quest.unavailableDays > 0) {
+                    AnalyticsDetailSection(stringResource(R.string.analytics_active_quest_days)) {
+                        if (quest.availableDays > 0) {
+                            AnalyticsDetailRow(
+                                stringResource(R.string.analytics_active_quest_consistency),
+                                stringResource(R.string.analytics_hits_of_attempts, UiFormat.count(quest.metDays), UiFormat.count(quest.availableDays)),
+                            )
+                        }
+                        if (quest.unavailableDays > 0) {
+                            AnalyticsDetailRow(stringResource(R.string.analytics_missing_quest_results), UiFormat.count(quest.unavailableDays))
+                        }
+                    }
                 }
                 if (snapshot.familySharedMinutes > 0) {
-                    Text(stringResource(R.string.analytics_family_shared_observed, UiFormat.localizedMinutes(snapshot.familySharedMinutes)))
+                    AnalyticsDetailRow(stringResource(R.string.analytics_family_shared_observed), UiFormat.localizedMinutes(snapshot.familySharedMinutes))
                 }
                 state.comparison?.let { ComparisonDetails(it) }
             }
@@ -96,10 +101,18 @@ internal fun CorePlayInsights(state: AnalyticsUiState, scope: String, snapshot: 
         onDismissRequest = { showMethodology = false },
         title = { Text(stringResource(R.string.analytics_measurement_title)) },
         text = {
-            Text(
-                stringResource(R.string.analytics_measurement_explanation),
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            )
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AnalyticsDetailSection(stringResource(R.string.analytics_measurement_playtime)) {
+                    AnalyticsDetailNote(stringResource(R.string.analytics_measurement_playtime_note))
+                }
+                AnalyticsDetailSection(stringResource(R.string.analytics_measurement_focus)) {
+                    AnalyticsDetailNote(stringResource(R.string.analytics_measurement_focus_note))
+                }
+                AnalyticsDetailSection(stringResource(R.string.analytics_window_quest_outcomes)) {
+                    AnalyticsDetailNote(stringResource(R.string.analytics_measurement_quest_note))
+                    AnalyticsDetailNote(stringResource(R.string.analytics_measurement_active_note))
+                }
+            }
         },
         confirmButton = {
             TextButton(onClick = { showMethodology = false }) { Text(stringResource(android.R.string.ok)) }
@@ -109,13 +122,19 @@ internal fun CorePlayInsights(state: AnalyticsUiState, scope: String, snapshot: 
 
 @Composable
 private fun ComparisonDetails(comparison: AnalyticsComparison) {
-    listOf(comparison.currentBounds to comparison.current, comparison.previousBounds to comparison.previous)
-        .forEach { (bounds, facts) ->
-            Text(stringResource(R.string.analytics_period_facts, UiFormat.dateRange(bounds.start, bounds.endInclusive),
-                UiFormat.count(facts.minutes), facts.activeDays, facts.distinctGames))
+    AnalyticsDetailSection(stringResource(R.string.analytics_play_comparison)) {
+        listOf(comparison.currentBounds to comparison.current, comparison.previousBounds to comparison.previous)
+            .forEach { (bounds, facts) ->
+                AnalyticsDetailRow(
+                    UiFormat.dateRange(bounds.start, bounds.endInclusive),
+                    UiFormat.localizedMinutes(facts.minutes),
+                    caption = stringResource(R.string.analytics_play_comparison_days,
+                        UiFormat.count(facts.activeDays), UiFormat.count(facts.distinctGames)),
+                )
+            }
+        comparison.minutesChangePercent?.let { change ->
+            val number = NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 }
+            AnalyticsDetailRow(stringResource(R.string.analytics_minutes_change), number.format(change / 100))
         }
-    comparison.minutesChangePercent?.let { change ->
-        val number = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
-        Text(stringResource(R.string.analytics_minutes_change, number.format(change)))
     }
 }

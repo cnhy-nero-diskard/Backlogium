@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -130,41 +131,10 @@ fun RecoveryExplanationControl(
                     modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    Text(stringResource(R.string.recovery_explanation_summary), style = MaterialTheme.typography.bodySmall)
                     shares.forEach { share ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = estimateBody(share),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            if (share.kind == RecoveryExplanationKind.MULTI_DAY_ESTIMATE &&
-                                share.shareMinutes != share.windowTotalMinutes
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.recovery_explanation_share,
-                                        UiFormat.localizedMinutes(share.shareMinutes),
-                                        UiFormat.localizedMinutes(share.windowTotalMinutes),
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                            if (share.creditedDate != null &&
-                                (share.windowStart != share.creditedDate || share.windowEnd != share.creditedDate)
-                            ) {
-                                Text(stringResource(
-                                    R.string.recovery_explanation_observations,
-                                    formatRecoveryDate(share.windowStart),
-                                    formatRecoveryDate(share.windowEnd),
-                                ), style = MaterialTheme.typography.bodySmall)
-                            }
-                            share.zone?.let { zone ->
-                                Text(
-                                    text = stringResource(R.string.recovery_explanation_zone, zone),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        HorizontalDivider()
+                        RecoveryEstimateDetails(share)
                     }
                 }
                 TextButton(
@@ -178,31 +148,41 @@ fun RecoveryExplanationControl(
     }
 }
 
-/** The one- or multi-day copy for a share, with locale-aware dates and amounts. */
 @Composable
-private fun estimateBody(share: RecoveryWindowShare): String {
-    val minutes = UiFormat.localizedMinutes(share.shareMinutes)
-    val start = formatRecoveryDate(share.windowStart)
-    val end = formatRecoveryDate(share.windowEnd)
-    return when (share.kind) {
-        RecoveryExplanationKind.MULTI_DAY_ESTIMATE -> stringResource(
-            R.string.recovery_explanation_multi_day,
-            UiFormat.localizedMinutes(share.windowTotalMinutes),
-            start,
-            end,
+private fun RecoveryEstimateDetails(share: RecoveryWindowShare) {
+    val dates = UiFormat.dateRange(share.windowStart, share.windowEnd)
+    val multiDay = share.kind == RecoveryExplanationKind.MULTI_DAY_ESTIMATE
+    val minutes = if (multiDay) share.windowTotalMinutes else share.shareMinutes
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = share.creditedDate?.let { formatRecoveryDate(it) } ?: dates,
+            style = MaterialTheme.typography.titleSmall,
         )
-
-        RecoveryExplanationKind.SINGLE_DAY_ESTIMATE -> stringResource(
-            R.string.recovery_explanation_single_day,
-            minutes,
-            formatRecoveryDate(requireNotNull(share.creditedDate)),
+        Text(
+            stringResource(R.string.recovery_explanation_total, UiFormat.localizedMinutes(minutes)),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
         )
-
-        RecoveryExplanationKind.KNOWN_TARGETED_DATE -> stringResource(
-            R.string.recovery_explanation_targeted_date,
-            minutes,
-            formatRecoveryDate(requireNotNull(share.creditedDate)),
+        Text(
+            stringResource(when (share.kind) {
+                RecoveryExplanationKind.MULTI_DAY_ESTIMATE -> R.string.recovery_explanation_multi_day
+                RecoveryExplanationKind.SINGLE_DAY_ESTIMATE -> R.string.recovery_explanation_single_day
+                RecoveryExplanationKind.KNOWN_TARGETED_DATE -> R.string.recovery_explanation_targeted_date
+            }),
+            style = MaterialTheme.typography.bodySmall,
         )
+        if (multiDay && share.shareMinutes != share.windowTotalMinutes) {
+            Text(stringResource(R.string.recovery_explanation_share, UiFormat.localizedMinutes(share.shareMinutes)),
+                style = MaterialTheme.typography.bodyMedium)
+        }
+        if (share.creditedDate != null &&
+            (share.windowStart != share.creditedDate || share.windowEnd != share.creditedDate)
+        ) {
+            Text(stringResource(R.string.recovery_explanation_observations, dates), style = MaterialTheme.typography.bodySmall)
+        }
+        share.zone?.let { zone ->
+            Text(stringResource(R.string.recovery_explanation_zone, zone), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

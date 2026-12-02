@@ -96,7 +96,7 @@ class PersonalMomentumDeviceTest {
         rule.onNodeWithText("This game is no longer available in the visible library.").assertExists()
         rule.onNodeWithText("How it works").performScrollTo().performClick()
         rule.onNodeWithText("at least 25% growth", substring = true).assertExists()
-        rule.onNodeWithText("That history gate does not establish continuous coverage.", substring = true).assertExists()
+        rule.onNodeWithText("Gaps in tracking can affect results.", substring = true).assertExists()
         rule.onNodeWithText("OK").performClick()
     }
 
