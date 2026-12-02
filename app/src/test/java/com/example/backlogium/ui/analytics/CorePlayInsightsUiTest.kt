@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.domain.DatedCreditedTotal
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
@@ -277,6 +278,31 @@ class CorePlayInsightsUiTest {
         chart.assert(hasContentDescription("Exact-date inspection: Oct 1, 2026", substring = true))
         rule.onNodeWithTag(TAG_ANALYTICS_TREND_BUCKET)
             .assertTextContains("Week · ${UiFormat.dateRange(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 10, 4))} · 0 mins")
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h800dp-mdpi")
+    fun analyticsNavigationTargetsRemain48dpAt130PercentText() {
+        rule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) {
+                    AnalyticsContent(fixture(14))
+                }
+            }
+        }
+
+        listOf(TAG_ANALYTICS_EARLIER, TAG_ANALYTICS_LATER).forEach { tag ->
+            rule.onNodeWithTag(tag).assertIsDisplayed()
+                .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+        }
+        rule.onNodeWithText("Daily playtime").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS).performScrollTo().assertIsDisplayed()
+        listOf(TAG_ANALYTICS_PREVIOUS_DAY, TAG_ANALYTICS_NEXT_DAY).forEach { tag ->
+            rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+                .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+        }
+        rule.onNodeWithContentDescription("Calendar").performScrollTo().assertIsDisplayed()
+            .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
     }
 
     @Test fun coreFactsRemainReachableAtLargeText() {

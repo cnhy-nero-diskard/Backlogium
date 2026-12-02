@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -191,6 +192,7 @@ private fun AnalyticsTitle() {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AnalyticsPeriodHeader(
     state: AnalyticsUiState,
@@ -201,10 +203,11 @@ private fun AnalyticsPeriodHeader(
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            AnalyticsTitle()
-            AnalyticsWindowOptions(state.window.length, !state.updating, actions.onLengthSelected)
+            Box(Modifier.align(Alignment.CenterVertically)) { AnalyticsTitle() }
+            Box(Modifier.align(Alignment.CenterVertically)) {
+                AnalyticsWindowOptions(state.window.length, !state.updating, actions.onLengthSelected)
+            }
         }
 
         Row(
@@ -318,6 +321,7 @@ private fun windowLengthLabel(length: AnalyticsWindowLength): String = stringRes
     },
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOverviewSnapshot) {
     val colors = MaterialTheme.colorScheme
@@ -376,10 +380,10 @@ private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOvervi
             },
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).background(colors.primaryContainer)
+                Modifier.align(Alignment.CenterVertically)
+                    .clip(RoundedCornerShape(8.dp)).background(colors.primaryContainer)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -396,7 +400,9 @@ private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOvervi
                 )
                 Text(signedDuration, style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
             }
-            AnalyticsDetailNote(stringResource(R.string.analytics_vs_period, previous))
+            Box(Modifier.align(Alignment.CenterVertically)) {
+                AnalyticsDetailNote(stringResource(R.string.analytics_vs_period, previous))
+            }
         }
     } else if (headline is AnalyticsHeadline.ActiveDays) {
         AnalyticsDetailNote(stringResource(R.string.analytics_headline_active_days, headline.activeDays, headline.totalDays))
@@ -465,6 +471,7 @@ private fun PendingRecoveryRow(pendingMinutes: Int) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RarityBreakdown(
     breakdown: RarityBreakdown,

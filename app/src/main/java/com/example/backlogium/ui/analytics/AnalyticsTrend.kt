@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -78,6 +79,7 @@ internal const val TAG_ANALYTICS_INSPECTED_DAY = "analytics-inspected-day"
 internal const val TAG_ANALYTICS_SELECTED_GAP = "analytics-selected-gap"
 internal const val TAG_ANALYTICS_CHART_ESTIMATE_HELP = "analytics-chart-estimate-help"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AnalyticsTrendInspector(
     state: AnalyticsUiState,
@@ -153,16 +155,15 @@ internal fun AnalyticsTrendInspector(
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 AnalyticsCardTitle(stringResource(when (length) {
                     AnalyticsWindowLength.ONE_YEAR -> R.string.analytics_monthly_playtime
                     AnalyticsWindowLength.NINETY_DAYS -> R.string.analytics_weekly_playtime
                     else -> R.string.analytics_daily_playtime
-                }), TablerIcons.ChartBar)
+                }), TablerIcons.ChartBar, Modifier.align(Alignment.CenterVertically))
                 if (!grouped) {
                     FilterChip(
-                        modifier = Modifier.testTag(TAG_ANALYTICS_CHART_OPTIONS),
+                        modifier = Modifier.align(Alignment.CenterVertically).testTag(TAG_ANALYTICS_CHART_OPTIONS),
                         selected = omitQuietDays,
                         onClick = { onOmitZeroDaysChange(!omitQuietDays) },
                         colors = FilterChipDefaults.filterChipColors(
@@ -182,10 +183,10 @@ internal fun AnalyticsTrendInspector(
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (buckets.any { it.estimatedMinutes > 0 }) {
                     Row(
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -193,11 +194,14 @@ internal fun AnalyticsTrendInspector(
                         Text(stringResource(R.string.analytics_estimated_label), style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                if (!grouped && state.questThreshold > 0) DailyGoalLegend(state.questThreshold)
+                if (!grouped && state.questThreshold > 0) {
+                    Column(Modifier.align(Alignment.CenterVertically)) { DailyGoalLegend(state.questThreshold) }
+                }
                 if (gaps.isNotEmpty()) {
                     val count = gaps.sumOf { it.count() }
                     TextButton(
                         onClick = { showGapDates = !showGapDates },
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
                         val label = if (showGapDates) stringResource(R.string.analytics_hide_gap_dates)
@@ -262,10 +266,15 @@ internal fun AnalyticsTrendInspector(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(minutes, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    minutes,
+                    Modifier.align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
                 Row(
+                    modifier = Modifier.align(Alignment.CenterVertically),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -284,7 +293,8 @@ internal fun AnalyticsTrendInspector(
                 if (day.estimatedMinutes > 0) {
                     RecoveryExplanationControl(
                         shares = state.estimatedSharesByDate[day.date].orEmpty(),
-                        modifier = Modifier.testTag(TAG_ANALYTICS_CHART_ESTIMATE_HELP),
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                            .testTag(TAG_ANALYTICS_CHART_ESTIMATE_HELP),
                         label = if (day.estimatedMinutes == day.minutes) stringResource(R.string.analytics_estimated_label)
                         else stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(day.estimatedMinutes)),
                     )
