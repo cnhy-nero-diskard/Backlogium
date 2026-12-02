@@ -7,6 +7,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onRoot
 import com.example.backlogium.ui.settings.*
 import com.example.backlogium.ui.theme.BacklogiumTheme
@@ -29,9 +31,15 @@ internal class SettingsPagesStandardTest : SettingsPagesScreenshots("standard")
 
 internal abstract class SettingsPagesScreenshots(private val viewport: String) : MainScreenshotTestBase() {
     @Test
-    fun detailPages() {
+    fun lightPages() = capturePages(false)
+
+    @Test
+    fun darkPages() = capturePages(true)
+
+    private fun capturePages(dark: Boolean) {
+        composeRule.mainClock.autoAdvance = true
         var group by mutableStateOf(SettingsGroup.entries.first())
-        var dark by mutableStateOf(false)
+        val theme = if (dark) "dark" else "light"
         val state = SettingsUiState(loading = false, configured = true)
         val actions = noopActions()
         composeRule.setContent {
@@ -42,15 +50,10 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
             }
         }
         for (page in SettingsGroup.entries) {
-            for (theme in listOf("light", "dark")) {
-                composeRule.runOnIdle {
-                    group = page
-                    dark = theme == "dark"
-                }
-                composeRule.mainClock.advanceTimeByFrame()
-                composeRule.waitForIdle()
-                composeRule.onRoot().captureRoboImage("settings-pages/${page.route.substringAfterLast('/')}/$theme/$viewport.png")
-            }
+            composeRule.runOnIdle { group = page }
+            composeRule.mainClock.advanceTimeBy(64)
+            composeRule.onNodeWithTag("settings-detail-title").assertTextEquals(composeRule.activity.getString(page.titleRes))
+            composeRule.onRoot().captureRoboImage("settings-pages/${page.route.substringAfterLast('/')}/$theme/$viewport.png")
         }
     }
 
