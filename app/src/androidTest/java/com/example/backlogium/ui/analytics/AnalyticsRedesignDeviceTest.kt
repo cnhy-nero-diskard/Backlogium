@@ -24,6 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.data.repo.PlaySession
 import com.example.backlogium.domain.DatedCreditedTotal
+import com.example.backlogium.domain.MomentumAvailability
+import com.example.backlogium.domain.MomentumKey
+import com.example.backlogium.domain.MomentumRead
+import com.example.backlogium.domain.PersonalMomentum
+import com.example.backlogium.domain.completedWeeks
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import java.io.File
@@ -62,7 +67,7 @@ class AnalyticsRedesignDeviceTest {
                 BacklogiumTheme(darkTheme = dark) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         Surface(if (enlarged) Modifier.width(360.dp) else Modifier.fillMaxWidth()) {
-                            key(scenario.value) { AnalyticsContent(fixture(scenario.value)) }
+                            key(scenario.value) { AnalyticsContent(fixture(scenario.value), momentum = emptyMomentum()) }
                         }
                     }
                 }
@@ -70,7 +75,14 @@ class AnalyticsRedesignDeviceTest {
         }
         for (kind in listOf("30-day", "90-day", "year-August", "quiet", "missing-metadata", "empty")) {
             rule.runOnIdle { scenario.value = kind }
-            rule.onNodeWithText("Play snapshot").assertIsDisplayed()
+            rule.onNodeWithTag("analytics-overview").assertIsDisplayed()
+            rule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).assertIsDisplayed()
+            if (kind == "empty") {
+                rule.onNodeWithText("No tracked play in this window yet.").assertIsDisplayed()
+                rule.onNodeWithTag(TAG_ANALYTICS_CHART).assertDoesNotExist()
+            } else if (!enlarged) {
+                rule.onNodeWithTag(TAG_ANALYTICS_CHART).assertIsDisplayed()
+            }
             when (kind) {
                 "year-August" -> {
                     rule.onNodeWithTag("$TAG_ANALYTICS_TREND_BUCKET-7").performScrollTo().performClick()
@@ -84,7 +96,18 @@ class AnalyticsRedesignDeviceTest {
                 "missing-metadata" -> rule.onNodeWithText("Games played").performScrollTo().assertIsDisplayed()
             }
             capture(kind, dark, enlarged)
+            if (kind == "30-day") {
+                rule.onNodeWithTag("personal-momentum").performScrollTo().assertIsDisplayed()
+                rule.onNodeWithText("No qualifying increases or newly recorded play.").assertIsDisplayed()
+                capture("momentum-empty", dark, enlarged)
+            }
         }
+    }
+
+    private fun emptyMomentum(): MomentumUiState {
+        val key = MomentumKey("fixture", today, ZoneOffset.UTC)
+        val result = PersonalMomentum(key, completedWeeks(today), MomentumAvailability.NO_INCREASE, emptyList())
+        return MomentumUiState(MomentumRead(key, result, false))
     }
 
     private fun fixture(kind: String): AnalyticsUiState {

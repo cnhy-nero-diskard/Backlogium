@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -43,12 +44,13 @@ class AnalyticsScreenTest {
             actions = AnalyticsActions(),
         )
 
-        composeRule.onNodeWithText("Play snapshot").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Avg per active day").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("analytics-overview").assertIsDisplayed()
+        composeRule.onNodeWithTag("analytics-period-total").assertIsDisplayed()
+        composeRule.onNodeWithText("Avg per active day", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText(
-            "2 hrs 15 mins tracked, up from 1 hr 30 mins in the previous period",
-        ).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Selected period").performScrollTo().assertIsDisplayed()
+            "Up from 1 hr 30 mins in the comparable period",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Selected period").assertIsDisplayed()
         composeRule.onNodeWithText("Show chart options").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Active days only for daily chart (default)").performScrollTo().assertIsDisplayed()
 
@@ -296,10 +298,21 @@ class AnalyticsScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).performScrollTo().performClick()
-        composeRule.onNodeWithText("2 weeks", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("1 year", useUnmergedTree = true).performScrollTo().performClick()
-        assertEquals(AnalyticsWindowLength.ONE_YEAR, selectedLength)
+        val options = mapOf(
+            "2 weeks" to AnalyticsWindowLength.TWO_WEEKS,
+            "30 days" to AnalyticsWindowLength.THIRTY_DAYS,
+            "90 days" to AnalyticsWindowLength.NINETY_DAYS,
+            "1 month" to AnalyticsWindowLength.ONE_MONTH,
+            "1 year" to AnalyticsWindowLength.ONE_YEAR,
+        )
+        options.forEach { (label, length) ->
+            composeRule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).performScrollTo().performClick()
+            composeRule.onNodeWithText("Rolling durations").assertIsDisplayed()
+            composeRule.onNodeWithText("Calendar periods").assertIsDisplayed()
+            composeRule.onNodeWithTag("$TAG_ANALYTICS_WINDOW_OPTIONS-$length")
+                .assertTextContains(label).performClick()
+            assertEquals(length, selectedLength)
+        }
 
         composeRule.onNodeWithTag(TAG_ANALYTICS_EARLIER).performScrollTo().performClick()
         composeRule.onNodeWithTag(TAG_ANALYTICS_LATER).performScrollTo().performClick()
@@ -320,7 +333,7 @@ class AnalyticsScreenTest {
         composeRule.onNodeWithText("Updating the selected window...").assertIsDisplayed()
         composeRule.onNodeWithText("Selected period").assertDoesNotExist()
         composeRule.onNodeWithText("30 days", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Show window options").assertDoesNotExist()
+        composeRule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).assertDoesNotExist()
         composeRule.onNodeWithText("Show chart options").assertDoesNotExist()
         composeRule.onNodeWithText("1970", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("1969", substring = true).assertDoesNotExist()

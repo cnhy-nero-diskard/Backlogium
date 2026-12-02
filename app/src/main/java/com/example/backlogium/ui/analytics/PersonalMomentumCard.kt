@@ -24,7 +24,7 @@ internal fun PersonalMomentumCard(state: MomentumUiState, onOpenGame: (Long) -> 
     val result = state.read.result
     var explain by rememberSaveable(state.read.key?.accountId) { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth().testTag("personal-momentum")) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.momentum_title), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.momentum_scope), style = MaterialTheme.typography.bodySmall)
@@ -42,9 +42,9 @@ internal fun PersonalMomentumCard(state: MomentumUiState, onOpenGame: (Long) -> 
                     UiFormat.date(weeks.baselineEnd)), style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("momentum-baseline-dates"))
                 when (result.availability) {
-                    MomentumAvailability.LEARNING -> Text(stringResource(R.string.momentum_learning))
-                    MomentumAvailability.EMPTY_LIBRARY -> Text(stringResource(R.string.momentum_empty))
-                    MomentumAvailability.NO_INCREASE -> Text(stringResource(R.string.momentum_no_increase))
+                    MomentumAvailability.LEARNING -> Text(stringResource(R.string.momentum_learning), style = MaterialTheme.typography.bodyMedium)
+                    MomentumAvailability.EMPTY_LIBRARY -> Text(stringResource(R.string.momentum_empty), style = MaterialTheme.typography.bodyMedium)
+                    MomentumAvailability.NO_INCREASE -> Text(stringResource(R.string.momentum_no_increase), style = MaterialTheme.typography.bodyMedium)
                     MomentumAvailability.CANDIDATES -> {
                         for (kind in MomentumKind.entries) {
                             val rows = result.candidates.filter { it.kind == kind }
@@ -58,8 +58,10 @@ internal fun PersonalMomentumCard(state: MomentumUiState, onOpenGame: (Long) -> 
                     }
                 }
             }
-            Text(stringResource(R.string.momentum_caveat), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (result?.availability == MomentumAvailability.CANDIDATES) {
+                Text(stringResource(R.string.momentum_caveat), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (state.detailUnavailable) Text(stringResource(R.string.momentum_unavailable),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             TextButton(onClick = { explain = true }, modifier = Modifier.heightIn(min = 48.dp),

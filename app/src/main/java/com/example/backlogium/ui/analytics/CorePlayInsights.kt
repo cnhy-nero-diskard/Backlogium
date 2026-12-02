@@ -3,6 +3,10 @@ package com.example.backlogium.ui.analytics
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
@@ -18,16 +22,27 @@ import java.time.format.FormatStyle
 
 @Composable
 internal fun CorePlayInsights(state: AnalyticsUiState) {
-    val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-    fun range(bounds: AnalyticsWindowBounds) = "${bounds.start.format(formatter)} – ${bounds.endInclusive.format(formatter)}"
     val percent = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.analytics_core_insights), style = MaterialTheme.typography.titleSmall)
-            state.comparison?.let {
-                Text(stringResource(R.string.analytics_period_facts, range(it.currentBounds), UiFormat.count(it.current.minutes), it.current.activeDays, it.current.distinctGames))
-                Text(stringResource(R.string.analytics_period_facts, range(it.previousBounds), UiFormat.count(it.previous.minutes), it.previous.activeDays, it.previous.distinctGames))
-                it.minutesChangePercent?.let { change -> Text(stringResource(R.string.analytics_minutes_change, percent.format(change))) }
+            state.comparison?.let { comparison ->
+                var expanded by rememberSaveable(state.window) { mutableStateOf(false) }
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(stringResource(if (expanded) R.string.analytics_hide_comparison else R.string.analytics_show_comparison))
+                }
+                if (expanded) {
+                    listOf(comparison.currentBounds to comparison.current, comparison.previousBounds to comparison.previous)
+                        .forEach { (bounds, facts) ->
+                            val dates = stringResource(R.string.analytics_represented_dates,
+                                UiFormat.date(bounds.start), UiFormat.date(bounds.endInclusive))
+                            Text(stringResource(R.string.analytics_period_facts, dates, UiFormat.count(facts.minutes),
+                                facts.activeDays, facts.distinctGames))
+                        }
+                    comparison.minutesChangePercent?.let { change ->
+                        Text(stringResource(R.string.analytics_minutes_change, percent.format(change)))
+                    }
+                }
             }
             Text(stringResource(R.string.analytics_distinct_games, state.variety.distinctGames))
             fun names(ids: List<Long>) = ids.joinToString { id ->

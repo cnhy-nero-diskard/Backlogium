@@ -3,8 +3,8 @@
 ## 1. Reorder the Analytics overview
 
 - [x] 1.1 Capture current populated, quiet and empty Analytics fixtures in both themes, including an earlier month selection in the yearly chart and the current 360 dp large-text layout. Use realistic local data or synthetic fixtures with mixed credited and timed activity.
-- [ ] 1.2 Bring the period chooser, selected-period total and comparison, and trend into the first viewport at standard sizing. Reuse period navigation, represented bounds, and comparison rules. Verify all configured rolling and calendar choices, Earlier/Later/Current, empty and incomplete periods, refresh labeling, and wrapping at 360 dp and 130% text.
-- [ ] 1.3 Move Momentum below the selected period and trend details, with a compact learning and no-results state. Verify its completed-week date range does not change when the main period changes and capture the first viewport and Momentum empty state in both themes.
+- [x] 1.2 Bring the period chooser, selected-period total and comparison, and trend into the first viewport at standard sizing. Reuse period navigation, represented bounds, and comparison rules. Verify all configured rolling and calendar choices, Earlier/Later/Current, empty and incomplete periods, refresh labeling, and wrapping at 360 dp and 130% text.
+- [x] 1.3 Move Momentum below the selected period and trend details, with a compact learning and no-results state. Verify its completed-week date range does not change when the main period changes and capture the first viewport and Momentum empty state in both themes.
 
 ## 2. Unify trend and date inspection
 
