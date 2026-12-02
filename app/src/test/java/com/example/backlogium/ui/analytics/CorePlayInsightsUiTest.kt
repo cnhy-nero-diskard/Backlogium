@@ -29,8 +29,10 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.example.backlogium.ui.util.UiFormat
 import java.time.LocalDate
 import java.time.ZoneId
-import org.junit.Before
 import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -428,22 +430,103 @@ class CorePlayInsightsUiTest {
     }
 
     @Test fun coreFactsRemainReachableAtLargeText() {
+        val initial = fixture(14)
+        val currentBounds = requireNotNull(initial.window.resolveActivityBounds(date))
+        val previousBounds = requireNotNull(initial.window.comparablePreviousBounds(date))
+        val firstRange = "Nov 14"
+        val nextWindow = initial.window.stepEarlier()
+        val nextCurrentBounds = requireNotNull(nextWindow.resolveActivityBounds(date))
+        val nextPreviousBounds = requireNotNull(nextWindow.comparablePreviousBounds(date))
+        val nextCurrentRange = "Oct 31"
+        val nextPreviousRange = "Oct 17"
+        val estimated = initial.copy(
+            headline = AnalyticsHeadline.Compared(80, 120),
+            dailyMinutes = initial.dailyMinutes.map { if (it.date == date) it.copy(estimatedMinutes = 25) else it },
+            familySharedMinutes = 50,
+            familySharedEstimatedMinutes = 10,
+            comparison = AnalyticsComparison(
+                currentBounds, previousBounds,
+                AnalyticsPeriodFacts(80, 2, 1, estimatedMinutes = 25),
+                AnalyticsPeriodFacts(120, 3, 2, estimatedMinutes = 40),
+            ),
+        )
+        val state = mutableStateOf(estimated)
         rule.setContent { BacklogiumTheme(darkTheme = true) { CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { CorePlayInsights(fixture(), analyticsOverviewSnapshot(fixture())) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                CorePlayInsights(state.value, analyticsOverviewSnapshot(state.value))
+            }
         } } }
         rule.onNodeWithText("Your play stats").assertIsDisplayed()
         rule.onRoot().captureRoboImage("alternatives/analytics/core-large/dark/narrow.png")
+        rule.onNodeWithTag("analytics-daily-average").assertTextContains("40m")
+            .assertTextContains("25 mins estimated in this range")
         rule.onNodeWithTag("analytics-focus-share").performScrollTo().assertIsDisplayed()
             .assertTextContains("Current Focus").assertTextContains("60/80 min")
         rule.onNodeWithTag("analytics-quest-results").performScrollTo().assertIsDisplayed()
             .assertTextContains("1/2").assertTextContains("Saved results", substring = true)
         rule.onNodeWithText("More stats").performScrollTo().performClick()
+        rule.onNodeWithText("Family Sharing").performScrollTo().assertIsDisplayed()
+            .assertTextContains("50 mins").assertTextContains("10 mins estimated in this range")
+        rule.onNodeWithText(firstRange, substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Oct 31", substring = true).performScrollTo()
+            .assertTextContains("40 mins estimated in this range", substring = true)
+        rule.onNodeWithText("Playtime change").assertTextContains(
+            "Change includes estimates from one or both ranges.", substring = true,
+        )
+        rule.onNodeWithText("Playtime change").performScrollTo()
+        rule.onRoot().captureRoboImage("alternatives/analytics/core-estimate-comparison-large/dark/narrow.png")
         rule.onNodeWithTag("analytics-active-quest-results").performScrollTo().assertIsDisplayed()
             .assertTextContains("Quests met").assertTextContains("1/1")
         rule.onNodeWithText("Days without results").performScrollTo().assertIsDisplayed()
+        rule.runOnIdle { state.value = estimated.copy(updating = true) }
+        rule.onNodeWithText(firstRange, substring = true).performScrollTo().assertExists()
+        val nextState = estimated.copy(
+            window = nextWindow,
+            windowBounds = nextWindow.resolve(),
+            headline = AnalyticsHeadline.Compared(45, 90),
+            dailyMinutes = listOf(AnalyticsDay(nextCurrentBounds.endInclusive, 45)),
+            comparison = AnalyticsComparison(
+                nextCurrentBounds, nextPreviousBounds,
+                AnalyticsPeriodFacts(45, 1, 1),
+                AnalyticsPeriodFacts(90, 2, 1, estimatedMinutes = 10),
+            ),
+        )
+        rule.runOnIdle { state.value = nextState }
+        rule.onNodeWithText(firstRange, substring = true).assertDoesNotExist()
+        rule.onNodeWithText("More stats").performScrollTo().performClick()
+        val nextCurrentRow = rule.onNodeWithText(nextCurrentRange, substring = true)
+            .performScrollTo().assertExists()
+        assertFalse(nextCurrentRow.fetchSemanticsNode().config[SemanticsProperties.Text]
+            .joinToString().contains("estimated", ignoreCase = true))
+        rule.onNodeWithText(nextPreviousRange, substring = true)
+            .assertTextContains("10 mins estimated in this range", substring = true)
         rule.onNodeWithContentDescription("How we count").performScrollTo().performClick()
         rule.onNodeWithText("Uses your current Focus tags and all visible playtime.").assertIsDisplayed()
+        rule.onNodeWithText("Dated recovery estimates count toward totals, averages, family-shared playtime, and comparisons. Labels show each affected range’s estimated portion; recovered playtime may have unknown session times.").assertIsDisplayed()
         rule.onNodeWithText("OK").performClick()
+    }
+
+    @Test fun overviewComparisonQualifiesEstimatedBaselineAndChange() {
+        val initial = fixture(14)
+        val currentBounds = requireNotNull(initial.window.resolveActivityBounds(date))
+        val previousBounds = requireNotNull(initial.window.comparablePreviousBounds(date))
+        val state = initial.copy(
+            headline = AnalyticsHeadline.Compared(80, 120),
+            dailyMinutes = initial.dailyMinutes.map { if (it.date == date) it.copy(estimatedMinutes = 25) else it },
+            comparison = AnalyticsComparison(
+                currentBounds, previousBounds,
+                AnalyticsPeriodFacts(80, 2, 1, estimatedMinutes = 25),
+                AnalyticsPeriodFacts(120, 3, 2, estimatedMinutes = 40),
+            ),
+        )
+        rule.setContent { BacklogiumTheme { AnalyticsContent(state) } }
+
+        val description = rule.onNodeWithTag("analytics-period-change")
+            .fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString()
+        assertTrue(description.contains("40 mins estimated"))
+        assertTrue(description.contains("Change includes estimates from one or both ranges."))
+        rule.onNodeWithText("Change includes estimates from one or both ranges.", substring = true)
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test fun openSessionKeepsStartAttributionWhileFinalizedStatisticsStayUnavailable() {

@@ -302,6 +302,8 @@ data class AnalyticsUiState(
     val accountId: String? = null,
     /** Explanation slices for each game's estimated playtime during this window. */
     val estimatedSharesByGame: Map<Long, List<RecoveryWindowShare>> = emptyMap(),
+    /** Of family-shared minutes, the portion supported by dated recovery allocations. */
+    val familySharedEstimatedMinutes: Int = 0,
 ) {
     /** True when there is at least one tracked minute in the selected window. */
     val hasData: Boolean
@@ -610,6 +612,8 @@ class AnalyticsViewModel @Inject constructor(
                     earliestTrackedDate = ledger.earliestCanonicalActivityDate,
                     currentTotals = ledger.selected,
                     previousTotals = ledger.previous,
+                    currentEstimatedMinutes = ledger.allocations.sumOf { it.minutes.toLong() },
+                    previousEstimatedMinutes = ledger.previousAllocations.sumOf { it.minutes.toLong() },
                 ),
                 history = ledger.history,
                 library = current.library,
@@ -673,6 +677,10 @@ class AnalyticsViewModel @Inject constructor(
         val familySharedMinutes = inputs.datedTotals.sumOf { day ->
             day.minutesByGame.filterKeys { it in familySharedIds }.values.sum()
         }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val familySharedEstimatedMinutes = inputs.allocations.asSequence()
+            .filter { it.appId in familySharedIds }
+            .sumOf { it.minutes.toLong() }
+            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val gamesByDate = (totalsByDate.keys + allocationsByDate.keys)
             .associateWith { date ->
                 val dayAllocations = allocationsByDate[date].orEmpty()
@@ -764,6 +772,7 @@ class AnalyticsViewModel @Inject constructor(
             timeOfDayPattern = timingInsights.timeOfDayPattern,
             gamesByDate = gamesByDate,
             familySharedMinutes = familySharedMinutes,
+            familySharedEstimatedMinutes = familySharedEstimatedMinutes,
             finalizedSessionStatsUnavailable = timingInsights.finalizedStatisticsUnavailable,
             timeOfDayUnavailable = timingInsights.timeOfDayUnavailable,
             pendingDateUnknownMinutes = inputs.pendingDateUnknownMinutes,

@@ -712,6 +712,9 @@
     <string name="analytics_headline_active_days">You played on %1$d of %2$d days</string>
     <string name="analytics_daily_average">Avg. per day played</string>
     <string name="analytics_family_shared_observed">Family Sharing</string>
+    <string name="analytics_period_estimate_caption">%1$s estimated in this range</string>
+    <string name="analytics_total_with_estimated_portion">%1$s · %2$s estimated</string>
+    <string name="analytics_comparison_estimate_note">Change includes estimates from one or both ranges.</string>
     <string name="analytics_daily_playtime">Daily playtime</string>
     <string name="analytics_chart_summary">Daily playtime chart. %1$s</string>
     <string name="analytics_group_chart_summary">Grouped playtime chart. %1$s. Exact-date inspection: %2$s</string>
@@ -1008,7 +1011,7 @@
     <string name="analytics_hits_of_attempts">%1$s/%2$s</string>
     <string name="analytics_missing_quest_results">Days without results</string>
     <string name="analytics_measurement_playtime">Playtime</string>
-    <string name="analytics_measurement_playtime_note">Dated estimates count toward playtime.</string>
+    <string name="analytics_measurement_playtime_note">Dated recovery estimates count toward totals, averages, family-shared playtime, and comparisons. Labels show each affected range’s estimated portion; recovered playtime may have unknown session times.</string>
     <string name="analytics_measurement_focus">Focus</string>
     <string name="analytics_measurement_focus_note">Uses your current Focus tags and all visible playtime.</string>
     <string name="analytics_measurement_quest_note">Uses each day’s saved result and rules.</string>

@@ -60,8 +60,15 @@ internal fun CorePlayInsights(state: AnalyticsUiState, snapshot: AnalyticsOvervi
                 )
                 if (snapshot.activeDays > 0) AnalyticsMetric(
                     stringResource(R.string.analytics_daily_average), UiFormat.minutes(snapshot.averageMinutes),
-                    TablerIcons.Clock, Modifier.weight(1f).fillMaxHeight(),
-                )
+                    TablerIcons.Clock, Modifier.weight(1f).fillMaxHeight().testTag("analytics-daily-average"),
+                ) {
+                    if (snapshot.estimatedMinutes > 0) AnalyticsDetailNote(
+                        stringResource(
+                            R.string.analytics_period_estimate_caption,
+                            UiFormat.localizedMinutes(snapshot.estimatedMinutes),
+                        ),
+                    )
+                }
             }
         }
         FocusAndQuestMetrics(state)
@@ -99,7 +106,13 @@ internal fun CorePlayInsights(state: AnalyticsUiState, snapshot: AnalyticsOvervi
                 }
             }
             if (snapshot.familySharedMinutes > 0) {
-                AnalyticsDetailRow(stringResource(R.string.analytics_family_shared_observed), UiFormat.localizedMinutes(snapshot.familySharedMinutes))
+                AnalyticsDetailRow(
+                    stringResource(R.string.analytics_family_shared_observed),
+                    UiFormat.localizedMinutes(snapshot.familySharedMinutes),
+                    caption = state.familySharedEstimatedMinutes.takeIf { it > 0 }?.let {
+                        stringResource(R.string.analytics_period_estimate_caption, UiFormat.localizedMinutes(it.toLong()))
+                    },
+                )
             }
             state.comparison?.let { ComparisonDetails(it) }
         }
@@ -174,20 +187,34 @@ private fun FocusAndQuestMetrics(state: AnalyticsUiState) {
 @Composable
 private fun ComparisonDetails(comparison: AnalyticsComparison) {
     AnalyticsDetailSection(stringResource(R.string.analytics_play_comparison)) {
+        val includesEstimates = comparison.current.estimatedMinutes > 0 || comparison.previous.estimatedMinutes > 0
         val max = maxOf(comparison.current.minutes, comparison.previous.minutes, 1)
         listOf(comparison.currentBounds to comparison.current, comparison.previousBounds to comparison.previous)
             .forEach { (bounds, facts) ->
+                val daysCaption = stringResource(
+                    R.string.analytics_play_comparison_days,
+                    UiFormat.count(facts.activeDays), UiFormat.count(facts.distinctGames),
+                )
+                val caption = if (facts.estimatedMinutes > 0) {
+                    "$daysCaption · ${stringResource(
+                        R.string.analytics_period_estimate_caption,
+                        UiFormat.localizedMinutes(facts.estimatedMinutes),
+                    )}"
+                } else daysCaption
                 AnalyticsDetailRow(
                     UiFormat.dateRange(bounds.start, bounds.endInclusive),
                     UiFormat.minutes(facts.minutes),
-                    caption = stringResource(R.string.analytics_play_comparison_days,
-                        UiFormat.count(facts.activeDays), UiFormat.count(facts.distinctGames)),
+                    caption = caption,
                 )
                 AnalyticsMeter(facts.minutes.toFloat() / max)
             }
         comparison.minutesChangePercent?.let { change ->
             val number = NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 }
-            AnalyticsDetailRow(stringResource(R.string.analytics_minutes_change), number.format(change / 100))
+            AnalyticsDetailRow(
+                stringResource(R.string.analytics_minutes_change),
+                number.format(change / 100),
+                caption = if (includesEstimates) stringResource(R.string.analytics_comparison_estimate_note) else null,
+            )
         }
     }
 }

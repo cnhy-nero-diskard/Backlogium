@@ -363,6 +363,17 @@ private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOvervi
     if (headline is AnalyticsHeadline.Compared) {
         val previous = state.comparison?.previousBounds?.let { UiFormat.dateRange(it.start, it.endInclusive) }
             ?: stringResource(R.string.analytics_previous_period)
+        val comparisonFacts = state.comparison
+        val previousMinutes = comparisonFacts?.previous?.estimatedMinutes?.takeIf { it > 0 }?.let {
+            stringResource(
+                R.string.analytics_total_with_estimated_portion,
+                UiFormat.localizedMinutes(headline.previousMinutes),
+                UiFormat.localizedMinutes(it),
+            )
+        } ?: UiFormat.localizedMinutes(headline.previousMinutes)
+        val estimateNote = if (comparisonFacts?.let {
+                it.current.estimatedMinutes > 0 || it.previous.estimatedMinutes > 0
+            } == true) stringResource(R.string.analytics_comparison_estimate_note) else null
         val change = headline.changeMinutes
         val signedDuration = when {
             change > 0 -> "+" + UiFormat.minutes(change)
@@ -370,13 +381,13 @@ private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOvervi
             else -> UiFormat.minutes(0)
         }
         val comparison = when {
-            change > 0 -> stringResource(R.string.analytics_headline_up, UiFormat.localizedMinutes(headline.previousMinutes), previous)
-            change < 0 -> stringResource(R.string.analytics_headline_down, UiFormat.localizedMinutes(headline.previousMinutes), previous)
+            change > 0 -> stringResource(R.string.analytics_headline_up, previousMinutes, previous)
+            change < 0 -> stringResource(R.string.analytics_headline_down, previousMinutes, previous)
             else -> stringResource(R.string.analytics_headline_unchanged, previous)
         }
         FlowRow(
             modifier = Modifier.testTag("analytics-period-change").semantics(mergeDescendants = true) {
-                contentDescription = comparison
+                contentDescription = listOfNotNull(comparison, estimateNote).joinToString(". ")
             },
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -403,6 +414,7 @@ private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOvervi
             Box(Modifier.align(Alignment.CenterVertically)) {
                 AnalyticsDetailNote(stringResource(R.string.analytics_vs_period, previous))
             }
+            estimateNote?.let { AnalyticsDetailNote(it) }
         }
     } else if (headline is AnalyticsHeadline.ActiveDays) {
         AnalyticsDetailNote(stringResource(R.string.analytics_headline_active_days, headline.activeDays, headline.totalDays))
