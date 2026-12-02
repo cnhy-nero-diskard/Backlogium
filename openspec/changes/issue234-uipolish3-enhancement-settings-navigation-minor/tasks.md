@@ -19,7 +19,7 @@
 - [x] 3.5 Move offline Steam assets, backups and snapshots to Storage & backups. Verify durable progress, asset download mode and cancellation, retention and interval updates, manual import/export, restore, account mismatch, and destructive confirmations.
 - [x] 3.6 Put dataset, contribution and Match Center in Completion times, permission and data disclosures in Privacy & permissions, diagnostics and expert rules in Advanced & diagnostics, and version and eligible update actions in About & updates. Test canonical links, consent, draft handling, and release-only update visibility.
 - [x] 3.7 Capture before and after for the overview and major destinations in both themes, including healthy, unconfigured, error, syncing and update-available states. Update the existing inventory and screen tests for the verified control parity.
-- [ ] 3.8 Update the Settings navigation steps in `docs/desktop-agent-setup.md`, `docs/ui-screens-descriptor.md`, and `docs/progress-notifications.md` when the new routes ship. Verify each path against the shipped screen labels and identify the applicable build in version-specific instructions such as the screenshot capture guide.
+- [x] 3.8 Update the Settings navigation steps in `docs/desktop-agent-setup.md`, `docs/ui-screens-descriptor.md`, and `docs/progress-notifications.md` when the new routes ship. Verify each path against the shipped screen labels and identify the applicable build in version-specific instructions such as the screenshot capture guide.
 
 ## 4. Add and validate local Settings search
 

@@ -176,8 +176,8 @@ full width.
 7. **Smart collections** — derived lists below the custom collections, in a fixed
    order, when available.
 
-Account credentials and routine manual sync are under Settings → Account & sync.
-Steam history import/reset is under Settings → Data & privacy. Home's sync action
+Open Settings → Steam account to edit credentials and Settings → Synchronization for a manual sync.
+Steam history import/reset is under Settings → Synchronization → Steam history. Home's sync action
 is the conditional error retry described above.
 
 **Empty / alt state:** if Steam isn't configured, the whole screen is replaced by the
@@ -440,18 +440,13 @@ import, backup/restore, and local rule configuration. Everything renders from lo
 so the screen remains usable offline; when credentials are unconfigured, the account card becomes
 the route into onboarding.
 
-**Layout:** four summary groups open pushed detail destinations. Loading uses a
-stable summary rather than an empty surface.
+**Steam account** opens the credential editor and guided setup. The search button finds settings by label or synonym and opens their page. Back returns to the query or the previous overview position.
 
-1. **Account & sync** — Steam account/onboarding, guided setup, manual sync,
-   full achievement refresh, and app updates, with busy states and progress.
-2. **Gameplay** — daily quest, live monitor, Focus-related rules, hidden/shared-game
-   management, and the Match Center shortcut.
-3. **Data & privacy** — Steam history import, offline assets, shared completion data
-   and contribution export, authenticated cloud history acquisition and confirmed
-   re-filing, backup export/import, and automatic snapshots.
-4. **Advanced & diagnostics** — rule constants with confirmation and the pushed
-   diagnostics surface with sync runs, request breakdowns, and presence decisions.
+| Section | Destinations |
+| --- | --- |
+| Preferences | **Library & games** manages shared games, hidden games and the wishlist storefront. **Gameplay & tracking** holds Live monitor and daily quest rules. **Notifications** holds achievement watch, unlock alerts, progress alerts and Android notification controls. |
+| Connectivity & data | **Synchronization** offers Steam sync, reconciliation and focused Cloud connection, Cloud history and Steam history pages. **Desktop companion** manages pairing. **Storage & backups** holds offline Steam assets and Backups & snapshots. **Completion times** offers dataset checks, contribution export and Match Center. |
+| Application | **Privacy & permissions** links to disclosures and permission controls. **Advanced & diagnostics** opens sync diagnostics and expert rule drafts. **About & updates** shows the installed version and eligible release updates. |
 
 Cloud history acquisition exposes the selected range, bounded continuation,
 completion state, and separate confirmation before applying it. Recovery activity
@@ -471,7 +466,7 @@ allows explicit candidate selection or Skip for this review session. Matching or
 skipping advances to the next unprocessed game; completion does not wrap back to
 deferred titles. Review skipped/reset actions restore access within the session.
 Selection survives configuration recreation and temporary game-detail return.
-Library list/grid lookup actions and Settings → Gameplay provide entry points.
+Library list/grid lookup actions and Settings → Completion times → Match Center provide entry points.
 Skipping leaves the stored match unresolved.
 
 **Match states and recovery actions:**

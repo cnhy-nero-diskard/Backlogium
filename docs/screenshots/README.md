@@ -30,8 +30,8 @@ achievements, completion estimates, and collections are illustrative.
    adb -s "$ANDROID_SERIAL" push docs/screenshots/sample-backup.json /sdcard/Download/Backlogium-Sample.json
    ```
 
-4. In Backlogium, open **Settings → Data & privacy → Data & Backup →
-   Import backup** and pick `Backlogium-Sample.json` from Downloads.
+4. In the **v2.0.0 capture build**, open **Settings → Data & privacy → Data & Backup →
+   Import backup** and pick `Backlogium-Sample.json` from Downloads. In builds with task-based Settings, the path is **Settings → Storage & backups → Backups & snapshots → Import backup**.
 
 The demo key is a placeholder. Importing the backup populates the local screens.
 Its activity is dated November 2026. Use that calendar month in Analytics if
