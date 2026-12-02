@@ -71,22 +71,26 @@ class PersonalMomentumDeviceTest {
         rule.onNodeWithText("Your momentum").assertIsDisplayed()
         rule.onNodeWithTag("momentum-current-dates").assertTextContains(UiFormat.dateRange(weeks.currentStart, weeks.currentEnd), substring = true)
         rule.onNodeWithTag("momentum-baseline-dates").assertTextContains(UiFormat.dateRange(weeks.baselineStart, weeks.baselineEnd), substring = true)
-        if (kind == "updating") rule.onNodeWithText("Updating personal comparison…").assertIsDisplayed()
+        if (kind == "updating") rule.onNodeWithText("Updating momentum…").assertIsDisplayed()
         screenshot("$kind-${if (dark) "dark-large" else "light"}")
         if (kind in listOf("candidates", "updating")) {
             rule.onNodeWithTag("momentum-open-1").performScrollTo().assertHasClickAction()
                 .assert(hasContentDescription("Open $longName details"))
+                .assert(SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription, "Week before 1 hr 20 mins. Last seven full days 2 hrs. Up 40 mins, or 50%.",
+                ))
             val height = rule.onNodeWithTag("momentum-open-1").fetchSemanticsNode().boundsInRoot.height
             assertTrue(height >= 48 * rule.activity.resources.displayMetrics.density)
             rule.onNodeWithTag("momentum-open-1").performClick()
             rule.runOnIdle { assertEquals(listOf(1L), opened) }
             rule.onNodeWithTag("momentum-open-2").performScrollTo().assertIsDisplayed()
-            rule.onNodeWithText("No play recorded the week before.")
-                .assertExists()
-            rule.onNodeWithText("How it works").performScrollTo().assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription, "Week before 0 mins. Last seven full days 1 hr 30 mins. No play recorded the week before.",
+                ))
+            rule.onNodeWithContentDescription("Momentum rules").performScrollTo().assertIsDisplayed()
             screenshot("$kind-${if (dark) "dark-large" else "light"}-newly-recorded")
         }
-        if (kind == "updating") rule.onNodeWithText("Updating personal comparison…").assertExists()
+        if (kind == "updating") rule.onNodeWithText("Updating momentum…").assertExists()
     }
 
     @Test fun explanationAndUnavailableFeedbackAreAccessible() {
@@ -94,8 +98,8 @@ class PersonalMomentumDeviceTest {
             PersonalMomentumCard(fixture("learning").copy(detailUnavailable = true)) {}
         } } }
         rule.onNodeWithText("This game is no longer available in the visible library.").assertExists()
-        rule.onNodeWithText("How it works").performScrollTo().performClick()
-        rule.onNodeWithText("at least 25% growth", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Momentum rules").performScrollTo().performClick()
+        rule.onNodeWithText("+30 min\n+25%").assertExists()
         rule.onNodeWithText("Gaps in tracking can affect results.", substring = true).assertExists()
         rule.onNodeWithText("OK").performClick()
     }
@@ -116,12 +120,12 @@ class PersonalMomentumDeviceTest {
         rule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).performScrollTo().performClick()
         rule.onNodeWithText("1 year", useUnmergedTree = true).performScrollTo().performClick()
         rule.runOnIdle { assertEquals(AnalyticsWindowLength.ONE_YEAR, selected.length) }
-        rule.onNodeWithTag("momentum-current-dates").assertTextEquals(dates.single().text)
+        rule.onNodeWithTag("momentum-current-dates").assertTextEquals(*dates.map { it.text }.toTypedArray())
         rule.onNodeWithTag("momentum-open-1").performScrollTo().performClick()
         rule.runOnIdle { assertEquals(1L, detail) }
         rule.onNodeWithText("Return to Analytics").performClick()
         rule.runOnIdle { assertEquals(AnalyticsWindowLength.ONE_YEAR, selected.length) }
-        rule.onNodeWithTag("momentum-current-dates").assertTextEquals(dates.single().text)
+        rule.onNodeWithTag("momentum-current-dates").assertTextEquals(*dates.map { it.text }.toTypedArray())
     }
 
     private fun screenshot(name: String) {

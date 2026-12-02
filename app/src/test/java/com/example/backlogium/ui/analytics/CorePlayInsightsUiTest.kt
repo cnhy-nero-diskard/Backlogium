@@ -228,14 +228,16 @@ class CorePlayInsightsUiTest {
         } } }
         rule.onNodeWithText("Your play stats").assertIsDisplayed()
         rule.onRoot().captureRoboImage("alternatives/analytics/core-large/dark/narrow.png")
-        rule.onNodeWithText("Focus (today’s tags) · 60 of 80 min").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Quest met · 1 of 2 days with results").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("More play stats").performScrollTo().performClick()
-        rule.onNodeWithText("Quests met").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("1 of 1").assertIsDisplayed()
+        rule.onNodeWithTag("analytics-focus-share").performScrollTo().assertIsDisplayed()
+            .assertTextContains("Current Focus").assertTextContains("60/80 min")
+        rule.onNodeWithTag("analytics-quest-results").performScrollTo().assertIsDisplayed()
+            .assertTextContains("1/2").assertTextContains("Saved results", substring = true)
+        rule.onNodeWithText("More stats").performScrollTo().performClick()
+        rule.onNodeWithTag("analytics-active-quest-results").performScrollTo().assertIsDisplayed()
+            .assertTextContains("Quests met").assertTextContains("1/1")
         rule.onNodeWithText("Days without results").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("How we count").performScrollTo().performClick()
-        rule.onNodeWithText("Your current Focus games as a share of visible playtime.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("How we count").performScrollTo().performClick()
+        rule.onNodeWithText("Uses your current Focus tags and all visible playtime.").assertIsDisplayed()
         rule.onNodeWithText("OK").performClick()
     }
 

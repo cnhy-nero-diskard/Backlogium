@@ -59,13 +59,15 @@ object UiFormat {
             .withLocale(Locale.getDefault())
 
     /** "1h 20m", "45m", or "0m". */
-    fun minutes(minutes: Int): String {
+    fun minutes(minutes: Int): String = minutes(minutes.toLong())
+
+    fun minutes(minutes: Long): String {
         val safe = minutes.coerceAtLeast(0)
         val hours = safe / 60
         val mins = safe % 60
         return when {
-            hours > 0 && mins > 0 -> "${hours}h ${mins}m"
-            hours > 0 -> "${hours}h"
+            hours > 0L && mins > 0L -> "${hours}h ${mins}m"
+            hours > 0L -> "${hours}h"
             else -> "${mins}m"
         }
     }
@@ -109,12 +111,12 @@ object UiFormat {
     fun date(date: LocalDate): String = date.format(dateFormatter())
 
     /** Keep the local dates intact while ICU applies the locale's shared month/year formatting. */
-    fun dateRange(start: LocalDate, end: LocalDate): String {
+    fun dateRange(start: LocalDate, end: LocalDate, includeYear: Boolean = true): String {
         val range = DateInterval(
             start.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
             end.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
         )
-        return DateIntervalFormat.getInstance("yMMMd", Locale.getDefault()).apply {
+        return DateIntervalFormat.getInstance(if (includeYear) "yMMMd" else "MMMd", Locale.getDefault()).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }.formatToValue(range).toString()
     }

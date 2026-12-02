@@ -4,23 +4,54 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import compose.icons.TablerIcons
+import compose.icons.tablericons.ChevronDown
+import compose.icons.tablericons.ChevronUp
+
+@Composable
+internal fun AnalyticsCardTitle(title: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+internal fun AnalyticsDisclosure(expanded: Boolean, show: Int, hide: Int, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (expanded) TablerIcons.ChevronUp else TablerIcons.ChevronDown, contentDescription = null, Modifier.size(16.dp))
+            Text(stringResource(if (expanded) hide else show))
+        }
+    }
+}
 
 @Composable
 internal fun AnalyticsDetailSection(title: String, content: @Composable () -> Unit) {
@@ -38,13 +69,18 @@ internal fun AnalyticsDetailRow(
     modifier: Modifier = Modifier,
     caption: String? = null,
     dot: Color? = null,
+    icon: ImageVector? = null,
 ) {
     Row(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) { },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        if (dot != null) Box(Modifier.size(8.dp).background(dot, CircleShape))
+        if (dot != null) Box(Modifier.align(Alignment.CenterVertically).size(8.dp).background(dot, CircleShape))
+        if (icon != null) Icon(
+            icon, contentDescription = null, Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             caption?.let { AnalyticsDetailNote(it) }
@@ -52,7 +88,7 @@ internal fun AnalyticsDetailRow(
         if (value != null) {
             Text(
                 value,
-                modifier = Modifier.align(Alignment.Top).widthIn(max = 120.dp),
+                modifier = Modifier.widthIn(max = 120.dp),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.End,

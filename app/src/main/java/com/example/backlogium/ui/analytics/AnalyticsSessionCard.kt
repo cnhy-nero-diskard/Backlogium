@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +29,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.ui.util.UiFormat
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Clock
 import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.format.TextStyle
@@ -40,11 +41,7 @@ internal fun AnalyticsSessionCard(state: AnalyticsUiState, scope: String) {
     var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                stringResource(R.string.analytics_session_insights),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-            )
+            AnalyticsCardTitle(stringResource(R.string.analytics_session_insights), TablerIcons.Clock)
             Text(scope, Modifier.testTag("analytics-advanced-clock-scope"), style = MaterialTheme.typography.bodySmall)
 
             val sessions = state.sessionInsights
@@ -75,8 +72,8 @@ internal fun AnalyticsSessionCard(state: AnalyticsUiState, scope: String) {
             }
 
             if (sessions.sessionCount > 0 || matrix.cells.isNotEmpty()) {
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(stringResource(if (expanded) R.string.analytics_hide_session_details else R.string.analytics_show_session_details))
+                AnalyticsDisclosure(expanded, R.string.analytics_show_session_details, R.string.analytics_hide_session_details) {
+                    expanded = !expanded
                 }
             }
             if (expanded && sessions.sessionCount > 0) {
@@ -115,8 +112,8 @@ private fun SessionClockMatrix(state: AnalyticsUiState) {
     val buckets = TimeOfDayBucket.entries
     val labels = buckets.map { clockLabel(it) }
     var textValues by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
-    TextButton(onClick = { textValues = !textValues }) {
-        Text(stringResource(if (textValues) R.string.analytics_hide_clock_values else R.string.analytics_show_clock_values))
+    AnalyticsDisclosure(textValues, R.string.analytics_show_clock_values, R.string.analytics_hide_clock_values) {
+        textValues = !textValues
     }
     if (textValues) {
         AnalyticsDetailNote(stringResource(R.string.analytics_clock_basis, state.insightsZone.id))

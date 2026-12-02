@@ -18,10 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
@@ -62,6 +65,7 @@ import com.example.backlogium.ui.theme.BacklogiumTheme
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
@@ -205,7 +209,7 @@ class AnalyticsRedesignDeviceTest {
                     )
                 }
                 "missing-metadata" -> {
-                    rule.onNodeWithText("Games played").performScrollTo().assertIsDisplayed()
+                    rule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY).performScrollTo().assertIsDisplayed()
                     rule.onNodeWithTag("analytics-rank-3").assertTextContains("App 3").assertTextContains("24")
                         .assertTextContains("16.8%")
                 }
@@ -223,9 +227,34 @@ class AnalyticsRedesignDeviceTest {
                 rule.onNodeWithText("Got it").performClick()
             }
             if (kind == "30-day") {
-                rule.onNodeWithTag("personal-momentum").performScrollTo().assertIsDisplayed()
+                alignSection("Your momentum")
                 rule.onNodeWithText("No standout increases").assertIsDisplayed()
                 capture("momentum-empty", dark, enlarged)
+                rule.onNodeWithContentDescription("Momentum rules").performClick()
+                rule.onNodeWithText("Gaps in tracking can affect results.").assertIsDisplayed()
+                capture("momentum-help", dark, enlarged)
+                rule.onNodeWithText("OK").performClick()
+
+                alignSection("Most played")
+                rule.onNodeWithTag("analytics-rank-2").assertTextContains("Estimated").assertIsDisplayed()
+                rule.onNodeWithTag("analytics-rank-estimate-2").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+                assertSingleLine("46.9%")
+                capture("most-played", dark, enlarged)
+
+                alignSection("Your play stats")
+                rule.onNodeWithTag("analytics-focus-share").assertTextContains("52/143 min").assertIsDisplayed()
+                rule.onNodeWithTag("analytics-quest-results").assertTextContains("1/2").assertIsDisplayed()
+                assertSingleLine("52/143 min")
+                capture("core-play-stats", dark, enlarged)
+                rule.onNodeWithText("More stats").performScrollTo().performClick()
+                alignSection("Your play stats")
+                rule.onNodeWithTag("analytics-active-quest-results").assertTextContains("1/2").assertIsDisplayed()
+                capture("core-play-details", dark, enlarged)
+                rule.onNodeWithText("Less stats").performScrollTo().performClick()
+                rule.onNodeWithContentDescription("How we count").performScrollTo().performClick()
+                rule.onNodeWithText("Uses each day’s saved result and rules.").assertIsDisplayed()
+                capture("core-play-help", dark, enlarged)
+                rule.onNodeWithText("OK").performClick()
             }
             if (kind in setOf("30-day", "timed-only", "allocations-only")) {
                 captureInsights(kind, dark, enlarged)
@@ -271,6 +300,13 @@ class AnalyticsRedesignDeviceTest {
         val node = rule.onNodeWithText(title).performScrollTo()
         val offset = node.fetchSemanticsNode().boundsInRoot.top - 96f
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, offset) }
+    }
+
+    private fun assertSingleLine(value: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText(value, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(value, 1, layouts.single().lineCount)
     }
 
     private fun emptyMomentum(): MomentumUiState {

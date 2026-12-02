@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,16 +19,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.gamification.RarityTier
 import com.example.backlogium.ui.theme.rarityHalo
 import com.example.backlogium.ui.util.UiFormat
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Award
+import compose.icons.tablericons.Tag
+import compose.icons.tablericons.Trophy
 import java.text.NumberFormat
 import java.time.Instant
 
@@ -48,6 +50,7 @@ private fun GenreInsights(state: AnalyticsUiState, scope: String) {
     val unknown = stringResource(R.string.analytics_genre_unknown)
     AdvancedCard(
         title = stringResource(R.string.analytics_genre_title),
+        icon = TablerIcons.Tag,
         scope = scope,
         scopeTag = "analytics-advanced-genre-scope",
     ) {
@@ -57,7 +60,7 @@ private fun GenreInsights(state: AnalyticsUiState, scope: String) {
         }
         AnalyticsDetailNote(stringResource(R.string.analytics_genre_coverage, UiFormat.count(mix.knownMinutes), UiFormat.count(mix.totalMinutes)))
         var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
-        AdvancedToggle(expanded, R.string.analytics_show_genres, R.string.analytics_hide_genres) { expanded = !expanded }
+        AnalyticsDisclosure(expanded, R.string.analytics_show_genres, R.string.analytics_hide_genres) { expanded = !expanded }
         if (expanded) {
             AnalyticsDetailSection(stringResource(R.string.analytics_genre_breakdown)) {
                 val palette = MaterialTheme.colorScheme
@@ -98,6 +101,7 @@ private fun AchievementInsights(state: AnalyticsUiState, scope: String) {
     val activity = state.achievementActivity
     AdvancedCard(
         title = stringResource(R.string.analytics_achievement_activity),
+        icon = TablerIcons.Trophy,
         scope = scope,
         scopeTag = "analytics-advanced-achievement-scope",
     ) {
@@ -108,7 +112,7 @@ private fun AchievementInsights(state: AnalyticsUiState, scope: String) {
         )
 
         var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
-        AdvancedToggle(expanded, R.string.analytics_show_achievements, R.string.analytics_hide_achievements) { expanded = !expanded }
+        AnalyticsDisclosure(expanded, R.string.analytics_show_achievements, R.string.analytics_hide_achievements) { expanded = !expanded }
         if (expanded) {
             AnalyticsDetailSection(stringResource(R.string.analytics_rarity_breakdown)) {
                 if (activity.unlocks.isEmpty()) AnalyticsDetailNote(stringResource(R.string.analytics_no_dated_unlocks))
@@ -159,11 +163,12 @@ private fun RecordInsights(state: AnalyticsUiState, scope: String) {
     val records = state.records
     AdvancedCard(
         title = stringResource(R.string.analytics_records_title),
+        icon = TablerIcons.Award,
         scope = scope,
         scopeTag = "analytics-advanced-records-scope",
     ) {
         var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
-        AdvancedToggle(expanded, R.string.analytics_show_records, R.string.analytics_hide_records) { expanded = !expanded }
+        AnalyticsDisclosure(expanded, R.string.analytics_show_records, R.string.analytics_hide_records) { expanded = !expanded }
         if (expanded) {
             AnalyticsDetailSection(stringResource(R.string.analytics_record_play)) {
                 records.longestSession?.let {
@@ -216,19 +221,14 @@ private fun RecordInsights(state: AnalyticsUiState, scope: String) {
 }
 
 @Composable
-private fun AdvancedCard(title: String, scope: String, scopeTag: String, content: @Composable () -> Unit) {
+private fun AdvancedCard(title: String, icon: ImageVector, scope: String, scopeTag: String, content: @Composable () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+            AnalyticsCardTitle(title, icon)
             Text(scope, Modifier.testTag(scopeTag), style = MaterialTheme.typography.bodySmall)
             content()
         }
     }
-}
-
-@Composable
-private fun AdvancedToggle(expanded: Boolean, show: Int, hide: Int, onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(stringResource(if (expanded) hide else show)) }
 }
 
 internal fun insightsGameName(state: AnalyticsUiState, id: Long): String =

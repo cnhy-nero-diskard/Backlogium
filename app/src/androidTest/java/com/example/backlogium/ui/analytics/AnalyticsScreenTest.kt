@@ -89,7 +89,7 @@ class AnalyticsScreenTest {
 
         // The inspected-day list precedes the period-wide most-played list with the same title.
         composeRule.onAllNodesWithText("Game X")[0].performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Games played").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Games played")[0].performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag(TAG_ANALYTICS_NEXT_DAY)
             .performScrollTo()
@@ -145,8 +145,8 @@ class AnalyticsScreenTest {
         composeRule.onNodeWithText("Quest not met").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().performClick()
         composeRule.onNodeWithText("No quest result").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Quest met · 1 of 2 days with results").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("1 day without a result").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("analytics-quest-results").performScrollTo().assertIsDisplayed()
+            .assertTextContains("Quests met").assertTextContains("1/2").assertTextContains("Saved results · 1 missing")
     }
 
     @Test
@@ -214,8 +214,8 @@ class AnalyticsScreenTest {
         composeRule.onNodeWithText("Lifetime streaks").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Current streak").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Longest streak").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Daily quests").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Quest met · 1 of 3 days with results").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("analytics-quest-results").performScrollTo().assertIsDisplayed()
+            .assertTextContains("Quests met").assertTextContains("1/3").assertTextContains("Saved results", substring = true)
     }
 
     @Test
