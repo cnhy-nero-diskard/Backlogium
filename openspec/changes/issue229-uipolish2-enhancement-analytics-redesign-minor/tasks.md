@@ -8,9 +8,9 @@
 
 ## 2. Unify trend and date inspection
 
-- [ ] 2.1 Bind the plotted bucket and day details to a single inspected date. Replace the independent-selection regression with cases for August versus December, an older bucket, a quiet bucket, a clipped first or last bucket, and eventual refresh or account replacement. Verify 30-day, 90-day and yearly trend scopes.
-- [ ] 2.2 Add compact accessible bucket and date controls and the on-demand calendar. Test date and group selection in both directions, month browsing, clear active/quiet/selected states, adjacent-day navigation through quiet dates in both directions, boundary actions, and keyboard or TalkBack access without chart gestures.
-- [ ] 2.3 Place the selected date's time, stored goal outcome, games and estimates directly below the trend. Show omitted dates on the daily time axis and in text. Test calendar and day navigation into a selected gap, including a leading or trailing gap, and toggle the filter both ways with that quiet date selected. Verify the exact date and accessible marker or zero-minute position, no neighboring highlight, missing outcome, estimated minutes and gap boundaries, and capture the selected-date and grouped-trend states at normal and enlarged text.
+- [x] 2.1 Bind the plotted bucket and day details to a single inspected date. Replace the independent-selection regression with cases for August versus December, an older bucket, a quiet bucket, a clipped first or last bucket, and eventual refresh or account replacement. Verify 30-day, 90-day and yearly trend scopes.
+- [x] 2.2 Add compact accessible bucket and date controls and the on-demand calendar. Test date and group selection in both directions, month browsing, clear active/quiet/selected states, adjacent-day navigation through quiet dates in both directions, boundary actions, and keyboard or TalkBack access without chart gestures.
+- [x] 2.3 Place the selected date's time, stored goal outcome, games and estimates directly below the trend. Show omitted dates on the daily time axis and in text. Test calendar and day navigation into a selected gap, including a leading or trailing gap, and toggle the filter both ways with that quiet date selected. Verify the exact date and accessible marker or zero-minute position, no neighboring highlight, missing outcome, estimated minutes and gap boundaries, and capture the selected-date and grouped-trend states at normal and enlarged text.
 
 ## 3. Consolidate insights and qualify evidence
 

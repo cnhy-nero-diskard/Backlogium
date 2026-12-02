@@ -12,7 +12,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,6 +33,8 @@ import com.example.backlogium.domain.MomentumKey
 import com.example.backlogium.domain.MomentumRead
 import com.example.backlogium.domain.PersonalMomentum
 import com.example.backlogium.domain.completedWeeks
+import com.example.backlogium.ui.components.RecoveryExplanationKind
+import com.example.backlogium.ui.components.RecoveryWindowShare
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import java.io.File
@@ -85,17 +91,32 @@ class AnalyticsRedesignDeviceTest {
             }
             when (kind) {
                 "year-August" -> {
-                    rule.onNodeWithTag("$TAG_ANALYTICS_TREND_BUCKET-7").performScrollTo().performClick()
-                    rule.onNodeWithTag(TAG_ANALYTICS_CHART).performScrollTo().assertIsDisplayed()
+                    repeat(4) { rule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_BUCKET).performScrollTo().performClick() }
+                    rule.onNodeWithTag(TAG_ANALYTICS_CHART).assert(hasContentDescription("Exact-date inspection: Aug 17, 2026", substring = true))
+                    rule.onNodeWithTag(TAG_ANALYTICS_TREND_BUCKET).performScrollTo().assertIsDisplayed()
                 }
                 "quiet" -> {
-                    rule.onNodeWithContentDescription("Tuesday, December 1, 2026: 0 mins")
-                        .performScrollTo().performClick()
-                    rule.onNodeWithText("No games tracked on this day").performScrollTo().assertIsDisplayed()
+                    rule.onNodeWithText("Open activity calendar").performScrollTo().performClick()
+                    rule.onNodeWithContentDescription("Tuesday, December 1, 2026: 0 mins").performClick()
+                    rule.onNodeWithTag(TAG_ANALYTICS_SELECTED_GAP).performScrollTo().assertIsDisplayed()
+                    rule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY).assert(
+                        hasContentDescription("Dec 1, 2026, 0 mins, Quest outcome unavailable", substring = true),
+                    )
                 }
                 "missing-metadata" -> rule.onNodeWithText("Games played").performScrollTo().assertIsDisplayed()
             }
             capture(kind, dark, enlarged)
+            if (kind == "quiet") {
+                val filter = rule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS)
+                filter.performScrollTo().performClick().assertIsNotSelected()
+                rule.onNodeWithTag(TAG_ANALYTICS_SELECTED_GAP).assertDoesNotExist()
+                rule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY).performScrollTo().assertTextContains("0 mins")
+                capture("quiet-unfiltered", dark, enlarged)
+                rule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().performClick()
+                rule.onNodeWithTag(TAG_ANALYTICS_CHART_ESTIMATE_HELP).performScrollTo().performClick()
+                rule.onNodeWithText("from a targeted check", substring = true).assertIsDisplayed()
+                rule.onNodeWithText("Got it").performClick()
+            }
             if (kind == "30-day") {
                 rule.onNodeWithTag("personal-momentum").performScrollTo().assertIsDisplayed()
                 rule.onNodeWithText("No qualifying increases or newly recorded play.").assertIsDisplayed()
@@ -147,6 +168,8 @@ class AnalyticsRedesignDeviceTest {
         val comparison = deriveAnalyticsComparison(window, today, earliest, totals,
             listOf(DatedCreditedTotal(window.stepEarlier().resolve().start, 80, mapOf(1L to 80L))))
         val quests = deriveAnalyticsQuestOutcomeSummary(days)
+        val estimate = listOf(RecoveryWindowShare(RecoveryExplanationKind.KNOWN_TARGETED_DATE,
+            allocated, allocated, "UTC", 67, 67, allocated)).takeIf { allocated in gamesByDate }.orEmpty()
         return AnalyticsUiState(
             loading = false, window = window, windowBounds = window.resolve(), earliestTrackedDate = earliest,
             canStepEarlier = window.canStepEarlier(earliest), canStepLater = window.canStepLater(today),
@@ -160,6 +183,7 @@ class AnalyticsRedesignDeviceTest {
             questMetDaysCount = quests.metDays, questOutcomesAvailableDayCount = quests.availableDays,
             questOutcomesUnavailableDayCount = quests.unavailableDays, activeQuestConsistency = deriveActiveQuestConsistency(days),
             focusShare = deriveFocusShare(totals, setOf(1)), variety = deriveVariety(totals, emptyMap()),
+            estimatedShares = estimate, estimatedSharesByDate = mapOf(allocated to estimate),
         )
     }
 
@@ -176,6 +200,7 @@ class AnalyticsRedesignDeviceTest {
         rule.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.waitForIdleSync()
+        android.os.SystemClock.sleep(250) // Let the dialog and ripple finish on the emulator's display surface.
         val theme = if (dark) "dark" else "light"
         val size = if (enlarged) "360dp-130" else "standard"
         File(instrumentation.targetContext.getExternalFilesDir(null), "analytics-$stage-$kind-$theme-$size.png")

@@ -1,27 +1,38 @@
 package com.example.backlogium.ui.analytics
 
+import android.view.KeyEvent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.ui.components.RecoveryWindowShare
 import com.example.backlogium.ui.components.RecoveryExplanationKind
 import com.example.backlogium.ui.theme.BacklogiumTheme
@@ -51,12 +62,11 @@ class AnalyticsScreenTest {
             "Up from 1 hr 30 mins in the comparable period",
         ).assertIsDisplayed()
         composeRule.onNodeWithText("Selected period").assertIsDisplayed()
-        composeRule.onNodeWithText("Show chart options").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Active days only for daily chart (default)").performScrollTo().assertIsDisplayed()
+        val filter = composeRule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS).performScrollTo()
+        filter.assertTextContains("Active days only").assertIsSelected().performClick()
+        filter.assertIsNotSelected().performClick()
+        filter.assertIsSelected()
 
-        composeRule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS).performScrollTo().performClick()
-        composeRule.onNodeWithText("Active days only").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("All days").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -166,6 +176,19 @@ class AnalyticsScreenTest {
             )
         }
         chart.assert(hasContentDescription("Quest not met", substring = true))
+
+        composeRule.runOnIdle {
+            state.value = state.value.copy(
+                accountId = "first-fixture",
+                dailyMinutes = listOf(AnalyticsDay(TODAY.minusDays(1), 5), AnalyticsDay(TODAY, 40)),
+            )
+        }
+        composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().performClick()
+        chart.assert(hasContentDescription("Sep 20, 2026", substring = true))
+        composeRule.runOnIdle { state.value = state.value.copy(updating = true) }
+        chart.assert(hasContentDescription("Sep 20, 2026", substring = true))
+        composeRule.runOnIdle { state.value = state.value.copy(accountId = "replacement-fixture", updating = false) }
+        chart.assert(hasContentDescription("Sep 21, 2026", substring = true))
     }
 
     @Test
@@ -186,32 +209,48 @@ class AnalyticsScreenTest {
     }
 
     @Test
-    fun activeDayChartDisclosesDateGapsAndSessionStartAttribution() {
-        setContent(
-            state = analyticsState().copy(
-                dailyMinutes = listOf(
-                    AnalyticsDay(TODAY.minusDays(3), 25, questMet = false),
-                    AnalyticsDay(TODAY.minusDays(2), 0, questMet = false),
-                    AnalyticsDay(TODAY.minusDays(1), 0, questMet = false),
-                    AnalyticsDay(TODAY, 45, questMet = true),
-                ),
-                questMetDaysCount = 1,
-                questOutcomesAvailableDayCount = 4,
-                questOutcomesUnavailableDayCount = 0,
-                timeOfDayPattern = TimeOfDayPattern(nightMinutes = 150),
-            ),
-        )
+    fun filteredAxisKeepsQuietSelectionAtBothEndsAndWhenToggled() {
+        val first = TODAY.minusDays(4)
+        val days = listOf(0, 25, 0, 45, 0).mapIndexed { index, minutes ->
+            AnalyticsDay(first.plusDays(index.toLong()), minutes)
+        }
+        setContent(analyticsState().copy(dailyMinutes = days, timeOfDayPattern = TimeOfDayPattern(nightMinutes = 150)))
 
-        composeRule.onNodeWithText("2 zero-minute dates omitted", substring = true)
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag(TAG_ANALYTICS_CHART)
-            .assert(hasContentDescription("2 no-play dates omitted", substring = true))
+        val chart = composeRule.onNodeWithTag(TAG_ANALYTICS_CHART)
+        val selection = composeRule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY)
+        val previous = composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY)
+        val next = composeRule.onNodeWithTag(TAG_ANALYTICS_NEXT_DAY)
+        val gap = composeRule.onNodeWithTag(TAG_ANALYTICS_SELECTED_GAP)
+        val filter = composeRule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS)
+
+        next.performScrollTo().performClick().assertIsNotEnabled()
+        selection.assert(hasContentDescription("Sep 21, 2026, 0 mins, Quest outcome unavailable", substring = true))
+        gap.assertTextContains("Sep 21, 2026 · selected in a gap")
+        filter.performScrollTo().performClick()
+        gap.assertDoesNotExist()
+        chart.assert(hasContentDescription("Sep 21, 2026, 0 mins", substring = true))
+        filter.performClick()
+        gap.assertTextContains("Sep 21, 2026 · selected in a gap")
+
+        previous.performScrollTo().performClick()
+        gap.assertDoesNotExist()
+        previous.performClick()
+        gap.assertTextContains("Sep 19, 2026 · selected in a gap")
+        chart.performScrollTo().performTouchInput { click(Offset(width * 0.1f, height * 0.8f)) }
+        gap.assertTextContains("Sep 19, 2026 · selected in a gap")
+        previous.performScrollTo().performClick()
+        previous.performClick().assertIsNotEnabled()
+        gap.assertTextContains("Sep 17, 2026 · selected in a gap")
+        next.performClick()
+        next.performClick()
+        gap.assertTextContains("Sep 19, 2026 · selected in a gap")
+
+        composeRule.onNodeWithText("Show omitted dates").performScrollTo().performClick()
+        composeRule.onNodeWithText("Sep 17, 2026 · 1 quiet date omitted").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Sep 21, 2026 · 1 quiet date omitted").assertExists()
         composeRule.onNodeWithText("Session-start attribution").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "Recorded session minutes are grouped by local start hour",
-            substring = true,
-        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Recorded session minutes are grouped by local start hour", substring = true)
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -233,10 +272,9 @@ class AnalyticsScreenTest {
         )
 
         composeRule.onNodeWithTag(TAG_ANALYTICS_CHART).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Activity calendar · select an exact date")
-            .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().assertIsEnabled()
-        composeRule.onNodeWithText("Previous month").performScrollTo().performClick()
+        composeRule.onNodeWithText("Open activity calendar").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Previous month").performClick()
         composeRule.onNodeWithText("January 2026").performScrollTo().assertIsDisplayed()
 
         val quietDate = start.plusDays(1).format(
@@ -249,24 +287,43 @@ class AnalyticsScreenTest {
     }
 
     @Test
-    fun groupedBucketSummaryIsAccessibleAndIndependentOfExactDayInspection() {
-        val start = LocalDate.of(2026, 9, 30)
-        val days = listOf(0, 60, 60, 0).mapIndexed { index, minutes ->
-            AnalyticsDay(start.plusDays(index.toLong()), minutes)
+    fun groupedControlsAndTouchKeepTheDayInTheirClippedBucket() {
+        val first = LocalDate.of(2026, 9, 30)
+        val last = first.plusDays(10)
+        val days = AnalyticsWindowBounds(first, last).dates().map { date ->
+            AnalyticsDay(date, if (date == first.plusDays(2) || date == last) 60 else 0)
         }
-        val window = AnalyticsWindow(start.plusDays(3), AnalyticsWindowLength.NINETY_DAYS)
-        setContent(
-            analyticsState(window = window).copy(
-                windowBounds = window.resolve(),
-                dailyMinutes = days,
-            ),
-        )
-        val range = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
-        val summary = "Week ${start.format(range)} – ${start.plusDays(3).format(range)}: 2 hrs"
+        val window = AnalyticsWindow(last, AnalyticsWindowLength.NINETY_DAYS)
+        setContent(analyticsState(window = window).copy(dailyMinutes = days))
 
-        composeRule.onNodeWithText(summary).performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
-        composeRule.onNodeWithText("No games tracked on this day").performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodesWithText("Oct 2, 2026")[1].performScrollTo().assertIsDisplayed()
+        val previousGroup = composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_BUCKET)
+        val nextGroup = composeRule.onNodeWithTag(TAG_ANALYTICS_NEXT_BUCKET)
+        val day = composeRule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY)
+        val chart = composeRule.onNodeWithTag(TAG_ANALYTICS_CHART)
+        nextGroup.assertIsNotEnabled()
+        composeRule.onNodeWithTag(TAG_ANALYTICS_NEXT_DAY).assertIsNotEnabled()
+        day.assert(hasContentDescription("Oct 10, 2026", substring = true))
+
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        previousGroup.performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus)
+        previousGroup.assertIsFocused()
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        previousGroup.assertIsNotEnabled()
+        day.assert(hasContentDescription("Oct 2, 2026, 1 hr", substring = true))
+        composeRule.onNodeWithTag(TAG_ANALYTICS_TREND_BUCKET)
+            .assertTextContains("Week Sep 30, 2026 – Oct 4, 2026: 1 hr")
+
+        val nextDay = composeRule.onNodeWithTag(TAG_ANALYTICS_NEXT_DAY)
+        nextDay.performScrollTo().performClick()
+        day.assert(hasContentDescription("Oct 3, 2026, 0 mins", substring = true))
+        chart.performScrollTo().performTouchInput { click(Offset(width * 0.25f, height * 0.8f)) }
+        day.assert(hasContentDescription("Oct 3, 2026, 0 mins", substring = true))
+        nextDay.performScrollTo().performClick().assertIsNotEnabled()
+        nextGroup.performScrollTo().performClick().assertIsNotEnabled()
+        day.assert(hasContentDescription("Oct 10, 2026, 1 hr", substring = true))
+        composeRule.onNodeWithTag(TAG_ANALYTICS_TREND_BUCKET)
+            .assertTextContains("Week Oct 5, 2026 – Oct 10, 2026: 1 hr")
     }
 
     @Test
@@ -334,7 +391,7 @@ class AnalyticsScreenTest {
         composeRule.onNodeWithText("Selected period").assertDoesNotExist()
         composeRule.onNodeWithText("30 days", substring = true).assertDoesNotExist()
         composeRule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).assertDoesNotExist()
-        composeRule.onNodeWithText("Show chart options").assertDoesNotExist()
+        composeRule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS).assertDoesNotExist()
         composeRule.onNodeWithText("1970", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("1969", substring = true).assertDoesNotExist()
     }

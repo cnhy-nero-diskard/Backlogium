@@ -1,0 +1,378 @@
+package com.example.backlogium.ui.analytics
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.backlogium.R
+import com.example.backlogium.ui.components.GameIcon
+import com.example.backlogium.ui.components.RecoveryExplanationControl
+import com.example.backlogium.ui.util.UiFormat
+import compose.icons.TablerIcons
+import compose.icons.tablericons.ChevronLeft
+import compose.icons.tablericons.ChevronRight
+import java.time.LocalDate
+
+internal const val TAG_ANALYTICS_CHART_OPTIONS = "analytics-chart-options"
+internal const val TAG_ANALYTICS_CHART = "analytics-chart"
+internal const val TAG_ANALYTICS_PREVIOUS_BUCKET = "analytics-previous-bucket"
+internal const val TAG_ANALYTICS_NEXT_BUCKET = "analytics-next-bucket"
+internal const val TAG_ANALYTICS_TREND_BUCKET = "analytics-trend-bucket"
+internal const val TAG_ANALYTICS_PREVIOUS_DAY = "analytics-previous-day"
+internal const val TAG_ANALYTICS_NEXT_DAY = "analytics-next-day"
+internal const val TAG_ANALYTICS_INSPECTED_DAY = "analytics-inspected-day"
+internal const val TAG_ANALYTICS_SELECTED_GAP = "analytics-selected-gap"
+internal const val TAG_ANALYTICS_CHART_ESTIMATE_HELP = "analytics-chart-estimate-help"
+
+@Composable
+internal fun AnalyticsTrendInspector(
+    state: AnalyticsUiState,
+    omitQuietDays: Boolean,
+    onOmitZeroDaysChange: (Boolean) -> Unit,
+) {
+    val days = state.dailyMinutes
+    var dateEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var calendarOpen by remember { mutableStateOf(false) }
+    var showGapDates by remember(state.window) { mutableStateOf(false) }
+    val day = analyticsDayToInspect(days, dateEpochDay?.let(LocalDate::ofEpochDay)) ?: return
+    val selectDate: (LocalDate) -> Unit = { dateEpochDay = it.toEpochDay() }
+    SideEffect { dateEpochDay = day.date.toEpochDay() }
+
+    val length = state.window.length
+    val grouped = length.hasGroupedTrend()
+    val buckets = remember(days, length) { analyticsTrendBuckets(days, length) }
+    val bucketIndex = buckets.indexOfFirst { day.date in it }
+    val bucket = buckets[bucketIndex]
+    val selectBucket: (AnalyticsTrendBucket) -> Unit = { selectDate(it.dateToInspect(days, day.date)) }
+    val dayIndex = days.indexOf(day)
+    val before = days.getOrNull(dayIndex - 1)?.date?.takeIf { !grouped || it in bucket }
+    val after = days.getOrNull(dayIndex + 1)?.date?.takeIf { !grouped || it in bucket }
+    val showPlot = state.hasData || days.any { it.questMet != null }
+    val filter = showPlot && !grouped && omitQuietDays
+    val gaps = remember(days, filter) { if (filter) analyticsDateGaps(days) else emptyList() }
+    val gapLabels = gaps.map {
+        pluralStringResource(
+            R.plurals.analytics_omitted_date_range,
+            it.count(),
+            UiFormat.count(it.count()),
+            UiFormat.date(days[it.first].date),
+            UiFormat.date(days[it.last].date),
+        )
+    }
+    val selectedGap = if (filter && day.minutes == 0) {
+        stringResource(R.string.analytics_selected_gap, UiFormat.date(day.date))
+    } else null
+    val games = state.gamesByDate[day.date].orEmpty()
+    val goal = stringResource(when {
+        day.questMet == true -> R.string.analytics_daily_goal_met
+        day.questMet == false -> R.string.analytics_quest_outcome_not_met
+        state.questThreshold <= 0 -> R.string.analytics_no_daily_goal
+        else -> R.string.analytics_quest_outcome_unavailable
+    })
+    val minutes = UiFormat.localizedMinutes(day.minutes)
+    val detailedMinutes = if (day.estimatedMinutes > 0) {
+        stringResource(R.string.analytics_estimated_day_total, minutes, UiFormat.localizedMinutes(day.estimatedMinutes))
+    } else minutes
+    val breakdown = if (games.isEmpty()) stringResource(R.string.analytics_no_games_day) else games.map { game ->
+        stringResource(R.string.analytics_game_minutes, game.name, UiFormat.localizedMinutes(game.minutes))
+    }.joinToString(", ")
+    val dayDescription = stringResource(
+        R.string.analytics_selected_day_summary, UiFormat.date(day.date), detailedMinutes, goal, breakdown,
+    )
+    val bucketDescription = if (grouped) stringResource(
+        if (length == AnalyticsWindowLength.ONE_YEAR) R.string.analytics_month_bucket_summary
+        else R.string.analytics_week_bucket_summary,
+        UiFormat.date(bucket.start), UiFormat.date(bucket.endInclusive), UiFormat.localizedMinutes(bucket.minutes),
+    ) else ""
+    val chartDescription = if (grouped) {
+        stringResource(R.string.analytics_group_chart_summary, bucketDescription, dayDescription)
+    } else {
+        val details = (listOfNotNull(dayDescription, selectedGap) + gapLabels).joinToString(" ")
+        stringResource(R.string.analytics_chart_summary, details)
+    }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showPlot) {
+                Text(
+                    stringResource(when (length) {
+                        AnalyticsWindowLength.ONE_YEAR -> R.string.analytics_monthly_playtime
+                        AnalyticsWindowLength.NINETY_DAYS -> R.string.analytics_weekly_playtime
+                        else -> R.string.analytics_daily_playtime
+                    }),
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                PlaytimePlot(
+                    buckets = buckets, selectedIndex = bucketIndex, gaps = gaps,
+                    threshold = if (grouped) 0 else state.questThreshold,
+                    description = chartDescription, onSelect = selectBucket,
+                )
+                if (grouped) {
+                    val previous = buckets.getOrNull(bucketIndex - 1)
+                    val next = buckets.getOrNull(bucketIndex + 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AnalyticsStepButton(true, stringResource(R.string.analytics_previous_group), previous != null,
+                            Modifier.testTag(TAG_ANALYTICS_PREVIOUS_BUCKET)) { previous?.let(selectBucket) }
+                        Column(Modifier.weight(1f).testTag(TAG_ANALYTICS_TREND_BUCKET)
+                            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                            Text(bucketDescription, style = MaterialTheme.typography.labelLarge)
+                            if (bucket.estimatedMinutes > 0) {
+                                Text(
+                                    stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(bucket.estimatedMinutes)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                        AnalyticsStepButton(false, stringResource(R.string.analytics_next_group), next != null,
+                            Modifier.testTag(TAG_ANALYTICS_NEXT_BUCKET)) { next?.let(selectBucket) }
+                    }
+                } else if (state.questThreshold > 0) {
+                    DailyGoalLegend(state.questThreshold)
+                }
+                if (selectedGap != null) {
+                    Text(selectedGap, Modifier.testTag(TAG_ANALYTICS_SELECTED_GAP), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                HorizontalDivider()
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AnalyticsStepButton(true, stringResource(R.string.analytics_previous_day), before != null,
+                    Modifier.testTag(TAG_ANALYTICS_PREVIOUS_DAY)) { before?.let(selectDate) }
+                Column(Modifier.weight(1f).testTag(TAG_ANALYTICS_INSPECTED_DAY)
+                    .semantics(mergeDescendants = true) {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = dayDescription
+                    }) {
+                    Text(UiFormat.date(day.date), style = MaterialTheme.typography.titleSmall)
+                    Text(detailedMinutes, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(goal, style = MaterialTheme.typography.bodySmall)
+                }
+                if (day.estimatedMinutes > 0) {
+                    RecoveryExplanationControl(shares = state.estimatedSharesByDate[day.date].orEmpty(),
+                        modifier = Modifier.testTag(TAG_ANALYTICS_CHART_ESTIMATE_HELP))
+                }
+                AnalyticsStepButton(false, stringResource(R.string.analytics_next_day), after != null,
+                    Modifier.testTag(TAG_ANALYTICS_NEXT_DAY)) { after?.let(selectDate) }
+            }
+            if (games.isEmpty()) {
+                Text(stringResource(R.string.analytics_no_games_day), style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text(stringResource(R.string.analytics_games_played), style = MaterialTheme.typography.labelLarge)
+                games.forEach { game ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GameIcon(iconUrl = game.iconUrl, iconSize = 24.dp)
+                        Text(game.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(UiFormat.localizedMinutes(game.minutes), style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold)
+                            if (game.estimatedMinutes > 0) {
+                                Text(
+                                    stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(game.estimatedMinutes)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            TextButton(onClick = { calendarOpen = true }) {
+                Text(stringResource(R.string.analytics_open_calendar))
+            }
+            if (showPlot && !grouped) {
+                FilterChip(
+                    modifier = Modifier.testTag(TAG_ANALYTICS_CHART_OPTIONS),
+                    selected = omitQuietDays,
+                    onClick = { onOmitZeroDaysChange(!omitQuietDays) },
+                    label = { Text(stringResource(R.string.analytics_active_days_only)) },
+                )
+                if (gaps.isNotEmpty()) {
+                    val count = gaps.sumOf { it.count() }
+                    Text(
+                        pluralStringResource(R.plurals.analytics_active_only_omission_note, count, UiFormat.count(count)),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = { showGapDates = !showGapDates }) {
+                        Text(stringResource(if (showGapDates) R.string.analytics_hide_gap_dates else R.string.analytics_show_gap_dates))
+                    }
+                    if (showGapDates) gapLabels.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+        }
+    }
+    if (calendarOpen) AnalyticsActivityCalendar(days, day.date, onDismiss = { calendarOpen = false }) {
+        selectDate(it)
+        calendarOpen = false
+    }
+}
+
+@Composable
+internal fun AnalyticsStepButton(
+    earlier: Boolean,
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = modifier.size(48.dp)) {
+        Icon(if (earlier) TablerIcons.ChevronLeft else TablerIcons.ChevronRight, contentDescription = label)
+    }
+}
+
+@Composable
+private fun PlaytimePlot(
+    buckets: List<AnalyticsTrendBucket>,
+    selectedIndex: Int,
+    gaps: List<IntRange>,
+    threshold: Int,
+    description: String,
+    onSelect: (AnalyticsTrendBucket) -> Unit,
+) {
+    val onBucketTap by rememberUpdatedState(onSelect)
+    val primary = MaterialTheme.colorScheme.primary
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val axis = MaterialTheme.colorScheme.outline
+    val thresholdColor = MaterialTheme.colorScheme.tertiary
+    val chartHeight = 156.dp
+    val max = niceChartMax(maxOf(threshold, buckets.maxOf { it.minutes }))
+    val axisText = MaterialTheme.typography.labelSmall
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.height(chartHeight),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.End,
+        ) {
+            listOf(max, max / 2, 0).forEach { amount ->
+                Text(stringResource(R.string.analytics_axis_minutes, UiFormat.count(amount)), style = axisText, color = labelColor)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Canvas(
+                Modifier.fillMaxWidth().height(chartHeight).testTag(TAG_ANALYTICS_CHART)
+                    .semantics { contentDescription = description }
+                    .pointerInput(buckets, gaps) {
+                        detectTapGestures { touch ->
+                            val index = (touch.x / (size.width.toFloat() / buckets.size)).toInt().coerceIn(buckets.indices)
+                            if (gaps.none { index in it }) onBucketTap(buckets[index])
+                        }
+                    },
+            ) {
+                val slot = size.width / buckets.size
+                val barWidth = (slot * 0.68f).coerceAtLeast(1.dp.toPx()).coerceAtMost(slot)
+                val baseline = size.height - 1.dp.toPx()
+                listOf(0f, baseline / 2).forEach { y ->
+                    drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                }
+                buckets.forEachIndexed { index, bucket ->
+                    if (gaps.any { index in it }) return@forEachIndexed
+                    val x = index * slot
+                    val center = x + slot / 2
+                    val selected = index == selectedIndex
+                    if (selected) {
+                        drawRoundRect(primary.copy(alpha = 0.14f), Offset(x, 0f), Size(slot, baseline), CornerRadius(4.dp.toPx()))
+                    }
+                    if (bucket.minutes > 0) {
+                        val h = (bucket.minutes.toFloat() / max * baseline).coerceAtLeast(1.dp.toPx())
+                        drawRoundRect(
+                            if (selected) primary else primary.copy(alpha = 0.72f),
+                            Offset(center - barWidth / 2, baseline - h), Size(barWidth, h), CornerRadius(2.dp.toPx()),
+                        )
+                    } else {
+                        drawLine(axis, Offset(center, baseline), Offset(center, baseline - 4.dp.toPx()), strokeWidth = 1.dp.toPx())
+                    }
+                    drawLine(axis, Offset(x, baseline), Offset(x + slot, baseline), strokeWidth = 2.dp.toPx())
+                }
+                gaps.forEach { gap ->
+                    drawLine(
+                        axis, Offset(gap.first * slot, baseline), Offset((gap.last + 1) * slot, baseline),
+                        strokeWidth = 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())),
+                    )
+                }
+                if (threshold > 0) {
+                    val y = baseline * (1f - threshold.toFloat() / max)
+                    drawLine(thresholdColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+                }
+                if (buckets[selectedIndex].minutes == 0) {
+                    val x = (selectedIndex + 0.5f) * slot
+                    drawCircle(primary, radius = 3.dp.toPx(), center = Offset(x, baseline - 4.dp.toPx()))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(UiFormat.date(buckets.first().start), Modifier.weight(1f), style = axisText, color = labelColor)
+                Text(UiFormat.date(buckets.last().endInclusive), Modifier.weight(1f), style = axisText, color = labelColor, textAlign = TextAlign.End)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyGoalLegend(threshold: Int) {
+    val color = MaterialTheme.colorScheme.tertiary
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.width(18.dp).height(2.dp)) {
+            drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2),
+                strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())))
+        }
+        Text(stringResource(R.string.analytics_daily_goal, UiFormat.localizedMinutes(threshold)), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+private fun niceChartMax(minutes: Int): Long {
+    val step = when {
+        minutes <= 60 -> 15
+        minutes <= 180 -> 30
+        minutes <= 360 -> 60
+        minutes <= 720 -> 120
+        else -> 240
+    }
+    return ((minutes.coerceAtLeast(1).toLong() + step - 1) / step) * step
+}

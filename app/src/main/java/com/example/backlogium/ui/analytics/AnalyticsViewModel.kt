@@ -56,29 +56,6 @@ data class AnalyticsDay(
     val questMet: Boolean? = null,
 )
 
-data class AnalyticsDateGap(val start: LocalDate, val endInclusive: LocalDate) {
-    val dayCount: Int get() = java.time.temporal.ChronoUnit.DAYS.between(start, endInclusive).toInt() + 1
-}
-
-/** Zero-minute intervals immediately before and after a selected visible day. */
-internal fun analyticsDateGaps(
-    representedDays: List<AnalyticsDay>,
-    visibleDays: List<AnalyticsDay>,
-    selectedVisibleIndex: Int,
-): List<AnalyticsDateGap> {
-    val selected = visibleDays.getOrNull(selectedVisibleIndex) ?: return emptyList()
-    val first = representedDays.firstOrNull()?.date ?: return emptyList()
-    val last = representedDays.lastOrNull()?.date ?: return emptyList()
-    val previousBoundary = visibleDays.getOrNull(selectedVisibleIndex - 1)?.date ?: first.minusDays(1)
-    val nextBoundary = visibleDays.getOrNull(selectedVisibleIndex + 1)?.date ?: last.plusDays(1)
-    return listOfNotNull(
-        AnalyticsDateGap(previousBoundary.plusDays(1), selected.date.minusDays(1))
-            .takeIf { !it.endInclusive.isBefore(it.start) },
-        AnalyticsDateGap(selected.date.plusDays(1), nextBoundary.minusDays(1))
-            .takeIf { !it.endInclusive.isBefore(it.start) },
-    )
-}
-
 /** Quest consistency is measured only against dates with a stored outcome. */
 data class AnalyticsQuestOutcomeSummary(
     val metDays: Int,
@@ -252,21 +229,6 @@ fun deriveAnalyticsHeadline(
     )
 }
 
-/** Clamp every chart selection path to the same represented-day index. */
-fun analyticsDaySelectionIndex(dayCount: Int, requestedIndex: Int): Int? =
-    if (dayCount == 0) null else requestedIndex.coerceIn(0, dayCount - 1)
-
-/** Select the last active day, or the final represented day when the window has no activity. */
-fun initialAnalyticsDaySelection(days: List<AnalyticsDay>): Int? =
-    analyticsDaySelectionIndex(
-        dayCount = days.size,
-        requestedIndex = days.indexOfLast { it.minutes > 0 }.takeIf { it >= 0 } ?: days.lastIndex,
-    )
-
-/** Move a chart selection by one or more represented days, returning null for an empty chart. */
-fun stepAnalyticsDaySelection(currentIndex: Int, dayCount: Int, delta: Int): Int? =
-    analyticsDaySelectionIndex(dayCount, currentIndex + delta)
-
 data class AnalyticsUiState(
     val loading: Boolean = true,
     /** True while the selected period is being recomputed from a new bounded query. */
@@ -335,6 +297,8 @@ data class AnalyticsUiState(
     val estimatedSharesByDate: Map<LocalDate, List<RecoveryWindowShare>> = emptyMap(),
     /** The window's aggregate estimated-window facts, for aggregate `!` explanations. */
     val estimatedShares: List<RecoveryWindowShare> = emptyList(),
+    /** Inspection state belongs to the account that supplied the snapshot. */
+    val accountId: String? = null,
 ) {
     /** True when there is at least one tracked minute in the selected window. */
     val hasData: Boolean
@@ -663,7 +627,7 @@ class AnalyticsViewModel @Inject constructor(
         val account = (credState as? CredentialsState.Configured)?.steamId
         if (account == null || inputs.account != account || inputs.profile?.steamId != account) {
             return@combine AnalyticsUiState(loading = false, configured = account != null,
-                window = resolved.window, windowBounds = resolved.window.resolve())
+                window = resolved.window, windowBounds = resolved.window.resolve(), accountId = account)
         }
         val rarityDetails = inputs.evidence.lifetimeRarity
         // The period identity stays the full calendar period for labels and navigation, while
@@ -763,6 +727,7 @@ class AnalyticsViewModel @Inject constructor(
         val updating = inputs.window != resolved.window || inputs.zone != resolved.zone
 
         AnalyticsUiState(
+            accountId = account,
             loading = false,
             updating = updating,
             configured = true,

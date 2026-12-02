@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -147,14 +148,37 @@ class CorePlayInsightsUiTest {
 
     @Test fun exactCalendarDateAndMonthNavigationShareInspectorAtLargeText() {
         rule.setContent { BacklogiumTheme(darkTheme = true) { CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) { AnalyticsContent(fixture()) } } }
-        rule.onNodeWithText("Weekly playtime").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithContentDescription("Thursday, November 26, 2026: 0 mins").performScrollTo().performClick()
-        rule.onNodeWithTag(TAG_ANALYTICS_CHART).assert(hasContentDescription("Nov 26, 2026", substring = true))
-        rule.onNodeWithText("Previous month").performScrollTo().performClick()
-        rule.onNodeWithTag(TAG_ANALYTICS_CHART).assert(hasContentDescription("Oct 1, 2026", substring = true))
-        rule.onNodeWithText("Aug 30, 2026").assertExists()
-        rule.onNodeWithText("Activity calendar · select an exact date").performScrollTo()
-        rule.onRoot().captureRoboImage("alternatives/analytics/calendar-large/dark/narrow.png")
+        rule.onNodeWithText("Weekly playtime").assertIsDisplayed()
+        val chart = rule.onNodeWithTag(TAG_ANALYTICS_CHART)
+        val openCalendar = rule.onNodeWithText("Open activity calendar")
+        val novemberQuiet = rule.onNodeWithContentDescription("Thursday, November 26, 2026: 0 mins")
+        val novemberActive = rule.onNodeWithContentDescription("Friday, November 27, 2026: 1 hr")
+
+        rule.onNodeWithText("Activity calendar").assertDoesNotExist()
+        openCalendar.performScrollTo().performClick()
+        novemberActive.assertIsSelected().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Active day"))
+        novemberQuiet.assertIsNotSelected().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Quiet day"))
+        novemberQuiet.performClick()
+        rule.onNodeWithText("Activity calendar").assertDoesNotExist()
+        chart.assert(hasContentDescription("Exact-date inspection: Nov 26, 2026", substring = true))
+
+        openCalendar.performScrollTo().performClick()
+        novemberQuiet.assertIsSelected()
+        rule.onNodeWithContentDescription("Previous month").performClick()
+        rule.onNodeWithText("October 2026").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Next month").performClick()
+        novemberQuiet.assertIsSelected()
+        rule.onNodeWithContentDescription("Previous month").performClick()
+        rule.onNodeWithText("Cancel").performClick()
+        chart.assert(hasContentDescription("Exact-date inspection: Nov 26, 2026", substring = true))
+
+        openCalendar.performScrollTo().performClick()
+        rule.onNode(isDialog()).captureRoboImage("alternatives/analytics/calendar-large/dark/narrow.png")
+        rule.onNodeWithContentDescription("Previous month").performClick()
+        rule.onNodeWithContentDescription("Thursday, October 1, 2026: 0 mins").performClick()
+        chart.assert(hasContentDescription("Exact-date inspection: Oct 1, 2026", substring = true))
+        rule.onNodeWithTag(TAG_ANALYTICS_TREND_BUCKET)
+            .assertTextContains("Week Sep 28, 2026 – Oct 4, 2026: 0 mins")
     }
 
     @Test fun coreFactsRemainReachableAtLargeText() {
