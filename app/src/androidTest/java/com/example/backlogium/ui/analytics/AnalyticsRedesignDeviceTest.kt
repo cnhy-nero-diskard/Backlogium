@@ -24,8 +24,11 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -201,7 +204,7 @@ class AnalyticsRedesignDeviceTest {
                     rule.onNodeWithTag(TAG_ANALYTICS_TREND_BUCKET).performScrollTo().assertIsDisplayed()
                 }
                 "quiet" -> {
-                    rule.onNodeWithText("Calendar").performScrollTo().performClick()
+                    rule.onNodeWithContentDescription("Calendar").performScrollTo().performClick()
                     rule.onNodeWithContentDescription("Tuesday, December 1, 2026: 0 mins").performClick()
                     rule.onNodeWithTag(TAG_ANALYTICS_SELECTED_GAP).performScrollTo().assertIsDisplayed()
                     rule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY).assert(
@@ -210,7 +213,7 @@ class AnalyticsRedesignDeviceTest {
                 }
                 "missing-metadata" -> {
                     rule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY).performScrollTo().assertIsDisplayed()
-                    rule.onNodeWithTag("analytics-rank-3").assertTextContains("App 3").assertTextContains("24")
+                    rule.onNodeWithTag("analytics-rank-3").assertTextContains("App 3").assertTextContains("24m")
                         .assertTextContains("16.8%")
                 }
             }
@@ -238,13 +241,13 @@ class AnalyticsRedesignDeviceTest {
                 alignSection("Most played")
                 rule.onNodeWithTag("analytics-rank-2").assertTextContains("Estimated").assertIsDisplayed()
                 rule.onNodeWithTag("analytics-rank-estimate-2").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
-                assertSingleLine("46.9%")
+                assertSingleLine("46.9%", "analytics-rank-2")
                 capture("most-played", dark, enlarged)
 
                 alignSection("Your play stats")
                 rule.onNodeWithTag("analytics-focus-share").assertTextContains("52/143 min").assertIsDisplayed()
                 rule.onNodeWithTag("analytics-quest-results").assertTextContains("1/2").assertIsDisplayed()
-                assertSingleLine("52/143 min")
+                assertSingleLine("52/143 min", "analytics-focus-share")
                 capture("core-play-stats", dark, enlarged)
                 rule.onNodeWithText("More stats").performScrollTo().performClick()
                 alignSection("Your play stats")
@@ -265,30 +268,29 @@ class AnalyticsRedesignDeviceTest {
     private fun captureInsights(kind: String, dark: Boolean, enlarged: Boolean) {
         alignSection("Your sessions")
         if (kind == "allocations-only") {
-            rule.onNodeWithText("Finished-session stats unavailable").assertIsDisplayed()
             rule.onNodeWithText("Playtime has no session times").assertIsDisplayed()
         } else {
-            rule.onNodeWithText("1 finished session").assertIsDisplayed()
+            rule.onNodeWithText("Finished").assertTextContains("1").assertIsDisplayed()
             rule.onNodeWithText("76 min with start times · 2 days").performScrollTo().assertIsDisplayed()
         }
         alignSection("Your sessions")
         capture("$kind-session-insights", dark, enlarged)
         alignSection("Achievements")
         rule.onNodeWithTag("analytics-achievement-unlocks").assertIsDisplayed()
-            .assertTextContains(if (kind == "allocations-only") "0" else "1")
+            .assertTextContains(if (kind == "allocations-only") "0 dated unlocks" else "1 dated unlock")
         if (kind == "30-day") {
-            rule.onNodeWithText("Show achievement details").performScrollTo().performClick()
+            rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().performClick()
             alignSection("Achievements")
             rule.onNodeWithTag("analytics-unlocks-rarity-LEGENDARY").assertIsDisplayed()
             capture("achievement-details", dark, enlarged)
-            rule.onNodeWithText("Hide achievement details").performScrollTo().performClick()
+            rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().performClick()
 
-            rule.onNodeWithText("Genre details").performScrollTo().performClick()
+            rule.onNodeWithText("Genres").performScrollTo().performClick()
             alignSection("Genres")
             capture("genre-details", dark, enlarged)
-            rule.onNodeWithText("Hide genre details").performScrollTo().performClick()
+            rule.onNodeWithText("Genres").performScrollTo().performClick()
 
-            rule.onNodeWithText("Show records").performScrollTo().performClick()
+            rule.onNodeWithText("Records").performScrollTo().performClick()
             alignSection("Records")
             capture("record-details", dark, enlarged)
         } else {
@@ -302,9 +304,9 @@ class AnalyticsRedesignDeviceTest {
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, offset) }
     }
 
-    private fun assertSingleLine(value: String) {
+    private fun assertSingleLine(value: String, rowTag: String) {
         val layouts = mutableListOf<TextLayoutResult>()
-        rule.onNodeWithText(value, useUnmergedTree = true)
+        rule.onNode(hasText(value) and hasAnyAncestor(hasTestTag(rowTag)), useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(value, 1, layouts.single().lineCount)
     }

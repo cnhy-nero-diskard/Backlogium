@@ -62,10 +62,9 @@ class AnalyticsScreenTest {
 
         composeRule.onNodeWithTag("analytics-overview").assertIsDisplayed()
         composeRule.onNodeWithTag("analytics-period-total").assertIsDisplayed()
-        composeRule.onNodeWithText("Your playtime · all visible games").assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "Up from 1 hr 30 mins · ${UiFormat.dateRange(previous.start, previous.endInclusive)}",
-        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Playtime · all visible games").assertIsDisplayed()
+        composeRule.onNodeWithTag("analytics-period-change").assertIsDisplayed().assertTextContains("+45m")
+            .assert(hasContentDescription("Up from 1 hr 30 mins · ${UiFormat.dateRange(previous.start, previous.endInclusive)}"))
         composeRule.onNodeWithTag("analytics-overview-dates").assertIsDisplayed()
         val filter = composeRule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS).performScrollTo()
         filter.assertTextContains("Active days only").assertIsSelected().performClick()
@@ -257,11 +256,10 @@ class AnalyticsScreenTest {
         next.performClick()
         gap.assertTextContains("Sep 19, 2026 · hidden quiet day")
 
-        composeRule.onNodeWithText("3 quiet days hidden").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("3 quiet days hidden").performScrollTo().performClick()
         composeRule.onNodeWithTag("analytics-gap-2026-09-17").performScrollTo().assertTextContains("1 day").assertIsDisplayed()
         composeRule.onNodeWithTag("analytics-gap-2026-09-21").assertTextContains("1 day")
-        composeRule.onNodeWithText("Session details").performScrollTo().performClick()
-        composeRule.onNodeWithText("List view").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("List view").performScrollTo().performClick()
         composeRule.onNodeWithText("By local start time").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Open and finished sessions use their local start time", substring = true)
             .performScrollTo().assertIsDisplayed()
@@ -289,7 +287,7 @@ class AnalyticsScreenTest {
         composeRule.onNodeWithTag(TAG_ANALYTICS_CHART).assertDoesNotExist()
         composeRule.onNodeWithText("No playtime in this period").assertIsDisplayed()
         composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().assertIsEnabled()
-        composeRule.onNodeWithText("Calendar").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Calendar").performScrollTo().performClick()
         composeRule.onNodeWithContentDescription("Previous month").performClick()
         composeRule.onNodeWithText("January 2026").performScrollTo().assertIsDisplayed()
 

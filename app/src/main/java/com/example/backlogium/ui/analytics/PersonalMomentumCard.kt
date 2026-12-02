@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,57 +54,55 @@ import java.time.LocalDate
 internal fun PersonalMomentumCard(state: MomentumUiState, onOpenGame: (Long) -> Unit) {
     val result = state.read.result
     var explain by rememberSaveable(state.read.key?.accountId) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth().testTag("personal-momentum")) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AnalyticsCardTitle(stringResource(R.string.momentum_title), TablerIcons.TrendingUp, Modifier.weight(1f))
-                IconButton(onClick = { explain = true }) {
-                    Icon(TablerIcons.Help, stringResource(R.string.momentum_explain), Modifier.size(20.dp))
-                }
+    AnalyticsPanel(Modifier.testTag("personal-momentum")) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            AnalyticsCardTitle(stringResource(R.string.momentum_title), TablerIcons.TrendingUp, Modifier.weight(1f))
+            IconButton(onClick = { explain = true }) {
+                Icon(TablerIcons.Help, stringResource(R.string.momentum_explain), Modifier.size(20.dp))
             }
-            if (state.read.updating || result == null) {
-                Text(
-                    stringResource(R.string.momentum_updating),
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodySmall,
+        }
+        if (state.read.updating || result == null) {
+            Text(
+                stringResource(R.string.momentum_updating),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (result != null) {
+            val weeks = result.weeks
+            val showYear = weeks.baselineStart.year != result.key.today.year
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MomentumDates(
+                    stringResource(R.string.momentum_baseline_dates), weeks.baselineStart, weeks.baselineEnd,
+                    showYear, Modifier.weight(1f).testTag("momentum-baseline-dates"),
+                )
+                MomentumDates(
+                    stringResource(R.string.momentum_current_dates), weeks.currentStart, weeks.currentEnd,
+                    showYear, Modifier.weight(1f).testTag("momentum-current-dates"),
                 )
             }
-            if (result != null) {
-                val weeks = result.weeks
-                val showYear = weeks.baselineStart.year != result.key.today.year
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MomentumDates(
-                        stringResource(R.string.momentum_baseline_dates), weeks.baselineStart, weeks.baselineEnd,
-                        showYear, Modifier.weight(1f).testTag("momentum-baseline-dates"),
-                    )
-                    MomentumDates(
-                        stringResource(R.string.momentum_current_dates), weeks.currentStart, weeks.currentEnd,
-                        showYear, Modifier.weight(1f).testTag("momentum-current-dates"),
-                    )
-                }
-                when (result.availability) {
-                    MomentumAvailability.LEARNING -> AnalyticsDetailNote(stringResource(R.string.momentum_learning))
-                    MomentumAvailability.EMPTY_LIBRARY -> AnalyticsDetailNote(stringResource(R.string.momentum_empty))
-                    MomentumAvailability.NO_INCREASE -> AnalyticsDetailNote(stringResource(R.string.momentum_no_increase))
-                    MomentumAvailability.CANDIDATES -> {
-                        for (kind in MomentumKind.entries) {
-                            val rows = result.candidates.filter { it.kind == kind }
-                            if (rows.isNotEmpty()) {
-                                val label = if (kind == MomentumKind.GROWTH) R.string.momentum_growth_group else R.string.momentum_new_group
-                                AnalyticsDetailSection(stringResource(label)) {
-                                    Column { rows.forEach { row -> MomentumRow(row, onOpenGame) } }
-                                }
+            when (result.availability) {
+                MomentumAvailability.LEARNING -> AnalyticsDetailNote(stringResource(R.string.momentum_learning))
+                MomentumAvailability.EMPTY_LIBRARY -> AnalyticsDetailNote(stringResource(R.string.momentum_empty))
+                MomentumAvailability.NO_INCREASE -> AnalyticsDetailNote(stringResource(R.string.momentum_no_increase))
+                MomentumAvailability.CANDIDATES -> {
+                    for (kind in MomentumKind.entries) {
+                        val rows = result.candidates.filter { it.kind == kind }
+                        if (rows.isNotEmpty()) {
+                            val label = if (kind == MomentumKind.GROWTH) R.string.momentum_growth_group else R.string.momentum_new_group
+                            AnalyticsDetailSection(stringResource(label)) {
+                                Column { rows.forEach { row -> MomentumRow(row, onOpenGame) } }
                             }
                         }
                     }
                 }
             }
-            if (state.detailUnavailable) Text(
-                stringResource(R.string.momentum_unavailable),
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
+        if (state.detailUnavailable) Text(
+            stringResource(R.string.momentum_unavailable),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
     if (explain) MomentumExplanation { explain = false }
 }

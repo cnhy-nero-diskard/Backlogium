@@ -1,13 +1,20 @@
 package com.example.backlogium.ui.analytics
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,88 +24,102 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
+import compose.icons.tablericons.Check
 import compose.icons.tablericons.Clock
+import compose.icons.tablericons.GridDots
+import compose.icons.tablericons.LayoutGrid
+import compose.icons.tablericons.LayoutList
+import compose.icons.tablericons.Moon
+import compose.icons.tablericons.Sun
+import compose.icons.tablericons.BrightnessDown
+import compose.icons.tablericons.Sunset
+import compose.icons.tablericons.TrendingUp
 import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-internal fun AnalyticsSessionCard(state: AnalyticsUiState, scope: String) {
+internal fun AnalyticsSessionCard(state: AnalyticsUiState) {
     var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AnalyticsCardTitle(stringResource(R.string.analytics_session_insights), TablerIcons.Clock)
-            Text(scope, Modifier.testTag("analytics-advanced-clock-scope"), style = MaterialTheme.typography.bodySmall)
-
-            val sessions = state.sessionInsights
-            if (sessions.sessionCount == 0) {
-                Text(stringResource(if (state.finalizedSessionStatsUnavailable) R.string.analytics_session_timing_unavailable
-                    else R.string.analytics_no_finalized_sessions))
-            } else {
-                Text(
-                    pluralStringResource(R.plurals.analytics_finalized_session_count, sessions.sessionCount, UiFormat.count(sessions.sessionCount)),
-                    style = MaterialTheme.typography.titleSmall,
+    val sessions = state.sessionInsights
+    val matrix = state.clockMatrix
+    AnalyticsPanel {
+        AnalyticsCardTitle(stringResource(R.string.analytics_session_insights), TablerIcons.Clock)
+        if (sessions.sessionCount == 0 && matrix.cells.isEmpty()) {
+            AnalyticsDetailNote(stringResource(
+                if (state.timeOfDayUnavailable) R.string.analytics_time_of_day_unavailable else R.string.analytics_no_finalized_sessions,
+            ))
+            return@AnalyticsPanel
+        }
+        if (sessions.sessionCount == 0) {
+            AnalyticsDetailNote(stringResource(if (state.finalizedSessionStatsUnavailable) R.string.analytics_session_timing_unavailable
+                else R.string.analytics_no_finalized_sessions))
+        } else {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AnalyticsMetric(
+                    stringResource(R.string.analytics_finished_sessions), UiFormat.count(sessions.sessionCount),
+                    TablerIcons.Check, Modifier.weight(1f).fillMaxHeight(), compact = true,
                 )
-                Text(stringResource(R.string.analytics_average_session_value, UiFormat.localizedMinutes(sessions.averageMinutes)))
-                Text(stringResource(R.string.analytics_longest_session_value, UiFormat.localizedMinutes(sessions.longestMinutes)))
-            }
-
-            val matrix = state.clockMatrix
-            if (matrix.cells.isEmpty()) {
-                Text(stringResource(if (state.timeOfDayUnavailable) R.string.analytics_time_of_day_unavailable else R.string.analytics_clock_empty))
-            } else {
-                state.timeOfDayPattern.peakBucket?.let { peak ->
-                    Text(stringResource(R.string.analytics_peak_time, clockLabel(peak)), fontWeight = FontWeight.SemiBold)
-                }
-                Text(
-                    pluralStringResource(R.plurals.analytics_clock_coverage, matrix.activeDates,
-                        UiFormat.count(matrix.cells.sumOf { it.minutes }), UiFormat.count(matrix.activeDates)),
-                    style = MaterialTheme.typography.bodySmall,
+                AnalyticsMetric(
+                    stringResource(R.string.analytics_average_session), UiFormat.minutes(sessions.averageMinutes),
+                    TablerIcons.Clock, Modifier.weight(1f).fillMaxHeight(), compact = true,
+                )
+                AnalyticsMetric(
+                    stringResource(R.string.analytics_record_session), UiFormat.minutes(sessions.longestMinutes),
+                    TablerIcons.TrendingUp, Modifier.weight(1f).fillMaxHeight(), compact = true,
                 )
             }
+        }
 
-            if (sessions.sessionCount > 0 || matrix.cells.isNotEmpty()) {
-                AnalyticsDisclosure(expanded, R.string.analytics_show_session_details, R.string.analytics_hide_session_details) {
-                    expanded = !expanded
-                }
+        if (matrix.cells.isEmpty()) {
+            AnalyticsDetailNote(stringResource(if (state.timeOfDayUnavailable) R.string.analytics_time_of_day_unavailable else R.string.analytics_clock_empty))
+        } else {
+            SessionClockMatrix(state)
+        }
+
+        if (sessions.sessionCount > 0) {
+            AnalyticsDisclosure(expanded, R.string.analytics_show_session_details, R.string.analytics_hide_session_details) {
+                expanded = !expanded
             }
-            if (expanded && sessions.sessionCount > 0) {
-                AnalyticsDetailSection(stringResource(R.string.analytics_session_lengths)) {
-                    sessions.medianMinutes?.let { median ->
-                        val number = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
-                        AnalyticsDetailRow(
-                            stringResource(R.string.analytics_median_duration),
-                            stringResource(R.string.analytics_axis_minutes, number.format(median)),
-                        )
-                    }
-                    val labels = listOf(R.string.analytics_session_under_30, R.string.analytics_session_30_59,
-                        R.string.analytics_session_60_119, R.string.analytics_session_120_plus)
-                    labels.zip(sessions.durationBuckets).forEach { (label, count) ->
-                        AnalyticsDetailRow(stringResource(label),
-                            pluralStringResource(R.plurals.analytics_finalized_session_count, count, UiFormat.count(count)))
-                    }
-                }
-            }
-            if (expanded && matrix.cells.isNotEmpty()) {
-                AnalyticsDetailSection(stringResource(R.string.analytics_clock_title)) {
-                    AnalyticsDetailNote(stringResource(R.string.analytics_session_start_attribution))
-                    SessionClockMatrix(state)
-                }
-            }
+            if (expanded) SessionLengthChart(sessions)
+        }
+    }
+}
+
+@Composable
+private fun SessionLengthChart(sessions: SessionInsights) {
+    AnalyticsDetailSection(stringResource(R.string.analytics_session_lengths)) {
+        sessions.medianMinutes?.let { median ->
+            val number = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
+            AnalyticsDetailRow(
+                stringResource(R.string.analytics_median_duration),
+                stringResource(R.string.analytics_axis_minutes, number.format(median)),
+            )
+        }
+        val labels = listOf(
+            R.string.analytics_session_under_30, R.string.analytics_session_30_59,
+            R.string.analytics_session_60_119, R.string.analytics_session_120_plus,
+        )
+        val max = sessions.durationBuckets.maxOrNull()?.coerceAtLeast(1) ?: 1
+        labels.zip(sessions.durationBuckets).forEach { (label, count) ->
+            AnalyticsDetailRow(stringResource(label), UiFormat.count(count))
+            AnalyticsMeter(count.toFloat() / max)
         }
     }
 }
@@ -107,14 +128,23 @@ internal fun AnalyticsSessionCard(state: AnalyticsUiState, scope: String) {
 private fun SessionClockMatrix(state: AnalyticsUiState) {
     val matrix = state.clockMatrix
     val cells = matrix.cells.associateBy { it.weekday to it.bucket }
-    val max = matrix.cells.maxOf { it.minutes }.toFloat()
+    val max = matrix.cells.maxOf { it.minutes }.toFloat().coerceAtLeast(1f)
     val locale = Locale.getDefault()
     val buckets = TimeOfDayBucket.entries
     val labels = buckets.map { clockLabel(it) }
+    val colors = MaterialTheme.colorScheme
     var textValues by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
-    AnalyticsDisclosure(textValues, R.string.analytics_show_clock_values, R.string.analytics_hide_clock_values) {
-        textValues = !textValues
+    HorizontalDivider(color = colors.surfaceVariant)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        AnalyticsCardTitle(stringResource(R.string.analytics_clock_title), TablerIcons.GridDots, Modifier.weight(1f))
+        IconButton(onClick = { textValues = !textValues }) {
+            Icon(
+                if (textValues) TablerIcons.LayoutGrid else TablerIcons.LayoutList,
+                stringResource(if (textValues) R.string.analytics_hide_clock_values else R.string.analytics_show_clock_values),
+            )
+        }
     }
+    AnalyticsDetailNote(stringResource(R.string.analytics_session_start_attribution))
     if (textValues) {
         AnalyticsDetailNote(stringResource(R.string.analytics_clock_basis, state.insightsZone.id))
         val ranges = listOf(R.string.analytics_clock_morning_hours, R.string.analytics_clock_afternoon_hours,
@@ -131,56 +161,68 @@ private fun SessionClockMatrix(state: AnalyticsUiState) {
                 }
             }
         }
+        matrix.dominant?.let { dominant ->
+            AnalyticsDetailNote(stringResource(R.string.analytics_clock_dominant,
+                dominant.weekday.getDisplayName(TextStyle.FULL, locale), labels[dominant.bucket.ordinal]))
+        }
         return
     }
 
     val headers = listOf(R.string.analytics_morning_short, R.string.analytics_afternoon_short, R.string.analytics_evening_short, R.string.analytics_night)
+    val icons = listOf(TablerIcons.BrightnessDown, TablerIcons.Sun, TablerIcons.Sunset, TablerIcons.Moon)
     val peak = state.timeOfDayPattern.peakBucket
-    Row(Modifier.fillMaxWidth().testTag("analytics-clock-headers"), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        buckets.forEachIndexed { index, bucket ->
-            val minutes = matrix.cells.filter { it.bucket == bucket }.sumOf { it.minutes }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+    val weekdayStyle = MaterialTheme.typography.labelMedium
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().testTag("analytics-clock-headers"), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.weight(1f))
+            buckets.forEachIndexed { index, bucket ->
                 val label = labels[index]
-                Text(
-                    stringResource(headers[index]),
-                    Modifier.clearAndSetSemantics { contentDescription = label
-                        heading() },
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    UiFormat.count(minutes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (bucket == peak) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
+                val tint = if (bucket == peak) colors.primary else colors.onSurfaceVariant
+                Column(
+                    Modifier.weight(1f).clearAndSetSemantics {
+                        contentDescription = label
+                        heading()
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(icons[index], contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
+                    Text(stringResource(headers[index]), style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.Center, color = tint)
+                }
             }
         }
-    }
-    DayOfWeek.entries.forEach { day ->
-        val dayLabel = day.getDisplayName(TextStyle.FULL, locale)
-        Text(dayLabel, style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            buckets.forEachIndexed { index, bucket ->
-                val minutes = cells[day to bucket]?.minutes ?: 0
-                val description = stringResource(R.string.analytics_clock_cell, dayLabel, labels[index], UiFormat.count(minutes))
-                Box(
-                    Modifier.weight(1f).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f + 0.42f * minutes / max))
-                        .padding(vertical = 6.dp).semantics { contentDescription = description },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(UiFormat.count(minutes), Modifier.clearAndSetSemantics { }, style = MaterialTheme.typography.labelLarge)
+        DayOfWeek.entries.forEach { day ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val dayLabel = day.getDisplayName(TextStyle.FULL, locale)
+                Text(day.getDisplayName(TextStyle.SHORT, locale), Modifier.weight(1f),
+                    style = weekdayStyle, color = colors.onSurfaceVariant)
+                buckets.forEachIndexed { index, bucket ->
+                    val cell = cells[day to bucket]
+                    val minutes = cell?.minutes ?: 0
+                    val description = stringResource(R.string.analytics_clock_cell, dayLabel, labels[index], UiFormat.count(minutes))
+                    val shape = RoundedCornerShape(5.dp)
+                    val fill = if (minutes > 0) lerp(colors.surfaceVariant, colors.primary, 0.20f + 0.80f * minutes / max)
+                    else colors.surfaceVariant
+                    Box(
+                        Modifier.weight(1f).height(21.dp).clip(shape).background(fill)
+                            .border(1.dp, if (cell != null && cell == matrix.dominant) colors.onSurface else Color.Transparent, shape)
+                            .clearAndSetSemantics { contentDescription = description },
+                    )
                 }
             }
         }
     }
-    matrix.dominant?.let { dominant ->
-        Text(
-            stringResource(R.string.analytics_clock_dominant, dominant.weekday.getDisplayName(TextStyle.FULL, locale),
-                labels[dominant.bucket.ordinal]),
-            style = MaterialTheme.typography.bodySmall,
-        )
+    peak?.let {
+        Text(stringResource(R.string.analytics_peak_time, clockLabel(it)),
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
     }
-
+    AnalyticsDetailNote(pluralStringResource(R.plurals.analytics_clock_coverage, matrix.activeDates,
+        UiFormat.count(matrix.cells.sumOf { it.minutes }), UiFormat.count(matrix.activeDates)))
 }
 
 @Composable

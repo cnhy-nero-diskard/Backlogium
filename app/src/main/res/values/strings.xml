@@ -692,9 +692,9 @@
         <item quantity="one">%d hr</item>
         <item quantity="other">%d hrs</item>
     </plurals>
-    <string name="analytics_earlier">Earlier</string>
-    <string name="analytics_later">Later</string>
-    <string name="analytics_current">Current</string>
+    <string name="analytics_earlier">Earlier period</string>
+    <string name="analytics_later">Later period</string>
+    <string name="analytics_current">Jump to current period</string>
     <string name="analytics_change_period">Change period length</string>
     <string name="analytics_rolling_durations">By number of days</string>
     <string name="analytics_calendar_periods">By calendar</string>
@@ -708,6 +708,7 @@
     <string name="analytics_headline_up">Up from %1$s · %2$s</string>
     <string name="analytics_headline_down">Down from %1$s · %2$s</string>
     <string name="analytics_headline_unchanged">Same playtime as %1$s</string>
+    <string name="analytics_vs_period">vs %1$s</string>
     <string name="analytics_headline_active_days">You played on %1$d of %2$d days</string>
     <string name="analytics_daily_average">Avg. per day played</string>
     <string name="analytics_family_shared_observed">Family Sharing</string>
@@ -720,6 +721,7 @@
     <string name="analytics_selected_gap">%1$s · hidden quiet day</string>
     <string name="analytics_quiet_date_ranges">Quiet dates</string>
     <string name="analytics_hide_gap_dates">Hide omitted dates</string>
+    <string name="analytics_hidden_dates_count">%1$s hidden</string>
     <plurals name="analytics_omitted_date_range">
         <item quantity="one">%2$s · %1$s quiet date omitted</item>
         <item quantity="other">%2$s – %3$s · %1$s quiet dates omitted</item>
@@ -754,18 +756,12 @@
         <item quantity="other">%1$s days without results</item>
     </plurals>
     <string name="analytics_most_played">Most played</string>
-    <string name="analytics_share_basis">Share of visible dated play</string>
-    <string name="analytics_rank_playtime">Min</string>
-    <string name="analytics_rank_share">Share</string>
+    <string name="analytics_share_basis">Share of visible playtime</string>
     <string name="analytics_unknown_game">App %1$s</string>
     <string name="analytics_family_sharing">Family Sharing</string>
     <string name="analytics_session_insights">Your sessions</string>
-    <plurals name="analytics_finalized_session_count">
-        <item quantity="one">%1$s finished session</item>
-        <item quantity="other">%1$s finished sessions</item>
-    </plurals>
-    <string name="analytics_average_session_value">Average session: %1$s</string>
-    <string name="analytics_longest_session_value">Longest session: %1$s</string>
+    <string name="analytics_finished_sessions">Finished</string>
+    <string name="analytics_average_session">Avg. length</string>
     <string name="analytics_session_start_attribution">By local start time</string>
     <string name="analytics_peak_time">Peak time: %1$s</string>
     <string name="analytics_previous_period">the previous period</string>
@@ -775,7 +771,7 @@
     <string name="analytics_hide_session_details">Hide session details</string>
     <string name="analytics_show_genres">Genre details</string>
     <string name="analytics_hide_genres">Hide genre details</string>
-    <string name="analytics_genre_titles">Games with genre tags</string>
+    <string name="analytics_genre_titles">Tagged games</string>
     <string name="analytics_morning">Morning</string>
     <string name="analytics_morning_short">Morn.</string>
     <string name="analytics_afternoon">Afternoon</string>
@@ -789,16 +785,12 @@
     <string name="analytics_unlocked_count">%1$s unlocked</string>
     <string name="analytics_no_unlocked_achievements">No unlocked achievements yet.</string>
     <string name="analytics_rarest_unlocked">Rarest unlocked achievements</string>
-    <string name="analytics_rarity_detail">%1$s - %2$s</string>
+    <string name="analytics_rarity_detail">%1$s · %2$s</string>
     <string name="analytics_rarity_common">Common</string>
     <string name="analytics_rarity_uncommon">Uncommon</string>
     <string name="analytics_rarity_rare">Rare</string>
     <string name="analytics_rarity_epic">Epic</string>
     <string name="analytics_rarity_legendary">Legendary</string>
-    <plurals name="analytics_achievements_count">
-        <item quantity="one">%s achievement</item>
-        <item quantity="other">%s achievements</item>
-    </plurals>
     <string name="analytics_session_timing_unavailable">Finished-session stats unavailable</string>
     <string name="analytics_no_finalized_sessions">No finished sessions</string>
     <string name="analytics_time_of_day_unavailable">Playtime has no session times</string>
@@ -941,7 +933,7 @@
     <string name="activity_close">Close</string>
     <string name="history_grouping_caption">Grouped by game · most recorded minutes first. Sessions within each game follow approximate start. Spacing does not measure time.</string>
     <string name="analytics_featured_role">Your top game</string>
-    <string name="analytics_all_games_scope">Your playtime · all visible games</string>
+    <string name="analytics_all_games_scope">Playtime · all visible games</string>
     <string name="momentum_title">Your momentum</string>
     <string name="momentum_current_dates">Last 7 full days</string>
     <string name="momentum_baseline_dates">Week before</string>
@@ -997,11 +989,9 @@
     <string name="analytics_calendar_day">%1$s: %2$s</string>
     <string name="analytics_weekly_playtime">Weekly playtime</string>
     <string name="analytics_monthly_playtime">Monthly playtime</string>
-    <string name="analytics_genre_breakdown">Share of playtime</string>
-    <string name="analytics_genre_change">Change in share</string>
+    <string name="analytics_genre_breakdown">Minutes by genre</string>
     <string name="analytics_earlier_period_unavailable">Earlier range unavailable</string>
-    <string name="analytics_against_dates">Compared with %1$s</string>
-    <string name="analytics_share_points">%1$s points</string>
+    <string name="analytics_share_points">%1$s percentage points</string>
     <string name="analytics_rarity_breakdown">Unlocks by rarity</string>
     <string name="analytics_no_dated_unlocks">No unlocks with dates</string>
     <string name="analytics_unlock_change">Unlocks by date range</string>
@@ -1047,12 +1037,23 @@
         <item quantity="other">%1$s days</item>
     </plurals>
     <string name="analytics_genre_title">Genres</string>
+    <string name="analytics_genre_mix">Mix</string>
+    <string name="analytics_genre_drift">Drift</string>
+    <string name="analytics_genre_help">About genres</string>
+    <string name="analytics_genre_tagged">Tagged</string>
+    <string name="analytics_genre_tagged_share">%1$s tagged</string>
+    <string name="analytics_genre_other">Other genres</string>
     <string name="analytics_genre_unknown">Unknown genre</string>
     <string name="analytics_genre_basis">Time is split evenly across each game’s Steam genres.</string>
     <string name="analytics_genre_coverage">%1$s of %2$s min tagged</string>
     <string name="analytics_genre_empty">No playtime</string>
-    <string name="analytics_genre_drift_missing" formatted="false">Needs 3 tagged games and 50% tagged playtime in both ranges.</string>
-    <string name="analytics_clock_title">Weekday and time of day</string>
+    <string name="analytics_no_genre_tags">No genre tags</string>
+    <string name="analytics_genre_drift_missing" formatted="false">Drift needs at least 3 tagged games and 50% tagged playtime in both ranges.</string>
+    <string name="analytics_genre_drift_no_range">Drift needs a comparable earlier period.</string>
+    <string name="analytics_genre_drift_basis">Drift measures changes in playtime share in percentage points.</string>
+    <string name="analytics_genre_points_short">%1$s pp</string>
+    <string name="analytics_genre_no_change">No change in share</string>
+    <string name="analytics_clock_title">When you play</string>
     <string name="analytics_clock_basis">Open and finished sessions use their local start time (%1$s).</string>
     <plurals name="analytics_clock_coverage">
         <item quantity="one">%1$s min with start times · %2$s day</item>
@@ -1064,7 +1065,13 @@
     <string name="analytics_hide_clock_values">Grid view</string>
     <string name="analytics_clock_dominant">Most recorded minutes: %1$s · %2$s</string>
     <string name="analytics_achievement_activity">Achievements</string>
-    <string name="analytics_dated_unlocks">Unlocks with dates</string>
+    <plurals name="analytics_period_unlocks">
+        <item quantity="one">%1$s dated unlock</item>
+        <item quantity="other">%1$s dated unlocks</item>
+    </plurals>
+    <string name="analytics_period_highlights">Period highlights</string>
+    <string name="analytics_collapsed">Collapsed</string>
+    <string name="analytics_expanded">Expanded</string>
     <string name="analytics_unlock_rarity_unavailable">Rarity unknown</string>
     <string name="analytics_show_achievements">Show achievement details</string>
     <string name="analytics_hide_achievements">Hide achievement details</string>
@@ -1078,6 +1085,7 @@
     <string name="analytics_record_session">Longest session</string>
     <string name="analytics_record_session_missing">No finished sessions</string>
     <string name="analytics_record_busy">Busiest day</string>
+    <string name="analytics_record_busy_summary">Busiest day · %1$s</string>
     <string name="analytics_record_varied">Most games played</string>
     <string name="analytics_record_run">Play streaks by game</string>
     <string name="analytics_record_return">Longest break</string>

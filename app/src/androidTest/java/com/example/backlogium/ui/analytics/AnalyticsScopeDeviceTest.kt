@@ -78,7 +78,7 @@ class AnalyticsScopeDeviceTest {
         android.os.SystemClock.sleep(250) // Let the Surface's first frame reach the display capture.
         val stage = InstrumentationRegistry.getArguments().getString("captureStage") ?: "revised"
         if (stage != "baseline") {
-            if (kind != "empty") rule.onNodeWithText("Your playtime · all visible games").assertExists()
+            if (kind != "empty") rule.onNodeWithText("Playtime · all visible games").assertExists()
             rule.onNodeWithTag("analytics-overview-dates").assertExists()
             if (kind == "year") rule.onNodeWithTag("analytics-overview-dates").assertTextEquals(UiFormat.dateRange(today.withDayOfYear(1), today))
             if (kind in listOf("comparison", "empty")) rule.onNodeWithTag("analytics-featured-game").assertDoesNotExist()

@@ -10,9 +10,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.example.backlogium.data.repo.GameGenre
+import com.example.backlogium.domain.DatedCreditedTotal
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -98,35 +102,39 @@ class CorePlayInsightsUiTest {
     @Test fun advancedValuesAndRecordsRemainReachableOfflineAtLargeText() {
         rule.setContent { BacklogiumTheme(darkTheme = true) { CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("advanced-scroll")) {
-                AnalyticsSessionCard(advancedFixture(), scope)
+                AnalyticsSessionCard(advancedFixture())
                 AdvancedPlayInsights(advancedFixture(), scope)
             }
         } } }
-        rule.onNodeWithText("Weekday and time of day").assertDoesNotExist()
-        rule.onNodeWithText("Session details").performScrollTo().performClick()
-        alignAdvancedTitle("Weekday and time of day")
+        rule.onNodeWithText("Session length").assertDoesNotExist()
+        alignAdvancedTitle("When you play")
         rule.onRoot().captureRoboImage("alternatives/analytics/advanced-clock-large/dark/narrow.png")
         rule.onNodeWithContentDescription("Afternoon").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Friday · Night: 61 min").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("List view").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("List view").performScrollTo().performClick()
         rule.onNodeWithTag("analytics-clock-MONDAY-MORNING").performScrollTo()
             .assertTextContains("Morning").assertTextContains("0 min").assertIsDisplayed()
-        rule.onNodeWithText("Grid view").performScrollTo().performClick()
-        rule.onNodeWithText("Genre details").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Grid view").performScrollTo().performClick()
+        rule.onNodeWithText("Genres").performScrollTo().performClick()
         alignAdvancedTitle("Genres")
-        rule.onRoot().captureRoboImage("alternatives/analytics/advanced-genre-large/dark/narrow.png")
+        rule.onNode(hasText("Action") and hasText("50%")).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Drift").assertIsNotEnabled()
+        rule.onNodeWithText("30.5 min").assertDoesNotExist()
+        rule.onNodeWithContentDescription("About genres").performScrollTo().performClick()
         rule.onNodeWithTag("analytics-genre-a").performScrollTo().assertIsDisplayed()
             .assertTextContains("Action").assertTextContains("30.5 min").assertTextContains("50%")
-        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().assertTextContains("1")
-        rule.onNodeWithText("Show achievement details").performScrollTo().performClick()
+        rule.onNodeWithText("Drift needs a comparable earlier period.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().assertTextContains("1 dated unlock")
+        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().performClick()
         alignAdvancedTitle("Unlocks by rarity")
         rule.onRoot().captureRoboImage("alternatives/analytics/advanced-achievements-large/dark/narrow.png")
         rule.onNodeWithText("Unlocks needing a date or confirmation").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("analytics-unlocks-rarity-LEGENDARY").performScrollTo()
             .assertTextContains("Legendary").assertTextContains("1").assertIsDisplayed()
         rule.onNodeWithText("The Game With A Long Edition Name").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Hide achievement details").performScrollTo().performClick()
-        rule.onNodeWithText("Show records").performScrollTo().performClick()
+        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().performClick()
+        rule.onNodeWithText("Records").performScrollTo().performClick()
         rule.onNodeWithTag("analytics-record-session").performScrollTo()
             .assertTextContains("Longest session").assertTextContains("1 hr 1 min").assertIsDisplayed()
         alignAdvancedTitle("Records")
@@ -135,15 +143,66 @@ class CorePlayInsightsUiTest {
         rule.onNodeWithText("Fixture unlock").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun genreChartsKeepSharesAndSignedChangesReadableAtLargeText() {
+        val play = fixture(14)
+        val earlier = AnalyticsWindowBounds(play.windowBounds.start.minusDays(14), play.windowBounds.endInclusive.minusDays(14))
+        val genres = listOf("Action", "Adventure", "Strategy", "Massively Multiplayer", "Puzzle", "Sandbox")
+            .mapIndexed { index, name -> (index + 1L) to listOf(GameGenre(name.lowercase(), name)) }.toMap()
+        val current = deriveGenreMix(listOf(DatedCreditedTotal(date, 100, mapOf(
+            1L to 30L, 2L to 25L, 3L to 15L, 4L to 10L, 5L to 8L, 6L to 7L, 7L to 5L,
+        ))), genres)
+        val previous = deriveGenreMix(listOf(DatedCreditedTotal(earlier.endInclusive, 100, mapOf(
+            1L to 10L, 2L to 45L, 3L to 20L, 4L to 12L, 5L to 4L, 6L to 4L, 7L to 5L,
+        ))), genres)
+        val state = mutableStateOf(play.copy(
+            genreMix = current,
+            genreDrift = deriveGenreDrift(current, previous, comparable = true),
+            comparison = AnalyticsComparison(play.windowBounds, earlier,
+                AnalyticsPeriodFacts(100, 1, 7), AnalyticsPeriodFacts(100, 1, 7)),
+        ))
+        rule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("advanced-scroll")) {
+                            AdvancedPlayInsights(state.value, scope)
+                        }
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Genres").performClick()
+        alignAdvancedTitle("Genres")
+        rule.onNodeWithTag("analytics-genre-mix-chart").assertIsDisplayed()
+        rule.onNode(hasText("Other genres") and hasText("15%")).assertIsDisplayed()
+        rule.onNode(hasText("Unknown genre") and hasText("5%")).assertIsDisplayed()
+        rule.onNodeWithText("Sandbox").assertDoesNotExist()
+        rule.onRoot().captureRoboImage("alternatives/analytics/advanced-genre-large/dark/narrow.png")
+
+        rule.onNodeWithText("Drift").performClick().assertIsSelected()
+        rule.onNodeWithTag("analytics-genre-mix-chart").assertDoesNotExist()
+        rule.onNode(hasText("Action") and hasText("+20 pp")).assertIsDisplayed()
+        rule.onNode(hasText("Adventure") and hasText("-20 pp")).assertIsDisplayed()
+        rule.onNodeWithText("vs ${UiFormat.dateRange(earlier.start, earlier.endInclusive)}").assertIsDisplayed()
+        rule.onNodeWithText("Drift measures changes in playtime share in percentage points.").assertDoesNotExist()
+        rule.onRoot().captureRoboImage("alternatives/analytics/advanced-genre-drift-large/dark/narrow.png")
+        rule.onNodeWithContentDescription("About genres").performClick()
+        rule.onNode(hasText("Unknown genre") and hasText("0 pp")).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("OK").performClick()
+
+        rule.runOnIdle { state.value = state.value.copy(genreDrift = deriveGenreDrift(current, current, comparable = true)) }
+        rule.onNodeWithText("No change in share").assertIsDisplayed()
+    }
+
     @Test fun clockMatrixHasAnAccessibleValueForEveryDayAndBucket() {
         rule.setContent { BacklogiumTheme(darkTheme = true) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("advanced-scroll")) {
-                AnalyticsSessionCard(advancedFixture(), scope)
+                AnalyticsSessionCard(advancedFixture())
             }
         } }
-        rule.onNodeWithText("2 finished sessions").assertIsDisplayed()
-        rule.onNodeWithText("Average session: 30 mins").assertIsDisplayed()
-        rule.onNodeWithText("Longest session: 40 mins").assertIsDisplayed()
+        rule.onNode(hasText("Finished") and hasText("2")).assertIsDisplayed()
+        rule.onNode(hasText("Avg. length") and hasText("30m")).assertIsDisplayed()
+        rule.onNode(hasText("Longest session") and hasText("40m")).assertIsDisplayed()
         rule.onNodeWithText("Session details").performScrollTo().performClick()
         rule.onNodeWithText("120+ min").performScrollTo().assertIsDisplayed()
         alignAdvancedTitle("Morning", useContentDescription = true)
@@ -160,9 +219,9 @@ class CorePlayInsightsUiTest {
         val state = mutableStateOf(advancedFixture())
         rule.setContent { BacklogiumTheme { AnalyticsContent(state.value) } }
         rule.onNodeWithText("Achievements").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().assertTextContains("1").assertIsDisplayed()
+        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().assertTextContains("1 dated unlock").assertIsDisplayed()
         rule.runOnIdle { state.value = state.value.copy(updating = true) }
-        rule.onNodeWithTag("analytics-achievement-unlocks").assertTextContains("1")
+        rule.onNodeWithTag("analytics-achievement-unlocks").assertTextContains("1 dated unlock")
         val earlier = date.minusDays(14)
         rule.runOnIdle {
             state.value = state.value.copy(updating = false,
@@ -170,10 +229,8 @@ class CorePlayInsightsUiTest {
                 windowBounds = AnalyticsWindow(earlier, AnalyticsWindowLength.TWO_WEEKS).resolve(),
                 dailyMinutes = listOf(AnalyticsDay(earlier, 10)), achievementActivity = AnalyticsAchievementActivity())
         }
-        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().assertTextContains("0").assertIsDisplayed()
-        listOf("genre", "clock", "achievement", "records").forEach {
-            rule.onNodeWithTag("analytics-advanced-$it-scope").assertTextContains("Nov 13, 2026", substring = true)
-        }
+        rule.onNodeWithTag("analytics-achievement-unlocks").performScrollTo().assertTextContains("0 dated unlocks").assertIsDisplayed()
+        rule.onNodeWithTag("analytics-insights-scope").assertTextContains("Nov 13, 2026", substring = true)
         rule.onNodeWithText("Lifetime").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("4 unlocked").assertExists()
         rule.onNodeWithText("Show the rarest achievements").performScrollTo().performClick()
@@ -181,7 +238,7 @@ class CorePlayInsightsUiTest {
         rule.runOnIdle {
             state.value = AnalyticsUiState(loading = false, window = state.value.window, windowBounds = state.value.windowBounds)
         }
-        rule.onNodeWithText("Show records").performScrollTo().performClick()
+        rule.onNodeWithText("Records").performScrollTo().performClick()
         rule.onNodeWithText("No dated unlocks with rarity").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Fixture unlock", substring = true).assertDoesNotExist()
         rule.onNodeWithText("4 unlocked").assertDoesNotExist()
@@ -191,7 +248,7 @@ class CorePlayInsightsUiTest {
         rule.setContent { BacklogiumTheme(darkTheme = true) { CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) { AnalyticsContent(fixture()) } } }
         rule.onNodeWithText("Weekly playtime").assertIsDisplayed()
         val chart = rule.onNodeWithTag(TAG_ANALYTICS_CHART)
-        val openCalendar = rule.onNodeWithText("Calendar")
+        val openCalendar = rule.onNodeWithContentDescription("Calendar")
         val novemberQuiet = rule.onNodeWithContentDescription("Thursday, November 26, 2026: 0 mins")
         val novemberActive = rule.onNodeWithContentDescription("Friday, November 27, 2026: 1 hr")
 
@@ -224,7 +281,7 @@ class CorePlayInsightsUiTest {
 
     @Test fun coreFactsRemainReachableAtLargeText() {
         rule.setContent { BacklogiumTheme(darkTheme = true) { CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { CorePlayInsights(fixture(), scope, analyticsOverviewSnapshot(fixture())) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { CorePlayInsights(fixture(), analyticsOverviewSnapshot(fixture())) }
         } } }
         rule.onNodeWithText("Your play stats").assertIsDisplayed()
         rule.onRoot().captureRoboImage("alternatives/analytics/core-large/dark/narrow.png")
@@ -287,9 +344,7 @@ class CorePlayInsightsUiTest {
             )
         }
 
-        rule.onNodeWithText("Finished-session stats unavailable")
-            .performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Playtime has no session times", substring = true)
+        rule.onNodeWithText("Playtime has no session times")
             .performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Peak time: Evening").assertDoesNotExist()
     }

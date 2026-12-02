@@ -1,18 +1,21 @@
 package com.example.backlogium.ui.analytics
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Card
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,17 +32,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,8 +54,17 @@ import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecoveryExplanationControl
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
+import compose.icons.tablericons.Calendar
+import compose.icons.tablericons.ChartBar
+import compose.icons.tablericons.ChevronDown
 import compose.icons.tablericons.ChevronLeft
 import compose.icons.tablericons.ChevronRight
+import compose.icons.tablericons.ChevronUp
+import compose.icons.tablericons.CircleCheck
+import compose.icons.tablericons.CircleMinus
+import compose.icons.tablericons.Filter
+import compose.icons.tablericons.Help
+import compose.icons.tablericons.X
 import java.time.LocalDate
 
 internal const val TAG_ANALYTICS_CHART_OPTIONS = "analytics-chart-options"
@@ -134,132 +147,188 @@ internal fun AnalyticsTrendInspector(
         stringResource(R.string.analytics_chart_summary, details)
     }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showPlot) {
-                Text(
-                    stringResource(when (length) {
-                        AnalyticsWindowLength.ONE_YEAR -> R.string.analytics_monthly_playtime
-                        AnalyticsWindowLength.NINETY_DAYS -> R.string.analytics_weekly_playtime
-                        else -> R.string.analytics_daily_playtime
-                    }),
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                PlaytimePlot(
-                    buckets = buckets, selectedIndex = bucketIndex, gaps = gaps,
-                    threshold = if (grouped) 0 else state.questThreshold,
-                    description = chartDescription, onSelect = selectBucket,
-                )
-                if (grouped) {
-                    val previous = buckets.getOrNull(bucketIndex - 1)
-                    val next = buckets.getOrNull(bucketIndex + 1)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AnalyticsStepButton(true, stringResource(R.string.analytics_previous_group), previous != null,
-                            Modifier.testTag(TAG_ANALYTICS_PREVIOUS_BUCKET)) { previous?.let(selectBucket) }
-                        Column(Modifier.weight(1f).testTag(TAG_ANALYTICS_TREND_BUCKET)
-                            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-                            Text(bucketDescription, style = MaterialTheme.typography.labelLarge)
-                            if (bucket.estimatedMinutes > 0) {
-                                Text(
-                                    stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(bucket.estimatedMinutes)),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                        AnalyticsStepButton(false, stringResource(R.string.analytics_next_group), next != null,
-                            Modifier.testTag(TAG_ANALYTICS_NEXT_BUCKET)) { next?.let(selectBucket) }
-                    }
-                } else if (state.questThreshold > 0) {
-                    DailyGoalLegend(state.questThreshold)
-                }
-                if (selectedGap != null) {
-                    Text(selectedGap, Modifier.testTag(TAG_ANALYTICS_SELECTED_GAP), style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary)
-                }
-                HorizontalDivider()
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AnalyticsStepButton(true, stringResource(R.string.analytics_previous_day), before != null,
-                    Modifier.testTag(TAG_ANALYTICS_PREVIOUS_DAY)) { before?.let(selectDate) }
-                Column(Modifier.weight(1f).testTag(TAG_ANALYTICS_INSPECTED_DAY)
-                    .semantics(mergeDescendants = true) {
-                        liveRegion = LiveRegionMode.Polite
-                        contentDescription = dayDescription
-                    }) {
-                    Text(UiFormat.date(day.date), style = MaterialTheme.typography.titleSmall)
-                    Text(detailedMinutes, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(goal, style = MaterialTheme.typography.bodySmall)
-                }
-                if (day.estimatedMinutes > 0) {
-                    RecoveryExplanationControl(shares = state.estimatedSharesByDate[day.date].orEmpty(),
-                        modifier = Modifier.testTag(TAG_ANALYTICS_CHART_ESTIMATE_HELP))
-                }
-                AnalyticsStepButton(false, stringResource(R.string.analytics_next_day), after != null,
-                    Modifier.testTag(TAG_ANALYTICS_NEXT_DAY)) { after?.let(selectDate) }
-            }
-            if (games.isNotEmpty()) {
-                Text(stringResource(R.string.analytics_games_played), style = MaterialTheme.typography.labelLarge)
-                games.forEach { game ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GameIcon(iconUrl = game.iconUrl, iconSize = 24.dp)
-                        Text(game.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        Column(horizontalAlignment = Alignment.End) {
-                            val amount = UiFormat.localizedMinutes(game.minutes)
-                            val fullyEstimated = game.estimatedMinutes > 0 && game.estimatedMinutes == game.minutes
-                            Text(
-                                if (fullyEstimated) stringResource(R.string.analytics_estimated_portion, amount) else amount,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            if (game.estimatedMinutes > 0 && !fullyEstimated) {
-                                Text(
-                                    stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(game.estimatedMinutes)),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val colors = MaterialTheme.colorScheme
+        if (showPlot) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { calendarOpen = true }) {
-                    Text(stringResource(R.string.analytics_open_calendar))
-                }
-                if (showPlot && !grouped) {
+                AnalyticsCardTitle(stringResource(when (length) {
+                    AnalyticsWindowLength.ONE_YEAR -> R.string.analytics_monthly_playtime
+                    AnalyticsWindowLength.NINETY_DAYS -> R.string.analytics_weekly_playtime
+                    else -> R.string.analytics_daily_playtime
+                }), TablerIcons.ChartBar)
+                if (!grouped) {
                     FilterChip(
                         modifier = Modifier.testTag(TAG_ANALYTICS_CHART_OPTIONS),
                         selected = omitQuietDays,
                         onClick = { onOmitZeroDaysChange(!omitQuietDays) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = colors.primaryContainer,
+                            selectedLabelColor = colors.onPrimaryContainer,
+                            selectedLeadingIconColor = colors.onPrimaryContainer,
+                        ),
                         label = { Text(stringResource(R.string.analytics_active_days_only)) },
+                        leadingIcon = { Icon(TablerIcons.Filter, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     )
-                    if (gaps.isNotEmpty()) {
-                        val count = gaps.sumOf { it.count() }
-                        TextButton(onClick = { showGapDates = !showGapDates }) {
-                            Text(if (showGapDates) stringResource(R.string.analytics_hide_gap_dates)
-                                else pluralStringResource(R.plurals.analytics_active_only_omission_note, count, UiFormat.count(count)))
+                }
+            }
+            PlaytimePlot(
+                buckets = buckets, selectedIndex = bucketIndex, gaps = gaps,
+                threshold = if (grouped) 0 else state.questThreshold,
+                description = chartDescription, onSelect = selectBucket,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (buckets.any { it.estimatedMinutes > 0 }) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Canvas(Modifier.size(8.dp)) { drawCircle(colors.tertiary) }
+                        Text(stringResource(R.string.analytics_estimated_label), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                if (!grouped && state.questThreshold > 0) DailyGoalLegend(state.questThreshold)
+                if (gaps.isNotEmpty()) {
+                    val count = gaps.sumOf { it.count() }
+                    TextButton(
+                        onClick = { showGapDates = !showGapDates },
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                    ) {
+                        val label = if (showGapDates) stringResource(R.string.analytics_hide_gap_dates)
+                            else pluralStringResource(R.plurals.analytics_active_only_omission_note, count, UiFormat.count(count))
+                        Text(
+                            stringResource(R.string.analytics_hidden_dates_count, UiFormat.count(count)),
+                            Modifier.semantics { contentDescription = label },
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Icon(
+                            if (showGapDates) TablerIcons.ChevronUp else TablerIcons.ChevronDown,
+                            contentDescription = null, modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+            if (grouped) {
+                val previous = buckets.getOrNull(bucketIndex - 1)
+                val next = buckets.getOrNull(bucketIndex + 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AnalyticsStepButton(true, stringResource(R.string.analytics_previous_group), previous != null,
+                        Modifier.testTag(TAG_ANALYTICS_PREVIOUS_BUCKET)) { previous?.let(selectBucket) }
+                    Column(Modifier.weight(1f).testTag(TAG_ANALYTICS_TREND_BUCKET)
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                        Text(bucketDescription, style = MaterialTheme.typography.labelLarge)
+                        if (bucket.estimatedMinutes > 0) {
+                            Text(
+                                stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(bucket.estimatedMinutes)),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    AnalyticsStepButton(false, stringResource(R.string.analytics_next_group), next != null,
+                        Modifier.testTag(TAG_ANALYTICS_NEXT_BUCKET)) { next?.let(selectBucket) }
+                }
+            }
+            if (selectedGap != null) {
+                Text(selectedGap, Modifier.testTag(TAG_ANALYTICS_SELECTED_GAP), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+        }
+
+        Column(Modifier.fillMaxWidth().testTag(TAG_ANALYTICS_INSPECTED_DAY)
+                .semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = dayDescription
+                }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.surfaceVariant),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AnalyticsStepButton(true, stringResource(R.string.analytics_previous_day), before != null,
+                    Modifier.testTag(TAG_ANALYTICS_PREVIOUS_DAY)) { before?.let(selectDate) }
+                Text(UiFormat.date(day.date), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                    textAlign = TextAlign.Center)
+                AnalyticsStepButton(false, stringResource(R.string.analytics_next_day), after != null,
+                    Modifier.testTag(TAG_ANALYTICS_NEXT_DAY)) { after?.let(selectDate) }
+                IconButton(onClick = { calendarOpen = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(TablerIcons.Calendar, stringResource(R.string.analytics_open_calendar), tint = colors.primary)
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(minutes, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        when (day.questMet) {
+                            true -> TablerIcons.CircleCheck
+                            false -> TablerIcons.X
+                            null -> if (state.questThreshold > 0) TablerIcons.Help else TablerIcons.CircleMinus
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = if (day.questMet == true) colors.primary else colors.onSurfaceVariant,
+                    )
+                    AnalyticsDetailNote(goal)
+                }
+                if (day.estimatedMinutes > 0) {
+                    RecoveryExplanationControl(
+                        shares = state.estimatedSharesByDate[day.date].orEmpty(),
+                        modifier = Modifier.testTag(TAG_ANALYTICS_CHART_ESTIMATE_HELP),
+                        label = if (day.estimatedMinutes == day.minutes) stringResource(R.string.analytics_estimated_label)
+                        else stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(day.estimatedMinutes)),
+                    )
+                }
+            }
+        }
+        if (games.isNotEmpty()) {
+            HorizontalDivider(color = colors.surfaceVariant)
+            Text(stringResource(R.string.analytics_games_played), style = MaterialTheme.typography.labelMedium)
+            games.forEach { game ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GameIcon(iconUrl = game.iconUrl, iconSize = 24.dp)
+                    Text(game.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Column(horizontalAlignment = Alignment.End) {
+                        val amount = UiFormat.localizedMinutes(game.minutes)
+                        val fullyEstimated = game.estimatedMinutes > 0 && game.estimatedMinutes == game.minutes
+                        Text(
+                            if (fullyEstimated) stringResource(R.string.analytics_estimated_portion, amount) else amount,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (game.estimatedMinutes > 0 && !fullyEstimated) {
+                            Text(
+                                stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(game.estimatedMinutes)),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
                         }
                     }
                 }
             }
-            if (filter && showGapDates && gaps.isNotEmpty()) {
-                AnalyticsDetailSection(stringResource(R.string.analytics_quiet_date_ranges)) {
-                    gaps.forEach { gap ->
-                        AnalyticsDetailRow(
-                            UiFormat.dateRange(days[gap.first].date, days[gap.last].date),
-                            pluralStringResource(R.plurals.analytics_days_count, gap.count(), UiFormat.count(gap.count())),
-                            Modifier.testTag("analytics-gap-${days[gap.first].date}"),
-                        )
-                    }
+        }
+
+        if (filter && showGapDates && gaps.isNotEmpty()) {
+            AnalyticsDetailSection(stringResource(R.string.analytics_quiet_date_ranges)) {
+                gaps.forEach { gap ->
+                    AnalyticsDetailRow(
+                        UiFormat.dateRange(days[gap.first].date, days[gap.last].date),
+                        pluralStringResource(R.plurals.analytics_days_count, gap.count(), UiFormat.count(gap.count())),
+                        Modifier.testTag("analytics-gap-${days[gap.first].date}"),
+                    )
                 }
             }
         }
@@ -294,10 +363,11 @@ private fun PlaytimePlot(
 ) {
     val onBucketTap by rememberUpdatedState(onSelect)
     val primary = MaterialTheme.colorScheme.primary
-    val grid = MaterialTheme.colorScheme.outlineVariant
-    val axis = MaterialTheme.colorScheme.outline
-    val thresholdColor = MaterialTheme.colorScheme.tertiary
-    val chartHeight = 156.dp
+    val grid = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
+    val axis = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.64f)
+    val estimated = MaterialTheme.colorScheme.tertiary
+    val thresholdColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val chartHeight = 142.dp
     val max = niceChartMax(maxOf(threshold, buckets.maxOf { it.minutes }))
     val axisText = MaterialTheme.typography.labelSmall
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -308,7 +378,7 @@ private fun PlaytimePlot(
             horizontalAlignment = Alignment.End,
         ) {
             listOf(max, max / 2, 0).forEach { amount ->
-                Text(stringResource(R.string.analytics_axis_minutes, UiFormat.count(amount)), style = axisText, color = labelColor)
+                Text(UiFormat.minutes(amount), style = axisText, color = labelColor)
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -338,10 +408,21 @@ private fun PlaytimePlot(
                     }
                     if (bucket.minutes > 0) {
                         val h = (bucket.minutes.toFloat() / max * baseline).coerceAtLeast(1.dp.toPx())
-                        drawRoundRect(
-                            if (selected) primary else primary.copy(alpha = 0.72f),
-                            Offset(center - barWidth / 2, baseline - h), Size(barWidth, h), CornerRadius(2.dp.toPx()),
-                        )
+                        val timedHeight = h * (bucket.minutes - bucket.estimatedMinutes).coerceIn(0, bucket.minutes) / bucket.minutes
+                        val topLeft = Offset(center - barWidth / 2, baseline - h)
+                        val dimensions = Size(barWidth, h)
+                        val radius = CornerRadius(3.dp.toPx())
+                        val timedColor = primary.copy(alpha = if (selected) 1f else 0.80f)
+                        if (bucket.estimatedMinutes > 0) {
+                            drawRoundRect(estimated.copy(alpha = if (selected) 1f else 0.75f), topLeft, dimensions, radius)
+                            if (timedHeight > 0f) {
+                                clipRect(top = baseline - timedHeight) {
+                                    drawRoundRect(timedColor.copy(alpha = 1f), topLeft, dimensions, radius)
+                                }
+                            }
+                        } else {
+                            drawRoundRect(timedColor, topLeft, dimensions, radius)
+                        }
                     } else {
                         drawLine(axis, Offset(center, baseline), Offset(center, baseline - 4.dp.toPx()), strokeWidth = 1.dp.toPx())
                     }
@@ -365,8 +446,10 @@ private fun PlaytimePlot(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(UiFormat.date(buckets.first().start), Modifier.weight(1f), style = axisText, color = labelColor)
-                Text(UiFormat.date(buckets.last().endInclusive), Modifier.weight(1f), style = axisText, color = labelColor, textAlign = TextAlign.End)
+                Text(UiFormat.dateRange(buckets.first().start, buckets.first().start, includeYear = false),
+                    Modifier.weight(1f), style = axisText, color = labelColor)
+                Text(UiFormat.dateRange(buckets.last().endInclusive, buckets.last().endInclusive, includeYear = false),
+                    Modifier.weight(1f), style = axisText, color = labelColor, textAlign = TextAlign.End)
             }
         }
     }
@@ -374,7 +457,7 @@ private fun PlaytimePlot(
 
 @Composable
 private fun DailyGoalLegend(threshold: Int) {
-    val color = MaterialTheme.colorScheme.tertiary
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.width(18.dp).height(2.dp)) {
             drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2),

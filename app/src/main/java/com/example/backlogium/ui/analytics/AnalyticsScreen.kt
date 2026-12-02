@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,14 +17,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
@@ -48,7 +45,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,14 +57,23 @@ import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameHeroCapsule
 import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecoveryExplanationControl
-import com.example.backlogium.ui.components.RecoveryWindowShare
 import com.example.backlogium.ui.theme.rarityHalo
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
+import compose.icons.tablericons.Award
+import compose.icons.tablericons.Calendar
+import compose.icons.tablericons.ChartBar
 import compose.icons.tablericons.Check
 import compose.icons.tablericons.ChevronDown
+import compose.icons.tablericons.Clock
+import compose.icons.tablericons.Flame
+import compose.icons.tablericons.History
+import compose.icons.tablericons.Minus
+import compose.icons.tablericons.TrendingDown
+import compose.icons.tablericons.TrendingUp
 import compose.icons.tablericons.Trophy
 import java.text.NumberFormat
+import kotlin.math.abs
 
 internal data class AnalyticsActions(
     val onLengthSelected: (AnalyticsWindowLength) -> Unit = {},
@@ -126,13 +132,8 @@ internal fun AnalyticsContent(
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = stringResource(R.string.analytics_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
-
         if (state.loading) {
+            AnalyticsTitle()
             Text(
                 text = stringResource(R.string.analytics_updating_window),
                 style = MaterialTheme.typography.bodySmall,
@@ -144,34 +145,50 @@ internal fun AnalyticsContent(
         val snapshot = analyticsOverviewSnapshot(state)
         val scope = UiFormat.dateRange(snapshot.representedStart, snapshot.representedEnd)
         AnalyticsPeriodHeader(state, scope, actions)
-        AnalyticsOverviewCard(snapshot, scope, state.comparison, state.estimatedShares,
-            showGettingStarted = state.earliestTrackedDate == null)
-
-        if (state.hasRepresentedEvidence && state.dailyMinutes.isNotEmpty()) {
-            key(state.accountId) {
-                AnalyticsTrendInspector(state, omitZeroDays, onOmitZeroDaysChange = { omitZeroDays = it })
+        AnalyticsPanel(Modifier.testTag("analytics-overview"), highlight = true) {
+            AnalyticsOverview(state, snapshot)
+            if (state.hasRepresentedEvidence && state.dailyMinutes.isNotEmpty()) {
+                key(state.accountId) {
+                    AnalyticsTrendInspector(state, omitZeroDays, onOmitZeroDaysChange = { omitZeroDays = it })
+                }
+            }
+            snapshot.featuredGame?.let { game ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                AnalyticsFeaturedGame(game, scope)
             }
         }
-
-        momentum?.let { PersonalMomentumCard(it, onOpenMomentumGame) }
 
         if (state.pendingDateUnknownMinutes > 0) {
             PendingRecoveryRow(pendingMinutes = state.pendingDateUnknownMinutes)
         }
 
-        if (state.hasData) MostPlayedGamesCard(state, scope)
-        CorePlayInsights(state, scope, snapshot)
-        AnalyticsSessionCard(state, scope)
+        if (state.playMix.isNotEmpty()) MostPlayedGamesCard(state)
+        CorePlayInsights(state, snapshot)
+        AnalyticsSessionCard(state)
         AdvancedPlayInsights(state, scope)
+        momentum?.let { PersonalMomentumCard(it, onOpenMomentumGame) }
 
         Text(
             stringResource(R.string.analytics_lifetime),
             modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
         )
-        LifetimeStreakCard(state.currentStreak, state.longestStreak)
-        RarityBreakdownCard(state.rarityBreakdown, state.rarestAchievements)
+        AnalyticsPanel {
+            LifetimeStreaks(state.currentStreak, state.longestStreak)
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            RarityBreakdown(state.rarityBreakdown, state.rarestAchievements)
+        }
     }
+}
+
+@Composable
+private fun AnalyticsTitle() {
+    Text(
+        stringResource(R.string.analytics_title),
+        Modifier.semantics { heading() },
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+    )
 }
 
 @Composable
@@ -180,38 +197,42 @@ private fun AnalyticsPeriodHeader(
     scope: String,
     actions: AnalyticsActions,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
+    Column {
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnalyticsTitle()
+            AnalyticsWindowOptions(state.window.length, !state.updating, actions.onLengthSelected)
+        }
+
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            AnalyticsStepButton(
+                true, stringResource(R.string.analytics_earlier), state.canStepEarlier && !state.updating,
+                Modifier.testTag(TAG_ANALYTICS_EARLIER), actions.onStepEarlier,
+            )
             Text(
                 scope,
                 modifier = Modifier.weight(1f).testTag("analytics-overview-dates"),
                 style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
             )
-            AnalyticsWindowOptions(state.window.length, !state.updating, actions.onLengthSelected)
-        }
-
-        if (state.canStepEarlier || state.canStepLater || !state.isCurrentWindow) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    enabled = state.canStepEarlier && !state.updating,
-                    onClick = actions.onStepEarlier,
-                    modifier = Modifier.testTag(TAG_ANALYTICS_EARLIER),
-                ) { Text(stringResource(R.string.analytics_earlier)) }
-                if (!state.isCurrentWindow) {
-                    TextButton(
-                        enabled = state.canStepLater && !state.updating,
-                        onClick = actions.onStepLater,
-                        modifier = Modifier.testTag(TAG_ANALYTICS_LATER),
-                    ) { Text(stringResource(R.string.analytics_later)) }
-                    TextButton(
-                        enabled = !state.updating,
-                        onClick = actions.onReturnToCurrent,
-                        modifier = Modifier.testTag(TAG_ANALYTICS_CURRENT),
-                    ) { Text(stringResource(R.string.analytics_current)) }
+            AnalyticsStepButton(
+                false, stringResource(R.string.analytics_later), state.canStepLater && !state.updating,
+                Modifier.testTag(TAG_ANALYTICS_LATER), actions.onStepLater,
+            )
+            if (!state.isCurrentWindow) {
+                IconButton(
+                    onClick = actions.onReturnToCurrent, enabled = !state.updating,
+                    modifier = Modifier.size(48.dp).testTag(TAG_ANALYTICS_CURRENT),
+                ) {
+                    Icon(TablerIcons.History, stringResource(R.string.analytics_current))
                 }
             }
         }
@@ -250,6 +271,8 @@ private fun AnalyticsWindowOptions(
             },
             contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
+            Icon(TablerIcons.Calendar, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
             Text(label)
             Spacer(Modifier.width(4.dp))
             Icon(TablerIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -296,344 +319,206 @@ private fun windowLengthLabel(length: AnalyticsWindowLength): String = stringRes
 )
 
 @Composable
-private fun AnalyticsOverviewCard(
-    snapshot: AnalyticsOverviewSnapshot,
-    scope: String,
-    comparison: AnalyticsComparison?,
-    estimatedShares: List<RecoveryWindowShare>,
-    showGettingStarted: Boolean,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth().testTag("analytics-overview"),
-        colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (snapshot.headline == AnalyticsHeadline.NoData) {
-                Text(
-                    stringResource(R.string.analytics_headline_no_data),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                if (showGettingStarted) {
-                    Text(stringResource(R.string.analytics_empty_message), style = MaterialTheme.typography.bodySmall)
-                }
-                return@Column
-            }
+private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOverviewSnapshot) {
+    val colors = MaterialTheme.colorScheme
+    val headline = snapshot.headline
+    if (headline == AnalyticsHeadline.NoData) {
+        AnalyticsCardTitle(stringResource(R.string.analytics_headline_no_data), TablerIcons.ChartBar)
+        if (state.earliestTrackedDate == null) {
+            AnalyticsDetailNote(stringResource(R.string.analytics_empty_message))
+        }
+        return
+    }
 
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            stringResource(R.string.analytics_all_games_scope),
+            modifier = Modifier.testTag("analytics-all-games-scope"),
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.analytics_all_games_scope),
-                modifier = Modifier.testTag("analytics-all-games-scope"),
-                style = MaterialTheme.typography.labelLarge,
+                UiFormat.localizedMinutes(snapshot.totalMinutes),
+                modifier = Modifier.weight(1f, fill = false).testTag("analytics-period-total"),
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Bold,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    UiFormat.localizedMinutes(snapshot.totalMinutes),
-                    modifier = Modifier.weight(1f, fill = false).testTag("analytics-period-total"),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (snapshot.estimatedMinutes > 0) {
-                    RecoveryExplanationControl(estimatedShares, Modifier.testTag(TAG_ANALYTICS_ESTIMATE_HELP))
-                }
-            }
             if (snapshot.estimatedMinutes > 0) {
-                Text(
-                    if (snapshot.estimatedMinutes == snapshot.totalMinutes.toLong()) stringResource(R.string.analytics_estimated_label)
-                    else stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(snapshot.estimatedMinutes)),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-
-            val headline = snapshot.headline
-            if (headline is AnalyticsHeadline.Compared) {
-                val previous = comparison?.previousBounds?.let { UiFormat.dateRange(it.start, it.endInclusive) }
-                    ?: stringResource(R.string.analytics_previous_period)
-                val amount = UiFormat.localizedMinutes(headline.previousMinutes)
-                Text(
-                    when {
-                        headline.changeMinutes > 0 -> stringResource(R.string.analytics_headline_up, amount, previous)
-                        headline.changeMinutes < 0 -> stringResource(R.string.analytics_headline_down, amount, previous)
-                        else -> stringResource(R.string.analytics_headline_unchanged, previous)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            } else if (headline is AnalyticsHeadline.ActiveDays) {
-                Text(
-                    stringResource(R.string.analytics_headline_active_days, headline.activeDays, headline.totalDays),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-
-            snapshot.featuredGame?.let { game ->
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                val role = stringResource(R.string.analytics_featured_role)
-                val tracked = UiFormat.localizedMinutes(game.minutes)
-                val fullyEstimated = game.estimatedMinutes > 0 && game.estimatedMinutes == game.minutes
-                val amount = if (fullyEstimated) stringResource(R.string.analytics_estimated_portion, tracked) else tracked
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("analytics-featured-game")
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = "$role. ${game.name}. $amount. $scope"
-                        },
-                ) {
-                    if (game.heroCapsuleUrl.isNotBlank()) {
-                        GameHeroCapsule(
-                            heroCapsuleUrl = game.heroCapsuleUrl,
-                            fallbackUrls = SteamIconMapper.gridArtworkFallbackUrls(game.appId) +
-                                listOf(game.iconUrl).filter { it.isNotBlank() },
-                            modifier = Modifier.size(width = 36.dp, height = 48.dp),
-                            shape = RoundedCornerShape(6.dp),
-                        )
-                    } else {
-                        GameIcon(iconUrl = game.iconUrl, iconSize = 36.dp)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(role, style = MaterialTheme.typography.labelMedium)
-                        Text(game.name, style = MaterialTheme.typography.titleSmall)
-                        Text(amount, style = MaterialTheme.typography.bodySmall)
-                        if (game.estimatedMinutes > 0 && !fullyEstimated) {
-                            Text(
-                                stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(game.estimatedMinutes)),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                }
+                RecoveryExplanationControl(state.estimatedShares, Modifier.testTag(TAG_ANALYTICS_ESTIMATE_HELP))
             }
         }
+        if (snapshot.estimatedMinutes > 0) {
+            AnalyticsDetailNote(
+                if (snapshot.estimatedMinutes == snapshot.totalMinutes.toLong()) stringResource(R.string.analytics_estimated_label)
+                else stringResource(R.string.analytics_estimated_portion, UiFormat.minutes(snapshot.estimatedMinutes)),
+            )
+        }
     }
-}
 
-@Composable
-private fun LifetimeStreakCard(current: Int, longest: Int) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.analytics_lifetime_streaks), style = MaterialTheme.typography.titleSmall)
+    if (headline is AnalyticsHeadline.Compared) {
+        val previous = state.comparison?.previousBounds?.let { UiFormat.dateRange(it.start, it.endInclusive) }
+            ?: stringResource(R.string.analytics_previous_period)
+        val change = headline.changeMinutes
+        val signedDuration = when {
+            change > 0 -> "+" + UiFormat.minutes(change)
+            change < 0 -> "−" + UiFormat.minutes(abs(change))
+            else -> UiFormat.minutes(0)
+        }
+        val comparison = when {
+            change > 0 -> stringResource(R.string.analytics_headline_up, UiFormat.localizedMinutes(headline.previousMinutes), previous)
+            change < 0 -> stringResource(R.string.analytics_headline_down, UiFormat.localizedMinutes(headline.previousMinutes), previous)
+            else -> stringResource(R.string.analytics_headline_unchanged, previous)
+        }
+        FlowRow(
+            modifier = Modifier.testTag("analytics-period-change").semantics(mergeDescendants = true) {
+                contentDescription = comparison
+            },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.clip(RoundedCornerShape(8.dp)).background(colors.primaryContainer)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                SummaryStat(stringResource(R.string.analytics_current_streak), UiFormat.count(current), Modifier.weight(1f))
-                SummaryStat(stringResource(R.string.analytics_longest_streak), UiFormat.count(longest), Modifier.weight(1f))
+                Icon(
+                    when {
+                        change > 0 -> TablerIcons.TrendingUp
+                        change < 0 -> TablerIcons.TrendingDown
+                        else -> TablerIcons.Minus
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = colors.onPrimaryContainer,
+                )
+                Text(signedDuration, style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
+            }
+            AnalyticsDetailNote(stringResource(R.string.analytics_vs_period, previous))
+        }
+    } else if (headline is AnalyticsHeadline.ActiveDays) {
+        AnalyticsDetailNote(stringResource(R.string.analytics_headline_active_days, headline.activeDays, headline.totalDays))
+    }
+}
+
+@Composable
+private fun AnalyticsFeaturedGame(game: AnalyticsGame, scope: String) {
+    val role = stringResource(R.string.analytics_featured_role)
+    val tracked = UiFormat.localizedMinutes(game.minutes)
+    val fullyEstimated = game.estimatedMinutes > 0 && game.estimatedMinutes == game.minutes
+    val amount = if (fullyEstimated) stringResource(R.string.analytics_estimated_portion, tracked) else tracked
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("analytics-featured-game").semantics(mergeDescendants = true) {
+            contentDescription = "$role. ${game.name}. $amount. $scope"
+        },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (game.heroCapsuleUrl.isNotBlank()) {
+            GameHeroCapsule(
+                heroCapsuleUrl = game.heroCapsuleUrl,
+                fallbackUrls = SteamIconMapper.gridArtworkFallbackUrls(game.appId) + listOf(game.iconUrl).filter { it.isNotBlank() },
+                modifier = Modifier.size(width = 36.dp, height = 48.dp),
+                shape = RoundedCornerShape(8.dp),
+            )
+        } else {
+            GameIcon(iconUrl = game.iconUrl, iconSize = 36.dp)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(role, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(game.name, style = MaterialTheme.typography.titleSmall)
+            AnalyticsDetailNote(amount)
+            if (game.estimatedMinutes > 0 && !fullyEstimated) {
+                AnalyticsDetailNote(stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(game.estimatedMinutes)))
             }
         }
     }
 }
 
 @Composable
-private fun SummaryStat(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            softWrap = true,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+private fun LifetimeStreaks(current: Int, longest: Int) {
+    AnalyticsCardTitle(stringResource(R.string.analytics_lifetime_streaks), TablerIcons.Flame)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AnalyticsMetric(
+            stringResource(R.string.analytics_current_streak),
+            pluralStringResource(R.plurals.analytics_days_count, current, UiFormat.count(current)),
+            TablerIcons.Flame, Modifier.weight(1f),
         )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = true,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        AnalyticsMetric(
+            stringResource(R.string.analytics_longest_streak),
+            pluralStringResource(R.plurals.analytics_days_count, longest, UiFormat.count(longest)),
+            TablerIcons.Award, Modifier.weight(1f),
         )
     }
 }
 
-/**
- * Pending date-unknown recovery, disclosed separately from the dated chart: authoritatively
- * credited minutes that could not be assigned a date yet (for example an inverted clock window).
- */
 @Composable
 private fun PendingRecoveryRow(pendingMinutes: Int) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.analytics_pending_recovery, UiFormat.localizedMinutes(pendingMinutes)),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .testTag(TAG_ANALYTICS_PENDING_RECOVERY),
+    AnalyticsPanel {
+        AnalyticsDetailRow(
+            stringResource(R.string.analytics_pending_recovery, UiFormat.localizedMinutes(pendingMinutes)),
+            modifier = Modifier.testTag(TAG_ANALYTICS_PENDING_RECOVERY),
+            icon = TablerIcons.Clock,
         )
     }
 }
 
-/**
- * The player's achievement-rarity profile — how many unlocked achievements fall in each of Steam's
- * rarity tiers. A single stacked bar with segment widths proportional to each tier's count, plus a
- * per-tier legend. Tier colors reuse the game-detail halo palette so "rare" means the same color
- * everywhere in the app.
- */
 @Composable
-private fun RarityBreakdownCard(
+private fun RarityBreakdown(
     breakdown: RarityBreakdown,
     achievements: List<AnalyticsRarityAchievement>,
 ) {
-    val tiers = listOf(
+    AnalyticsCardTitle(stringResource(R.string.analytics_achievement_rarity), TablerIcons.Trophy)
+    if (breakdown.total == 0) {
+        AnalyticsDetailNote(stringResource(R.string.analytics_no_unlocked_achievements))
+        return
+    }
+
+    val tiers = mapOf(
         RarityTier.COMMON to breakdown.common,
         RarityTier.UNCOMMON to breakdown.uncommon,
         RarityTier.RARE to breakdown.rare,
         RarityTier.EPIC to breakdown.epic,
         RarityTier.LEGENDARY to breakdown.legendary,
     )
-    var expanded by remember { mutableStateOf(false) }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(
-                    imageVector = TablerIcons.Trophy,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(stringResource(R.string.analytics_achievement_rarity), style = MaterialTheme.typography.titleSmall)
+    AnalyticsDetailNote(stringResource(R.string.analytics_unlocked_count, UiFormat.count(breakdown.total)))
+    AnalyticsRarityBar(tiers)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        tiers.forEach { (tier, count) ->
+            Row(
+                modifier = Modifier.semantics(mergeDescendants = true) { },
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.rarityHalo(tier)))
+                Text(analyticsRarityLabel(tier), style = MaterialTheme.typography.labelMedium)
+                Text(UiFormat.count(count), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
-            Text(
-                stringResource(R.string.analytics_unlocked_count, UiFormat.count(breakdown.total)),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-            if (breakdown.total == 0) {
-                Text(
-                    text = stringResource(R.string.analytics_no_unlocked_achievements),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    tiers.forEach { (tier, count) ->
-                        if (count > 0) {
-                            Box(
-                                Modifier
-                                    .weight(count.toFloat())
-                                    .fillMaxHeight()
-                                    .background(MaterialTheme.colorScheme.rarityHalo(tier)),
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                tiers.forEach { (tier, count) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(10.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.rarityHalo(tier)),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = rarityTierLabel(tier),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.analytics_achievements_count,
-                                count,
-                                UiFormat.count(count),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (achievements.isNotEmpty()) {
-                    TextButton(onClick = { expanded = !expanded }) {
-                        Text(stringResource(if (expanded) R.string.analytics_hide_rarest else R.string.analytics_show_rarest))
-                    }
-                }
-                if (expanded && achievements.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.analytics_rarest_unlocked),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+        }
+    }
+    if (achievements.isNotEmpty()) {
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        AnalyticsDisclosure(expanded, R.string.analytics_show_rarest, R.string.analytics_hide_rarest) { expanded = !expanded }
+        if (expanded) {
+            val percent = NumberFormat.getPercentInstance().apply {
+                minimumFractionDigits = 1
+                maximumFractionDigits = 1
+            }
+            AnalyticsDetailSection(stringResource(R.string.analytics_rarest_unlocked)) {
+                achievements.forEach { achievement ->
+                    AnalyticsDetailRow(
+                        label = achievement.achievementName,
+                        value = stringResource(
+                            R.string.analytics_rarity_detail, percent.format(achievement.rarityPercent / 100.0),
+                            analyticsRarityLabel(achievement.tier),
+                        ),
+                        caption = achievement.gameName,
+                        dot = MaterialTheme.colorScheme.rarityHalo(achievement.tier),
                     )
-                    achievements.forEach { achievement ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(10.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(MaterialTheme.colorScheme.rarityHalo(achievement.tier)),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = achievement.achievementName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = achievement.gameName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.analytics_rarity_detail,
-                                    formatRarityPercent(achievement.rarityPercent),
-                                    rarityTierLabel(achievement.tier),
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
                 }
             }
         }
     }
 }
-
-@Composable
-private fun rarityTierLabel(tier: RarityTier): String = stringResource(
-    when (tier) {
-        RarityTier.COMMON -> R.string.analytics_rarity_common
-        RarityTier.UNCOMMON -> R.string.analytics_rarity_uncommon
-        RarityTier.RARE -> R.string.analytics_rarity_rare
-        RarityTier.EPIC -> R.string.analytics_rarity_epic
-        RarityTier.LEGENDARY -> R.string.analytics_rarity_legendary
-    },
-)
-
-private fun formatRarityPercent(percent: Double): String =
-    NumberFormat.getPercentInstance().apply {
-        minimumFractionDigits = 1
-        maximumFractionDigits = 1
-    }.format(percent / 100.0)
