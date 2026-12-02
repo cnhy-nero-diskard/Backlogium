@@ -17,7 +17,7 @@ class SettingsPresentationTest {
     @Test
     fun inventory_mapsEverySectionOperationDialogAndBusyStateExactlyOnce() {
         assertTrue(settingsInventoryIssues().toString(), settingsInventoryIssues().isEmpty())
-        assertEquals(16, SETTINGS_INVENTORY.size)
+        assertEquals(SettingsSection.entries.size, SETTINGS_INVENTORY.size)
         assertEquals(4, SETTINGS_INVENTORY.map { it.group }.toSet().size)
     }
 
