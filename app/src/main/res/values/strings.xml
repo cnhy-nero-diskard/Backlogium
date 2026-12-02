@@ -928,6 +928,7 @@
     <string name="activity_game_minutes">%1$s · %2$s recorded minutes</string>
     <string name="activity_app_fallback">App %1$s</string>
     <string name="activity_open_game">Open %1$s details</string>
+    <string name="history_game_details">Game details</string>
     <string name="activity_detail_unavailable">Game details unavailable</string>
     <string name="activity_measurement_help">About recorded activity</string>
     <string name="activity_measurement_explanation">Visible play includes timestamped sessions and dated recovery activity. Session minutes normally follow the local start date. Recovered minutes keep their credited dates. Stored daily play, Focus play, and the quest result are shown separately.</string>

@@ -865,9 +865,18 @@ private fun DayGamesBlock(
                             ),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (game.detailAvailable) TextButton(onClick = { onOpenGame(game.appId) },
-                            modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.activity_open_game, historyGameName(game)))
+                        if (game.detailAvailable) {
+                            val openLabel = stringResource(
+                                R.string.activity_open_game,
+                                historyGameName(game),
+                            )
+                            TextButton(
+                                onClick = { onOpenGame(game.appId) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                                    .semantics { contentDescription = openLabel },
+                            ) {
+                                Text(stringResource(R.string.history_game_details))
+                            }
                         } else Text(stringResource(R.string.activity_detail_unavailable))
                         val funding = game.timedShares.groupBy { it.sessionId }
                         val hostIds = game.sessions.mapTo(mutableSetOf()) { it.id }

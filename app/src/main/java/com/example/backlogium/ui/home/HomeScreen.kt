@@ -15,6 +15,8 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -368,6 +370,7 @@ internal fun HomeContent(
 }
 
 /** Everything below the now-playing panel, at the screen's normal 16dp inset. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InnerHomeContent(
     state: HomeUiState,
@@ -621,12 +624,14 @@ private fun InnerHomeContent(
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Spacer(Modifier.height(4.dp))
-                    androidx.compose.foundation.layout.FlowRow(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Icon(
                                 imageVector = TablerIcons.Flame,
                                 contentDescription = null,
@@ -654,7 +659,10 @@ private fun InnerHomeContent(
                                 style = MaterialTheme.typography.headlineSmall,
                             )
                         }
-                        Column(horizontalAlignment = Alignment.End) {
+                        Column(
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.End,
+                        ) {
                             Text(
                                 text = stringResource(
                                     R.string.home_longest,

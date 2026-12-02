@@ -410,6 +410,7 @@ private fun Color.mutedForBackdrop(): Color {
 /**
  * Identity, playtime provenance, cached metadata, estimates and progress in labeled groups.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GameSummarySection(
     name: String,
@@ -452,9 +453,9 @@ private fun GameSummarySection(
                         ) {
                             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Icon(TablerIcons.User, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
                                 Text(amount, style = MaterialTheme.typography.labelMedium)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(TablerIcons.User, null, Modifier.size(16.dp))
                             }
                         }
                     }
@@ -1002,10 +1003,13 @@ private fun AchievementSortControl(
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         val description = stringResource(direction)
-        IconButton(onClick = onReverse, modifier = Modifier.semantics { stateDescription = description }) {
+        IconButton(
+            onClick = onReverse,
+            modifier = Modifier.align(Alignment.CenterVertically)
+                .semantics { stateDescription = description },
+        ) {
             Icon(TablerIcons.ArrowsSort, stringResource(R.string.reverse_sort), Modifier.size(20.dp))
         }
         AchievementSort.entries.forEach { option ->
@@ -1013,6 +1017,7 @@ private fun AchievementSortControl(
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 label = { Text(option.label) },
+                modifier = Modifier.align(Alignment.CenterVertically),
             )
         }
     }

@@ -7,6 +7,8 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -225,6 +227,54 @@ class HistoryScreenRegressionTest {
         assertHistoricalSummary()
     }
 
+    @Test
+    fun gameDetailsActionIsConciseAccessibleAndTargetsEachLongNamedGame() {
+        val date = LocalDate.of(2026, 10, 15)
+        val firstName = "An Exceptionally Long Game Name That Remains Available to Assistive Technology"
+        val secondName = "Another Very Long Game Name That Must Keep Its Own Detail Target"
+        val days = groupHistory(
+            sessions = listOf(
+                playSession(101L, 10L, atUtc(10), 20, noContribution()),
+                playSession(102L, 20L, atUtc(11), 15, noContribution()),
+            ),
+            games = listOf(
+                LibraryGame(10L, firstName, "", playtimeForever = 0),
+                LibraryGame(20L, secondName, "", playtimeForever = 0),
+            ),
+            dailyProgress = emptyList(),
+            achievementUnlocks = emptyList(),
+            zone = ZoneId.of("UTC"),
+        )
+        val openedApps = mutableListOf<Long>()
+        composeRule.setContent {
+            BacklogiumTheme {
+                HistoryContent(
+                    state = HistoryUiState(
+                        loading = false,
+                        configured = true,
+                        today = date.plusDays(1).toString(),
+                        windowStartDate = date.minusDays(30).toString(),
+                        days = days,
+                    ),
+                    onOpenGame = openedApps::add,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(historyDayTestTag(date.toString())).performClick()
+        composeRule.onNodeWithText(firstName).performScrollTo().performClick()
+        composeRule.onAllNodesWithText("Game details", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onNodeWithContentDescription("Open $firstName details")
+            .performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(secondName).performScrollTo().performClick()
+        composeRule.onAllNodesWithText("Game details", useUnmergedTree = true).assertCountEquals(2)
+        composeRule.onNodeWithContentDescription("Open $secondName details")
+            .performScrollTo().assertIsDisplayed().performClick()
+
+        assertEquals(listOf(10L, 20L), openedApps)
+    }
+
     private fun playSession(
         id: Long,
         appId: Long,
@@ -239,6 +289,11 @@ class HistoryScreenRegressionTest {
         open = false,
         endAt = startAt + minutes * 60_000L,
         cloudContribution = contribution,
+    )
+
+    private fun noContribution() = SessionCloudContribution(
+        recoveredSharedPlay = ContributionState.NONE,
+        timingInformedSteamPlay = ContributionState.NONE,
     )
 
     private fun fullyFundedActivity(session: PlaySession, date: LocalDate) =
