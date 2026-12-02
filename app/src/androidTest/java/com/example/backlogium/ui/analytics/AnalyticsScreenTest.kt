@@ -12,6 +12,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -40,6 +42,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.example.backlogium.ui.util.UiFormat
 import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
@@ -50,18 +53,20 @@ class AnalyticsScreenTest {
 
     @Test
     fun headlineWindowContextAndDefaultChartModeAreVisible() {
-        setContent(
-            state = analyticsState(),
-            actions = AnalyticsActions(),
-        )
+        val state = analyticsState()
+        val previous = state.window.stepEarlier().resolve()
+        setContent(state.copy(comparison = AnalyticsComparison(
+            currentBounds = state.windowBounds, previousBounds = previous,
+            current = AnalyticsPeriodFacts(135, 2, 1), previous = AnalyticsPeriodFacts(90, 1, 1),
+        )))
 
         composeRule.onNodeWithTag("analytics-overview").assertIsDisplayed()
         composeRule.onNodeWithTag("analytics-period-total").assertIsDisplayed()
-        composeRule.onNodeWithText("Avg per active day", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Your playtime · all visible games").assertIsDisplayed()
         composeRule.onNodeWithText(
-            "Up from 1 hr 30 mins in the comparable period",
+            "Up from 1 hr 30 mins · ${UiFormat.dateRange(previous.start, previous.endInclusive)}",
         ).assertIsDisplayed()
-        composeRule.onNodeWithText("Selected period").assertIsDisplayed()
+        composeRule.onNodeWithTag("analytics-overview-dates").assertIsDisplayed()
         val filter = composeRule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS).performScrollTo()
         filter.assertTextContains("Active days only").assertIsSelected().performClick()
         filter.assertIsNotSelected().performClick()
@@ -91,9 +96,8 @@ class AnalyticsScreenTest {
             .assertIsEnabled()
             .performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("No games tracked on this day")
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY)
+            .assert(hasContentDescription("No games played", substring = true))
     }
 
     @Test
@@ -110,7 +114,8 @@ class AnalyticsScreenTest {
             estimatedShares = listOf(share),
             estimatedSharesByGame = mapOf(1L to listOf(share)),
         ))
-        composeRule.onNodeWithTag(TAG_ANALYTICS_ESTIMATE_HELP).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_ANALYTICS_ESTIMATE_HELP).performScrollTo()
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         composeRule.onNodeWithText("from a targeted check", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Got it").performClick()
         composeRule.onNodeWithTag("analytics-rank-estimate-1").performScrollTo().performClick()
@@ -139,9 +144,9 @@ class AnalyticsScreenTest {
         composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().performClick()
         composeRule.onNodeWithText("Quest not met").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().performClick()
-        composeRule.onNodeWithText("Quest outcome unavailable").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Quest met on 1 / 2 dates with a stored outcome").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("1 date has no stored quest outcome.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("No quest result").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Quest met · 1 of 2 days with results").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("1 day without a result").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -164,7 +169,7 @@ class AnalyticsScreenTest {
 
         chart.assert(hasContentDescription("Quest not met", substring = true))
         composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().performClick()
-        chart.assert(hasContentDescription("Quest outcome unavailable", substring = true))
+        chart.assert(hasContentDescription("No quest result", substring = true))
 
         composeRule.runOnIdle {
             state.value = state.value.copy(
@@ -173,7 +178,7 @@ class AnalyticsScreenTest {
                 },
             )
         }
-        chart.assert(hasContentDescription("Daily goal met", substring = true))
+        chart.assert(hasContentDescription("Quest met", substring = true))
 
         composeRule.runOnIdle {
             state.value = state.value.copy(
@@ -209,8 +214,8 @@ class AnalyticsScreenTest {
         composeRule.onNodeWithText("Lifetime streaks").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Current streak").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Longest streak").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Quest outcomes in this period").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Quest met on 1 / 3 dates with a stored outcome").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Daily quests").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Quest met · 1 of 3 days with results").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -231,31 +236,33 @@ class AnalyticsScreenTest {
         val filter = composeRule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS)
 
         next.performScrollTo().performClick().assertIsNotEnabled()
-        selection.assert(hasContentDescription("Sep 21, 2026, 0 mins, Quest outcome unavailable", substring = true))
-        gap.assertTextContains("Sep 21, 2026 · selected in a gap")
+        selection.assert(hasContentDescription("Sep 21, 2026, 0 mins, No quest result", substring = true))
+        gap.assertTextContains("Sep 21, 2026 · hidden quiet day")
         filter.performScrollTo().performClick()
         gap.assertDoesNotExist()
         chart.assert(hasContentDescription("Sep 21, 2026, 0 mins", substring = true))
         filter.performClick()
-        gap.assertTextContains("Sep 21, 2026 · selected in a gap")
+        gap.assertTextContains("Sep 21, 2026 · hidden quiet day")
 
         previous.performScrollTo().performClick()
         gap.assertDoesNotExist()
         previous.performClick()
-        gap.assertTextContains("Sep 19, 2026 · selected in a gap")
+        gap.assertTextContains("Sep 19, 2026 · hidden quiet day")
         chart.performScrollTo().performTouchInput { click(Offset(width * 0.1f, height * 0.8f)) }
-        gap.assertTextContains("Sep 19, 2026 · selected in a gap")
+        gap.assertTextContains("Sep 19, 2026 · hidden quiet day")
         previous.performScrollTo().performClick()
         previous.performClick().assertIsNotEnabled()
-        gap.assertTextContains("Sep 17, 2026 · selected in a gap")
+        gap.assertTextContains("Sep 17, 2026 · hidden quiet day")
         next.performClick()
         next.performClick()
-        gap.assertTextContains("Sep 19, 2026 · selected in a gap")
+        gap.assertTextContains("Sep 19, 2026 · hidden quiet day")
 
-        composeRule.onNodeWithText("Show omitted dates").performScrollTo().performClick()
+        composeRule.onNodeWithText("3 quiet days hidden").performScrollTo().performClick()
         composeRule.onNodeWithText("Sep 17, 2026 · 1 quiet date omitted").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Sep 21, 2026 · 1 quiet date omitted").assertExists()
-        composeRule.onNodeWithText("Session-start attribution").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Session details").performScrollTo().performClick()
+        composeRule.onNodeWithText("Timing details").performScrollTo().performClick()
+        composeRule.onNodeWithText("By local start time").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Minutes grouped by local session start", substring = true)
             .performScrollTo().assertIsDisplayed()
     }
@@ -280,9 +287,9 @@ class AnalyticsScreenTest {
         )
 
         composeRule.onNodeWithTag(TAG_ANALYTICS_CHART).assertDoesNotExist()
-        composeRule.onNodeWithText("No tracked play in this window yet.").assertIsDisplayed()
+        composeRule.onNodeWithText("No playtime in this period").assertIsDisplayed()
         composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().assertIsEnabled()
-        composeRule.onNodeWithText("Open activity calendar").performScrollTo().performClick()
+        composeRule.onNodeWithText("Calendar").performScrollTo().performClick()
         composeRule.onNodeWithContentDescription("Previous month").performClick()
         composeRule.onNodeWithText("January 2026").performScrollTo().assertIsDisplayed()
 
@@ -292,7 +299,8 @@ class AnalyticsScreenTest {
         composeRule.onNode(hasContentDescription(quietDate, substring = true))
             .performScrollTo().performClick()
         composeRule.onNodeWithText("Quest not met").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("No games tracked on this day").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY)
+            .assert(hasContentDescription("No games played", substring = true))
     }
 
     @Test
@@ -321,7 +329,7 @@ class AnalyticsScreenTest {
         previousGroup.assertIsNotEnabled()
         day.assert(hasContentDescription("Oct 2, 2026, 1 hr", substring = true))
         composeRule.onNodeWithTag(TAG_ANALYTICS_TREND_BUCKET)
-            .assertTextContains("Week Sep 30, 2026 – Oct 4, 2026: 1 hr")
+            .assertTextContains("Week · ${UiFormat.dateRange(first, first.plusDays(4))} · 1 hr")
 
         val nextDay = composeRule.onNodeWithTag(TAG_ANALYTICS_NEXT_DAY)
         nextDay.performScrollTo().performClick()
@@ -332,7 +340,7 @@ class AnalyticsScreenTest {
         nextGroup.performScrollTo().performClick().assertIsNotEnabled()
         day.assert(hasContentDescription("Oct 10, 2026, 1 hr", substring = true))
         composeRule.onNodeWithTag(TAG_ANALYTICS_TREND_BUCKET)
-            .assertTextContains("Week Oct 5, 2026 – Oct 10, 2026: 1 hr")
+            .assertTextContains("Week · ${UiFormat.dateRange(first.plusDays(5), last)} · 1 hr")
     }
 
     @Test
@@ -396,8 +404,8 @@ class AnalyticsScreenTest {
         setContent(state = AnalyticsUiState())
 
         composeRule.onNodeWithText("Analytics").assertIsDisplayed()
-        composeRule.onNodeWithText("Updating the selected window...").assertIsDisplayed()
-        composeRule.onNodeWithText("Selected period").assertDoesNotExist()
+        composeRule.onNodeWithText("Loading playtime…").assertIsDisplayed()
+        composeRule.onNodeWithTag("analytics-overview-dates").assertDoesNotExist()
         composeRule.onNodeWithText("30 days", substring = true).assertDoesNotExist()
         composeRule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).assertDoesNotExist()
         composeRule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS).assertDoesNotExist()

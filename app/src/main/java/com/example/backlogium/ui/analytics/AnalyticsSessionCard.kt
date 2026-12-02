@@ -38,6 +38,7 @@ import java.util.Locale
 
 @Composable
 internal fun AnalyticsSessionCard(state: AnalyticsUiState, scope: String) {
+    var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -58,6 +59,28 @@ internal fun AnalyticsSessionCard(state: AnalyticsUiState, scope: String) {
                 )
                 Text(stringResource(R.string.analytics_average_session_value, UiFormat.localizedMinutes(sessions.averageMinutes)))
                 Text(stringResource(R.string.analytics_longest_session_value, UiFormat.localizedMinutes(sessions.longestMinutes)))
+            }
+
+            val matrix = state.clockMatrix
+            if (matrix.cells.isEmpty()) {
+                Text(stringResource(if (state.timeOfDayUnavailable) R.string.analytics_time_of_day_unavailable else R.string.analytics_clock_empty))
+            } else {
+                state.timeOfDayPattern.peakBucket?.let { peak ->
+                    Text(stringResource(R.string.analytics_peak_time, clockLabel(peak)), fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    pluralStringResource(R.plurals.analytics_clock_coverage, matrix.activeDates,
+                        UiFormat.count(matrix.cells.sumOf { it.minutes }), UiFormat.count(matrix.activeDates)),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+
+            if (sessions.sessionCount > 0 || matrix.cells.isNotEmpty()) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(stringResource(if (expanded) R.string.analytics_hide_session_details else R.string.analytics_show_session_details))
+                }
+            }
+            if (expanded && sessions.sessionCount > 0) {
                 sessions.medianMinutes?.let { median ->
                     val number = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
                     Text(stringResource(R.string.analytics_median_duration, number.format(median)))
@@ -68,20 +91,10 @@ internal fun AnalyticsSessionCard(state: AnalyticsUiState, scope: String) {
                     Text(pluralStringResource(label, count, UiFormat.count(count)), style = MaterialTheme.typography.bodySmall)
                 }
             }
-
-            HorizontalDivider()
-            Text(stringResource(R.string.analytics_clock_title), style = MaterialTheme.typography.titleSmall)
-            if (state.clockMatrix.cells.isEmpty()) {
-                Text(stringResource(if (state.timeOfDayUnavailable) R.string.analytics_time_of_day_unavailable else R.string.analytics_clock_empty))
-            } else {
+            if (expanded && matrix.cells.isNotEmpty()) {
+                HorizontalDivider()
+                Text(stringResource(R.string.analytics_clock_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.analytics_session_start_attribution), style = MaterialTheme.typography.labelLarge)
-                Text(stringResource(R.string.analytics_clock_basis, state.insightsZone.id), style = MaterialTheme.typography.bodySmall)
-                Text(
-                    pluralStringResource(R.plurals.analytics_clock_coverage, state.clockMatrix.activeDates,
-                        UiFormat.count(state.clockMatrix.cells.sumOf { it.minutes }),
-                        UiFormat.count(state.clockMatrix.activeDates)),
-                    style = MaterialTheme.typography.bodySmall,
-                )
                 SessionClockMatrix(state)
             }
         }
@@ -95,11 +108,9 @@ private fun SessionClockMatrix(state: AnalyticsUiState) {
     val max = matrix.cells.maxOf { it.minutes }.toFloat()
     val locale = Locale.getDefault()
     val buckets = TimeOfDayBucket.entries
-    val labels = listOf(R.string.analytics_morning, R.string.analytics_afternoon, R.string.analytics_evening, R.string.analytics_night).map { stringResource(it) }
+    val labels = buckets.map { clockLabel(it) }
     val headers = listOf(R.string.analytics_morning_short, R.string.analytics_afternoon_short, R.string.analytics_evening_short, R.string.analytics_night)
     val peak = state.timeOfDayPattern.peakBucket
-    peak?.let { Text(stringResource(R.string.analytics_peak_time, labels[it.ordinal]), fontWeight = FontWeight.SemiBold) }
-    Text(stringResource(R.string.analytics_clock_hours), style = MaterialTheme.typography.labelSmall)
     Row(Modifier.fillMaxWidth().testTag("analytics-clock-headers"), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         buckets.forEachIndexed { index, bucket ->
             val minutes = matrix.cells.filter { it.bucket == bucket }.sumOf { it.minutes }
@@ -137,21 +148,35 @@ private fun SessionClockMatrix(state: AnalyticsUiState) {
             }
         }
     }
-    val dominant = matrix.dominant
-    Text(
-        if (dominant == null) stringResource(R.string.analytics_clock_sparse)
-        else stringResource(R.string.analytics_clock_dominant, dominant.weekday.getDisplayName(TextStyle.FULL, locale),
-            labels[dominant.bucket.ordinal]),
-        style = MaterialTheme.typography.bodySmall,
-    )
+    matrix.dominant?.let { dominant ->
+        Text(
+            stringResource(R.string.analytics_clock_dominant, dominant.weekday.getDisplayName(TextStyle.FULL, locale),
+                labels[dominant.bucket.ordinal]),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     var textValues by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
     TextButton(onClick = { textValues = !textValues }) {
         Text(stringResource(if (textValues) R.string.analytics_hide_clock_values else R.string.analytics_show_clock_values))
     }
-    if (textValues) DayOfWeek.entries.forEach { day ->
-        buckets.forEachIndexed { index, bucket ->
-            Text(stringResource(R.string.analytics_clock_cell, day.getDisplayName(TextStyle.FULL, locale), labels[index],
-                UiFormat.count(cells[day to bucket]?.minutes ?: 0)))
+    if (textValues) {
+        Text(stringResource(R.string.analytics_clock_basis, state.insightsZone.id), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.analytics_clock_hours), style = MaterialTheme.typography.bodySmall)
+        if (matrix.dominant == null) Text(stringResource(R.string.analytics_clock_sparse), style = MaterialTheme.typography.bodySmall)
+        DayOfWeek.entries.forEach { day ->
+            buckets.forEachIndexed { index, bucket ->
+                Text(stringResource(R.string.analytics_clock_cell, day.getDisplayName(TextStyle.FULL, locale), labels[index],
+                    UiFormat.count(cells[day to bucket]?.minutes ?: 0)))
+            }
         }
     }
 }
+
+
+@Composable
+private fun clockLabel(bucket: TimeOfDayBucket): String = stringResource(when (bucket) {
+    TimeOfDayBucket.MORNING -> R.string.analytics_morning
+    TimeOfDayBucket.AFTERNOON -> R.string.analytics_afternoon
+    TimeOfDayBucket.EVENING -> R.string.analytics_evening
+    TimeOfDayBucket.NIGHT -> R.string.analytics_night
+})

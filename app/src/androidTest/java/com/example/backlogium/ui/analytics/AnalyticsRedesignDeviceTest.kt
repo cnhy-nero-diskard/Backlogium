@@ -132,7 +132,7 @@ class AnalyticsRedesignDeviceTest {
         rule.onNodeWithText("Offline · Your saved library and local changes are still available").assertIsDisplayed()
         val chart = rule.onNodeWithTag(TAG_ANALYTICS_CHART)
         rule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().performClick()
-        chart.assert(hasContentDescription("Dec 1, 2026 · selected in a gap", substring = true))
+        chart.assert(hasContentDescription("Dec 1, 2026 · hidden quiet day", substring = true))
 
         selectLength(AnalyticsWindowLength.NINETY_DAYS)
         rule.onNodeWithText("Weekly playtime").assertExists()
@@ -142,7 +142,7 @@ class AnalyticsRedesignDeviceTest {
         chart.assert(hasContentDescription("Exact-date inspection: Dec 1, 2026", substring = true))
 
         rule.onNodeWithTag(TAG_ANALYTICS_EARLIER).performScrollTo().performClick()
-        rule.onNodeWithText("No tracked play in this window yet.").assertExists()
+        rule.onNodeWithText("No playtime in this period").assertExists()
         rule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY).assert(
             hasContentDescription("Dec 31, 2025", substring = true),
         )
@@ -152,7 +152,7 @@ class AnalyticsRedesignDeviceTest {
 
         rule.onNodeWithContentDescription("Home").performClick().assertIsSelected()
         rule.onNodeWithContentDescription("Analytics").performClick().assertIsSelected()
-        rule.onNodeWithText("No tracked play in this window yet.").assertExists()
+        rule.onNodeWithText("No playtime in this period").assertExists()
         rule.onNodeWithTag(TAG_ANALYTICS_CURRENT).performScrollTo().performClick()
         chart.assert(hasContentDescription("Exact-date inspection: Dec 2, 2026", substring = true))
         chart.performScrollTo().assertIsDisplayed()
@@ -183,7 +183,7 @@ class AnalyticsRedesignDeviceTest {
             rule.onNodeWithTag("analytics-overview").assertIsDisplayed()
             rule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).assertIsDisplayed()
             if (kind == "empty") {
-                rule.onNodeWithText("No tracked play in this window yet.").assertIsDisplayed()
+                rule.onNodeWithText("No playtime in this period").assertIsDisplayed()
                 rule.onNodeWithTag(TAG_ANALYTICS_CHART).assertDoesNotExist()
             } else if (!enlarged) {
                 rule.onNodeWithTag(TAG_ANALYTICS_CHART).assertIsDisplayed()
@@ -195,11 +195,11 @@ class AnalyticsRedesignDeviceTest {
                     rule.onNodeWithTag(TAG_ANALYTICS_TREND_BUCKET).performScrollTo().assertIsDisplayed()
                 }
                 "quiet" -> {
-                    rule.onNodeWithText("Open activity calendar").performScrollTo().performClick()
+                    rule.onNodeWithText("Calendar").performScrollTo().performClick()
                     rule.onNodeWithContentDescription("Tuesday, December 1, 2026: 0 mins").performClick()
                     rule.onNodeWithTag(TAG_ANALYTICS_SELECTED_GAP).performScrollTo().assertIsDisplayed()
                     rule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY).assert(
-                        hasContentDescription("Dec 1, 2026, 0 mins, Quest outcome unavailable", substring = true),
+                        hasContentDescription("Dec 1, 2026, 0 mins, No quest result", substring = true),
                     )
                 }
                 "missing-metadata" -> {
@@ -222,7 +222,7 @@ class AnalyticsRedesignDeviceTest {
             }
             if (kind == "30-day") {
                 rule.onNodeWithTag("personal-momentum").performScrollTo().assertIsDisplayed()
-                rule.onNodeWithText("No qualifying increases or newly recorded play.").assertIsDisplayed()
+                rule.onNodeWithText("No standout increases").assertIsDisplayed()
                 capture("momentum-empty", dark, enlarged)
             }
             if (kind in setOf("30-day", "timed-only", "allocations-only")) {
@@ -232,18 +232,18 @@ class AnalyticsRedesignDeviceTest {
     }
 
     private fun captureInsights(kind: String, dark: Boolean, enlarged: Boolean) {
-        alignSection("Sessions and play patterns")
+        alignSection("Your sessions")
         if (kind == "allocations-only") {
-            rule.onNodeWithText("Finalized-session statistics are unavailable for this period.").assertIsDisplayed()
-            rule.onNodeWithText("Time of day is unavailable for this period.", substring = true).assertIsDisplayed()
+            rule.onNodeWithText("Finished-session stats unavailable").assertIsDisplayed()
+            rule.onNodeWithText("Playtime has no session times").assertIsDisplayed()
         } else {
-            rule.onNodeWithText("1 finalized session").assertIsDisplayed()
-            rule.onNodeWithText("76 timed minutes across 2 start dates").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("1 finished session").assertIsDisplayed()
+            rule.onNodeWithText("76 min with start times · 2 days").performScrollTo().assertIsDisplayed()
         }
-        alignSection("Sessions and play patterns")
+        alignSection("Your sessions")
         capture("$kind-session-insights", dark, enlarged)
-        alignSection("Achievement activity in this period")
-        rule.onNodeWithText(if (kind == "allocations-only") "Confirmed dated unlocks: 0" else "Confirmed dated unlocks: 1")
+        alignSection("Achievements")
+        rule.onNodeWithText(if (kind == "allocations-only") "Unlocks with dates · 0" else "Unlocks with dates · 1")
             .assertIsDisplayed()
         capture("$kind-achievement-insights", dark, enlarged)
     }

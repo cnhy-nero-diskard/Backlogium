@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -35,11 +36,9 @@ internal fun PersonalMomentumCard(state: MomentumUiState, onOpenGame: (Long) -> 
             }
             if (result != null) {
                 val weeks = result.weeks
-                Text(stringResource(R.string.momentum_current_dates, UiFormat.date(weeks.currentStart),
-                    UiFormat.date(weeks.currentEnd)), style = MaterialTheme.typography.bodySmall,
+                Text(stringResource(R.string.momentum_current_dates, UiFormat.dateRange(weeks.currentStart, weeks.currentEnd)), style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("momentum-current-dates"))
-                Text(stringResource(R.string.momentum_baseline_dates, UiFormat.date(weeks.baselineStart),
-                    UiFormat.date(weeks.baselineEnd)), style = MaterialTheme.typography.bodySmall,
+                Text(stringResource(R.string.momentum_baseline_dates, UiFormat.dateRange(weeks.baselineStart, weeks.baselineEnd)), style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("momentum-baseline-dates"))
                 when (result.availability) {
                     MomentumAvailability.LEARNING -> Text(stringResource(R.string.momentum_learning), style = MaterialTheme.typography.bodyMedium)
@@ -57,10 +56,6 @@ internal fun PersonalMomentumCard(state: MomentumUiState, onOpenGame: (Long) -> 
                         }
                     }
                 }
-            }
-            if (result?.availability == MomentumAvailability.CANDIDATES) {
-                Text(stringResource(R.string.momentum_caveat), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (state.detailUnavailable) Text(stringResource(R.string.momentum_unavailable),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -81,12 +76,14 @@ internal fun PersonalMomentumCard(state: MomentumUiState, onOpenGame: (Long) -> 
 
 @Composable
 private fun MomentumRow(row: MomentumCandidate, onOpenGame: (Long) -> Unit) {
+    val openLabel = stringResource(R.string.momentum_open_game, row.game.name)
     Column(Modifier.fillMaxWidth().testTag("momentum-game-${row.game.appId}"),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TextButton(onClick = { onOpenGame(row.game.appId) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag("momentum-open-${row.game.appId}"),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("momentum-open-${row.game.appId}")
+                .semantics { contentDescription = openLabel },
             shape = MaterialTheme.shapes.small) {
-            Text(stringResource(R.string.momentum_open_game, row.game.name), fontWeight = FontWeight.SemiBold)
+            Text(row.game.name, fontWeight = FontWeight.SemiBold)
         }
         Text(stringResource(R.string.momentum_recorded_amounts, UiFormat.localizedMinutes(row.currentMinutes),
             UiFormat.localizedMinutes(row.baselineMinutes)), style = MaterialTheme.typography.bodyMedium)

@@ -18,6 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.domain.*
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
+import com.example.backlogium.ui.util.UiFormat
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -67,22 +68,22 @@ class PersonalMomentumDeviceTest {
                 } }
             }
         }
-        rule.onNodeWithText("Personal play momentum").assertIsDisplayed()
-        rule.onNodeWithTag("momentum-current-dates").assertTextContains("Sep 26", substring = true)
-        rule.onNodeWithTag("momentum-baseline-dates").assertTextContains("Sep 19", substring = true)
+        rule.onNodeWithText("Your momentum").assertIsDisplayed()
+        rule.onNodeWithTag("momentum-current-dates").assertTextContains(UiFormat.dateRange(weeks.currentStart, weeks.currentEnd), substring = true)
+        rule.onNodeWithTag("momentum-baseline-dates").assertTextContains(UiFormat.dateRange(weeks.baselineStart, weeks.baselineEnd), substring = true)
         if (kind == "updating") rule.onNodeWithText("Updating personal comparison…").assertIsDisplayed()
         screenshot("$kind-${if (dark) "dark-large" else "light"}")
         if (kind in listOf("candidates", "updating")) {
             rule.onNodeWithTag("momentum-open-1").performScrollTo().assertHasClickAction()
-                .assert(hasText("Open $longName details"))
+                .assert(hasContentDescription("Open $longName details"))
             val height = rule.onNodeWithTag("momentum-open-1").fetchSemanticsNode().boundsInRoot.height
             assertTrue(height >= 48 * rule.activity.resources.displayMetrics.density)
             rule.onNodeWithTag("momentum-open-1").performClick()
             rule.runOnIdle { assertEquals(listOf(1L), opened) }
             rule.onNodeWithTag("momentum-open-2").performScrollTo().assertIsDisplayed()
-            rule.onNodeWithText("No positive finalized activity recorded in the previous week. This does not mean first-ever play.")
+            rule.onNodeWithText("No play recorded the week before.")
                 .assertExists()
-            rule.onNodeWithText("How personal momentum is calculated").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("How it works").performScrollTo().assertIsDisplayed()
             screenshot("$kind-${if (dark) "dark-large" else "light"}-newly-recorded")
         }
         if (kind == "updating") rule.onNodeWithText("Updating personal comparison…").assertExists()
@@ -93,7 +94,7 @@ class PersonalMomentumDeviceTest {
             PersonalMomentumCard(fixture("learning").copy(detailUnavailable = true)) {}
         } } }
         rule.onNodeWithText("This game is no longer available in the visible library.").assertExists()
-        rule.onNodeWithText("How personal momentum is calculated").performScrollTo().performClick()
+        rule.onNodeWithText("How it works").performScrollTo().performClick()
         rule.onNodeWithText("at least 25% growth", substring = true).assertExists()
         rule.onNodeWithText("That history gate does not establish continuous coverage.", substring = true).assertExists()
         rule.onNodeWithText("OK").performClick()

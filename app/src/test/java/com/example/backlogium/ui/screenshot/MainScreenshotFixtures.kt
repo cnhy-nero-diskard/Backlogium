@@ -42,13 +42,16 @@ import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.SmartCollectionId
 import com.example.backlogium.gamification.RarityTier
+import com.example.backlogium.ui.analytics.AnalyticsComparison
 import com.example.backlogium.ui.analytics.AnalyticsContent
 import com.example.backlogium.ui.analytics.AnalyticsDay
 import com.example.backlogium.ui.analytics.AnalyticsGame
 import com.example.backlogium.ui.analytics.AnalyticsHeadline
+import com.example.backlogium.ui.analytics.AnalyticsPeriodFacts
 import com.example.backlogium.ui.analytics.AnalyticsRarityAchievement
 import com.example.backlogium.ui.analytics.AnalyticsUiState
 import com.example.backlogium.ui.analytics.AnalyticsWindow
+import com.example.backlogium.ui.analytics.AnalyticsWindowBounds
 import com.example.backlogium.ui.analytics.AnalyticsWindowLength
 import com.example.backlogium.ui.analytics.derivePlayMix
 import com.example.backlogium.domain.DatedCreditedTotal
@@ -817,6 +820,12 @@ private fun analyticsState(
             selectedDay -> AnalyticsHeadline.LeadingGame(ranked.first())
             else -> AnalyticsHeadline.Compared(currentMinutes = minutes.sum(), previousMinutes = 320)
         },
+        comparison = if (empty || selectedDay) null else AnalyticsComparison(
+            currentBounds = AnalyticsWindowBounds(dates.first(), dates.last()),
+            previousBounds = AnalyticsWindowBounds(dates.first().minusMonths(1), dates.last().minusMonths(1)),
+            current = AnalyticsPeriodFacts(minutes.sum().toLong(), days.count { it.minutes > 0 }, ranked.size),
+            previous = AnalyticsPeriodFacts(320, 5, 3),
+        ),
         dailyMinutes = days,
         questThreshold = 45,
         currentStreak = 4,

@@ -1,5 +1,8 @@
 package com.example.backlogium.ui.util
 
+import android.icu.text.DateIntervalFormat
+import android.icu.util.DateInterval
+import android.icu.util.TimeZone
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -8,6 +11,7 @@ import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -103,6 +107,17 @@ object UiFormat {
 
     /** Locale-aware date for calendar-only earned events. */
     fun date(date: LocalDate): String = date.format(dateFormatter())
+
+    /** Keep the local dates intact while ICU applies the locale's shared month/year formatting. */
+    fun dateRange(start: LocalDate, end: LocalDate): String {
+        val range = DateInterval(
+            start.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
+            end.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
+        )
+        return DateIntervalFormat.getInstance("yMMMd", Locale.getDefault()).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.formatToValue(range).toString()
+    }
 
     /** Locale-aware time of day with no date part, e.g. "3:00 PM". */
     fun timeOfDay(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =

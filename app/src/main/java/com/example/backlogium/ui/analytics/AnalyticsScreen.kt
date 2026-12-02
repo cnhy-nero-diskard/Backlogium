@@ -142,9 +142,10 @@ internal fun AnalyticsContent(
         }
 
         val snapshot = analyticsOverviewSnapshot(state)
-        val scope = representedPeriodLabel(snapshot)
+        val scope = UiFormat.dateRange(snapshot.representedStart, snapshot.representedEnd)
         AnalyticsPeriodHeader(state, scope, actions)
-        AnalyticsOverviewCard(snapshot, scope, state.comparison, state.estimatedShares)
+        AnalyticsOverviewCard(snapshot, scope, state.comparison, state.estimatedShares,
+            showGettingStarted = state.earliestTrackedDate == null)
 
         if (state.hasRepresentedEvidence && state.dailyMinutes.isNotEmpty()) {
             key(state.accountId) {
@@ -159,7 +160,7 @@ internal fun AnalyticsContent(
         }
 
         if (state.hasData) MostPlayedGamesCard(state, scope)
-        CorePlayInsights(state, scope)
+        CorePlayInsights(state, scope, snapshot)
         AnalyticsSessionCard(state, scope)
         AdvancedPlayInsights(state, scope)
 
@@ -185,18 +186,11 @@ private fun AnalyticsPeriodHeader(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    stringResource(R.string.analytics_selected_period),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    scope,
-                    modifier = Modifier.testTag("analytics-overview-dates"),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            Text(
+                scope,
+                modifier = Modifier.weight(1f).testTag("analytics-overview-dates"),
+                style = MaterialTheme.typography.titleSmall,
+            )
             AnalyticsWindowOptions(state.window.length, !state.updating, actions.onLengthSelected)
         }
 
@@ -207,16 +201,18 @@ private fun AnalyticsPeriodHeader(
                     onClick = actions.onStepEarlier,
                     modifier = Modifier.testTag(TAG_ANALYTICS_EARLIER),
                 ) { Text(stringResource(R.string.analytics_earlier)) }
-                TextButton(
-                    enabled = state.canStepLater && !state.updating,
-                    onClick = actions.onStepLater,
-                    modifier = Modifier.testTag(TAG_ANALYTICS_LATER),
-                ) { Text(stringResource(R.string.analytics_later)) }
-                TextButton(
-                    enabled = !state.isCurrentWindow && !state.updating,
-                    onClick = actions.onReturnToCurrent,
-                    modifier = Modifier.testTag(TAG_ANALYTICS_CURRENT),
-                ) { Text(stringResource(R.string.analytics_current)) }
+                if (!state.isCurrentWindow) {
+                    TextButton(
+                        enabled = state.canStepLater && !state.updating,
+                        onClick = actions.onStepLater,
+                        modifier = Modifier.testTag(TAG_ANALYTICS_LATER),
+                    ) { Text(stringResource(R.string.analytics_later)) }
+                    TextButton(
+                        enabled = !state.updating,
+                        onClick = actions.onReturnToCurrent,
+                        modifier = Modifier.testTag(TAG_ANALYTICS_CURRENT),
+                    ) { Text(stringResource(R.string.analytics_current)) }
+                }
             }
         }
 
@@ -300,21 +296,12 @@ private fun windowLengthLabel(length: AnalyticsWindowLength): String = stringRes
 )
 
 @Composable
-private fun representedPeriodLabel(snapshot: AnalyticsOverviewSnapshot): String {
-    val dates = stringResource(
-        R.string.analytics_represented_dates,
-        UiFormat.date(snapshot.representedStart),
-        UiFormat.date(snapshot.representedEnd),
-    )
-    return if (snapshot.elapsedToDate) stringResource(R.string.analytics_elapsed_dates, dates) else dates
-}
-
-@Composable
 private fun AnalyticsOverviewCard(
     snapshot: AnalyticsOverviewSnapshot,
     scope: String,
     comparison: AnalyticsComparison?,
     estimatedShares: List<RecoveryWindowShare>,
+    showGettingStarted: Boolean,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag("analytics-overview"),
@@ -329,51 +316,49 @@ private fun AnalyticsOverviewCard(
                     stringResource(R.string.analytics_headline_no_data),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Text(stringResource(R.string.analytics_empty_message), style = MaterialTheme.typography.bodySmall)
+                if (showGettingStarted) {
+                    Text(stringResource(R.string.analytics_empty_message), style = MaterialTheme.typography.bodySmall)
+                }
                 return@Column
             }
 
-            Text(
-                UiFormat.localizedMinutes(snapshot.totalMinutes),
-                modifier = Modifier.testTag("analytics-period-total"),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
             Text(
                 stringResource(R.string.analytics_all_games_scope),
                 modifier = Modifier.testTag("analytics-all-games-scope"),
                 style = MaterialTheme.typography.labelLarge,
             )
-
-            if (snapshot.estimatedMinutes > 0) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(snapshot.estimatedMinutes)),
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    UiFormat.localizedMinutes(snapshot.totalMinutes),
+                    modifier = Modifier.weight(1f, fill = false).testTag("analytics-period-total"),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (snapshot.estimatedMinutes > 0) {
                     RecoveryExplanationControl(estimatedShares, Modifier.testTag(TAG_ANALYTICS_ESTIMATE_HELP))
                 }
+            }
+            if (snapshot.estimatedMinutes > 0) {
+                Text(
+                    if (snapshot.estimatedMinutes == snapshot.totalMinutes.toLong()) stringResource(R.string.analytics_estimated_label)
+                    else stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(snapshot.estimatedMinutes)),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
 
             val headline = snapshot.headline
             if (headline is AnalyticsHeadline.Compared) {
-                val change = when {
-                    headline.changeMinutes > 0 -> R.string.analytics_headline_up
-                    headline.changeMinutes < 0 -> R.string.analytics_headline_down
-                    else -> R.string.analytics_headline_unchanged
-                }
+                val previous = comparison?.previousBounds?.let { UiFormat.dateRange(it.start, it.endInclusive) }
+                    ?: stringResource(R.string.analytics_previous_period)
+                val amount = UiFormat.localizedMinutes(headline.previousMinutes)
                 Text(
-                    stringResource(change, UiFormat.localizedMinutes(headline.previousMinutes)),
-                    style = MaterialTheme.typography.bodyMedium,
+                    when {
+                        headline.changeMinutes > 0 -> stringResource(R.string.analytics_headline_up, amount, previous)
+                        headline.changeMinutes < 0 -> stringResource(R.string.analytics_headline_down, amount, previous)
+                        else -> stringResource(R.string.analytics_headline_unchanged, previous)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
                 )
-                comparison?.previousBounds?.let { previous ->
-                    Text(
-                        stringResource(R.string.analytics_represented_dates,
-                            UiFormat.date(previous.start), UiFormat.date(previous.endInclusive)),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
             } else if (headline is AnalyticsHeadline.ActiveDays) {
                 Text(
                     stringResource(R.string.analytics_headline_active_days, headline.activeDays, headline.totalDays),
@@ -381,23 +366,12 @@ private fun AnalyticsOverviewCard(
                 )
             }
 
-            if (snapshot.activeDays > 0) {
-                Text(
-                    stringResource(R.string.analytics_daily_average_value, UiFormat.localizedMinutes(snapshot.averageMinutes)),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (snapshot.familySharedMinutes > 0) {
-                Text(
-                    stringResource(R.string.analytics_family_shared_observed, UiFormat.localizedMinutes(snapshot.familySharedMinutes)),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-
             snapshot.featuredGame?.let { game ->
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 val role = stringResource(R.string.analytics_featured_role)
-                val amount = stringResource(R.string.analytics_featured_minutes, UiFormat.localizedMinutes(game.minutes))
+                val tracked = UiFormat.localizedMinutes(game.minutes)
+                val fullyEstimated = game.estimatedMinutes > 0 && game.estimatedMinutes == game.minutes
+                val amount = if (fullyEstimated) stringResource(R.string.analytics_estimated_portion, tracked) else tracked
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -421,7 +395,7 @@ private fun AnalyticsOverviewCard(
                         Text(role, style = MaterialTheme.typography.labelMedium)
                         Text(game.name, style = MaterialTheme.typography.titleSmall)
                         Text(amount, style = MaterialTheme.typography.bodySmall)
-                        if (game.estimatedMinutes > 0) {
+                        if (game.estimatedMinutes > 0 && !fullyEstimated) {
                             Text(
                                 stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(game.estimatedMinutes)),
                                 style = MaterialTheme.typography.labelSmall,

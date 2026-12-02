@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
+import com.example.backlogium.ui.util.UiFormat
 import java.io.File
 import java.time.LocalDate
 import org.junit.Rule
@@ -52,7 +53,7 @@ class AnalyticsScopeDeviceTest {
         val dates = rule.onNodeWithTag("analytics-overview-dates").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text]
         rule.runOnIdle { state.value = state.value.copy(updating = true) }
         rule.onNodeWithTag("analytics-overview-dates").assertTextEquals(dates.single().text)
-        rule.onNodeWithText("Updating period… Showing the last available figures.").assertIsDisplayed()
+        rule.onNodeWithText("Updating…").assertIsDisplayed()
         rule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).assertIsNotEnabled()
         for (kind in listOf("comparison", "empty", "leading", "comparison")) {
             rule.runOnIdle { state.value = fixture(kind) }
@@ -77,12 +78,12 @@ class AnalyticsScopeDeviceTest {
         android.os.SystemClock.sleep(250) // Let the Surface's first frame reach the display capture.
         val stage = InstrumentationRegistry.getArguments().getString("captureStage") ?: "revised"
         if (stage != "baseline") {
-            if (kind != "empty") rule.onNodeWithText("All eligible visible games in this period").assertExists()
+            if (kind != "empty") rule.onNodeWithText("Your playtime · all visible games").assertExists()
             rule.onNodeWithTag("analytics-overview-dates").assertExists()
-            if (kind == "year") rule.onNodeWithTag("analytics-overview-dates").assertTextContains("elapsed to date", substring = true)
+            if (kind == "year") rule.onNodeWithTag("analytics-overview-dates").assertTextEquals(UiFormat.dateRange(today.withDayOfYear(1), today))
             if (kind in listOf("comparison", "empty")) rule.onNodeWithTag("analytics-featured-game").assertDoesNotExist()
             else {
-                rule.onNodeWithText("Most played in this period").assertExists()
+                rule.onNodeWithText("Your top game").assertExists()
                 rule.onNodeWithTag("analytics-featured-game").assert(hasContentDescription(longName, substring = true))
             }
         }

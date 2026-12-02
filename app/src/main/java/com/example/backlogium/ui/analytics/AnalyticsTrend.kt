@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -110,9 +111,11 @@ internal fun AnalyticsTrendInspector(
         else -> R.string.analytics_quest_outcome_unavailable
     })
     val minutes = UiFormat.localizedMinutes(day.minutes)
-    val detailedMinutes = if (day.estimatedMinutes > 0) {
-        stringResource(R.string.analytics_estimated_day_total, minutes, UiFormat.localizedMinutes(day.estimatedMinutes))
-    } else minutes
+    val detailedMinutes = when {
+        day.estimatedMinutes == 0 -> minutes
+        day.estimatedMinutes == day.minutes -> stringResource(R.string.analytics_estimated_portion, minutes)
+        else -> stringResource(R.string.analytics_estimated_day_total, minutes, UiFormat.localizedMinutes(day.estimatedMinutes))
+    }
     val breakdown = if (games.isEmpty()) stringResource(R.string.analytics_no_games_day) else games.map { game ->
         stringResource(R.string.analytics_game_minutes, game.name, UiFormat.localizedMinutes(game.minutes))
     }.joinToString(", ")
@@ -122,7 +125,7 @@ internal fun AnalyticsTrendInspector(
     val bucketDescription = if (grouped) stringResource(
         if (length == AnalyticsWindowLength.ONE_YEAR) R.string.analytics_month_bucket_summary
         else R.string.analytics_week_bucket_summary,
-        UiFormat.date(bucket.start), UiFormat.date(bucket.endInclusive), UiFormat.localizedMinutes(bucket.minutes),
+        UiFormat.dateRange(bucket.start, bucket.endInclusive), UiFormat.localizedMinutes(bucket.minutes),
     ) else ""
     val chartDescription = if (grouped) {
         stringResource(R.string.analytics_group_chart_summary, bucketDescription, dayDescription)
@@ -196,9 +199,7 @@ internal fun AnalyticsTrendInspector(
                 AnalyticsStepButton(false, stringResource(R.string.analytics_next_day), after != null,
                     Modifier.testTag(TAG_ANALYTICS_NEXT_DAY)) { after?.let(selectDate) }
             }
-            if (games.isEmpty()) {
-                Text(stringResource(R.string.analytics_no_games_day), style = MaterialTheme.typography.bodySmall)
-            } else {
+            if (games.isNotEmpty()) {
                 Text(stringResource(R.string.analytics_games_played), style = MaterialTheme.typography.labelLarge)
                 games.forEach { game ->
                     Row(
@@ -209,9 +210,14 @@ internal fun AnalyticsTrendInspector(
                         GameIcon(iconUrl = game.iconUrl, iconSize = 24.dp)
                         Text(game.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(UiFormat.localizedMinutes(game.minutes), style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold)
-                            if (game.estimatedMinutes > 0) {
+                            val amount = UiFormat.localizedMinutes(game.minutes)
+                            val fullyEstimated = game.estimatedMinutes > 0 && game.estimatedMinutes == game.minutes
+                            Text(
+                                if (fullyEstimated) stringResource(R.string.analytics_estimated_portion, amount) else amount,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (game.estimatedMinutes > 0 && !fullyEstimated) {
                                 Text(
                                     stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(game.estimatedMinutes)),
                                     style = MaterialTheme.typography.labelSmall,
@@ -222,28 +228,30 @@ internal fun AnalyticsTrendInspector(
                 }
             }
 
-            TextButton(onClick = { calendarOpen = true }) {
-                Text(stringResource(R.string.analytics_open_calendar))
-            }
-            if (showPlot && !grouped) {
-                FilterChip(
-                    modifier = Modifier.testTag(TAG_ANALYTICS_CHART_OPTIONS),
-                    selected = omitQuietDays,
-                    onClick = { onOmitZeroDaysChange(!omitQuietDays) },
-                    label = { Text(stringResource(R.string.analytics_active_days_only)) },
-                )
-                if (gaps.isNotEmpty()) {
-                    val count = gaps.sumOf { it.count() }
-                    Text(
-                        pluralStringResource(R.plurals.analytics_active_only_omission_note, count, UiFormat.count(count)),
-                        style = MaterialTheme.typography.bodySmall,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = { calendarOpen = true }) {
+                    Text(stringResource(R.string.analytics_open_calendar))
+                }
+                if (showPlot && !grouped) {
+                    FilterChip(
+                        modifier = Modifier.testTag(TAG_ANALYTICS_CHART_OPTIONS),
+                        selected = omitQuietDays,
+                        onClick = { onOmitZeroDaysChange(!omitQuietDays) },
+                        label = { Text(stringResource(R.string.analytics_active_days_only)) },
                     )
-                    TextButton(onClick = { showGapDates = !showGapDates }) {
-                        Text(stringResource(if (showGapDates) R.string.analytics_hide_gap_dates else R.string.analytics_show_gap_dates))
+                    if (gaps.isNotEmpty()) {
+                        val count = gaps.sumOf { it.count() }
+                        TextButton(onClick = { showGapDates = !showGapDates }) {
+                            Text(if (showGapDates) stringResource(R.string.analytics_hide_gap_dates)
+                                else pluralStringResource(R.plurals.analytics_active_only_omission_note, count, UiFormat.count(count)))
+                        }
                     }
-                    if (showGapDates) gapLabels.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
+            if (filter && showGapDates) gapLabels.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
     if (calendarOpen) AnalyticsActivityCalendar(days, day.date, onDismiss = { calendarOpen = false }) {

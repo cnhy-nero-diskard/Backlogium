@@ -28,11 +28,21 @@ internal fun AdvancedPlayInsights(state: AnalyticsUiState, scope: String) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.analytics_genre_title), style = MaterialTheme.typography.titleSmall)
             Text(scope, Modifier.testTag("analytics-advanced-genre-scope"), style = MaterialTheme.typography.bodySmall)
-            Text(stringResource(R.string.analytics_genre_basis))
             val mix = state.genreMix
-            Text(stringResource(R.string.analytics_genre_coverage, mix.coveredGames, UiFormat.count(mix.knownMinutes), UiFormat.count(mix.totalMinutes)))
-            if (mix.shares.isEmpty()) Text(stringResource(R.string.analytics_genre_empty))
-            else {
+            if (mix.shares.isEmpty()) {
+                Text(stringResource(R.string.analytics_genre_empty), style = MaterialTheme.typography.bodySmall)
+                return@Column
+            }
+            Text(stringResource(R.string.analytics_genre_coverage, UiFormat.count(mix.knownMinutes), UiFormat.count(mix.totalMinutes)),
+                style = MaterialTheme.typography.bodySmall)
+            var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(stringResource(if (expanded) R.string.analytics_hide_genres else R.string.analytics_show_genres))
+            }
+            if (expanded) {
+                Text(stringResource(R.string.analytics_genre_basis), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.analytics_genre_titles, UiFormat.count(mix.coveredGames)),
+                    style = MaterialTheme.typography.bodySmall)
                 val colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.tertiary)
                 Row(Modifier.fillMaxWidth().height(12.dp).clearAndSetSemantics { }) {
                     mix.shares.forEachIndexed { index, share ->
@@ -42,14 +52,14 @@ internal fun AdvancedPlayInsights(state: AnalyticsUiState, scope: String) {
                 mix.shares.forEach { share ->
                     Text(stringResource(R.string.analytics_genre_share, share.genre?.label ?: unknown, number.format(share.minutes), number.format(share.percent)))
                 }
-            }
-            if (state.genreDrift.isEmpty()) Text(stringResource(R.string.analytics_genre_drift_missing))
-            else {
-                state.comparison?.let { Text(stringResource(R.string.analytics_advanced_comparison_dates,
-                    UiFormat.date(it.previousBounds.start), UiFormat.date(it.previousBounds.endInclusive),
-                    UiFormat.date(it.currentBounds.start), UiFormat.date(it.currentBounds.endInclusive))) }
-                state.genreDrift.forEach { drift ->
-                    Text(stringResource(R.string.analytics_genre_drift, drift.genre?.label ?: unknown, number.format(drift.percentagePoints)))
+                if (state.genreDrift.isEmpty()) Text(stringResource(R.string.analytics_genre_drift_missing))
+                else {
+                    state.comparison?.let { Text(stringResource(R.string.analytics_advanced_comparison_dates,
+                        UiFormat.date(it.previousBounds.start), UiFormat.date(it.previousBounds.endInclusive),
+                        UiFormat.date(it.currentBounds.start), UiFormat.date(it.currentBounds.endInclusive))) }
+                    state.genreDrift.forEach { drift ->
+                        Text(stringResource(R.string.analytics_genre_drift, drift.genre?.label ?: unknown, number.format(drift.percentagePoints)))
+                    }
                 }
             }
         }
@@ -65,13 +75,13 @@ internal fun AdvancedPlayInsights(state: AnalyticsUiState, scope: String) {
                 Text(stringResource(R.string.analytics_unlock_rarity_unavailable, activity.missingRarity),
                     style = MaterialTheme.typography.bodySmall)
             }
-            Text(stringResource(R.string.analytics_dated_completions, activity.completions.size))
 
             var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
             TextButton(onClick = { expanded = !expanded }) {
                 Text(stringResource(if (expanded) R.string.analytics_hide_achievements else R.string.analytics_show_achievements))
             }
             if (expanded) {
+                Text(stringResource(R.string.analytics_dated_completions, activity.completions.size))
                 activity.completions.forEach {
                     Text(stringResource(R.string.analytics_completion_observed, name(it.appId), date(it.observedAt)))
                 }
@@ -95,10 +105,10 @@ internal fun AdvancedPlayInsights(state: AnalyticsUiState, scope: String) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.analytics_records_title), style = MaterialTheme.typography.titleSmall)
             Text(scope, Modifier.testTag("analytics-advanced-records-scope"), style = MaterialTheme.typography.bodySmall)
-            Text(stringResource(R.string.analytics_records_basis))
             var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
             TextButton(onClick = { expanded = !expanded }) { Text(stringResource(if (expanded) R.string.analytics_hide_records else R.string.analytics_show_records)) }
             if (expanded) {
+                Text(stringResource(R.string.analytics_records_basis), style = MaterialTheme.typography.bodySmall)
                 val records = state.records
                 records.longestSession?.let { Text(stringResource(R.string.analytics_record_session, name(it.appId), it.minutes, date(it.startAt))) }
                     ?: Text(stringResource(R.string.analytics_record_session_missing))

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -44,12 +45,13 @@ internal fun MostPlayedGamesCard(state: AnalyticsUiState, scope: String) {
                 Text(stringResource(R.string.analytics_genre_empty), style = MaterialTheme.typography.bodySmall)
                 return@Column
             }
-            Text(stringResource(R.string.analytics_share_basis), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val style = MaterialTheme.typography.labelMedium
                 Text(stringResource(R.string.analytics_rank_game), Modifier.weight(5f), style = style)
                 Text(stringResource(R.string.analytics_rank_playtime), Modifier.weight(2.5f), style = style, textAlign = TextAlign.End)
-                Text(stringResource(R.string.analytics_rank_share), Modifier.weight(1.5f), style = style, textAlign = TextAlign.End)
+                val basis = stringResource(R.string.analytics_share_basis)
+                Text(stringResource(R.string.analytics_rank_share), Modifier.weight(1.5f)
+                    .semantics { contentDescription = basis }, style = style, textAlign = TextAlign.End)
             }
             state.playMix.forEach { share ->
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -94,7 +96,8 @@ internal fun MostPlayedGamesCard(state: AnalyticsUiState, scope: String) {
                 if (estimated > 0) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(estimated)),
+                            if (estimated == share.minutes) stringResource(R.string.analytics_estimated_label)
+                            else stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(estimated)),
                             style = MaterialTheme.typography.labelMedium,
                         )
                         if (estimatedShares.isNotEmpty()) {
