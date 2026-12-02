@@ -20,5 +20,5 @@
 
 ## 4. Verify the integrated Analytics screen
 
-- [ ] 4.1 Verify offline Android navigation and period/date coupling on the GPU-verified emulator with explicit device targeting. Compare before and after for 30-day, 90-day, yearly, quiet, mixed-evidence, missing-metadata, and empty windows, including 360 dp at 130% text and accessible navigation.
-- [ ] 4.2 Re-record affected Analytics and shared screenshot baselines in the implementation change. Run Roborazzi verification and the targeted Analytics window, selection, evidence, Compose, and Momentum regressions.
+- [x] 4.1 Verify offline Android navigation and period/date coupling on the GPU-verified emulator with explicit device targeting. Compare before and after for 30-day, 90-day, yearly, quiet, mixed-evidence, missing-metadata, and empty windows, including 360 dp at 130% text and accessible navigation.
+- [x] 4.2 Re-record affected Analytics and shared screenshot baselines in the implementation change. Run Roborazzi verification and the targeted Analytics window, selection, evidence, Compose, and Momentum regressions.

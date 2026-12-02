@@ -1,11 +1,15 @@
 package com.example.backlogium.ui.analytics
 
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -28,7 +33,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.backlogium.data.network.ConnectivityStatus
 import com.example.backlogium.data.repo.PlaySession
 import com.example.backlogium.data.repo.DatedAchievementEvidence
 import com.example.backlogium.data.repo.GameGenre
@@ -38,13 +48,19 @@ import com.example.backlogium.domain.MomentumKey
 import com.example.backlogium.domain.MomentumRead
 import com.example.backlogium.domain.PersonalMomentum
 import com.example.backlogium.domain.completedWeeks
+import com.example.backlogium.ui.components.OfflineStatus
 import com.example.backlogium.ui.components.RecoveryExplanationKind
 import com.example.backlogium.ui.components.RecoveryWindowShare
+import com.example.backlogium.ui.navigation.AppBottomNavigation
+import com.example.backlogium.ui.navigation.Destination
+import com.example.backlogium.ui.navigation.NavigationViewport
+import com.example.backlogium.ui.navigation.navigateToTopLevelDestination
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -69,6 +85,84 @@ class AnalyticsRedesignDeviceTest {
     @Test fun dark() = compareLayouts(dark = true, enlarged = false)
     @Test fun light360dp130Percent() = compareLayouts(dark = false, enlarged = true)
     @Test fun dark360dp130Percent() = compareLayouts(dark = true, enlarged = true)
+
+    @Test
+    fun offlineTabPeriodChangesPreserveOrReplaceTheInspectedDate() {
+        if (InstrumentationRegistry.getArguments().getString("analyticsOffline") == "true") {
+            val manager = rule.activity.getSystemService(ConnectivityManager::class.java)
+            val validated = manager.getNetworkCapabilities(manager.activeNetwork)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            assertFalse("The acceptance run requires an offline emulator", validated == true)
+        }
+        val period = mutableStateOf(AnalyticsWindow(today, AnalyticsWindowLength.THIRTY_DAYS))
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.3f)) {
+                BacklogiumTheme {
+                    val nav = rememberNavController()
+                    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+                    Scaffold(
+                        modifier = Modifier.width(360.dp),
+                        topBar = { OfflineStatus(ConnectivityStatus.OFFLINE) },
+                        bottomBar = { AppBottomNavigation(route, { nav.navigateToTopLevelDestination(it.route) }) },
+                    ) { insets ->
+                        NavigationViewport(route, insets) {
+                            NavHost(nav, startDestination = Destination.HOME.route) {
+                                composable(Destination.HOME.route) { Text("Local Home fixture") }
+                                composable(Destination.ANALYTICS.route) {
+                                    val window = period.value
+                                    AnalyticsContent(
+                                        state = fixture("30-day", window),
+                                        actions = AnalyticsActions(
+                                            onLengthSelected = { period.value = window.withLength(it, earliest) },
+                                            onStepEarlier = { period.value = window.stepEarlier() },
+                                            onStepLater = { period.value = window.stepLater() },
+                                            onReturnToCurrent = { period.value = window.copy(anchor = today) },
+                                        ),
+                                        momentum = emptyMomentum(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.onNodeWithContentDescription("Analytics").performClick().assertIsSelected()
+        rule.onNodeWithText("Offline · Your saved library and local changes are still available").assertIsDisplayed()
+        val chart = rule.onNodeWithTag(TAG_ANALYTICS_CHART)
+        rule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().performClick()
+        chart.assert(hasContentDescription("Dec 1, 2026 · selected in a gap", substring = true))
+
+        selectLength(AnalyticsWindowLength.NINETY_DAYS)
+        rule.onNodeWithText("Weekly playtime").assertExists()
+        chart.assert(hasContentDescription("Exact-date inspection: Dec 1, 2026", substring = true))
+        selectLength(AnalyticsWindowLength.ONE_YEAR)
+        rule.onNodeWithText("Monthly playtime").assertExists()
+        chart.assert(hasContentDescription("Exact-date inspection: Dec 1, 2026", substring = true))
+
+        rule.onNodeWithTag(TAG_ANALYTICS_EARLIER).performScrollTo().performClick()
+        rule.onNodeWithText("No tracked play in this window yet.").assertExists()
+        rule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY).assert(
+            hasContentDescription("Dec 31, 2025", substring = true),
+        )
+        rule.onNodeWithTag(TAG_ANALYTICS_LATER).performScrollTo().performClick()
+        chart.assert(hasContentDescription("Exact-date inspection: Dec 2, 2026", substring = true))
+        rule.onNodeWithTag(TAG_ANALYTICS_EARLIER).performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Home").performClick().assertIsSelected()
+        rule.onNodeWithContentDescription("Analytics").performClick().assertIsSelected()
+        rule.onNodeWithText("No tracked play in this window yet.").assertExists()
+        rule.onNodeWithTag(TAG_ANALYTICS_CURRENT).performScrollTo().performClick()
+        chart.assert(hasContentDescription("Exact-date inspection: Dec 2, 2026", substring = true))
+        chart.performScrollTo().assertIsDisplayed()
+        capture("offline-navigation", dark = false, enlarged = true)
+    }
+
+    private fun selectLength(length: AnalyticsWindowLength) {
+        rule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).performScrollTo().performClick()
+        rule.onNodeWithTag("$TAG_ANALYTICS_WINDOW_OPTIONS-$length").performClick()
+    }
 
     private fun compareLayouts(dark: Boolean, enlarged: Boolean) {
         val scenario = mutableStateOf("30-day")
@@ -166,14 +260,14 @@ class AnalyticsRedesignDeviceTest {
         return MomentumUiState(MomentumRead(key, result, false))
     }
 
-    private fun fixture(kind: String): AnalyticsUiState {
+    private fun fixture(kind: String, selectedWindow: AnalyticsWindow? = null): AnalyticsUiState {
         val length = when (kind) {
             "90-day" -> AnalyticsWindowLength.NINETY_DAYS
             "year-August" -> AnalyticsWindowLength.ONE_YEAR
             "empty" -> AnalyticsWindowLength.ONE_MONTH
             else -> AnalyticsWindowLength.THIRTY_DAYS
         }
-        val window = AnalyticsWindow(if (kind == "empty") today.withMonth(7) else today, length)
+        val window = selectedWindow ?: AnalyticsWindow(if (kind == "empty") today.withMonth(7) else today, length)
         val bounds = requireNotNull(window.resolveActivityBounds(today, earliest))
         val windowSessions = if (kind == "allocations-only") emptyList()
             else sessionsWithinStartBounds(sessions, bounds, ZoneOffset.UTC)
