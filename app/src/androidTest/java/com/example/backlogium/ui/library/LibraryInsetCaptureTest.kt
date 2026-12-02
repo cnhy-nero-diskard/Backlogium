@@ -2,6 +2,7 @@ package com.example.backlogium.ui.library
 
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -116,6 +117,51 @@ class LibraryInsetCaptureTest {
         ).forEach { pushedRoute ->
             composeRule.runOnUiThread { route.value = pushedRoute }
             composeRule.onNodeWithTag("app-bottom-bar").assertDoesNotExist()
+        }
+    }
+
+    @Test fun selectorMovesBetweenTabsAndRespectsReducedMotion() {
+        val tab = mutableStateOf(Destination.HOME)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val motionScale = Settings.Global.getFloat(
+            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        )
+        composeRule.setContent {
+            BacklogiumTheme {
+                Box(Modifier.width(375.dp)) {
+                    AppBottomNavigation(tab.value.route, { tab.value = it })
+                }
+            }
+        }
+        val indicator = composeRule.onNodeWithTag("app-bottom-indicator")
+        val home = composeRule.onNodeWithText("Home")
+        val settings = composeRule.onNodeWithText("Settings")
+        val homeLeft = indicator.getBoundsInRoot().left
+        val settingsLeft = settings.getBoundsInRoot().left
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            settings.performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            settings.assertIsSelected()
+            if (motionScale == 0f) {
+                assertEquals(settingsLeft.value, indicator.getBoundsInRoot().left.value, 1f)
+            } else {
+                composeRule.mainClock.advanceTimeBy((110 * motionScale).toLong())
+                val inFlight = indicator.getBoundsInRoot().left
+                assertTrue("The selector should be between the tabs", inFlight > homeLeft && inFlight < settingsLeft)
+            }
+
+            home.performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            home.assertIsSelected()
+            if (motionScale > 0f) {
+                assertTrue("A second tap should keep the selector in motion", indicator.getBoundsInRoot().left > homeLeft)
+                composeRule.mainClock.advanceTimeBy((300 * motionScale).toLong())
+            }
+            assertEquals(homeLeft.value, indicator.getBoundsInRoot().left.value, 1f)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
     }
 
