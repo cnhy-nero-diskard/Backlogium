@@ -63,9 +63,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -74,6 +77,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -924,10 +928,14 @@ private fun HistorySessionRow(
     var showExplanation by remember(session.id) { mutableStateOf(false) }
     var highlighted by remember(session.id) { mutableStateOf(false) }
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    LaunchedEffect(reveal) {
-        if (reveal != null) {
+    var rowSize by remember(session.id) { mutableStateOf(IntSize.Zero) }
+    val navigationClearancePx = with(LocalDensity.current) { LocalNavigationClearance.current.toPx() }
+    LaunchedEffect(reveal, rowSize, navigationClearancePx) {
+        if (reveal != null && rowSize != IntSize.Zero) {
+            bringIntoViewRequester.bringIntoView(
+                Rect(0f, 0f, rowSize.width.toFloat(), rowSize.height + navigationClearancePx),
+            )
             highlighted = true
-            bringIntoViewRequester.bringIntoView()
             onRevealHandled()
         }
     }
@@ -960,6 +968,7 @@ private fun HistorySessionRow(
     } else markLabel.singleOrNull().orEmpty()
     Row(verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoViewRequester)
+            .onSizeChanged { rowSize = it }
             .testTag(historySessionTestTag(session.id)).then(highlight).padding(4.dp)) {
         Column(Modifier.weight(1f)) {
             Text(sessionLabel(session, fundedMinutes), style = MaterialTheme.typography.bodySmall,
