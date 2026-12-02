@@ -87,7 +87,7 @@ internal fun AnalyticsTrendInspector(
     val dayIndex = days.indexOf(day)
     val before = days.getOrNull(dayIndex - 1)?.date?.takeIf { !grouped || it in bucket }
     val after = days.getOrNull(dayIndex + 1)?.date?.takeIf { !grouped || it in bucket }
-    val showPlot = state.hasData || days.any { it.questMet != null }
+    val showPlot = state.hasData
     val filter = showPlot && !grouped && omitQuietDays
     val gaps = remember(days, filter) { if (filter) analyticsDateGaps(days) else emptyList() }
     val gapLabels = gaps.map {

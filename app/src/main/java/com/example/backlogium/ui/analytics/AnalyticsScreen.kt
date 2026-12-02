@@ -23,7 +23,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -64,12 +64,8 @@ import com.example.backlogium.ui.components.RecoveryWindowShare
 import com.example.backlogium.ui.theme.rarityHalo
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
-import compose.icons.tablericons.Bolt
 import compose.icons.tablericons.Check
 import compose.icons.tablericons.ChevronDown
-import compose.icons.tablericons.ChevronUp
-import compose.icons.tablericons.Clock
-import compose.icons.tablericons.Flame
 import compose.icons.tablericons.Trophy
 import java.text.NumberFormat
 
@@ -146,8 +142,9 @@ internal fun AnalyticsContent(
         }
 
         val snapshot = analyticsOverviewSnapshot(state)
-        AnalyticsPeriodHeader(state, snapshot, actions)
-        AnalyticsOverviewCard(snapshot, state.comparison)
+        val scope = representedPeriodLabel(snapshot)
+        AnalyticsPeriodHeader(state, scope, actions)
+        AnalyticsOverviewCard(snapshot, scope, state.comparison, state.estimatedShares)
 
         if (state.hasRepresentedEvidence && state.dailyMinutes.isNotEmpty()) {
             key(state.accountId) {
@@ -161,48 +158,25 @@ internal fun AnalyticsContent(
             PendingRecoveryRow(pendingMinutes = state.pendingDateUnknownMinutes)
         }
 
-        CorePlayInsights(state)
-        AdvancedPlayInsights(state)
-        StreakSummaryCard(
-            currentStreak = state.currentStreak,
-            longestStreak = state.longestStreak,
-            questMetDaysCount = state.questMetDaysCount,
-            questOutcomesAvailableDayCount = state.questOutcomesAvailableDayCount,
-            questOutcomesUnavailableDayCount = state.questOutcomesUnavailableDayCount,
-        )
+        if (state.hasData) MostPlayedGamesCard(state, scope)
+        CorePlayInsights(state, scope)
+        AnalyticsSessionCard(state, scope)
+        AdvancedPlayInsights(state, scope)
 
-        if (state.hasData) {
-            SessionInsightsCard(
-                sessionCount = state.sessionInsights.sessionCount,
-                averageMinutes = state.sessionInsights.averageMinutes,
-                longestMinutes = state.sessionInsights.longestMinutes,
-                statisticsUnavailable = state.finalizedSessionStatsUnavailable,
-            )
-
-            TimeOfDayCard(
-                pattern = state.timeOfDayPattern,
-                periodLabel = windowPeriodLabel(state.window, state.windowBounds),
-                timeOfDayUnavailable = state.timeOfDayUnavailable,
-            )
-        }
-        RarityBreakdownCard(
-            breakdown = state.rarityBreakdown,
-            achievements = state.rarestAchievements,
+        Text(
+            stringResource(R.string.analytics_lifetime),
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleLarge,
         )
-        if (state.hasData) {
-            MostPlayedGamesCard(
-                games = state.topGames,
-                periodLabel = windowPeriodLabel(state.window, state.windowBounds),
-                estimatedShares = state.estimatedShares,
-            )
-        }
+        LifetimeStreakCard(state.currentStreak, state.longestStreak)
+        RarityBreakdownCard(state.rarityBreakdown, state.rarestAchievements)
     }
 }
 
 @Composable
 private fun AnalyticsPeriodHeader(
     state: AnalyticsUiState,
-    snapshot: AnalyticsOverviewSnapshot,
+    scope: String,
     actions: AnalyticsActions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -218,7 +192,7 @@ private fun AnalyticsPeriodHeader(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    representedPeriodLabel(snapshot),
+                    scope,
                     modifier = Modifier.testTag("analytics-overview-dates"),
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -335,12 +309,13 @@ private fun representedPeriodLabel(snapshot: AnalyticsOverviewSnapshot): String 
     return if (snapshot.elapsedToDate) stringResource(R.string.analytics_elapsed_dates, dates) else dates
 }
 
-private fun windowPeriodLabel(window: AnalyticsWindow, bounds: AnalyticsWindowBounds): String {
-    return formatAnalyticsWindowPeriod(window, bounds)
-}
-
 @Composable
-private fun AnalyticsOverviewCard(snapshot: AnalyticsOverviewSnapshot, comparison: AnalyticsComparison?) {
+private fun AnalyticsOverviewCard(
+    snapshot: AnalyticsOverviewSnapshot,
+    scope: String,
+    comparison: AnalyticsComparison?,
+    estimatedShares: List<RecoveryWindowShare>,
+) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag("analytics-overview"),
         colors = androidx.compose.material3.CardDefaults.cardColors(
@@ -369,6 +344,17 @@ private fun AnalyticsOverviewCard(snapshot: AnalyticsOverviewSnapshot, compariso
                 modifier = Modifier.testTag("analytics-all-games-scope"),
                 style = MaterialTheme.typography.labelLarge,
             )
+
+            if (snapshot.estimatedMinutes > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(snapshot.estimatedMinutes)),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    RecoveryExplanationControl(estimatedShares, Modifier.testTag(TAG_ANALYTICS_ESTIMATE_HELP))
+                }
+            }
 
             val headline = snapshot.headline
             if (headline is AnalyticsHeadline.Compared) {
@@ -412,7 +398,6 @@ private fun AnalyticsOverviewCard(snapshot: AnalyticsOverviewSnapshot, compariso
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 val role = stringResource(R.string.analytics_featured_role)
                 val amount = stringResource(R.string.analytics_featured_minutes, UiFormat.localizedMinutes(game.minutes))
-                val scope = representedPeriodLabel(snapshot)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -436,6 +421,12 @@ private fun AnalyticsOverviewCard(snapshot: AnalyticsOverviewSnapshot, compariso
                         Text(role, style = MaterialTheme.typography.labelMedium)
                         Text(game.name, style = MaterialTheme.typography.titleSmall)
                         Text(amount, style = MaterialTheme.typography.bodySmall)
+                        if (game.estimatedMinutes > 0) {
+                            Text(
+                                stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(game.estimatedMinutes)),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                     }
                 }
             }
@@ -444,80 +435,16 @@ private fun AnalyticsOverviewCard(snapshot: AnalyticsOverviewSnapshot, compariso
 }
 
 @Composable
-private fun StreakSummaryCard(
-    currentStreak: Int,
-    longestStreak: Int,
-    questMetDaysCount: Int,
-    questOutcomesAvailableDayCount: Int,
-    questOutcomesUnavailableDayCount: Int,
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = TablerIcons.Flame,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.analytics_streak_summary), style = MaterialTheme.typography.titleSmall)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.analytics_lifetime_streaks),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
+private fun LifetimeStreakCard(current: Int, longest: Int) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.analytics_lifetime_streaks), style = MaterialTheme.typography.titleSmall)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SummaryStat(
-                    label = stringResource(R.string.analytics_current_streak),
-                    value = UiFormat.count(currentStreak),
-                    modifier = Modifier.weight(1f),
-                )
-                SummaryStat(
-                    label = stringResource(R.string.analytics_longest_streak),
-                    value = UiFormat.count(longestStreak),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-            Text(
-                text = stringResource(R.string.analytics_window_quest_outcomes),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Row(modifier = Modifier.fillMaxWidth()) {
-                SummaryStat(
-                    label = stringResource(R.string.analytics_quest_met),
-                    value = stringResource(
-                        R.string.analytics_quest_met_count,
-                        UiFormat.count(questMetDaysCount),
-                        UiFormat.count(questOutcomesAvailableDayCount),
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.analytics_streak_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (questOutcomesUnavailableDayCount > 0) {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.analytics_quest_outcomes_unavailable,
-                        questOutcomesUnavailableDayCount,
-                        UiFormat.count(questOutcomesUnavailableDayCount),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+                SummaryStat(stringResource(R.string.analytics_current_streak), UiFormat.count(current), Modifier.weight(1f))
+                SummaryStat(stringResource(R.string.analytics_longest_streak), UiFormat.count(longest), Modifier.weight(1f))
             }
         }
     }
@@ -527,20 +454,13 @@ private fun StreakSummaryCard(
 private fun SummaryStat(
     label: String,
     value: String,
-    valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
     modifier: Modifier = Modifier,
 ) {
-    // Weighted by callers on narrow phones so each cell keeps an equal share instead of
-    // sizing itself. Values never ellipsize: a three-column phone row is too narrow for
-    // durations such as "87 hrs 42 mins", so the value wraps to a second centered line
-    // rather than truncating an exact KPI to "87 hrs 42...". Labels may ellipsize after
-    // two lines since they repeat the card title context.
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = valueColor,
             maxLines = 2,
             softWrap = true,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -576,256 +496,6 @@ private fun PendingRecoveryRow(pendingMinutes: Int) {
     }
 }
 
-@Composable
-private fun MostPlayedGamesCard(
-    games: List<AnalyticsGame>,
-    periodLabel: String,
-    estimatedShares: List<RecoveryWindowShare> = emptyList(),
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.analytics_most_played), style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(8.dp))
-            if (games.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.analytics_no_tracked_playtime, periodLabel),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                games.forEach { game ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GameIcon(iconUrl = game.iconUrl, iconSize = 32.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = game.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            // Named on the row rather than only in the card's footnote: this is
-                            // where a reader compares one game's minutes against another's, and
-                            // the two figures do not mean quite the same thing.
-                            if (game.isFamilyShared) {
-                                Text(
-                                    text = stringResource(R.string.analytics_family_sharing),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = UiFormat.localizedMinutes(game.minutes),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-                if (games.any { it.estimatedMinutes > 0 }) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.analytics_includes_estimates),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        RecoveryExplanationControl(
-                            shares = estimatedShares,
-                            modifier = Modifier.testTag(TAG_ANALYTICS_ESTIMATE_HELP),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Session shape over the window — how many sessions were tracked, the average length, and the
- * longest single session. Complements the daily bar chart: same underlying sessions, but the
- * rhythm of a single sitting rather than a whole day.
- */
-@Composable
-private fun SessionInsightsCard(
-    sessionCount: Int,
-    averageMinutes: Int,
-    longestMinutes: Int,
-    statisticsUnavailable: Boolean = false,
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = TablerIcons.Bolt,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.analytics_session_insights), style = MaterialTheme.typography.titleSmall)
-            }
-            Spacer(Modifier.height(8.dp))
-            if (statisticsUnavailable) {
-                // Played minutes exist, but none of them came from timestamped sessions: a
-                // "0 sessions" row would suggest measurement, so the honest answer is that
-                // session timing is unavailable for this period.
-                Text(
-                    text = stringResource(R.string.analytics_session_timing_unavailable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    SummaryStat(
-                        label = stringResource(R.string.analytics_sessions),
-                        value = UiFormat.count(sessionCount),
-                    )
-                    SummaryStat(
-                        label = stringResource(R.string.analytics_average_session),
-                        value = UiFormat.localizedMinutes(averageMinutes),
-                    )
-                    SummaryStat(
-                        label = stringResource(R.string.analytics_longest_session),
-                        value = UiFormat.localizedMinutes(longestMinutes),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * When the player's tracked minutes tend to land, bucketed into four parts of the day. The peak
- * bucket is highlighted so "I'm a night owl" reads at a glance.
- */
-@Composable
-private fun TimeOfDayCard(
-    pattern: TimeOfDayPattern,
-    periodLabel: String,
-    timeOfDayUnavailable: Boolean = false,
-) {
-    val peak = pattern.peakBucket
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = TablerIcons.Clock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.analytics_session_start_attribution), style = MaterialTheme.typography.titleSmall)
-            }
-            Text(
-                text = stringResource(R.string.analytics_session_start_attribution_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-            if (timeOfDayUnavailable) {
-                Text(
-                    text = stringResource(R.string.analytics_time_of_day_unavailable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                val buckets = listOf(
-                    TimeOfDayBucket.MORNING to pattern.morningMinutes,
-                    TimeOfDayBucket.AFTERNOON to pattern.afternoonMinutes,
-                    TimeOfDayBucket.EVENING to pattern.eveningMinutes,
-                    TimeOfDayBucket.NIGHT to pattern.nightMinutes,
-                )
-                val maxMinutes = maxOf(1, buckets.maxOf { it.second })
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    buckets.forEach { (label, minutes) ->
-                        TimeOfDayBar(
-                            label = label,
-                            minutes = minutes,
-                            fraction = minutes.toFloat() / maxMinutes,
-                            highlighted = label == peak,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = peak?.let {
-                        stringResource(R.string.analytics_peak_time, timeOfDayLabel(it))
-                    } ?: stringResource(R.string.analytics_no_tracked_play_period, periodLabel),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimeOfDayBar(
-    label: TimeOfDayBucket,
-    minutes: Int,
-    fraction: Float,
-    highlighted: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val barColor = MaterialTheme.colorScheme.primary
-    val mutedColor = MaterialTheme.colorScheme.secondary
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = UiFormat.localizedMinutes(minutes),
-            style = MaterialTheme.typography.labelSmall,
-            color = if (highlighted) barColor else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(4.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.5f)
-                .height(64.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(fraction.coerceIn(0f, 1f))
-                    .background(if (highlighted) barColor else mutedColor.copy(alpha = 0.55f)),
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = timeOfDayLabel(label),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun timeOfDayLabel(bucket: TimeOfDayBucket): String = stringResource(
-    when (bucket) {
-        TimeOfDayBucket.MORNING -> R.string.analytics_morning
-        TimeOfDayBucket.AFTERNOON -> R.string.analytics_afternoon
-        TimeOfDayBucket.EVENING -> R.string.analytics_evening
-        TimeOfDayBucket.NIGHT -> R.string.analytics_night
-    },
-)
-
 /**
  * The player's achievement-rarity profile — how many unlocked achievements fall in each of Steam's
  * rarity tiers. A single stacked bar with segment widths proportional to each tier's count, plus a
@@ -847,59 +517,17 @@ private fun RarityBreakdownCard(
     var expanded by remember { mutableStateOf(false) }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(
                     imageVector = TablerIcons.Trophy,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
-                Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.analytics_achievement_rarity), style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.weight(1f))
-                // A glyph rather than a word, for the same reason the display-density control is
-                // one: what is left of this row after the title and a four-digit count is about
-                // fifty dp, and any label yields to it. "Show rarest" ellipsized to "Sh…", and
-                // shortening it to "Rarest" only bought "Ra…" — a truncated word says nothing,
-                // while a chevron at a fixed size cannot be truncated at all. The count is the
-                // child that must survive intact, so the control is the one that gives way, and
-                // giving way now costs it nothing.
-                if (achievements.isNotEmpty()) {
-                    IconButton(
-                        onClick = { expanded = !expanded },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (expanded) {
-                                TablerIcons.ChevronUp
-                            } else {
-                                TablerIcons.ChevronDown
-                            },
-                            contentDescription = if (expanded) {
-                                stringResource(R.string.analytics_hide_rarest)
-                            } else {
-                                stringResource(R.string.analytics_show_rarest)
-                            },
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                Text(
-                    // A lifetime total a player might screenshot: pinned to one line and left
-                    // unabbreviated, since rounding it to fix a layout bug would smuggle a
-                    // presentation change in as a fix.
-                    text = stringResource(
-                        R.string.analytics_unlocked_count,
-                        UiFormat.count(breakdown.total),
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                )
             }
             Text(
-                text = stringResource(R.string.analytics_all_time_profile),
+                stringResource(R.string.analytics_unlocked_count, UiFormat.count(breakdown.total)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -958,6 +586,11 @@ private fun RarityBreakdownCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+                if (achievements.isNotEmpty()) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(stringResource(if (expanded) R.string.analytics_hide_rarest else R.string.analytics_show_rarest))
                     }
                 }
                 if (expanded && achievements.isNotEmpty()) {

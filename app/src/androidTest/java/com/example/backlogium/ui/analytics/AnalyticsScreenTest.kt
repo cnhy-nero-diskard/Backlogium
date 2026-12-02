@@ -102,13 +102,18 @@ class AnalyticsScreenTest {
         val share = RecoveryWindowShare(
             kind = RecoveryExplanationKind.KNOWN_TARGETED_DATE,
             windowStart = TODAY.minusDays(1), windowEnd = TODAY, creditedDate = TODAY,
-            windowTotalMinutes = 70, shareMinutes = 70, zone = "UTC",
+            windowTotalMinutes = 30, shareMinutes = 30, zone = "UTC",
         )
         setContent(initial.copy(
-            topGames = initial.topGames.map { it.copy(estimatedMinutes = 70) },
+            dailyMinutes = initial.dailyMinutes.map { day -> if (day.date == TODAY) day.copy(estimatedMinutes = 30) else day },
+            topGames = initial.topGames.map { it.copy(estimatedMinutes = 30) },
             estimatedShares = listOf(share),
+            estimatedSharesByGame = mapOf(1L to listOf(share)),
         ))
         composeRule.onNodeWithTag(TAG_ANALYTICS_ESTIMATE_HELP).performScrollTo().performClick()
+        composeRule.onNodeWithText("from a targeted check", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Got it").performClick()
+        composeRule.onNodeWithTag("analytics-rank-estimate-1").performScrollTo().performClick()
         composeRule.onNodeWithText("from a targeted check", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Got it").performClick()
         composeRule.onNodeWithText("Estimated playtime").assertDoesNotExist()
@@ -135,7 +140,7 @@ class AnalyticsScreenTest {
         composeRule.onNodeWithText("Quest not met").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().performClick()
         composeRule.onNodeWithText("Quest outcome unavailable").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("1/2").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Quest met on 1 / 2 dates with a stored outcome").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("1 date has no stored quest outcome.").performScrollTo().assertIsDisplayed()
     }
 
@@ -202,10 +207,10 @@ class AnalyticsScreenTest {
         )
 
         composeRule.onNodeWithText("Lifetime streaks").performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodesWithText("Current")[1].performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodesWithText("Longest")[0].performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Quest outcomes in this window").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Quest met").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Current streak").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Longest streak").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Quest outcomes in this period").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Quest met on 1 / 3 dates with a stored outcome").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -214,7 +219,9 @@ class AnalyticsScreenTest {
         val days = listOf(0, 25, 0, 45, 0).mapIndexed { index, minutes ->
             AnalyticsDay(first.plusDays(index.toLong()), minutes)
         }
-        setContent(analyticsState().copy(dailyMinutes = days, timeOfDayPattern = TimeOfDayPattern(nightMinutes = 150)))
+        setContent(analyticsState().copy(dailyMinutes = days, timeOfDayPattern = TimeOfDayPattern(nightMinutes = 150),
+            clockMatrix = AnalyticsClockMatrix(listOf(AnalyticsClockCell(java.time.DayOfWeek.SUNDAY, TimeOfDayBucket.NIGHT, 150)), 1),
+        ))
 
         val chart = composeRule.onNodeWithTag(TAG_ANALYTICS_CHART)
         val selection = composeRule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY)
@@ -249,7 +256,7 @@ class AnalyticsScreenTest {
         composeRule.onNodeWithText("Sep 17, 2026 · 1 quiet date omitted").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Sep 21, 2026 · 1 quiet date omitted").assertExists()
         composeRule.onNodeWithText("Session-start attribution").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Recorded session minutes are grouped by local start hour", substring = true)
+        composeRule.onNodeWithText("Minutes grouped by local session start", substring = true)
             .performScrollTo().assertIsDisplayed()
     }
 
@@ -266,12 +273,14 @@ class AnalyticsScreenTest {
         setContent(
             analyticsState(window = window).copy(
                 windowBounds = window.resolve(),
+                headline = AnalyticsHeadline.NoData,
                 dailyMinutes = quietDays,
                 topGames = emptyList(),
             ),
         )
 
-        composeRule.onNodeWithTag(TAG_ANALYTICS_CHART).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(TAG_ANALYTICS_CHART).assertDoesNotExist()
+        composeRule.onNodeWithText("No tracked play in this window yet.").assertIsDisplayed()
         composeRule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().assertIsEnabled()
         composeRule.onNodeWithText("Open activity calendar").performScrollTo().performClick()
         composeRule.onNodeWithContentDescription("Previous month").performClick()
@@ -461,6 +470,7 @@ class AnalyticsScreenTest {
         questOutcomesAvailableDayCount = 3,
         questOutcomesUnavailableDayCount = 0,
         topGames = listOf(AnalyticsGame(1L, "Game X", "", 135)),
+        playMix = listOf(AnalyticsPlayShare(1L, 135, 100.0)),
         sessionInsights = SessionInsights(sessionCount = 3, averageMinutes = 45, longestMinutes = 90),
         timeOfDayPattern = TimeOfDayPattern(eveningMinutes = 135),
         gamesByDate = mapOf(

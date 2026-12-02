@@ -12,21 +12,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.data.repo.PlaySession
+import com.example.backlogium.data.repo.DatedAchievementEvidence
+import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.domain.DatedCreditedTotal
 import com.example.backlogium.domain.MomentumAvailability
 import com.example.backlogium.domain.MomentumKey
@@ -79,7 +84,7 @@ class AnalyticsRedesignDeviceTest {
                 }
             }
         }
-        for (kind in listOf("30-day", "90-day", "year-August", "quiet", "missing-metadata", "empty")) {
+        for (kind in listOf("30-day", "90-day", "year-August", "quiet", "missing-metadata", "empty", "timed-only", "allocations-only")) {
             rule.runOnIdle { scenario.value = kind }
             rule.onNodeWithTag("analytics-overview").assertIsDisplayed()
             rule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).assertIsDisplayed()
@@ -103,7 +108,11 @@ class AnalyticsRedesignDeviceTest {
                         hasContentDescription("Dec 1, 2026, 0 mins, Quest outcome unavailable", substring = true),
                     )
                 }
-                "missing-metadata" -> rule.onNodeWithText("Games played").performScrollTo().assertIsDisplayed()
+                "missing-metadata" -> {
+                    rule.onNodeWithText("Games played").performScrollTo().assertIsDisplayed()
+                    rule.onNodeWithTag("analytics-rank-3").assertTextContains("App 3").assertTextContains("24")
+                        .assertTextContains("16.8%")
+                }
             }
             capture(kind, dark, enlarged)
             if (kind == "quiet") {
@@ -122,7 +131,33 @@ class AnalyticsRedesignDeviceTest {
                 rule.onNodeWithText("No qualifying increases or newly recorded play.").assertIsDisplayed()
                 capture("momentum-empty", dark, enlarged)
             }
+            if (kind in setOf("30-day", "timed-only", "allocations-only")) {
+                captureInsights(kind, dark, enlarged)
+            }
         }
+    }
+
+    private fun captureInsights(kind: String, dark: Boolean, enlarged: Boolean) {
+        alignSection("Sessions and play patterns")
+        if (kind == "allocations-only") {
+            rule.onNodeWithText("Finalized-session statistics are unavailable for this period.").assertIsDisplayed()
+            rule.onNodeWithText("Time of day is unavailable for this period.", substring = true).assertIsDisplayed()
+        } else {
+            rule.onNodeWithText("1 finalized session").assertIsDisplayed()
+            rule.onNodeWithText("76 timed minutes across 2 start dates").performScrollTo().assertIsDisplayed()
+        }
+        alignSection("Sessions and play patterns")
+        capture("$kind-session-insights", dark, enlarged)
+        alignSection("Achievement activity in this period")
+        rule.onNodeWithText(if (kind == "allocations-only") "Confirmed dated unlocks: 0" else "Confirmed dated unlocks: 1")
+            .assertIsDisplayed()
+        capture("$kind-achievement-insights", dark, enlarged)
+    }
+
+    private fun alignSection(title: String) {
+        val node = rule.onNodeWithText(title).performScrollTo()
+        val offset = node.fetchSemanticsNode().boundsInRoot.top - 96f
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, offset) }
     }
 
     private fun emptyMomentum(): MomentumUiState {
@@ -140,12 +175,13 @@ class AnalyticsRedesignDeviceTest {
         }
         val window = AnalyticsWindow(if (kind == "empty") today.withMonth(7) else today, length)
         val bounds = requireNotNull(window.resolveActivityBounds(today, earliest))
-        val windowSessions = sessionsWithinStartBounds(sessions, bounds, ZoneOffset.UTC)
+        val windowSessions = if (kind == "allocations-only") emptyList()
+            else sessionsWithinStartBounds(sessions, bounds, ZoneOffset.UTC)
         val gamesByDate = windowSessions.associate { played ->
             val date = java.time.Instant.ofEpochMilli(played.startAt).atOffset(ZoneOffset.UTC).toLocalDate()
             date to listOf(game(played.appId, played.minutes, missing = kind == "missing-metadata"))
         }.toMutableMap()
-        if (allocated in bounds.start..bounds.endInclusive) {
+        if (kind != "timed-only" && allocated in bounds.start..bounds.endInclusive) {
             gamesByDate[allocated] = listOf(game(2, 67).copy(estimatedMinutes = 67))
         }
         val days = bounds.dates().map { date ->
@@ -170,6 +206,9 @@ class AnalyticsRedesignDeviceTest {
         val quests = deriveAnalyticsQuestOutcomeSummary(days)
         val estimate = listOf(RecoveryWindowShare(RecoveryExplanationKind.KNOWN_TARGETED_DATE,
             allocated, allocated, "UTC", 67, 67, allocated)).takeIf { allocated in gamesByDate }.orEmpty()
+        val unlocks = windowSessions.filter { it.appId == 1L }.map { session ->
+            DatedAchievementEvidence(session.appId, "fixture-${session.id}", "A new discovery", session.startAt, 0.2)
+        }
         return AnalyticsUiState(
             loading = false, window = window, windowBounds = window.resolve(), earliestTrackedDate = earliest,
             canStepEarlier = window.canStepEarlier(earliest), canStepLater = window.canStepLater(today),
@@ -184,6 +223,12 @@ class AnalyticsRedesignDeviceTest {
             questOutcomesUnavailableDayCount = quests.unavailableDays, activeQuestConsistency = deriveActiveQuestConsistency(days),
             focusShare = deriveFocusShare(totals, setOf(1)), variety = deriveVariety(totals, emptyMap()),
             estimatedShares = estimate, estimatedSharesByDate = mapOf(allocated to estimate),
+            estimatedSharesByGame = mapOf(2L to estimate),
+            achievementActivity = AnalyticsAchievementActivity(unlocks = unlocks, unsupportedUnlocks = 2),
+            genreMix = deriveGenreMix(totals, mapOf(1L to listOf(GameGenre("adventure", "Adventure")),
+                2L to listOf(GameGenre("action", "Action")))),
+            records = deriveRecords(totals, windowSessions, emptyMap(), unlocks),
+            insightsZone = ZoneOffset.UTC,
         )
     }
 

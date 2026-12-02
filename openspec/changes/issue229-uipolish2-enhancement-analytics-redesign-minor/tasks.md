@@ -14,9 +14,9 @@
 
 ## 3. Consolidate insights and qualify evidence
 
-- [ ] 3.1 Combine play mix and Most Played into a single ranking with aligned amounts, shares, and remaining share. Verify tied ranks, hidden games, estimates, absent metadata, and selected-period scope.
-- [ ] 3.2 Combine session statistics, duration distribution and weekday/time-of-day patterns. Make matrix headers and textual equivalents readable. Test allocations without sessions, a mixed timing period, open and finalized evidence, and an overnight session with the existing start-date attribution.
-- [ ] 3.3 Give achievements, records, and lifetime figures distinct scope and reachable details. Label quest denominators, Focus membership basis, estimated totals, and unavailable coverage at their values. Verify relevant disclosure actions and actual denominators, and capture populated, mixed, and unavailable insights in both themes.
+- [x] 3.1 Combine play mix and Most Played into a single ranking with aligned amounts, shares, and remaining share. Verify tied ranks, hidden games, estimates, absent metadata, and selected-period scope.
+- [x] 3.2 Combine session statistics, duration distribution and weekday/time-of-day patterns. Make matrix headers and textual equivalents readable. Test allocations without sessions, a mixed timing period, open and finalized evidence, and an overnight session with the existing start-date attribution.
+- [x] 3.3 Give achievements, records, and lifetime figures distinct scope and reachable details. Label quest denominators, Focus membership basis, estimated totals, and unavailable coverage at their values. Verify relevant disclosure actions and actual denominators, and capture populated, mixed, and unavailable insights in both themes.
 
 ## 4. Verify the integrated Analytics screen
 

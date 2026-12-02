@@ -298,7 +298,10 @@ data class AnalyticsUiState(
     /** The window's aggregate estimated-window facts, for aggregate `!` explanations. */
     val estimatedShares: List<RecoveryWindowShare> = emptyList(),
     /** Inspection state belongs to the account that supplied the snapshot. */
+
     val accountId: String? = null,
+    /** Explanation slices for each game's estimated playtime during this window. */
+    val estimatedSharesByGame: Map<Long, List<RecoveryWindowShare>> = emptyMap(),
 ) {
     /** True when there is at least one tracked minute in the selected window. */
     val hasData: Boolean
@@ -656,23 +659,20 @@ class AnalyticsViewModel @Inject constructor(
 
         val questOutcomes = deriveAnalyticsQuestOutcomeSummary(dailyMinutes)
 
-        val allocationMinutesByGame = inputs.allocations.groupBy { it.appId }
-            .mapValues { (_, allocations) -> allocations.sumOf { it.minutes } }
-        val creditedMinutesByGame = inputs.datedTotals.asSequence()
-            .flatMap { it.minutesByGame.asSequence() }
-            .groupBy({ it.key }, { it.value })
-            .mapValues { (_, values) ->
-                values.fold(0L) { sum, minutes -> Math.addExact(sum, minutes) }
-                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            }
-        val topGames = joinGameMinutes(creditedMinutesByGame, gamesById, allocationMinutesByGame)
-            .take(TOP_GAMES_LIMIT)
+        val allocationsByGame = inputs.allocations.groupBy { it.appId }
+        val playMix = derivePlayMix(inputs.datedTotals, TOP_GAMES_LIMIT)
+        val topGames = playMix.mapNotNull { share ->
+            val appId = share.appId ?: return@mapNotNull null
+            analyticsGame(
+                appId, share.minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                gamesById[appId], allocationsByGame[appId].orEmpty().sumOf { it.minutes },
+            )
+        }
         val totalMinutes = dailyMinutes.sumOf { it.minutes }
-        // Shared games are counted in the window's totals; this is the slice of them, so the
-        // contribution can be told apart rather than silently folded in.
-        val familySharedMinutes = creditedMinutesByGame
-            .filter { (appId, _) -> gamesById[appId]?.source == GameSource.FAMILY_SHARED }
-            .values.sum()
+        val familySharedIds = inputs.library.filter { it.source == GameSource.FAMILY_SHARED }.map { it.appId }.toSet()
+        val familySharedMinutes = inputs.datedTotals.sumOf { day ->
+            day.minutesByGame.filterKeys { it in familySharedIds }.values.sum()
+        }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val gamesByDate = (totalsByDate.keys + allocationsByDate.keys)
             .associateWith { date ->
                 val dayAllocations = allocationsByDate[date].orEmpty()
@@ -708,8 +708,8 @@ class AnalyticsViewModel @Inject constructor(
         val genreTags = inputs.library.associate { it.appId to it.genres }
         val genreMix = deriveGenreMix(inputs.datedTotals, genreTags)
         val achievementActivity = deriveAchievementActivity(inputs.evidence, dataBounds, inputs.comparison, inputs.zone)
-        val timingInsights = deriveAnalyticsTimingInsights(inputs.sessions, totalMinutes, inputs.zone)
         val representedSessions = sessionsWithinStartBounds(inputs.sessions, dataBounds, inputs.zone)
+        val timingInsights = deriveAnalyticsTimingInsights(representedSessions, totalMinutes, inputs.zone)
 
         val headline = deriveAnalyticsHeadline(
             totalMinutes = totalMinutes,
@@ -754,7 +754,7 @@ class AnalyticsViewModel @Inject constructor(
             gameNames = inputs.library.associate { it.appId to it.name },
             insightsZone = inputs.zone,
             comparison = inputs.comparison,
-            playMix = derivePlayMix(inputs.datedTotals),
+            playMix = playMix,
             variety = deriveVariety(inputs.datedTotals, inputs.history),
             focusShare = deriveFocusShare(inputs.datedTotals, inputs.library.filter { it.isGoal }.map { it.appId }.toSet()),
             activeQuestConsistency = deriveActiveQuestConsistency(dailyMinutes),
@@ -770,6 +770,7 @@ class AnalyticsViewModel @Inject constructor(
             estimatedSharesByDate = inputs.allocations.groupBy { it.date }
                 .mapValues { (_, list) -> recoveryShares(list) },
             estimatedShares = recoveryShares(inputs.allocations),
+            estimatedSharesByGame = allocationsByGame.mapValues { (_, allocations) -> recoveryShares(allocations) },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -793,16 +794,18 @@ internal fun joinGameMinutes(
 ): List<AnalyticsGame> = minutesByGame.entries
     .mapNotNull { (appId, minutes) ->
         if (minutes <= 0) return@mapNotNull null
-        val game = gamesById[appId]
-        AnalyticsGame(
-            appId = appId,
-            name = game?.name ?: "App $appId",
-            iconUrl = game?.iconUrl.orEmpty(),
-            minutes = minutes,
-            headerUrl = game?.headerUrl.orEmpty(),
-            heroCapsuleUrl = game?.heroCapsuleUrl.orEmpty(),
-            estimatedMinutes = estimatedMinutesByGame[appId] ?: 0,
-            isFamilyShared = game?.source == GameSource.FAMILY_SHARED,
-        )
+        analyticsGame(appId, minutes, gamesById[appId], estimatedMinutesByGame[appId] ?: 0)
     }
     .sortedWith(compareByDescending<AnalyticsGame> { it.minutes }.thenBy { it.appId })
+
+private fun analyticsGame(appId: Long, minutes: Int, game: LibraryGame?, estimatedMinutes: Int): AnalyticsGame =
+    AnalyticsGame(
+        appId = appId,
+        name = game?.name?.takeIf { it.isNotBlank() } ?: "App $appId",
+        iconUrl = game?.iconUrl.orEmpty(),
+        minutes = minutes,
+        headerUrl = game?.headerUrl.orEmpty(),
+        heroCapsuleUrl = game?.heroCapsuleUrl.orEmpty(),
+        estimatedMinutes = estimatedMinutes,
+        isFamilyShared = game?.source == GameSource.FAMILY_SHARED,
+    )

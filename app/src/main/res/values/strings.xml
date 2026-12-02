@@ -738,14 +738,13 @@
     <string name="analytics_daily_goal_met">Daily goal met</string>
     <string name="analytics_games_played">Games played</string>
     <string name="analytics_no_games_day">No games tracked on this day</string>
-    <string name="analytics_streak_summary">Streak summary</string>
-    <string name="analytics_current_streak">Current</string>
-    <string name="analytics_longest_streak">Longest</string>
-    <string name="analytics_quest_met">Quest met</string>
-    <string name="analytics_quest_met_count">%1$s/%2$s</string>
+    <string name="analytics_current_streak">Current streak</string>
+    <string name="analytics_longest_streak">Longest streak</string>
     <string name="analytics_lifetime_streaks">Lifetime streaks</string>
-    <string name="analytics_window_quest_outcomes">Quest outcomes in this window</string>
-    <string name="analytics_streak_note">Quest met counts only dates with a stored outcome.</string>
+    <string name="analytics_lifetime">Lifetime</string>
+    <string name="analytics_window_quest_count">Quest met on %1$s / %2$s dates with a stored outcome</string>
+    <string name="analytics_window_quest_unavailable">Quest outcomes unavailable for this period.</string>
+    <string name="analytics_window_quest_outcomes">Quest outcomes in this period</string>
     <string name="analytics_quest_outcome_not_met">Quest not met</string>
     <string name="analytics_quest_outcome_unavailable">Quest outcome unavailable</string>
     <plurals name="analytics_quest_outcomes_unavailable">
@@ -753,25 +752,32 @@
         <item quantity="other">%1$s dates have no stored quest outcome.</item>
     </plurals>
     <string name="analytics_most_played">Most played</string>
-    <string name="analytics_no_tracked_playtime">No tracked playtime in %1$s yet.</string>
+    <string name="analytics_share_basis">Share of visible dated play</string>
+    <string name="analytics_rank_game">Game</string>
+    <string name="analytics_rank_playtime">Minutes</string>
+    <string name="analytics_rank_share">Share</string>
+    <string name="analytics_unknown_game">App %1$s</string>
     <string name="analytics_family_sharing">Family Sharing</string>
-    <string name="analytics_session_insights">Session insights</string>
-    <string name="analytics_sessions">Sessions</string>
-    <string name="analytics_average_session">Average session</string>
-    <string name="analytics_longest_session">Longest</string>
+    <string name="analytics_session_insights">Sessions and play patterns</string>
+    <plurals name="analytics_finalized_session_count">
+        <item quantity="one">%1$s finalized session</item>
+        <item quantity="other">%1$s finalized sessions</item>
+    </plurals>
+    <string name="analytics_average_session_value">Average session: %1$s</string>
+    <string name="analytics_longest_session_value">Longest session: %1$s</string>
     <string name="analytics_session_start_attribution">Session-start attribution</string>
-    <string name="analytics_session_start_attribution_note">Recorded session minutes are grouped by local start hour. Minutes without a recorded session start, including recovered day totals, are absent.</string>
     <string name="analytics_peak_time">Peak time: %1$s</string>
-    <string name="analytics_no_tracked_play_period">No tracked play in %1$s.</string>
     <string name="analytics_morning">Morning</string>
+    <string name="analytics_morning_short">Morn.</string>
     <string name="analytics_afternoon">Afternoon</string>
+    <string name="analytics_afternoon_short">Aft.</string>
     <string name="analytics_evening">Evening</string>
+    <string name="analytics_evening_short">Eve.</string>
     <string name="analytics_night">Night</string>
     <string name="analytics_achievement_rarity">Achievement rarity</string>
     <string name="analytics_hide_rarest">Hide the rarest achievements</string>
     <string name="analytics_show_rarest">Show the rarest achievements</string>
     <string name="analytics_unlocked_count">%1$s unlocked</string>
-    <string name="analytics_all_time_profile">All-time profile; it does not follow the selected window.</string>
     <string name="analytics_no_unlocked_achievements">No unlocked achievements yet.</string>
     <string name="analytics_rarest_unlocked">Rarest unlocked achievements</string>
     <string name="analytics_rarity_detail">%1$s - %2$s</string>
@@ -785,11 +791,11 @@
         <item quantity="other">%s achievements</item>
     </plurals>
     <string name="analytics_session_timing_unavailable">Finalized-session statistics are unavailable for this period.</string>
-    <string name="analytics_time_of_day_unavailable">Time of day is unavailable for this period. Played minutes were recovered without exact session times.</string>
+    <string name="analytics_no_finalized_sessions">No finalized sessions in this period.</string>
+    <string name="analytics_time_of_day_unavailable">Time of day is unavailable for this period. It needs a recorded session start.</string>
     <string name="analytics_estimated_portion">%1$s estimated</string>
     <string name="analytics_estimated_day_total">%1$s played · %2$s estimated</string>
     <string name="analytics_pending_recovery">%1$s of recovered play are not assigned to a date yet. They stay credited and are placed when a valid clock window is available.</string>
-    <string name="analytics_includes_estimates">Includes estimated playtime</string>
     <string name="home_loading_title">Loading Home</string>
     <string name="home_updating">Updating your Home</string>
     <string name="home_level_up_earned">Level-up earned</string>
@@ -925,7 +931,7 @@
     <string name="activity_close">Close</string>
     <string name="history_grouping_caption">Grouped by game · most recorded minutes first. Sessions within each game follow approximate start. Spacing does not measure time.</string>
     <string name="analytics_featured_role">Most played in this period</string>
-    <string name="analytics_featured_minutes">This game: %1$s recorded</string>
+    <string name="analytics_featured_minutes">This game · %1$s tracked</string>
     <string name="analytics_all_games_scope">All eligible visible games in this period</string>
     <string name="analytics_represented_dates">%1$s – %2$s</string>
     <string name="analytics_elapsed_dates">%1$s (elapsed to date)</string>
@@ -969,14 +975,32 @@
     <string name="analytics_first_recorded">First recorded: %1$s</string>
     <string name="analytics_returned">Returned after 30 full dates without recorded play: %1$s</string>
     <string name="analytics_remaining_games">Remaining games</string>
-    <string name="analytics_play_share">%1$s: %2$s min · %3$s%% of visible dated play</string>
     <string name="analytics_focus_share">Focus with today’s tags: %1$s / %2$s visible dated minutes</string>
-    <string name="analytics_active_quest_consistency">Quest met on %1$d / %2$d active dates with known outcomes; %3$d active dates unavailable</string>
-    <string name="analytics_median_duration">Finalized sessions · median %1$s min</string>
-    <string name="analytics_session_under_30">Below 30 min: %1$d sessions</string>
-    <string name="analytics_session_30_59">30–59 min: %1$d sessions</string>
-    <string name="analytics_session_60_119">60–119 min: %1$d sessions</string>
-    <string name="analytics_session_120_plus">120 min or more: %1$d sessions</string>
+    <string name="analytics_focus_unavailable">Focus share unavailable for this period. It needs visible dated play.</string>
+    <string name="analytics_measurement_title">How play and quests are measured</string>
+    <string name="analytics_measurement_explanation">Dated play includes credited estimates. Focus share uses games tagged Focus today and all visible dated minutes as its denominator.\n\nHistorical quest figures use stored daily outcomes under the rules in effect when they were recorded. The overall quest denominator includes represented dates with an outcome. Active-date consistency uses dates with tracked play and a stored outcome.</string>
+    <string name="analytics_active_quest_consistency">Active dates: quest met on %1$d / %2$d with a stored outcome · %3$d unavailable</string>
+    <plurals name="analytics_active_quest_unavailable">
+        <item quantity="one">Quest outcome unavailable for %1$s active date</item>
+        <item quantity="other">Quest outcomes unavailable for %1$s active dates</item>
+    </plurals>
+    <string name="analytics_median_duration">Median session: %1$s min</string>
+    <plurals name="analytics_session_under_30">
+        <item quantity="one">Below 30 min: %1$s session</item>
+        <item quantity="other">Below 30 min: %1$s sessions</item>
+    </plurals>
+    <plurals name="analytics_session_30_59">
+        <item quantity="one">30–59 min: %1$s session</item>
+        <item quantity="other">30–59 min: %1$s sessions</item>
+    </plurals>
+    <plurals name="analytics_session_60_119">
+        <item quantity="one">60–119 min: %1$s session</item>
+        <item quantity="other">60–119 min: %1$s sessions</item>
+    </plurals>
+    <plurals name="analytics_session_120_plus">
+        <item quantity="one">120 min or more: %1$s session</item>
+        <item quantity="other">120 min or more: %1$s sessions</item>
+    </plurals>
     <string name="analytics_open_calendar">Open activity calendar</string>
     <string name="analytics_activity_calendar">Activity calendar</string>
     <string name="analytics_calendar_dot_legend">A dot marks each active day.</string>
@@ -997,9 +1021,12 @@
     <string name="analytics_genre_drift">%1$s: %2$s percentage point change</string>
     <string name="analytics_advanced_comparison_dates">Previous: %1$s – %2$s · Selected: %3$s – %4$s</string>
     <string name="analytics_clock_title">Weekday and time of day</string>
-    <string name="analytics_clock_basis">Minutes grouped by local session start (%1$s), including overnight play. Allocations without session timing are excluded.</string>
-    <string name="analytics_clock_hours">Columns: Morning 05–11 · Afternoon 12–16 · Evening 17–20 · Night 21–04</string>
-    <string name="analytics_clock_coverage">Start dates: %2$d · recorded minutes: %1$s</string>
+    <string name="analytics_clock_basis">Minutes grouped by local session start (%1$s), including overnight play. Timing uses open and finalized sessions with recorded starts. Estimates without a session start count toward dated play.</string>
+    <string name="analytics_clock_hours">Start-hour bands · Morning 05–11 · Afternoon 12–16 · Evening 17–20 · Night 21–04</string>
+    <plurals name="analytics_clock_coverage">
+        <item quantity="one">%1$s timed minutes across %2$s start date</item>
+        <item quantity="other">%1$s timed minutes across %2$s start dates</item>
+    </plurals>
     <string name="analytics_clock_empty">No recorded session starts in this period.</string>
     <string name="analytics_clock_cell">%1$s · %2$s: %3$s min</string>
     <string name="analytics_show_clock_values">Show all timing values</string>
@@ -1008,13 +1035,16 @@
     <string name="analytics_clock_dominant">Most recorded minutes: %1$s · %2$s</string>
     <string name="analytics_achievement_activity">Achievement activity in this period</string>
     <string name="analytics_dated_unlocks">Confirmed dated unlocks: %1$d</string>
+    <string name="analytics_unlock_rarity_unavailable">Dated unlocks missing retained rarity: %1$d</string>
+    <string name="analytics_show_achievements">Show achievement details</string>
+    <string name="analytics_hide_achievements">Hide achievement details</string>
     <string name="analytics_dated_completions">Full-set completion transitions observed: %1$d</string>
     <string name="analytics_completion_observed">%1$s · completion observed %2$s</string>
     <string name="analytics_unlock_comparison">Previous: %1$d dated unlocks · Selected: %2$d dated unlocks</string>
     <string name="analytics_unlock_comparison_missing">Unlock comparison unavailable: comparable periods each need at least 3 dated unlock dates.</string>
     <string name="analytics_window_rarity">%1$s dated unlocks: %2$d (retained rarity)</string>
-    <string name="analytics_unlock_coverage">Selected unlocks without rarity: %1$d. Across stored history: %2$d unlocks without supported dates or confirmation; %3$d complete games without a supported completion date.</string>
-    <string name="analytics_achievement_scope_note">Completion dates are observed transitions, never inferred from a complete first baseline. Undated evidence cannot be assigned to this period. Lifetime rarity below has its own scope.</string>
+    <string name="analytics_unlock_coverage">Across stored history: %1$d unlocks without a supported date or confirmation · %2$d complete games without a supported completion date.</string>
+    <string name="analytics_achievement_scope_note">Completion dates come from observed full-set transitions. Window counts use confirmed dates.</string>
     <string name="analytics_records_title">Records in this period</string>
     <string name="analytics_records_basis">Positive dated credit and finalized sessions. Runs stop at period edges; tied records show the earliest date.</string>
     <string name="analytics_show_records">Show records</string>
