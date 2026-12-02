@@ -75,6 +75,19 @@ On Windows, use `gradlew.bat`. See the
 [emulator guide](docs/test-emulator.md) for connected checks and the
 [visual regression guide](docs/visual-regression-screenshots.md) for screenshot tests.
 
+Debug builds normally use `com.example.backlogium.debug`. When testing an older
+branch on a device that already has a newer debug database, use a separate app ID
+to keep both installations and their data intact:
+
+```bash
+export ANDROID_SERIAL='<device-serial>'
+./gradlew :app:installDebug -PdebugInstance=wishlist -Pandroid.injected.device.serial="$ANDROID_SERIAL"
+adb -s "$ANDROID_SERIAL" shell am start -n com.example.backlogium.debug.wishlist/com.example.backlogium.MainActivity
+```
+
+Choose a fresh instance name for each incompatible build. An isolated install
+starts with its own empty app data. Release builds are unaffected.
+
 ## Project docs
 
 - [Project status and open work](docs/project-status.md)

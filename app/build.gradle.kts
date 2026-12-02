@@ -82,7 +82,13 @@ android {
             // Distinct installed identity so debug installs side by side with the signed
             // release app (separate data, permissions, notifications, and WorkManager
             // state). The code namespace stays `com.example.backlogium`.
-            applicationIdSuffix = ".debug"
+            val debugInstance = providers.gradleProperty("debugInstance").orNull
+            if (debugInstance != null) {
+                require(Regex("[a-z][a-z0-9_]*").matches(debugInstance)) {
+                    "debugInstance must start with a lowercase letter and contain only lowercase letters, digits, or underscores"
+                }
+            }
+            applicationIdSuffix = if (debugInstance == null) ".debug" else ".debug.$debugInstance"
             versionNameSuffix = "-debug"
             buildConfigField("String", "STEAM_API_KEY", "\"$steamApiKey\"")
             buildConfigField("String", "STEAM_ID", "\"$steamId\"")
