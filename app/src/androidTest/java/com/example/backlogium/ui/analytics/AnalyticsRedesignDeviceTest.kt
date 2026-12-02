@@ -1,0 +1,161 @@
+package com.example.backlogium.ui.analytics
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.backlogium.data.repo.PlaySession
+import com.example.backlogium.domain.DatedCreditedTotal
+import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
+import com.example.backlogium.ui.theme.BacklogiumTheme
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneOffset
+import org.junit.Rule
+import org.junit.Test
+
+class AnalyticsRedesignDeviceTest {
+    @get:Rule val rule = createAndroidComposeRule<ScreenshotTestActivity>()
+
+    private val today = LocalDate.of(2026, 12, 2)
+    private val earliest = LocalDate.of(2025, 8, 12)
+    private val august = LocalDate.of(2026, 8, 17)
+    private val october = LocalDate.of(2026, 10, 8)
+    private val november = LocalDate.of(2026, 11, 15)
+    private val allocated = today.minusDays(2)
+    private val quiet = today.minusDays(1)
+    private val sessions = listOf(
+        session(august, appId = 1, minutes = 135),
+        session(october, appId = 2, minutes = 80),
+        session(november, appId = 1, minutes = 52),
+        session(today, appId = 3, minutes = 24, open = true),
+    )
+
+    @Test fun light() = compareLayouts(dark = false, enlarged = false)
+    @Test fun dark() = compareLayouts(dark = true, enlarged = false)
+    @Test fun light360dp130Percent() = compareLayouts(dark = false, enlarged = true)
+    @Test fun dark360dp130Percent() = compareLayouts(dark = true, enlarged = true)
+
+    private fun compareLayouts(dark: Boolean, enlarged: Boolean) {
+        val scenario = mutableStateOf("30-day")
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, if (enlarged) 1.3f else 1f)) {
+                BacklogiumTheme(darkTheme = dark) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Surface(if (enlarged) Modifier.width(360.dp) else Modifier.fillMaxWidth()) {
+                            key(scenario.value) { AnalyticsContent(fixture(scenario.value)) }
+                        }
+                    }
+                }
+            }
+        }
+        for (kind in listOf("30-day", "90-day", "year-August", "quiet", "missing-metadata", "empty")) {
+            rule.runOnIdle { scenario.value = kind }
+            rule.onNodeWithText("Play snapshot").assertIsDisplayed()
+            when (kind) {
+                "year-August" -> {
+                    rule.onNodeWithTag("$TAG_ANALYTICS_TREND_BUCKET-7").performScrollTo().performClick()
+                    rule.onNodeWithTag(TAG_ANALYTICS_CHART).performScrollTo().assertIsDisplayed()
+                }
+                "quiet" -> {
+                    rule.onNodeWithContentDescription("Tuesday, December 1, 2026: 0 mins")
+                        .performScrollTo().performClick()
+                    rule.onNodeWithText("No games tracked on this day").performScrollTo().assertIsDisplayed()
+                }
+                "missing-metadata" -> rule.onNodeWithText("Games played").performScrollTo().assertIsDisplayed()
+            }
+            capture(kind, dark, enlarged)
+        }
+    }
+
+    private fun fixture(kind: String): AnalyticsUiState {
+        val length = when (kind) {
+            "90-day" -> AnalyticsWindowLength.NINETY_DAYS
+            "year-August" -> AnalyticsWindowLength.ONE_YEAR
+            "empty" -> AnalyticsWindowLength.ONE_MONTH
+            else -> AnalyticsWindowLength.THIRTY_DAYS
+        }
+        val window = AnalyticsWindow(if (kind == "empty") today.withMonth(7) else today, length)
+        val bounds = requireNotNull(window.resolveActivityBounds(today, earliest))
+        val windowSessions = sessionsWithinStartBounds(sessions, bounds, ZoneOffset.UTC)
+        val gamesByDate = windowSessions.associate { played ->
+            val date = java.time.Instant.ofEpochMilli(played.startAt).atOffset(ZoneOffset.UTC).toLocalDate()
+            date to listOf(game(played.appId, played.minutes, missing = kind == "missing-metadata"))
+        }.toMutableMap()
+        if (allocated in bounds.start..bounds.endInclusive) {
+            gamesByDate[allocated] = listOf(game(2, 67).copy(estimatedMinutes = 67))
+        }
+        val days = bounds.dates().map { date ->
+            val played = gamesByDate[date].orEmpty()
+            AnalyticsDay(date, played.sumOf { it.minutes }, played.sumOf { it.estimatedMinutes },
+                questMet = when (date) { august, november -> true; today -> false; else -> null })
+        }
+        val totals = gamesByDate.map { (date, games) ->
+            DatedCreditedTotal(date, games.sumOf { it.minutes.toLong() }, games.associate { it.appId to it.minutes.toLong() })
+        }
+        val mix = derivePlayMix(totals)
+        val topGames = mix.map { share ->
+            val id = requireNotNull(share.appId)
+            game(id, share.minutes.toInt(), missing = kind == "missing-metadata").copy(
+                estimatedMinutes = gamesByDate.values.flatten().filter { it.appId == id }.sumOf { it.estimatedMinutes },
+            )
+        }
+        val total = days.sumOf { it.minutes }
+        val timing = deriveAnalyticsTimingInsights(windowSessions, total, ZoneOffset.UTC)
+        val comparison = deriveAnalyticsComparison(window, today, earliest, totals,
+            listOf(DatedCreditedTotal(window.stepEarlier().resolve().start, 80, mapOf(1L to 80L))))
+        val quests = deriveAnalyticsQuestOutcomeSummary(days)
+        return AnalyticsUiState(
+            loading = false, window = window, windowBounds = window.resolve(), earliestTrackedDate = earliest,
+            canStepEarlier = window.canStepEarlier(earliest), canStepLater = window.canStepLater(today),
+            isCurrentWindow = window.isCurrentWindow(today), dailyMinutes = days, gamesByDate = gamesByDate,
+            topGames = topGames, playMix = mix, comparison = comparison,
+            headline = deriveAnalyticsHeadline(total, days.count { it.minutes > 0 }, days.size, topGames.firstOrNull(),
+                comparison?.previous?.minutes?.toInt()),
+            sessionInsights = timing.sessionInsights, timeOfDayPattern = timing.timeOfDayPattern,
+            finalizedSessionStatsUnavailable = timing.finalizedStatisticsUnavailable,
+            timeOfDayUnavailable = timing.timeOfDayUnavailable, clockMatrix = deriveClockMatrix(windowSessions, ZoneOffset.UTC),
+            questMetDaysCount = quests.metDays, questOutcomesAvailableDayCount = quests.availableDays,
+            questOutcomesUnavailableDayCount = quests.unavailableDays, activeQuestConsistency = deriveActiveQuestConsistency(days),
+            focusShare = deriveFocusShare(totals, setOf(1)), variety = deriveVariety(totals, emptyMap()),
+        )
+    }
+
+    private fun session(date: LocalDate, appId: Long, minutes: Int, open: Boolean = false) =
+        PlaySession(date.toEpochDay(), appId, date.atTime(23, 30).toInstant(ZoneOffset.UTC).toEpochMilli(), minutes, open)
+
+    private fun game(appId: Long, minutes: Int, missing: Boolean = false): AnalyticsGame {
+        val name = when (appId) { 1L -> "Outer Wilds"; 2L -> "Hades II"; else -> if (missing) "App $appId" else "Celeste" }
+        return AnalyticsGame(appId, name, "", minutes)
+    }
+
+    private fun capture(kind: String, dark: Boolean, enlarged: Boolean) {
+        val stage = InstrumentationRegistry.getArguments().getString("analyticsCaptureStage") ?: return
+        rule.waitForIdle()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.waitForIdleSync()
+        val theme = if (dark) "dark" else "light"
+        val size = if (enlarged) "360dp-130" else "standard"
+        File(instrumentation.targetContext.getExternalFilesDir(null), "analytics-$stage-$kind-$theme-$size.png")
+            .outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}
