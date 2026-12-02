@@ -3,7 +3,7 @@
 ## 1. Inventory and preserve current behavior
 
 - [x] 1.1 Extend the existing inventory to enumerate every current control, status, permission, dialog, launcher, action target, and guarded branch. Record each old and proposed canonical route for debug and release, configured and unconfigured, and conditional features. Verify that each visible operation has one owner, including newer notification, storefront, matching, and desktop controls.
-- [ ] 1.2 Record and test the current deep entry and return contracts for onboarding, setup, manual sync, diagnostics, hidden games, Match Center, updates, and rule drafts. Capture the current Settings overview and major pages in light and dark, including narrow and standard layouts.
+- [x] 1.2 Record and test the current deep entry and return contracts for onboarding, setup, manual sync, diagnostics, hidden games, Match Center, updates, and rule drafts. Capture the current Settings overview and major pages in light and dark, including narrow and standard layouts.
 
 ## 2. Build the Settings graph and reusable layout
 

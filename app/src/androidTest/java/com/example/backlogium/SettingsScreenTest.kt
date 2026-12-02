@@ -39,6 +39,35 @@ class SettingsScreenTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun registeredActionsReachTheirExistingCallbacks() {
+        val group = androidx.compose.runtime.mutableStateOf(SettingsGroup.ACCOUNT_SYNC)
+        val visits = mutableListOf<String>()
+        composeRule.setContent {
+            SettingsDetailScreen(
+                group = group.value,
+                state = state(advancedExpanded = false).copy(configured = true),
+                actions = noopActions(),
+                onEditCredentials = { visits += "onboarding" },
+                onOpenSetup = { visits += "setup" },
+                onOpenHiddenGames = { visits += "hidden_games" },
+                onOpenReview = { visits += "match_center" },
+                onOpenDiagnostics = { visits += "diagnostics" },
+            )
+        }
+        for ((page, label) in listOf(
+            SettingsGroup.ACCOUNT_SYNC to "Edit",
+            SettingsGroup.ACCOUNT_SYNC to "Run setup",
+            SettingsGroup.GAMEPLAY to "Nothing is hidden",
+            SettingsGroup.GAMEPLAY to "Match Center",
+            SettingsGroup.ADVANCED to "Sync diagnostics",
+        )) {
+            composeRule.runOnIdle { group.value = page }
+            composeRule.onNodeWithText(label).performScrollTo().performClick()
+        }
+        assertEquals(listOf("onboarding", "setup", "hidden_games", "match_center", "diagnostics"), visits)
+    }
+
+    @Test
     fun allFourDetailDestinations_keepTheirTitleAndBackAffordance() {
         val titles = mapOf(
             SettingsGroup.ACCOUNT_SYNC to "Account & sync",
