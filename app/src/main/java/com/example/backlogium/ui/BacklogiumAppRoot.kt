@@ -60,6 +60,7 @@ import com.example.backlogium.ui.settings.SettingsGraphScreen
 import com.example.backlogium.ui.settings.SettingsGroup
 import com.example.backlogium.ui.settings.SettingsLoadingContent
 import com.example.backlogium.ui.settings.SettingsOverviewScreen
+import com.example.backlogium.ui.settings.SettingsControl
 import com.example.backlogium.ui.settings.SettingsSearchScreen
 import com.example.backlogium.ui.settings.SettingsUiState
 import com.example.backlogium.ui.settings.SettingsSection
@@ -293,8 +294,8 @@ internal fun BacklogiumAppRoot(
                         )
                     }
                     composable(SettingsRoutes.SEARCH) {
-                        SettingsSearchScreen(settings?.state ?: SettingsUiState(), onBack = { navController.popBackStack() }) { group, section ->
-                            navController.navigate(group.target(section))
+                        SettingsSearchScreen(settings?.state ?: SettingsUiState(), onBack = { navController.popBackStack() }) { route ->
+                            navController.navigate(route)
                         }
                     }
                     for (group in SettingsGroup.entries) {
@@ -308,14 +309,17 @@ internal fun BacklogiumAppRoot(
                                 navArgument("setting") { type = NavType.StringType; nullable = true; defaultValue = null },
                             )) { entry ->
                                 if (settings == null) {
-                                    SettingsLoadingContent()
+                                    SettingsLoadingContent(group) { navController.popBackStack() }
                                 } else {
-                                    val section = SettingsSection.entries.find { it.name == entry.arguments?.getString("setting") }
+                                    val target = entry.arguments?.getString("setting")
+                                    val control = SettingsControl.entries.find { it.name == target && it.section.group == group }
+                                    val section = control?.section ?: SettingsSection.entries.find { it.name == target && it.group == group }
                                     SettingsDetailScreen(
                                         group = group,
                                         state = settings.state,
                                         actions = settings.actions,
                                         selected = section,
+                                        selectedControl = control,
                                         onOpen = { page, item -> navController.navigate(page.target(item)) },
                                         desktopContent = { DesktopAgentSettings() },
                                         onBack = { navController.popBackStack() },

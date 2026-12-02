@@ -55,10 +55,37 @@ class SettingsShellNavigationTest {
         compose.onNodeWithTag("settings-group-about").assertIsDisplayed()
     }
 
+    @Test fun searchHighlightsTheControlAndRestoresTheScrolledResults() {
+        openSettings()
+        compose.onNodeWithContentDescription("Search settings").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("retention")
+        compose.onNodeWithText("Snapshots to keep").performClick()
+        compose.onNode(hasStateDescription("Search match")).assertIsDisplayed().assertTextContains("Snapshots to keep")
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("a")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Paired desktop"))
+        val resultScroll = compose.onNode(hasScrollToIndexAction()).fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+        org.junit.Assert.assertTrue(resultScroll > 0f)
+        compose.onNodeWithText("Paired desktop").performClick()
+        compose.activityRule.scenario.recreate()
+        deviceBack()
+        compose.onNode(hasSetTextAction()).assertTextContains("a")
+        val restored = compose.onNode(hasScrollToIndexAction()).fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+        org.junit.Assert.assertEquals(resultScroll, restored, 0.01f)
+    }
+
     @Test fun unsavedRulesHistoryReadinessAndNotificationControlsRemainReachable() {
         openSettings()
         compose.onNodeWithTag("settings-group-gameplay").performScrollTo().performClick()
         compose.onNodeWithText("Daily quest goal (minutes)").performScrollTo().performTextReplacement("123")
+        compose.onNodeWithText("Save rules").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Apply new rules?").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Apply new rules?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithTag("settings-back").performClick()
         compose.onNodeWithText("Unsaved rule changes").assertIsDisplayed()
         compose.onNode(isDialog()).assertExists()

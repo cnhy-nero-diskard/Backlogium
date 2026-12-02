@@ -55,7 +55,7 @@ internal fun DataBackupCard(state: SettingsUiState, actions: SettingsActions) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().settingsControl(SettingsControl.AUTO_SNAPSHOT),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -86,7 +86,7 @@ internal fun DataBackupCard(state: SettingsUiState, actions: SettingsActions) {
                 label = { Text(stringResource(R.string.settings_backup_keep)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().settingsControl(SettingsControl.RETENTION),
             )
             OutlinedTextField(
                 value = state.snapshotIntervalHours.toString(),
@@ -97,12 +97,12 @@ internal fun DataBackupCard(state: SettingsUiState, actions: SettingsActions) {
                 label = { Text(stringResource(R.string.settings_backup_interval)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().settingsControl(SettingsControl.INTERVAL),
             )
 
             if (state.snapshots.isNotEmpty()) {
                 HorizontalDivider()
-                Text(stringResource(R.string.settings_backup_snapshots), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.settings_backup_snapshots), Modifier.settingsControl(SettingsControl.SNAPSHOTS), style = MaterialTheme.typography.bodyMedium)
                 state.snapshots.forEach { snapshot ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -138,6 +138,7 @@ internal fun DataBackupCard(state: SettingsUiState, actions: SettingsActions) {
             ) {
                 OutlinedButton(
                     onClick = actions.onExportBackup,
+                    modifier = Modifier.settingsControl(SettingsControl.EXPORT_BACKUP),
                     enabled = !state.backupBusy,
                 ) {
                     Icon(
@@ -150,6 +151,7 @@ internal fun DataBackupCard(state: SettingsUiState, actions: SettingsActions) {
                 }
                 OutlinedButton(
                     onClick = actions.onImportBackup,
+                    modifier = Modifier.settingsControl(SettingsControl.IMPORT_BACKUP),
                     enabled = !state.backupBusy,
                 ) {
                     Icon(

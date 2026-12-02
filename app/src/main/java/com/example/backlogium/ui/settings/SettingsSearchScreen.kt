@@ -1,6 +1,16 @@
 package com.example.backlogium.ui.settings
 
 import android.content.res.Resources
+import androidx.annotation.StringRes
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.border
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,7 +26,61 @@ import androidx.compose.ui.unit.dp
 import com.example.backlogium.BuildConfig
 import com.example.backlogium.R
 
-internal data class SettingsSearchResult(val group: SettingsGroup, val section: SettingsSection?, val label: String)
+internal enum class SettingsControl(val section: SettingsSection, @StringRes val label: Int, @StringRes val synonyms: Int? = null) {
+    SYNC_NOW(SettingsSection.SYNC, R.string.settings_sync_now),
+    RECONCILE(SettingsSection.SYNC, R.string.settings_full_achievement_refresh, R.string.settings_find_reconcile),
+    UNLOCK_ALERTS(SettingsSection.ACHIEVEMENT_WATCH, R.string.settings_unlock_alerts),
+    CLOUD_READ(SettingsSection.CLOUD_PRESENCE, R.string.settings_cloud_read_now),
+    CLOUD_SCHEDULE(SettingsSection.CLOUD_PRESENCE, R.string.settings_cloud_routine_title, R.string.settings_find_schedule),
+    UNDO_REFILING(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_undo_refiling),
+    DATASET(SettingsSection.COMPLETION_TIMES, R.string.settings_completion_check),
+    CONTRIBUTE(SettingsSection.COMPLETION_TIMES, R.string.settings_completion_export),
+    AUTO_SNAPSHOT(SettingsSection.DATA_BACKUP, R.string.settings_backup_automatic_title),
+    RETENTION(SettingsSection.DATA_BACKUP, R.string.settings_backup_keep, R.string.settings_find_retention),
+    INTERVAL(SettingsSection.DATA_BACKUP, R.string.settings_backup_interval),
+    SNAPSHOTS(SettingsSection.DATA_BACKUP, R.string.settings_backup_snapshots, R.string.settings_find_restore),
+    EXPORT_BACKUP(SettingsSection.DATA_BACKUP, R.string.settings_export_backup),
+    IMPORT_BACKUP(SettingsSection.DATA_BACKUP, R.string.settings_import_backup),
+    CHECK_UPDATE(SettingsSection.UPDATES, R.string.settings_update_check),
+    REVIEW_UPDATE(SettingsSection.UPDATES, R.string.settings_update_review, R.string.settings_find_release_notes);
+
+    fun available(state: SettingsUiState): Boolean = when (this) {
+        CLOUD_READ, CLOUD_SCHEDULE -> state.cloudEndpoint.isNotBlank()
+        UNDO_REFILING -> state.cloudPresenceRefilingApplied
+        SNAPSHOTS -> state.snapshots.isNotEmpty()
+        REVIEW_UPDATE -> state.appUpdateState.available != null
+        else -> true
+    }
+}
+
+internal val LocalSettingsControl = compositionLocalOf<SettingsControl?> { null }
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.settingsControl(control: SettingsControl): Modifier {
+    if (control != LocalSettingsControl.current) return this
+    val requester = remember { BringIntoViewRequester() }
+    val match = stringResource(R.string.settings_search_match)
+    var located by rememberSaveable(control) { mutableStateOf(false) }
+    LaunchedEffect(control) {
+        if (!located) {
+            withFrameNanos { }
+            requester.bringIntoView()
+            located = true
+        }
+    }
+    return bringIntoViewRequester(requester).border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small)
+        .semantics { stateDescription = match }
+}
+
+internal data class SettingsSearchResult(
+    val group: SettingsGroup,
+    val section: SettingsSection?,
+    val label: String,
+    val control: SettingsControl? = null,
+) {
+    val route: String get() = if (control == null) group.target(section) else "${group.route}?setting=${control.name}"
+}
 
 /** Index only localized metadata. Runtime state selects eligible entries before text matching. */
 internal fun searchSettings(
@@ -39,7 +103,13 @@ internal fun searchSettings(
             }
             for (section in sections) {
                 val label = resources.getString(section.titleRes)
-                if (matches("$label ${resources.getString(section.keywordsRes)}")) {
+                val controls = SettingsControl.entries.filter { control ->
+                    control.section == section && control.available(state) &&
+                        matches("${resources.getString(control.label)} ${control.synonyms?.let { resources.getString(it) }.orEmpty()}")
+                }
+                if (controls.isNotEmpty()) {
+                    for (control in controls) add(SettingsSearchResult(group, section, resources.getString(control.label), control))
+                } else if (matches("$label ${resources.getString(section.keywordsRes)}")) {
                     add(SettingsSearchResult(group, section, label))
                 }
             }
@@ -51,8 +121,9 @@ internal fun searchSettings(
 internal fun SettingsSearchScreen(
     state: SettingsUiState,
     onBack: () -> Unit,
-    onOpen: (SettingsGroup, SettingsSection?) -> Unit,
+    onOpen: (String) -> Unit,
 ) {
+    val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
     val resources = LocalContext.current.resources
     val results = remember(query, state, LocalConfiguration.current) {
@@ -60,7 +131,10 @@ internal fun SettingsSearchScreen(
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         SettingsHeader(stringResource(R.string.settings_search), onBack)
-        OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(stringResource(R.string.settings_search)) },
+        OutlinedTextField(query, { query = it }, singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            label = { Text(stringResource(R.string.settings_search)) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
         if (query.isNotBlank() && results.isEmpty()) {
             Text(stringResource(if (state.loading) R.string.settings_summary_loading else R.string.settings_no_results),
@@ -68,8 +142,8 @@ internal fun SettingsSearchScreen(
         }
         key(query) {
             LazyColumn(state = rememberLazyListState()) {
-                items(results, key = { it.section?.name ?: it.group.route }) { result ->
-                    SettingsPreferenceRow(result.label, result.group.icon, { onOpen(result.group, result.section) },
+                items(results, key = { it.route }) { result ->
+                    SettingsPreferenceRow(result.label, result.group.icon, { onOpen(result.route) },
                         stringResource(result.group.titleRes).takeUnless { it == result.label })
                 }
             }

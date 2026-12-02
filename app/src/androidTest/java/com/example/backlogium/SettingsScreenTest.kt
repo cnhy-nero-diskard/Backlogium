@@ -113,6 +113,30 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun storefrontMatchKeepsTheSavedCountryUntilExplicitlyEditedAndHandlesAccountRemoval() {
+        val state = mutableStateOf(state(false).copy(configured = true, wishlistStoreCountry = "PH"))
+        var changes = 0
+        composeRule.setContent {
+            SettingsDetailScreen(SettingsGroup.LIBRARY, state.value, noopActions().copy(
+                onWishlistStoreCountryChanged = { country ->
+                    changes++
+                    state.value = state.value.copy(wishlistStoreCountry = country)
+                },
+            ), selected = SettingsSection.STOREFRONT)
+        }
+        composeRule.onNodeWithText("PH").performScrollTo().assertIsDisplayed()
+        assertEquals(0, changes)
+        composeRule.onNodeWithText("PH").performClick()
+        composeRule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextClearance()
+        composeRule.onNode(hasClickAction() and hasText("Save") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(1, changes)
+        composeRule.onNodeWithText("Auto").performScrollTo().assertIsDisplayed()
+        composeRule.runOnIdle { state.value = state.value.copy(configured = false) }
+        composeRule.onNodeWithText("This setting is currently unavailable.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Auto").assertDoesNotExist()
+    }
+
+    @Test
     fun registeredActionsReachTheirExistingCallbacks() {
         val group = androidx.compose.runtime.mutableStateOf(SettingsGroup.STEAM_ACCOUNT)
         val visits = mutableListOf<String>()

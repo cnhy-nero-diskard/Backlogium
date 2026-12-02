@@ -24,7 +24,7 @@
 ## 4. Add and validate local Settings search
 
 - [x] 4.1 Index local resource-backed labels and synonyms using canonical route and availability metadata. Verify matches across locales, no-results, prerequisites, build gates, and an index free of private account or credential data.
-- [ ] 4.2 Open the destination and identify its setting without triggering the action. Verify Back returns to the query and result scroll position, including a nested page, recreation, and changed availability.
+- [x] 4.2 Open the destination and identify its setting without triggering the action. Verify Back returns to the query and result scroll position, including a nested page, recreation, and changed availability.
 
 ## 5. Verify Settings through the app shell
 

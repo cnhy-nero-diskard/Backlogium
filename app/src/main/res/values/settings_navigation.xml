@@ -47,14 +47,14 @@
     <string name="settings_terms_cloud_presence">verify replace remove endpoint reader credential schedule routine policy read now presence</string>
     <string name="settings_terms_completion_times">HowLongToBeat HLTB dataset check coverage export contribution disclosure</string>
     <string name="settings_terms_offline_steam_assets">download artwork images covers icons offline assets cancel storage</string>
-    <string name="settings_terms_updates">release notes preview version check update</string>
+    <string name="settings_terms_updates">software update</string>
     <string name="settings_terms_live_monitor">background monitoring track playtime sessions</string>
     <string name="settings_terms_family_sharing">import shared game app ID store URL family sharing</string>
     <string name="settings_terms_removed_shared_games">restore removed shared games track again</string>
     <string name="settings_terms_daily_quest">daily quest goal counting mode streak grace days rules</string>
     <string name="settings_terms_hidden_games">hide unhide non-game visibility</string>
     <string name="settings_terms_history">import Steam history playtime reset resume transfer</string>
-    <string name="settings_terms_data_backup">backup export import restore delete snapshot retention interval automatic</string>
+    <string name="settings_terms_data_backup">backup snapshot management</string>
     <string name="settings_terms_diagnostics">sync log failures diagnostics</string>
     <string name="settings_terms_advanced_rules">XP experience levels recompute rules constants draft preview save discard</string>
     <string name="settings_terms_storefront">wishlist store country region currency sale prices automatic Auto override</string>
@@ -62,7 +62,14 @@
     <string name="settings_terms_progress_alerts">progress notifications owned shared quota streak completion recap vibration channel Android permission</string>
     <string name="settings_terms_desktop">desktop companion pair discovery manual address fingerprint PIN refresh unpair computer</string>
     <string name="settings_terms_match_center">matching lookup review completion times game match center</string>
-    <string name="settings_terms_cloud_history">bounded historical range dates cutoff transfer preview refile re-filing undo batch continue receipt</string>
+    <string name="settings_terms_cloud_history">bounded historical range dates cutoff transfer preview refile re-filing batch continue receipt</string>
     <string name="settings_installed_version">Installed version</string>
     <string name="settings_terms_version">About build installed version</string>
+    <string name="settings_search_match">Search match</string>
+    <string name="settings_match_unavailable">This setting is currently unavailable.</string>
+    <string name="settings_find_reconcile">reconcile reconciliation</string>
+    <string name="settings_find_schedule">reader schedule routine policy</string>
+    <string name="settings_find_retention">snapshot retention count</string>
+    <string name="settings_find_restore">restore delete saved snapshots</string>
+    <string name="settings_find_release_notes">release notes update preview</string>
 </resources>

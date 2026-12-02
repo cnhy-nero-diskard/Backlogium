@@ -290,6 +290,7 @@ internal fun SettingsDetailScreen(
     onOpenHiddenGames: () -> Unit = {},
     onOpenReview: () -> Unit = {},
     selected: SettingsSection? = null,
+    selectedControl: SettingsControl? = null,
     upgradeable: Boolean = !BuildConfig.DEBUG,
     installedVersion: String = BuildConfig.VERSION_NAME,
     onOpen: (SettingsGroup, SettingsSection?) -> Unit = { _, _ -> },
@@ -336,122 +337,127 @@ internal fun SettingsDetailScreen(
                 Text(stringResource(R.string.settings_summary_account_sync_failed), color = MaterialTheme.colorScheme.error)
             }
             val sections = SettingsSection.entries.filter { it.group == group && it.available(state, upgradeable) }
-            for (section in sections) {
-                if (section == selected) {
-                    SettingsMatchHeading(section)
-                }
-                when (section) {
-                    SettingsSection.ACCOUNT -> {
-                        SteamAccountCard(
-                            configured = state.configured,
-                            steamId = state.steamId,
-                            apiKeyMasked = state.apiKeyMasked,
-                            onEdit = onEditCredentials,
-                        )
+            if ((selected != null && selected !in sections) || selectedControl?.available(state) == false) {
+                Text(stringResource(R.string.settings_match_unavailable))
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalSettingsControl provides selectedControl) {
+                for (section in sections) {
+                    if (section == selected && selectedControl == null) {
+                        SettingsMatchHeading(section)
                     }
-                    SettingsSection.SETUP -> RunSetupCard(state.configured, onOpenSetup)
-                    SettingsSection.STOREFRONT -> WishlistStoreCountryCard(state.wishlistStoreCountry, actions.onWishlistStoreCountryChanged)
-                    SettingsSection.SYNC -> {
-                        SyncCard(
-                            lastSyncAt = state.lastSyncAt,
-                            syncing = state.isSyncing,
-                            reconciling = state.isReconciling,
-                            steamOperation = state.steamOperation,
-                            achievementOperation = state.achievementOperation,
-                            genreStatus = state.genreEnrichmentStatus,
-                            onSyncNow = actions.onSyncNow,
-                            onReconcileNow = actions.onReconcileNow,
-                        )
-                    }
-                    SettingsSection.VERSION -> Text(stringResource(R.string.settings_update_version, installedVersion))
-                    SettingsSection.UPDATES -> {
-                        UpdateCard(
-                            state = state.appUpdateState,
-                            checking = state.updateCheckInProgress,
-                            message = state.updateCheckMessage,
-                            onCheck = actions.onCheckForUpdates,
-                            onOpenUpdate = onOpenUpdate,
-                        )
-                    }
-                    SettingsSection.LIVE_MONITOR -> {
-                        LiveMonitorCard(
-                            enabled = state.liveMonitorEnabled,
-                            configured = state.configured,
-                            onEnabledChanged = actions.onLiveMonitorEnabledChanged,
-                        )
-                        if (!state.configured) SettingsLink(SettingsGroup.STEAM_ACCOUNT) {
-                            onOpen(SettingsGroup.STEAM_ACCOUNT, SettingsSection.ACCOUNT)
+                    when (section) {
+                        SettingsSection.ACCOUNT -> {
+                            SteamAccountCard(
+                                configured = state.configured,
+                                steamId = state.steamId,
+                                apiKeyMasked = state.apiKeyMasked,
+                                onEdit = onEditCredentials,
+                            )
                         }
-                    }
-                    SettingsSection.ACHIEVEMENT_WATCH -> {
-                        AchievementWatchSettings(state.achievementWatch, state.liveMonitorEnabled, actions.onAchievementWatchChanged)
-                        if (!state.liveMonitorEnabled) {
-                            SettingsLink(SettingsGroup.GAMEPLAY, onClick = { onOpen(SettingsGroup.GAMEPLAY, SettingsSection.LIVE_MONITOR) })
+                        SettingsSection.SETUP -> RunSetupCard(state.configured, onOpenSetup)
+                        SettingsSection.STOREFRONT -> WishlistStoreCountryCard(state.wishlistStoreCountry, actions.onWishlistStoreCountryChanged)
+                        SettingsSection.SYNC -> {
+                            SyncCard(
+                                lastSyncAt = state.lastSyncAt,
+                                syncing = state.isSyncing,
+                                reconciling = state.isReconciling,
+                                steamOperation = state.steamOperation,
+                                achievementOperation = state.achievementOperation,
+                                genreStatus = state.genreEnrichmentStatus,
+                                onSyncNow = actions.onSyncNow,
+                                onReconcileNow = actions.onReconcileNow,
+                            )
                         }
+                        SettingsSection.VERSION -> Text(stringResource(R.string.settings_update_version, installedVersion))
+                        SettingsSection.UPDATES -> {
+                            UpdateCard(
+                                state = state.appUpdateState,
+                                checking = state.updateCheckInProgress,
+                                message = state.updateCheckMessage,
+                                onCheck = actions.onCheckForUpdates,
+                                onOpenUpdate = onOpenUpdate,
+                            )
+                        }
+                        SettingsSection.LIVE_MONITOR -> {
+                            LiveMonitorCard(
+                                enabled = state.liveMonitorEnabled,
+                                configured = state.configured,
+                                onEnabledChanged = actions.onLiveMonitorEnabledChanged,
+                            )
+                            if (!state.configured) SettingsLink(SettingsGroup.STEAM_ACCOUNT) {
+                                onOpen(SettingsGroup.STEAM_ACCOUNT, SettingsSection.ACCOUNT)
+                            }
+                        }
+                        SettingsSection.ACHIEVEMENT_WATCH -> {
+                            AchievementWatchSettings(state.achievementWatch, state.liveMonitorEnabled, actions.onAchievementWatchChanged)
+                            if (!state.liveMonitorEnabled) {
+                                SettingsLink(SettingsGroup.GAMEPLAY, onClick = { onOpen(SettingsGroup.GAMEPLAY, SettingsSection.LIVE_MONITOR) })
+                            }
+                        }
+                        SettingsSection.PROGRESS_ALERTS -> ProgressAlertSettings(state.progressAlerts, actions.onProgressAlertChanged)
+                        SettingsSection.MATCH_CENTER -> SettingsPreferenceRow(stringResource(R.string.settings_match_center_title), TablerIcons.Clock, onOpenReview, stringResource(R.string.settings_match_center_description))
+                        SettingsSection.FAMILY_SHARING -> ManualSharedGameCard(state, actions)
+                        SettingsSection.REMOVED_SHARED_GAMES -> {
+                            RemovedSharedGamesCard(
+                                removed = state.removedSharedGames,
+                                statuses = state.sharedRestoreStatus,
+                                onRestore = actions.onRestoreSharedGame,
+                            )
+                        }
+                        SettingsSection.DAILY_QUEST -> {
+                            SectionHeader(stringResource(R.string.settings_section_daily_quest))
+                            DailyQuestCard(state, actions)
+                            RuleSaveBar(state, actions)
+                        }
+                        SettingsSection.HIDDEN_GAMES -> {
+                            HiddenGamesCard(
+                                hiddenCount = state.hiddenGameCount,
+                                nonGameCandidateCount = state.nonGameCandidateCount,
+                                onOpen = onOpenHiddenGames,
+                            )
+                        }
+                        SettingsSection.CLOUD_PRESENCE -> CloudPresenceCard(state, actions)
+                        SettingsSection.COMPLETION_TIMES -> {
+                            CompletionTimesCard(
+                                gatheredAt = state.hltbDatasetGatheredAt,
+                                coveredGameCount = state.hltbDatasetCoveredGameCount,
+                                checking = state.hltbDatasetCheckInProgress,
+                                checkMessage = state.hltbDatasetCheckMessage,
+                                contributionBusy = state.hltbContributionBusy,
+                                contributionMessage = state.hltbContributionMessage,
+                                onCheck = actions.onCheckHltbDataset,
+                                onRequestContributionExport = actions.onRequestContributionExport,
+                            )
+                        }
+                        SettingsSection.OFFLINE_STEAM_ASSETS -> {
+                            OfflineSteamAssetsCard(
+                                state = state,
+                                onStart = actions.onDownloadSteamAssets,
+                                onCancel = actions.onCancelSteamAssetDownload,
+                            )
+                        }
+                        SettingsSection.HISTORY -> {
+                            HistoryImportCard(
+                                readiness = state.historyReadiness,
+                                error = state.historyError,
+                                importing = state.isImportingHistory,
+                                syncing = state.isSyncing,
+                                cloudTransferApplied = state.cloudPresenceTransferApplied,
+                                onImport = actions.onImportHistory,
+                                onReset = actions.onResetHistoryImport,
+                                onSync = { onOpen(SettingsGroup.SYNCHRONIZATION, SettingsSection.SYNC) },
+                                onResume = actions.onResumeHistoryImport,
+                            )
+                        }
+                        SettingsSection.DATA_BACKUP -> DataBackupCard(state, actions)
+                        SettingsSection.DIAGNOSTICS -> SettingsPreferenceRow(stringResource(R.string.settings_diagnostics_title), TablerIcons.Tool, { requestExit("diagnostics") }, stringResource(R.string.settings_diagnostics_description))
+                        SettingsSection.ADVANCED_RULES -> {
+                            AdvancedCard(state, actions)
+                            RuleSaveBar(state, actions)
+                        }
+                        SettingsSection.DESKTOP -> desktopContent()
+                        SettingsSection.CLOUD_HISTORY -> CloudHistoryContent(state, actions)
                     }
-                    SettingsSection.PROGRESS_ALERTS -> ProgressAlertSettings(state.progressAlerts, actions.onProgressAlertChanged)
-                    SettingsSection.MATCH_CENTER -> SettingsPreferenceRow(stringResource(R.string.settings_match_center_title), TablerIcons.Clock, onOpenReview, stringResource(R.string.settings_match_center_description))
-                    SettingsSection.FAMILY_SHARING -> ManualSharedGameCard(state, actions)
-                    SettingsSection.REMOVED_SHARED_GAMES -> {
-                        RemovedSharedGamesCard(
-                            removed = state.removedSharedGames,
-                            statuses = state.sharedRestoreStatus,
-                            onRestore = actions.onRestoreSharedGame,
-                        )
-                    }
-                    SettingsSection.DAILY_QUEST -> {
-                        SectionHeader(stringResource(R.string.settings_section_daily_quest))
-                        DailyQuestCard(state, actions)
-                        RuleSaveBar(state, actions)
-                    }
-                    SettingsSection.HIDDEN_GAMES -> {
-                        HiddenGamesCard(
-                            hiddenCount = state.hiddenGameCount,
-                            nonGameCandidateCount = state.nonGameCandidateCount,
-                            onOpen = onOpenHiddenGames,
-                        )
-                    }
-                    SettingsSection.CLOUD_PRESENCE -> CloudPresenceCard(state, actions)
-                    SettingsSection.COMPLETION_TIMES -> {
-                        CompletionTimesCard(
-                            gatheredAt = state.hltbDatasetGatheredAt,
-                            coveredGameCount = state.hltbDatasetCoveredGameCount,
-                            checking = state.hltbDatasetCheckInProgress,
-                            checkMessage = state.hltbDatasetCheckMessage,
-                            contributionBusy = state.hltbContributionBusy,
-                            contributionMessage = state.hltbContributionMessage,
-                            onCheck = actions.onCheckHltbDataset,
-                            onRequestContributionExport = actions.onRequestContributionExport,
-                        )
-                    }
-                    SettingsSection.OFFLINE_STEAM_ASSETS -> {
-                        OfflineSteamAssetsCard(
-                            state = state,
-                            onStart = actions.onDownloadSteamAssets,
-                            onCancel = actions.onCancelSteamAssetDownload,
-                        )
-                    }
-                    SettingsSection.HISTORY -> {
-                        HistoryImportCard(
-                            readiness = state.historyReadiness,
-                            error = state.historyError,
-                            importing = state.isImportingHistory,
-                            syncing = state.isSyncing,
-                            cloudTransferApplied = state.cloudPresenceTransferApplied,
-                            onImport = actions.onImportHistory,
-                            onReset = actions.onResetHistoryImport,
-                            onSync = { onOpen(SettingsGroup.SYNCHRONIZATION, SettingsSection.SYNC) },
-                            onResume = actions.onResumeHistoryImport,
-                        )
-                    }
-                    SettingsSection.DATA_BACKUP -> DataBackupCard(state, actions)
-                    SettingsSection.DIAGNOSTICS -> SettingsPreferenceRow(stringResource(R.string.settings_diagnostics_title), TablerIcons.Tool, { requestExit("diagnostics") }, stringResource(R.string.settings_diagnostics_description))
-                    SettingsSection.ADVANCED_RULES -> {
-                        AdvancedCard(state, actions)
-                        RuleSaveBar(state, actions)
-                    }
-                    SettingsSection.DESKTOP -> desktopContent()
-                    SettingsSection.CLOUD_HISTORY -> CloudHistoryContent(state, actions)
                 }
             }
             when (group) {
@@ -497,11 +503,12 @@ private fun SettingsMatchHeading(section: SettingsSection) {
 }
 
 @Composable
-internal fun SettingsLoadingContent() {
+internal fun SettingsLoadingContent(group: SettingsGroup, onBack: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        SettingsHeader(stringResource(group.titleRes), onBack)
         SettingsLoadingRows()
     }
 }
@@ -771,14 +778,14 @@ internal fun SyncCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onSyncNow, enabled = !syncing) {
+                Button(onClick = onSyncNow, enabled = !syncing, modifier = Modifier.settingsControl(SettingsControl.SYNC_NOW)) {
                     Text(
                         stringResource(
                             if (syncing) R.string.settings_sync_in_progress else R.string.settings_sync_now,
                         ),
                     )
                 }
-                TextButton(onClick = onReconcileNow, enabled = !reconciling) {
+                TextButton(onClick = onReconcileNow, enabled = !reconciling, modifier = Modifier.settingsControl(SettingsControl.RECONCILE)) {
                     Text(
                         stringResource(
                             if (reconciling) R.string.settings_refreshing else R.string.settings_full_achievement_refresh,
@@ -821,7 +828,7 @@ internal fun AchievementWatchSettings(
                         label = { Text(stringResource(R.string.settings_watch_interval, seconds)) })
                 }
             }
-            SettingsSwitch(stringResource(R.string.settings_unlock_alerts), preferences.alertsEnabled) {
+            SettingsSwitch(stringResource(R.string.settings_unlock_alerts), preferences.alertsEnabled, Modifier.settingsControl(SettingsControl.UNLOCK_ALERTS)) {
                 onChanged(preferences.copy(alertsEnabled = it))
             }
             Text(stringResource(R.string.settings_watch_info),
@@ -867,7 +874,7 @@ private fun UpdateCard(
                     text = stringResource(R.string.settings_update_available, state.available.versionName),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                OutlinedButton(onClick = onOpenUpdate) {
+                OutlinedButton(onClick = onOpenUpdate, modifier = Modifier.settingsControl(SettingsControl.REVIEW_UPDATE)) {
                     Text(stringResource(R.string.settings_update_review))
                 }
             } else if (message != null) {
@@ -875,7 +882,7 @@ private fun UpdateCard(
             } else if (state.lastCheckAtMillis != null) {
                 Text(stringResource(R.string.settings_update_none), style = MaterialTheme.typography.bodySmall)
             }
-            Button(onClick = onCheck, enabled = !checking) {
+            Button(onClick = onCheck, enabled = !checking, modifier = Modifier.settingsControl(SettingsControl.CHECK_UPDATE)) {
                 if (checking) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
@@ -934,7 +941,7 @@ private fun CompletionTimesCard(
                 Text(message.resolveText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onCheck, enabled = !checking) {
+                Button(onClick = onCheck, enabled = !checking, modifier = Modifier.settingsControl(SettingsControl.DATASET)) {
                     if (checking) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
@@ -958,7 +965,7 @@ private fun CompletionTimesCard(
             contributionMessage?.let { message ->
                 Text(message.resolveText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            OutlinedButton(onClick = onRequestContributionExport, enabled = !contributionBusy) {
+            OutlinedButton(onClick = onRequestContributionExport, enabled = !contributionBusy, modifier = Modifier.settingsControl(SettingsControl.CONTRIBUTE)) {
                 Text(
                     stringResource(
                         if (contributionBusy) R.string.settings_completion_preparing

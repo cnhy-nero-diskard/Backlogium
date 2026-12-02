@@ -167,6 +167,7 @@ internal fun CloudPresenceCard(
                 if (state.cloudEndpoint.isNotBlank()) {
                     OutlinedButton(
                         onClick = actions.onReadCloudPresence,
+                        modifier = Modifier.settingsControl(SettingsControl.CLOUD_READ),
                         enabled = !state.cloudBusy,
                     ) {
                         Text(
@@ -226,6 +227,7 @@ internal fun CloudHistoryContent(state: SettingsUiState, actions: SettingsAction
         }
         OutlinedButton(
             onClick = actions.onReverseCloudPresenceRefiling,
+            modifier = Modifier.settingsControl(SettingsControl.UNDO_REFILING),
             enabled = !state.cloudBusy && !state.cloudPresenceRefilingBusy,
         ) {
             Text(
@@ -704,7 +706,7 @@ private fun CloudRoutineControls(
 ) {
     var showRoutineDetails by remember { mutableStateOf(false) }
     val routine = state.cloudRoutine
-    Text(stringResource(R.string.settings_cloud_routine_title), style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.settings_cloud_routine_title), Modifier.settingsControl(SettingsControl.CLOUD_SCHEDULE), style = MaterialTheme.typography.titleSmall)
     CloudRoutinePolicy.entries.forEach { policy ->
         val label = stringResource(when (policy) {
             CloudRoutinePolicy.AUTOMATIC -> R.string.settings_cloud_routine_automatic

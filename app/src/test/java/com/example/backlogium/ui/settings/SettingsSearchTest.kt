@@ -21,7 +21,10 @@ class SettingsSearchTest {
         assertEquals("settings/library?setting=STOREFRONT", result.group.target(result.section))
         assertTrue(searchSettings(resources, "country", configured.copy(configured = false), false).isEmpty())
         assertTrue(searchSettings(resources, "release notes", configured, false).isEmpty())
-        assertEquals(SettingsSection.UPDATES, searchSettings(resources, "release notes", configured, true).single().section)
+        assertTrue(searchSettings(resources, "release notes", configured, true).isEmpty())
+        assertEquals(SettingsControl.CHECK_UPDATE, searchSettings(resources, "check for updates", configured, true).single().control)
+        assertEquals(SettingsControl.RETENTION, searchSettings(resources, "retention", configured, false).single().control)
+        assertTrue(searchSettings(resources, "delete saved snapshots", configured, true).isEmpty())
         assertTrue(searchSettings(resources, "cutoff", configured.copy(cloudEndpoint = ""), true).isEmpty())
         assertTrue(searchSettings(resources, "xyznotasetting", configured, true).isEmpty())
     }

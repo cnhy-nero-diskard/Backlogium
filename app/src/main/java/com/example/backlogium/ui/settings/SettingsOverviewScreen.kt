@@ -94,8 +94,8 @@ internal fun SettingsHeader(title: String, onBack: () -> Unit) {
 }
 
 @Composable
-internal fun SettingsSwitch(label: String, checked: Boolean, onChanged: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+internal fun SettingsSwitch(label: String, checked: Boolean, modifier: Modifier = Modifier, onChanged: (Boolean) -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp)
         .toggleable(checked, role = Role.Switch, onValueChange = onChanged),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
