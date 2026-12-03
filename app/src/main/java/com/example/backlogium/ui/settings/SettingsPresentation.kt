@@ -106,6 +106,7 @@ enum class SettingsOperation {
     VERIFY_FINGERPRINT,
     SUBMIT_PAIRING_CODE,
     REFRESH_DESKTOP,
+    VIEW_DESKTOP_REPORT,
     UNPAIR_DESKTOP,
     OPEN_MATCH_CENTER,
     REFRESH_RANGE,
@@ -160,6 +161,7 @@ enum class SettingsDialog {
     SNAPSHOT_DELETE,
     RULE_CHANGE_CONFIRMATION,
     DESKTOP_VERIFICATION,
+    DESKTOP_REPORT,
     RANGE_CONFIRMATION,
     STOREFRONT_SELECTION,
 }
@@ -327,9 +329,10 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
             SettingsOperation.VERIFY_FINGERPRINT,
             SettingsOperation.SUBMIT_PAIRING_CODE,
             SettingsOperation.REFRESH_DESKTOP,
+            SettingsOperation.VIEW_DESKTOP_REPORT,
             SettingsOperation.UNPAIR_DESKTOP,
         ),
-        dialogs = setOf(SettingsDialog.DESKTOP_VERIFICATION),
+        dialogs = setOf(SettingsDialog.DESKTOP_VERIFICATION, SettingsDialog.DESKTOP_REPORT),
         busyStates = setOf(SettingsBusyState.DESKTOP_DISCOVERY, SettingsBusyState.DESKTOP_PAIRING),
     ),
     SettingsInventoryEntry(

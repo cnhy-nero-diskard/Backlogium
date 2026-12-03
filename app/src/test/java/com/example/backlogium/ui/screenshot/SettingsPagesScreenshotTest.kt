@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +19,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.example.backlogium.R
+import com.example.backlogium.data.agent.AgentAddress
+import com.example.backlogium.data.agent.AgentConnection
+import com.example.backlogium.data.agent.DesktopAgentState
+import com.example.backlogium.data.agent.InstalledReport
+import com.example.backlogium.data.agent.PairedDesktop
 import com.example.backlogium.data.repo.CloudPresenceRangeMetadata
 import com.example.backlogium.ui.settings.*
 import com.example.backlogium.ui.theme.BacklogiumTheme
@@ -143,6 +149,44 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         composeRule.onNodeWithText("Choose date and time").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Review selected range").assertIsNotEnabled()
         composeRule.onRoot().captureRoboImage("settings-pages/cloud-history-imported-playtime/dark/$viewport.png")
+    }
+
+    @Test
+    fun pairedDesktopShowsAndOpensTheSavedInstallationReport() {
+        val desktop = PairedDesktop("Living room PC", AgentAddress("192.168.1.10"), "sample-pairing")
+        var desktopState by mutableStateOf(DesktopAgentState(
+            desktop = desktop,
+            connection = AgentConnection.UNREACHABLE,
+            report = InstalledReport(desktop.pairingId, FIXED_SCREEN_TIME_MILLIS, mapOf(620L to 12_000_000_000L, 413150L to 600_000_000L)),
+        ))
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    SettingsDetailScreen(
+                        SettingsGroup.DESKTOP,
+                        SettingsUiState(loading = false),
+                        noopActions(),
+                        desktopContent = {
+                            DesktopAgentSettingsContent(desktopState, DesktopPairingUi(), {}, {}, {}, {}, {}, {}, { _, _ -> })
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("2 fully installed Steam apps reported").assertIsDisplayed()
+        composeRule.onNodeWithText("Showing the last saved report.").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("settings-pages/desktop-paired/dark/$viewport.png")
+        composeRule.onNodeWithText("View installation report").performClick()
+        composeRule.onNodeWithText("App ID 620").assertIsDisplayed()
+        composeRule.onNodeWithText("App ID 413150").assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("settings-pages/desktop-installation-report/dark/$viewport.png")
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.runOnIdle {
+            desktopState = desktopState.copy(connection = AgentConnection.CONNECTED, supportsLaunch = true)
+        }
+        composeRule.onNodeWithText("Agent supports Play on Desktop.").assertIsDisplayed()
+        composeRule.onNodeWithText("Showing the last saved report.").assertDoesNotExist()
     }
 
     private fun capturePages(dark: Boolean) {

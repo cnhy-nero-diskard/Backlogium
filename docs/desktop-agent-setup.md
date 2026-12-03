@@ -33,7 +33,8 @@ You can use **More info → Run anyway** for that build if Windows offers the op
 3. Compare every line of the fingerprint on the phone with the one on the PC. If they match, select
    **The fingerprints match**, enter the code, and tap **Pair desktop**. If they differ, tap **Cancel**.
 4. Wait for a date to appear under **Installations checked**. You can check again anytime with
-   **Check installed games**.
+   **Check installed games**. **View installation report** opens the Steam app IDs and disk
+   sizes the agent reported. The page identifies saved reports if the desktop is unreachable.
 
 ### Enter the address manually
 

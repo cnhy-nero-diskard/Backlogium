@@ -212,12 +212,14 @@ Desktop companion SHALL show the current pairing state and offer discovery, manu
 
 #### Scenario: Paired and reachable
 - **WHEN** an agent is paired and reachable
-- **THEN** the section names the paired machine and shows when its state was last reported,
-  or indicates that a report has yet to arrive
+- **THEN** the section shows the paired machine, its address and whether the agent supports Play on Desktop, when known
+- **AND** it shows the last report time and how many fully installed Steam apps were reported, or indicates that a report has yet to arrive
+- **AND** a nonempty report can be inspected by Steam app ID and reported size on disk
 
 #### Scenario: Paired and unreachable
 - **WHEN** a paired agent cannot be reached
 - **THEN** the section says so plainly, distinguishing it from not being paired at all
+- **AND** an available report is identified as saved data with the time of the last check
 
 #### Scenario: Unpairing
 - **WHEN** the player removes the pairing, including while the desktop is unreachable

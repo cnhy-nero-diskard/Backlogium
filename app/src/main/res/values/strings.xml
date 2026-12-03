@@ -1108,7 +1108,19 @@
     <string name="desktop_discovery_failed">Couldn\'t find desktops. Enter the address shown in the tray.</string>
     <string name="desktop_storage_failed">Couldn\'t save or load your desktop pairing.</string>
     <string name="desktop_last_report">Installations checked %1$s</string>
-    <string name="desktop_no_report">Waiting to check your installed games.</string>
+    <string name="desktop_no_report">No installation report received yet.</string>
+    <string name="desktop_paired_address">Address · %1$s</string>
+    <string name="desktop_agent_launch_supported">Agent supports Play on Desktop.</string>
+    <plurals name="desktop_installed_apps">
+        <item quantity="one">%1$d fully installed Steam app reported</item>
+        <item quantity="other">%1$d fully installed Steam apps reported</item>
+    </plurals>
+    <string name="desktop_saved_report">Showing the last saved report.</string>
+    <string name="desktop_view_report">View installation report</string>
+    <string name="desktop_report_title">Installation report</string>
+    <string name="desktop_report_description">Steam app IDs and sizes on disk reported by the desktop agent.</string>
+    <string name="desktop_report_app_id">App ID %1$d</string>
+    <string name="desktop_close_report">Close</string>
     <string name="desktop_refresh">Check installed games</string>
     <string name="desktop_unpair">Unpair</string>
     <string name="desktop_game_installed">Installed on %1$s</string>

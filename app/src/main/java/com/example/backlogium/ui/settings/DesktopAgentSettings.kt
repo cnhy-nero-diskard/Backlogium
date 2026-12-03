@@ -1,12 +1,16 @@
 package com.example.backlogium.ui.settings
 
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -20,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,7 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -51,6 +58,7 @@ import com.example.backlogium.data.agent.AgentException
 import com.example.backlogium.data.agent.AgentFailure
 import com.example.backlogium.data.agent.AgentRepository
 import com.example.backlogium.data.agent.DesktopCandidate
+import com.example.backlogium.data.agent.InstalledReport
 import com.example.backlogium.data.agent.VerifiedDesktop
 import com.example.backlogium.ui.util.UiFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -276,6 +284,8 @@ internal fun DesktopAgentSettingsContent(
                     }
                 }
             } else {
+                val report = state.report?.takeIf { it.pairingId == desktop.pairingId }
+                var showReport by rememberSaveable(desktop.pairingId) { mutableStateOf(false) }
                 Text(desktop.name, style = MaterialTheme.typography.bodyLarge)
                 Text(
                     stringResource(when (state.connection) {
@@ -290,10 +300,45 @@ internal fun DesktopAgentSettingsContent(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    state.report?.let { stringResource(R.string.desktop_last_report, UiFormat.dateTime(it.confirmedAt)) }
-                        ?: stringResource(R.string.desktop_no_report),
+                    stringResource(R.string.desktop_paired_address, desktop.address.authority),
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (state.connection == AgentConnection.CONNECTED) {
+                    state.supportsLaunch?.let { supported ->
+                        Text(
+                            stringResource(if (supported) R.string.desktop_agent_launch_supported
+                                else R.string.desktop_launch_update_required),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                if (report != null) {
+                    val count = report.games.size
+                    Text(
+                        pluralStringResource(R.plurals.desktop_installed_apps, count, count),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        stringResource(R.string.desktop_last_report, UiFormat.dateTime(report.confirmedAt)),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (state.connection != AgentConnection.CONNECTED) {
+                        Text(
+                            stringResource(R.string.desktop_saved_report),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (report.games.isNotEmpty()) {
+                        OutlinedButton(onClick = { showReport = true }) {
+                            Text(stringResource(R.string.desktop_view_report))
+                        }
+                        if (showReport) DesktopInstallationReportDialog(report) { showReport = false }
+                    }
+                } else {
+                    Text(stringResource(R.string.desktop_no_report), style = MaterialTheme.typography.bodySmall)
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
                         onClick = onRefresh,
@@ -316,6 +361,35 @@ internal fun DesktopAgentSettingsContent(
             onPair(verified, it)
         }
     }
+}
+
+@Composable
+private fun DesktopInstallationReportDialog(report: InstalledReport, onDismiss: () -> Unit) {
+    val entries = remember(report) { report.games.entries.sortedBy { it.key } }
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.desktop_report_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.desktop_report_description))
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(entries, key = { it.key }) { (appId, sizeBytes) ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(stringResource(R.string.desktop_report_app_id, appId), Modifier.weight(1f))
+                            Text(Formatter.formatShortFileSize(context, sizeBytes))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.desktop_close_report)) }
+        },
+    )
 }
 
 @Composable
