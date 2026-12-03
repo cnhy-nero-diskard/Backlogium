@@ -74,6 +74,14 @@
     <string name="settings_terms_cloud_history">bounded historical range dates cutoff transfer preview refile re-filing batch continue receipt</string>
     <string name="settings_installed_version">Installed version</string>
     <string name="settings_terms_version">About build installed version</string>
+    <string name="settings_project_title">Project</string>
+    <string name="settings_project_description">An open-source Android companion for your Steam library.</string>
+    <string name="settings_project_repository">GitHub repository</string>
+    <string name="settings_project_maintainer">Maintained by Scansky</string>
+    <string name="settings_project_issues">Issue tracker</string>
+    <string name="settings_project_releases">GitHub releases</string>
+    <string name="settings_project_license">MIT license</string>
+    <string name="settings_terms_project">About GitHub repository source code owner maintainer Scansky issue tracker bugs feedback releases MIT license</string>
     <string name="settings_search_match">Search match</string>
     <string name="settings_match_unavailable">This setting is currently unavailable.</string>
     <string name="settings_find_reconcile">reconcile reconciliation</string>

@@ -27,7 +27,7 @@ The following table is the starting ownership map. Expand the current inventory 
 | Dataset status and check, contribution disclosure and export, game matching | Completion times. Link directly to the existing Match Center route. |
 | Existing data-sharing disclosures, permission controls and account access | Privacy & permissions. Link to the owning feature or OS control and show useful context. |
 | Diagnostics, expert rule drafts and recomputation preview | Advanced & diagnostics. Open the existing diagnostic route and keep draft save/discard reachable. |
-| Installed version, check, release notes, and update preview | About & updates. About can show the installed version everywhere. Update controls and results are limited to upgradeable builds. |
+| Installed version, project links, check, release notes, and update preview | About & updates. The installed version and public project links appear in every build. In-app update controls and results are limited to upgradeable builds. |
 
 Steam account is above the three sections. Preferences contains Library & games, Gameplay & tracking, and Notifications. Connectivity & data contains Synchronization, Desktop companion, Storage & backups, and Completion times. Application contains Privacy & permissions, Advanced & diagnostics, and About & updates. Keep the current top-level Settings entry and make each complete task reachable from its overview row. Cross-links use the canonical route, including readiness prompts that currently carry their own action button.
 

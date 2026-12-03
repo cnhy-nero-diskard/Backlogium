@@ -22,6 +22,7 @@ class SettingsSearchTest {
         assertTrue(searchSettings(resources, "country", configured.copy(configured = false), false).isEmpty())
         assertTrue(searchSettings(resources, "release notes", configured, false).isEmpty())
         assertTrue(searchSettings(resources, "release notes", configured, true).isEmpty())
+        assertEquals(SettingsSection.PROJECT, searchSettings(resources, "github repository", configured, false).single().section)
         assertEquals(SettingsControl.CHECK_UPDATE, searchSettings(resources, "check for updates", configured, true).single().control)
         assertEquals(SettingsControl.RETENTION, searchSettings(resources, "retention", configured, false).single().control)
         assertTrue(searchSettings(resources, "delete saved snapshots", configured, true).isEmpty())

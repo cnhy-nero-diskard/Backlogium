@@ -43,3 +43,4 @@
 - [x] 6.8 Give Match Center, dataset checks, and contribution export consistent buttons in Completion times.
 - [x] 6.9 Explain what each privacy shortcut covers and verify its canonical owner and return path.
 - [x] 6.10 Clarify the diagnostics link and the review and discard actions shared by the rule editors.
+- [x] 6.11 Show the project and maintainer in About & updates and verify all public links and in-app update gating.

@@ -72,6 +72,7 @@ enum class SettingsSection(val group: SettingsGroup, @StringRes val titleRes: In
     OFFLINE_STEAM_ASSETS(SettingsGroup.STORAGE, R.string.settings_section_offline_assets, R.string.settings_terms_offline_steam_assets),
     VERSION(SettingsGroup.ABOUT, R.string.settings_installed_version, R.string.settings_terms_version),
     UPDATES(SettingsGroup.ABOUT, R.string.settings_section_updates, R.string.settings_terms_updates),
+    PROJECT(SettingsGroup.ABOUT, R.string.settings_project_title, R.string.settings_terms_project),
     LIVE_MONITOR(SettingsGroup.GAMEPLAY, R.string.settings_section_live_monitor, R.string.settings_terms_live_monitor),
     FAMILY_SHARING(SettingsGroup.LIBRARY, R.string.settings_section_manual_addition, R.string.settings_terms_family_sharing),
     REMOVED_SHARED_GAMES(SettingsGroup.LIBRARY, R.string.settings_section_removed_shared_games, R.string.settings_terms_removed_shared_games),
@@ -90,6 +91,11 @@ enum class SettingsSection(val group: SettingsGroup, @StringRes val titleRes: In
 
 enum class SettingsOperation {
     VIEW_VERSION,
+    OPEN_PROJECT_REPOSITORY,
+    OPEN_PROJECT_MAINTAINER,
+    OPEN_PROJECT_ISSUES,
+    OPEN_PROJECT_RELEASES,
+    OPEN_PROJECT_LICENSE,
     CHANGE_READER_SCHEDULE,
     VIEW_ROUTINE_DETAILS,
     RESUME_STEAM_HISTORY,
@@ -236,6 +242,16 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
         setOf(SettingsOperation.CHECK_FOR_UPDATES, SettingsOperation.REVIEW_UPDATE),
         busyStates = setOf(SettingsBusyState.UPDATE_CHECK),
         testTags = setOf("updates_section"),
+    ),
+    SettingsInventoryEntry(
+        SettingsSection.PROJECT,
+        setOf(
+            SettingsOperation.OPEN_PROJECT_REPOSITORY,
+            SettingsOperation.OPEN_PROJECT_MAINTAINER,
+            SettingsOperation.OPEN_PROJECT_ISSUES,
+            SettingsOperation.OPEN_PROJECT_RELEASES,
+            SettingsOperation.OPEN_PROJECT_LICENSE,
+        ),
     ),
     SettingsInventoryEntry(
         SettingsSection.LIVE_MONITOR,

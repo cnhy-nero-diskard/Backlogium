@@ -20,7 +20,7 @@ The source routes below refer to the four-group layout at b9fae2b2. The Kotlin S
 | Gameplay | Completion times | Open the general Match Center even with zero pending matches. The per-game Library shortcut retains its app ID. |
 | Account, gameplay and data links | Privacy & permissions | Cross-link to the credential editor's account page, system notification controls, reader disclosure and contribution disclosure at their owners. |
 | Advanced | Advanced & diagnostics | Open the existing diagnostics route. Expand expert constants, edit each advanced RuleField, inspect inline validation, preview recomputation, save after confirmation or discard the shared draft. |
-| Account & sync | About & updates | Installed version in both builds. Release builds show check/time/outcome, including failures and no update, and preview with release notes when an update is available, including declined updates. |
+| Account & sync | About & updates | Installed version, maintainer, and GitHub repository, issues, releases, and license links in both builds. Release builds show check/time/outcome, including failures and no update, and preview with release notes when an update is available, including declined updates. |
 
 ## Return paths
 

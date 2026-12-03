@@ -2,11 +2,14 @@ package com.example.backlogium.ui.screenshot
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -187,6 +190,52 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         }
         composeRule.onNodeWithText("Agent supports Play on Desktop.").assertIsDisplayed()
         composeRule.onNodeWithText("Showing the last saved report.").assertDoesNotExist()
+    }
+
+    @Test
+    fun aboutOpensProjectLinksInBothBuildsAndGatesTheInAppCheck() {
+        val openedLinks = mutableListOf<String>()
+        val uriHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                openedLinks += uri
+            }
+        }
+        var upgradeable by mutableStateOf(false)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                BacklogiumTheme(darkTheme = true) {
+                    Surface(Modifier.fillMaxSize()) {
+                        SettingsDetailScreen(
+                            SettingsGroup.ABOUT,
+                            SettingsUiState(loading = false),
+                            noopActions(),
+                            installedVersion = "2.0.0",
+                            upgradeable = upgradeable,
+                        )
+                    }
+                }
+            }
+        }
+        val owner = "https://github.com/cnhy-nero-diskard"
+        val repository = "$owner/Backlogium"
+        val links = linkedMapOf(
+            "GitHub repository" to repository,
+            "Maintained by Scansky" to owner,
+            "Issue tracker" to "$repository/issues",
+            "GitHub releases" to "$repository/releases",
+            "MIT license" to "$repository/blob/master/LICENSE",
+        )
+        composeRule.onNodeWithText("Backlogium 2.0.0").assertIsDisplayed()
+        composeRule.onNodeWithText("Check for updates").assertDoesNotExist()
+        links.keys.forEach { composeRule.onNodeWithText(it).performScrollTo().performClick() }
+        assertEquals(links.values.toList(), openedLinks)
+
+        composeRule.runOnIdle { upgradeable = true }
+        composeRule.onNodeWithText("Check for updates").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("GitHub repository").performScrollTo().performClick()
+        assertEquals(links.values.toList() + repository, openedLinks)
+        composeRule.onRoot().captureRoboImage("settings-pages/about-release/dark/$viewport.png")
     }
 
     private fun capturePages(dark: Boolean) {

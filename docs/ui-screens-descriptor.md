@@ -446,7 +446,7 @@ the route into onboarding.
 | --- | --- |
 | Preferences | **Library & games** manages shared games, hidden games and the wishlist storefront. **Gameplay & tracking** holds Live monitor and daily quest rules. **Notifications** holds achievement watch, unlock alerts, progress alerts and Android notification controls. |
 | Connectivity & data | **Synchronization** offers Steam sync, reconciliation and focused Cloud connection, Cloud history and Steam history pages. **Desktop companion** manages pairing. **Storage & backups** holds offline Steam assets and Backups & snapshots. **Completion times** offers dataset checks, contribution export and Match Center. |
-| Application | **Privacy & permissions** links to disclosures and permission controls. **Advanced & diagnostics** opens sync diagnostics and expert rule drafts. **About & updates** shows the installed version and eligible release updates. |
+| Application | **Privacy & permissions** links to disclosures and permission controls. **Advanced & diagnostics** opens sync diagnostics and expert rule drafts. **About & updates** shows the installed version, project links, and eligible in-app updates. |
 
 Cloud history acquisition exposes the selected range, bounded continuation,
 completion state, and separate confirmation before applying it. Recovery activity

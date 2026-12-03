@@ -148,7 +148,11 @@ Settings overview, search, and detail destinations SHALL use Android string/plur
 - **THEN** overview and detail copy show the default English text with locale-aware date/quantity formatting without changing persisted settings or validation behavior
 
 ### Requirement: Updates section
-About & updates SHALL show the installed version. In builds eligible for a published update, it SHALL offer update status, when a check last completed, an immediate check, and a direct path to update preview and release notes when present. Update-specific controls and status SHALL be absent in builds that a published release cannot upgrade.
+About & updates SHALL show the installed version and project information in every build. In builds eligible for a published update, it SHALL offer update status, when a check last completed, an immediate check, and a direct path to update preview and release notes when present. In-app update controls and status SHALL be absent in builds that a published release cannot upgrade.
+
+#### Scenario: Project information
+- **WHEN** the player opens About & updates in any build
+- **THEN** it identifies the project and its maintainer and links to the repository, maintainer profile, issue tracker, public release archive, and license
 
 #### Scenario: Viewing the section
 - **WHEN** the Settings screen is shown in a release build

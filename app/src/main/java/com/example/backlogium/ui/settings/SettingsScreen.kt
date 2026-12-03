@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -69,6 +70,7 @@ import com.example.backlogium.data.repo.HistoryImportReadiness
 import com.example.backlogium.data.repo.RemovedSharedGame
 import com.example.backlogium.data.steamassets.SteamAssetDownloadMode
 import com.example.backlogium.data.updates.AppUpdateState
+import com.example.backlogium.data.updates.ReleaseNotesContract
 import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
 import com.example.backlogium.domain.steamStoreCountry
 import com.example.backlogium.gamification.QuestMode
@@ -83,6 +85,7 @@ import compose.icons.tablericons.ChevronDown
 import compose.icons.tablericons.ChevronUp
 import compose.icons.tablericons.CircleCheck
 import compose.icons.tablericons.Download
+import compose.icons.tablericons.ExternalLink
 import compose.icons.tablericons.Pencil
 import compose.icons.tablericons.Tool
 import java.time.LocalDate
@@ -386,6 +389,7 @@ internal fun SettingsDetailScreen(
                                 onOpenUpdate = onOpenUpdate,
                             )
                         }
+                        SettingsSection.PROJECT -> ProjectCard()
                         SettingsSection.LIVE_MONITOR -> {
                             LiveMonitorCard(
                                 enabled = state.liveMonitorEnabled,
@@ -857,6 +861,38 @@ private fun genreStatusLabelRes(status: GenreEnrichmentStatus): Int = when (stat
     GenreEnrichmentStatus.QUEUED -> R.string.settings_genres_queued
     GenreEnrichmentStatus.RUNNING -> R.string.settings_genres_fetching
     GenreEnrichmentStatus.RETRYING -> R.string.settings_genres_retrying
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProjectCard() {
+    val uriHandler = LocalUriHandler.current
+    val repository = ReleaseNotesContract.REPOSITORY_URL
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.settings_project_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.settings_project_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((label, url) in listOf(
+                    R.string.settings_project_repository to repository,
+                    R.string.settings_project_maintainer to repository.substringBeforeLast('/'),
+                    R.string.settings_project_issues to "$repository/issues",
+                    R.string.settings_project_releases to "$repository/releases",
+                    R.string.settings_project_license to "$repository/blob/master/LICENSE",
+                )) {
+                    TextButton(onClick = { uriHandler.openUri(url) }) {
+                        Icon(TablerIcons.ExternalLink, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(label))
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
