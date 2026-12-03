@@ -477,13 +477,18 @@ internal fun SettingsDetailScreen(
                 }
                 SettingsGroup.STORAGE -> SettingsLink(SettingsGroup.BACKUPS) { onOpen(SettingsGroup.BACKUPS, null) }
                 SettingsGroup.PRIVACY -> {
-                    for ((label, target) in listOf(
-                        R.string.settings_privacy_account to SettingsSection.ACCOUNT,
-                        R.string.settings_privacy_notifications to SettingsSection.PROGRESS_ALERTS,
-                        R.string.settings_privacy_cloud to SettingsSection.CLOUD_PRESENCE,
-                        R.string.settings_privacy_contribution to SettingsSection.COMPLETION_TIMES,
+                    for ((label, description, target) in listOf(
+                        Triple(R.string.settings_privacy_account, R.string.settings_privacy_account_info, SettingsSection.ACCOUNT),
+                        Triple(R.string.settings_privacy_notifications, R.string.settings_privacy_notifications_info, SettingsSection.PROGRESS_ALERTS),
+                        Triple(R.string.settings_privacy_cloud, R.string.settings_privacy_cloud_info, SettingsSection.CLOUD_PRESENCE),
+                        Triple(R.string.settings_privacy_contribution, R.string.settings_privacy_contribution_info, SettingsSection.COMPLETION_TIMES),
                     )) {
-                        SettingsPreferenceRow(stringResource(label), target.group.icon, { onOpen(target.group, target) })
+                        SettingsPreferenceRow(
+                            title = stringResource(label),
+                            icon = target.group.icon,
+                            onClick = { onOpen(target.group, target) },
+                            subtitle = stringResource(description),
+                        )
                     }
                 }
                 else -> Unit

@@ -94,6 +94,22 @@ class SettingsShellNavigationTest {
         org.junit.Assert.assertEquals(resultScroll, restored, 0.01f)
     }
 
+    @Test fun privacyShortcutsOpenTheirOwningSettings() {
+        openSettings()
+        compose.onNodeWithTag("settings-group-privacy").performScrollTo().performClick()
+        for ((shortcut, page) in listOf(
+            "Steam API key" to "Steam account",
+            "Android notifications" to "Notifications",
+            "Cloud reader" to "Cloud connection",
+            "Completion-time sharing" to "Completion times",
+        )) {
+            compose.onNodeWithText(shortcut).performScrollTo().performClick()
+            compose.onNodeWithTag("settings-detail-title").assertTextEquals(page)
+            deviceBack()
+            compose.onNodeWithTag("settings-detail-title").assertTextEquals("Privacy & permissions")
+        }
+    }
+
     @Test fun unsavedRulesHistoryReadinessAndNotificationControlsRemainReachable() {
         openSettings()
         compose.onNodeWithTag("settings-group-gameplay").performScrollTo().performClick()

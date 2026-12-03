@@ -92,6 +92,7 @@ Every existing Settings control SHALL remain reachable at one canonical destinat
 - **WHEN** the player uses Privacy & permissions or encounters a prerequisite in another destination
 - **THEN** existing data-sharing disclosures and system permission or credential actions are discoverable through direct links to their canonical control
 - **AND** the same preference, credential, or operation is not independently editable in multiple places
+- **AND** Privacy & permissions summarizes the credential, delivery controls, data source, or sharing consequence alongside each shortcut
 
 #### Scenario: Completion review is available
 - **WHEN** the player looks for game matching
