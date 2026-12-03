@@ -291,8 +291,8 @@ class SettingsScreenTest {
         }
 
         composeRule.onNodeWithText("Read now").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Off · Manual only").performScrollTo().assertIsDisplayed().performClick()
-        assertEquals(CloudRoutinePolicy.OFF_MANUAL_ONLY, changedPolicies.last())
+        val slider = composeRule.onNodeWithContentDescription("Routine catch-up")
+        slider.performScrollTo().assertIsDisplayed().assert(hasStateDescription("Off · Manual only"))
         assertEquals("https://reader.example.com/read", settings.cloudEndpoint)
         composeRule.onNodeWithText(
             "Automatic is the initial policy when a reader is first verified.", substring = true,
@@ -307,9 +307,11 @@ class SettingsScreenTest {
         composeRule.onNodeWithText("manual Read now", substring = true)
             .performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithText("At least 24 hours apart").performScrollTo().performClick()
+        slider.performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(2f) }
         composeRule.waitForIdle()
+        assertEquals(listOf(CloudRoutinePolicy.DAILY), changedPolicies)
         assertEquals(CloudRoutinePolicy.DAILY, policy.value)
+        slider.assert(hasStateDescription("At least 24 hours apart"))
         composeRule.onNodeWithText("Next eligible after", substring = true)
             .performScrollTo().assertIsDisplayed()
     }

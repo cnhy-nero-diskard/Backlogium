@@ -36,3 +36,4 @@
 - [x] 6.1 Compact the progress alert rows and verify each category still opens its own Android sound and vibration controls.
 - [x] 6.2 Group full achievement refresh with its scope, on-demand browsing explanation, and operation progress.
 - [x] 6.3 Show animated cloud reader progress and results beside the verification action. Keep the masked form available through a failed attempt and verify retry and success.
+- [x] 6.4 Present the five existing routine catch-up policies with a labeled stepped slider that saves on selection.

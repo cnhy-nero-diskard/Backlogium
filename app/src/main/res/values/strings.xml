@@ -603,11 +603,13 @@
     <string name="history_cloud_coverage_unknown">Coverage between reads is unknown.</string>
     <string name="history_cloud_status_caution">Reader success does not confirm current poller health. Missing observations do not mean no play.</string>
     <string name="settings_cloud_routine_title">Routine catch-up</string>
-    <string name="settings_cloud_routine_automatic">Automatic · daily opportunity and play ends</string>
+    <string name="settings_cloud_routine_automatic">Automatic (default)</string>
     <string name="settings_cloud_routine_12h">At least 12 hours apart</string>
     <string name="settings_cloud_routine_daily">At least 24 hours apart</string>
     <string name="settings_cloud_routine_48h">At least 48 hours apart</string>
     <string name="settings_cloud_routine_manual_only">Off · Manual only</string>
+    <string name="settings_cloud_routine_slider_off">Off</string>
+    <string name="settings_cloud_routine_slider_max">12 hours</string>
     <string name="settings_cloud_routine_summary">Automatic is the initial policy when a reader is first verified. These choices limit routine reads from this phone only.</string>
     <string name="settings_cloud_routine_off_status">Routine catch-up is off. The reader stays connected; Read now and reads needed to place Steam minutes remain available.</string>
     <string name="settings_cloud_routine_details_show">How routine catch-up works</string>

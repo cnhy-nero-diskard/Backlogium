@@ -97,6 +97,10 @@ Every existing Settings control SHALL remain reachable at one canonical destinat
 - **WHEN** the player looks for game matching
 - **THEN** Completion times offers a direct Match Center entry whether or not matching requires attention
 
+#### Scenario: Adjusting routine cloud catch-up
+- **WHEN** the player adjusts routine catch-up on a configured reader
+- **THEN** the stepped slider labels the selected policy, offers all five existing choices, and saves the selected policy when the interaction finishes
+
 ### Requirement: Settings summaries communicate state and next action
 Settings rows SHALL use concise contextual status indicators when the player can act on the state or needs to know about active work or an available update. Settings SHALL retain meaningful progress and actionable errors near their operations and keep healthy states quiet. Overview and search SHALL exclude credentials, tokens, endpoint details, and diagnostic internals.
 

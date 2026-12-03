@@ -26,12 +26,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,8 +44,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -66,6 +70,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
 internal const val CLOUD_PRESENCE_DISCLOSURE =
     "Compare a bounded cloud presence window with this phone's local ledger. " +
@@ -768,6 +773,14 @@ private fun CloudHistoricalReceiptCard(receipt: CloudPresenceRefilingReceipt) {
 private fun historicalInstant(epochMillis: Long, zoneId: String): String =
     Instant.ofEpochMilli(epochMillis).atZone(ZoneId.of(zoneId)).toString()
 
+private val routineSliderStops = listOf(
+    CloudRoutinePolicy.OFF_MANUAL_ONLY,
+    CloudRoutinePolicy.EVERY_48_HOURS,
+    CloudRoutinePolicy.DAILY,
+    CloudRoutinePolicy.AUTOMATIC,
+    CloudRoutinePolicy.EVERY_12_HOURS,
+)
+
 @Composable
 private fun CloudRoutineControls(
     state: SettingsUiState,
@@ -775,23 +788,37 @@ private fun CloudRoutineControls(
 ) {
     var showRoutineDetails by remember { mutableStateOf(false) }
     val routine = state.cloudRoutine
-    Text(stringResource(R.string.settings_cloud_routine_title), Modifier.settingsControl(SettingsControl.CLOUD_SCHEDULE), style = MaterialTheme.typography.titleSmall)
-    CloudRoutinePolicy.entries.forEach { policy ->
-        val label = stringResource(when (policy) {
-            CloudRoutinePolicy.AUTOMATIC -> R.string.settings_cloud_routine_automatic
-            CloudRoutinePolicy.EVERY_12_HOURS -> R.string.settings_cloud_routine_12h
-            CloudRoutinePolicy.DAILY -> R.string.settings_cloud_routine_daily
-            CloudRoutinePolicy.EVERY_48_HOURS -> R.string.settings_cloud_routine_48h
-            CloudRoutinePolicy.OFF_MANUAL_ONLY -> R.string.settings_cloud_routine_manual_only
-        })
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .selectable(selected = routine.policy == policy, role = Role.RadioButton,
-                onClick = { onPolicyChanged(policy) }),
-        ) {
-            RadioButton(selected = routine.policy == policy, onClick = null)
-            Text(label, modifier = Modifier.padding(start = 8.dp))
+    val currentPolicy = routine.policy ?: CloudRoutinePolicy.AUTOMATIC
+    var sliderStop by remember(currentPolicy) { mutableIntStateOf(routineSliderStops.indexOf(currentPolicy)) }
+    val title = stringResource(R.string.settings_cloud_routine_title)
+    val label = stringResource(when (routineSliderStops[sliderStop]) {
+        CloudRoutinePolicy.AUTOMATIC -> R.string.settings_cloud_routine_automatic
+        CloudRoutinePolicy.EVERY_12_HOURS -> R.string.settings_cloud_routine_12h
+        CloudRoutinePolicy.DAILY -> R.string.settings_cloud_routine_daily
+        CloudRoutinePolicy.EVERY_48_HOURS -> R.string.settings_cloud_routine_48h
+        CloudRoutinePolicy.OFF_MANUAL_ONLY -> R.string.settings_cloud_routine_manual_only
+    })
+    Column(Modifier.settingsControl(SettingsControl.CLOUD_SCHEDULE)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Slider(
+            value = sliderStop.toFloat(),
+            onValueChange = { sliderStop = it.roundToInt() },
+            onValueChangeFinished = {
+                val selected = routineSliderStops[sliderStop]
+                if (selected != currentPolicy) onPolicyChanged(selected)
+            },
+            valueRange = 0f..routineSliderStops.lastIndex.toFloat(),
+            steps = routineSliderStops.size - 2,
+            enabled = !state.cloudBusy && !state.cloudPresenceRefilingBusy,
+            modifier = Modifier.fillMaxWidth().semantics {
+                contentDescription = title
+                stateDescription = label
+            },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.settings_cloud_routine_slider_off), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.settings_cloud_routine_slider_max), style = MaterialTheme.typography.labelMedium)
         }
     }
     Text(stringResource(R.string.settings_cloud_routine_summary),
