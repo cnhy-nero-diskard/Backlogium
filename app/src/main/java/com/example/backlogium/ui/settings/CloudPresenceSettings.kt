@@ -1,6 +1,7 @@
 package com.example.backlogium.ui.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -13,19 +14,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,8 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.data.local.entity.CloudHistoricalOperation
@@ -47,6 +58,9 @@ import com.example.backlogium.domain.CloudPresenceHistoricalRangeResolution
 import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
 import com.example.backlogium.domain.CloudPresencePreDataCutoffResolution
 import com.example.backlogium.ui.util.UiFormat
+import compose.icons.TablerIcons
+import compose.icons.tablericons.AlertCircle
+import compose.icons.tablericons.CircleCheck
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -73,6 +87,17 @@ internal fun CloudPresenceCard(
 ) {
     var endpoint by remember(state.cloudEndpoint) { mutableStateOf(state.cloudEndpoint) }
     var token by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val readerStatus = state.cloudReaderStatus
+    val actionsEnabled = !state.cloudBusy && !state.cloudPresenceRefilingBusy &&
+        (readerStatus == null || readerStatus.result != null)
+    LaunchedEffect(readerStatus) {
+        if (readerStatus?.action == CloudReaderAction.VERIFY &&
+            readerStatus.result?.severity == SettingsResultSeverity.SUCCESS
+        ) {
+            token = ""
+        }
+    }
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -124,6 +149,7 @@ internal fun CloudPresenceCard(
                 onValueChange = { endpoint = it },
                 label = { Text(stringResource(R.string.settings_cloud_reader_url)) },
                 singleLine = true,
+                readOnly = !actionsEnabled,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
@@ -144,16 +170,18 @@ internal fun CloudPresenceCard(
                     if (state.cloudEndpoint.isNotBlank()) Text(state.cloudTokenMasked)
                 },
                 singleLine = true,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                readOnly = !actionsEnabled,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
+                        focus.clearFocus()
                         actions.onVerifyCloudPresence(endpoint, token)
-                        token = ""
                     },
-                    enabled = !state.cloudBusy && endpoint.isNotBlank() && token.isNotBlank(),
+                    enabled = actionsEnabled && endpoint.isNotBlank() && token.isNotBlank(),
                 ) {
                     Text(
                         stringResource(
@@ -169,31 +197,67 @@ internal fun CloudPresenceCard(
                     OutlinedButton(
                         onClick = actions.onReadCloudPresence,
                         modifier = Modifier.settingsControl(SettingsControl.CLOUD_READ),
-                        enabled = !state.cloudBusy,
+                        enabled = actionsEnabled,
                     ) {
-                        Text(
-                            stringResource(
-                                if (state.cloudBusy) R.string.settings_cloud_reading
-                                else R.string.settings_cloud_read_now,
-                            ),
-                        )
+                        Text(stringResource(R.string.settings_cloud_read_now))
                     }
                 }
             }
+            CloudReaderFeedback(readerStatus)
             if (state.cloudEndpoint.isNotBlank()) {
                 CloudRoutineControls(state, actions.onCloudRoutinePolicyChanged)
-                SettingsDestructiveAction(stringResource(R.string.settings_cloud_remove_reader), !state.cloudBusy, actions.onRemoveCloudPresence)
+                SettingsDestructiveAction(stringResource(R.string.settings_cloud_remove_reader), actionsEnabled, actions.onRemoveCloudPresence)
             }
-            state.cloudMessage?.let { message ->
-                Text(
-                    message.resolveText(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (state.cloudMessageSeverity == SettingsResultSeverity.ERROR) {
-                        MaterialTheme.colorScheme.error
+        }
+    }
+}
+
+@Composable
+private fun CloudReaderFeedback(status: CloudReaderStatus?) {
+    AnimatedContent(
+        targetState = status,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        label = "Cloud reader feedback",
+    ) { current ->
+        if (current != null) {
+            val result = current.result
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = when (result?.severity) {
+                    SettingsResultSeverity.SUCCESS -> colors.primaryContainer
+                    SettingsResultSeverity.ERROR -> colors.errorContainer
+                    else -> colors.surfaceContainerHighest
+                },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (result == null) {
+                        CircularProgressIndicator(
+                            Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            trackColor = colors.outlineVariant,
+                        )
+                        Text(stringResource(when (current.action) {
+                            CloudReaderAction.VERIFY -> R.string.settings_cloud_verifying
+                            CloudReaderAction.READ -> R.string.settings_cloud_reading
+                            CloudReaderAction.REMOVE -> R.string.settings_cloud_removing
+                        }), style = MaterialTheme.typography.bodyMedium)
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+                        val failed = result.severity == SettingsResultSeverity.ERROR
+                        Icon(if (failed) TablerIcons.AlertCircle else TablerIcons.CircleCheck, contentDescription = null)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (failed && current.action == CloudReaderAction.VERIFY) {
+                                Text(stringResource(R.string.settings_cloud_connection_failed),
+                                    style = MaterialTheme.typography.titleSmall)
+                            }
+                            Text(result.message.resolveText(), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
             }
         }
     }

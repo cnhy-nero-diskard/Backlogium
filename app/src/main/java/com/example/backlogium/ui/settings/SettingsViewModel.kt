@@ -2,6 +2,7 @@ package com.example.backlogium.ui.settings
 
 import android.content.ContentResolver
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.backlogium.R
@@ -104,7 +105,7 @@ data class RuleChangeConfirmation(
 
 enum class SettingsResultSeverity { INFO, SUCCESS, ERROR }
 
-internal data class SettingsActionFeedback(
+data class SettingsActionFeedback(
     val message: SettingsText,
     val severity: SettingsResultSeverity,
 ) {
@@ -113,6 +114,13 @@ internal data class SettingsActionFeedback(
         fun error(message: SettingsText) = SettingsActionFeedback(message, SettingsResultSeverity.ERROR)
     }
 }
+
+enum class CloudReaderAction { VERIFY, READ, REMOVE }
+
+data class CloudReaderStatus(
+    val action: CloudReaderAction,
+    val result: SettingsActionFeedback? = null,
+)
 
 internal suspend fun settingsCloudActionFeedback(
     failureMessage: SettingsText,
@@ -238,8 +246,7 @@ data class SettingsUiState(
     val cloudBusy: Boolean = false,
     val cloudRoutine: CloudRoutineState = CloudRoutineState(),
     val cloudReadSummary: CloudReadSummary = CloudReadSummary(),
-    val cloudMessage: SettingsText? = null,
-    val cloudMessageSeverity: SettingsResultSeverity? = null,
+    val cloudReaderStatus: CloudReaderStatus? = null,
     val cloudPresenceRefilingApplied: Boolean = false,
     val cloudPresenceRefilingBusy: Boolean = false,
     val cloudPresenceRefilingMessage: SettingsText? = null,
@@ -392,7 +399,7 @@ class SettingsViewModel @Inject constructor(
     private val hltbContributionMessage = MutableStateFlow<SettingsText?>(null)
     private val hltbContributionSeverity = MutableStateFlow<SettingsResultSeverity?>(null)
     private val cloudBusy = MutableStateFlow(false)
-    private val cloudMessage = MutableStateFlow<SettingsActionFeedback?>(null)
+    private val cloudReaderStatus = MutableStateFlow<CloudReaderStatus?>(null)
     private val cloudRefilingBusy = MutableStateFlow(false)
     private val cloudRefilingMessage = MutableStateFlow<SettingsActionFeedback?>(null)
     private val cloudHistoricalRangeControls = MutableStateFlow(CloudHistoricalRangeControls())
@@ -650,11 +657,10 @@ class SettingsViewModel @Inject constructor(
         state.copy(cloudRoutine = routine)
     }.combine(cloudPresence.readSummary) { state, summary ->
         state.copy(cloudReadSummary = summary)
-    }.combine(combine(cloudBusy, cloudMessage) { busy, message -> busy to message }) { state, local ->
+    }.combine(combine(cloudBusy, cloudReaderStatus) { busy, status -> busy to status }) { state, local ->
         state.copy(
             cloudBusy = local.first,
-            cloudMessage = local.second?.message,
-            cloudMessageSeverity = local.second?.severity,
+            cloudReaderStatus = local.second,
         )
     }.combine(combine(cloudRefilingBusy, cloudRefilingMessage) { busy, message -> busy to message }) { state, local ->
         state.copy(
@@ -688,40 +694,36 @@ class SettingsViewModel @Inject constructor(
         profileRepository.syncNow()
     }
 
-    fun verifyCloudPresence(endpoint: String, token: String) {
-        if (cloudBusy.value || cloudRefilingBusy.value) return
-        viewModelScope.launch {
-            cloudBusy.value = true
-            cloudMessage.value = null
-            try {
-                cloudMessage.value = settingsCloudActionFeedback(
-                    failureMessage = SettingsText(R.string.settings_cloud_feedback_verify_failed),
-                ) {
-                    cloudPresence.verifyAndSave(
-                        endpoint,
-                        token,
-                        consume = cloudPresenceIngestor::ingest,
-                    ).toSettingsActionFeedback()
-                }
-            } finally {
-                cloudBusy.value = false
-            }
-        }
+    fun verifyCloudPresence(endpoint: String, token: String) = runCloudReaderAction(
+        CloudReaderAction.VERIFY,
+        R.string.settings_cloud_feedback_verify_failed,
+    ) {
+        cloudPresence.verifyAndSave(endpoint, token, consume = cloudPresenceIngestor::ingest)
+            .toSettingsActionFeedback()
     }
 
-    fun readCloudPresence() {
+    fun readCloudPresence() = runCloudReaderAction(
+        CloudReaderAction.READ,
+        R.string.settings_cloud_feedback_read_failed,
+    ) {
+        cloudPresence.read(consume = cloudPresenceIngestor::ingest).toSettingsActionFeedback()
+    }
+
+    private fun runCloudReaderAction(
+        action: CloudReaderAction,
+        @StringRes failureRes: Int,
+        run: suspend () -> SettingsActionFeedback,
+    ) {
         if (cloudBusy.value || cloudRefilingBusy.value) return
         viewModelScope.launch {
+            val running = CloudReaderStatus(action)
             cloudBusy.value = true
-            cloudMessage.value = null
+            cloudReaderStatus.value = running
             try {
-                cloudMessage.value = settingsCloudActionFeedback(
-                    failureMessage = SettingsText(R.string.settings_cloud_feedback_read_failed),
-                ) {
-                    cloudPresence.read(consume = cloudPresenceIngestor::ingest)
-                        .toSettingsActionFeedback()
-                }
+                val result = settingsCloudActionFeedback(SettingsText(failureRes), run)
+                cloudReaderStatus.value = running.copy(result = result)
             } finally {
+                if (cloudReaderStatus.value == running) cloudReaderStatus.value = null
                 cloudBusy.value = false
             }
         }
@@ -807,29 +809,19 @@ class SettingsViewModel @Inject constructor(
         cloudHistoricalRangeControls.update { it.copy(cutoffLocalDateTime = cutoff) }
     }
 
-    fun removeCloudPresence() {
-        if (cloudBusy.value || cloudRefilingBusy.value) return
-        viewModelScope.launch {
-            cloudBusy.value = true
-            cloudMessage.value = null
-            try {
-                cloudMessage.value = settingsCloudActionFeedback(
-                    failureMessage = SettingsText(R.string.settings_cloud_feedback_remove_failed),
-                ) {
-                    cloudPresence.removeConfiguration()
-                    cloudHistoricalRangeControls.update {
-                        it.copy(
-                            operation = null,
-                            pendingConfirmation = null,
-                            acquisitionStatus = CloudHistoricalAcquisitionStatus.IDLE,
-                        )
-                    }
-                    SettingsActionFeedback.success(SettingsText(R.string.settings_cloud_feedback_removed))
-                }
-            } finally {
-                cloudBusy.value = false
-            }
+    fun removeCloudPresence() = runCloudReaderAction(
+        CloudReaderAction.REMOVE,
+        R.string.settings_cloud_feedback_remove_failed,
+    ) {
+        cloudPresence.removeConfiguration()
+        cloudHistoricalRangeControls.update {
+            it.copy(
+                operation = null,
+                pendingConfirmation = null,
+                acquisitionStatus = CloudHistoricalAcquisitionStatus.IDLE,
+            )
         }
+        SettingsActionFeedback.success(SettingsText(R.string.settings_cloud_feedback_removed))
     }
 
     fun refileCloudPresence() {
@@ -850,7 +842,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             cloudBusy.value = true
             cloudRefilingBusy.value = true
-            cloudMessage.value = null
+            cloudReaderStatus.value = null
             cloudRefilingMessage.value = null
             try {
                 when (val refreshed = cloudPresence.lookupRangeMetadata()) {

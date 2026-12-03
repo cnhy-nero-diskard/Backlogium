@@ -47,7 +47,14 @@ class SettingsPresentationTest {
             Triple(SettingsGroup.SYNCHRONIZATION, healthy.copy(isSyncing = true), R.string.settings_summary_account_syncing),
             Triple(SettingsGroup.SYNCHRONIZATION, healthy.copy(isSyncing = true, lastSyncError = "private"), R.string.settings_summary_account_sync_failed),
             Triple(SettingsGroup.SYNCHRONIZATION, healthy.copy(cloudHealthy = false), R.string.settings_review_sync),
-            Triple(SettingsGroup.SYNCHRONIZATION, healthy.copy(cloudMessageSeverity = error), R.string.settings_review_sync),
+            Triple(
+                SettingsGroup.SYNCHRONIZATION,
+                healthy.copy(cloudReaderStatus = CloudReaderStatus(
+                    CloudReaderAction.VERIFY,
+                    SettingsActionFeedback.error(SettingsText(R.string.settings_cloud_feedback_credential_rejected)),
+                )),
+                R.string.settings_review_sync,
+            ),
             Triple(SettingsGroup.SYNCHRONIZATION, healthy.copy(cloudPresenceRefilingMessageSeverity = error), R.string.settings_review_sync),
             Triple(SettingsGroup.STORAGE, healthy.copy(steamAssetStatus = SteamAssetDownloadStatus.FAILED), R.string.settings_review_assets),
             Triple(SettingsGroup.COMPLETION_TIMES, healthy.copy(hltbDatasetCheckSeverity = error), R.string.settings_review_completion),

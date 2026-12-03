@@ -7,12 +7,21 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.example.backlogium.R
 import com.example.backlogium.ui.settings.*
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,6 +44,67 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
 
     @Test
     fun darkPages() = capturePages(true)
+
+    @Test
+    fun cloudConnectionKeepsTheFormAndShowsVerificationOutcomes() {
+        val endpoint = "https://reader.example"
+        val credential = "sample-token"
+        val requests = mutableListOf<Pair<String, String>>()
+        var state by mutableStateOf(SettingsUiState(loading = false, configured = true))
+        val actions = noopActions().copy(onVerifyCloudPresence = { url, token ->
+            requests += url to token
+            state = state.copy(cloudBusy = true, cloudReaderStatus = CloudReaderStatus(CloudReaderAction.VERIFY))
+        })
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    SettingsDetailScreen(SettingsGroup.CLOUD_CONNECTION, state, actions)
+                }
+            }
+        }
+        composeRule.onNodeWithText("HTTPS reader URL").performTextInput(endpoint)
+        composeRule.onNodeWithText("Reader credential").performTextInput(credential)
+        val verify = composeRule.onNodeWithText("Verify and save")
+        verify.performScrollTo().performClick()
+        verify.assertIsNotEnabled()
+        composeRule.onNodeWithText(endpoint).assertIsDisplayed()
+        captureCloudFeedback("verifying", "Verifying cloud reader…")
+
+        composeRule.runOnIdle {
+            state = state.copy(cloudBusy = false, cloudReaderStatus = CloudReaderStatus(
+                CloudReaderAction.VERIFY,
+                SettingsActionFeedback.error(SettingsText(R.string.settings_cloud_feedback_credential_rejected)),
+            ))
+        }
+        composeRule.onNodeWithText("Connection failed").performScrollTo().assertIsDisplayed()
+        captureCloudFeedback("failed", "The reader credential was rejected.")
+        verify.assertIsEnabled().performClick()
+        assertEquals(listOf(endpoint to credential, endpoint to credential), requests)
+
+        composeRule.runOnIdle {
+            state = state.copy(
+                cloudBusy = false,
+                cloudEndpoint = endpoint,
+                cloudTokenMasked = "••••oken",
+                cloudHealthy = true,
+                cloudReaderStatus = CloudReaderStatus(
+                    CloudReaderAction.VERIFY,
+                    SettingsActionFeedback.success(SettingsText(R.string.settings_cloud_feedback_connected)),
+                ),
+            )
+        }
+        composeRule.onNodeWithText("Verify replacement").performScrollTo().assertIsNotEnabled()
+        captureCloudFeedback("connected", "Cloud presence connected.")
+    }
+
+    private fun captureCloudFeedback(status: String, message: String) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithText(message).performScrollTo().assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("settings-pages/cloud-connection-$status/dark/$viewport.png")
+        composeRule.mainClock.autoAdvance = true
+    }
 
     private fun capturePages(dark: Boolean) {
         composeRule.mainClock.autoAdvance = true

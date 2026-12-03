@@ -117,6 +117,12 @@ Settings rows SHALL use concise contextual status indicators when the player can
 - **THEN** its destination shows its actual state, including measured progress where available, and exposes any enabled cancel, review, or retry action
 - **AND** returning to the destination still shows a pending operation or actionable error
 
+#### Scenario: Verifying a cloud reader
+- **WHEN** the player submits a new or replacement reader
+- **THEN** the connection page keeps the endpoint and masked draft in view while showing verification progress and preventing duplicate submission
+- **AND** when verification finishes, it shows an explicit result beside the action
+- **AND** a failed check keeps the current form available for correction and retry, while a successful check clears the typed credential
+
 ### Requirement: Settings loading preserves a stable shell
 Settings SHALL keep its account entry, preference sections, and search entry identifiable while locally stored state is loading. Resolved values and statuses SHALL appear in place.
 

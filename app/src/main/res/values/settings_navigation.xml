@@ -27,6 +27,9 @@
     <string name="settings_completion_busy">Updating completion-time data</string>
     <string name="settings_back_action">Back</string>
     <string name="settings_connect_reader_first">Connect a cloud reader to review historical activity.</string>
+    <string name="settings_cloud_verifying">Verifying cloud reader…</string>
+    <string name="settings_cloud_removing">Removing cloud reader…</string>
+    <string name="settings_cloud_connection_failed">Connection failed</string>
     <string name="settings_privacy_account">Manage Steam account access</string>
     <string name="settings_privacy_notifications">Manage notification permissions</string>
     <string name="settings_privacy_cloud">Review cloud data sharing</string>

@@ -427,7 +427,7 @@ internal fun SettingsGroup.status(state: SettingsUiState, upgradeable: Boolean):
         SettingsGroup.LIBRARY if state.nonGameCandidateCount > 0 -> return SettingsText(
             R.plurals.settings_summary_gameplay_candidates, listOf(state.nonGameCandidateCount), state.nonGameCandidateCount)
         SettingsGroup.SYNCHRONIZATION if state.lastSyncError != null -> R.string.settings_summary_account_sync_failed
-        SettingsGroup.SYNCHRONIZATION if state.cloudHealthy == false || state.cloudMessageSeverity == error ||
+        SettingsGroup.SYNCHRONIZATION if state.cloudHealthy == false || state.cloudReaderStatus?.result?.severity == error ||
             state.cloudPresenceRefilingMessageSeverity == error || state.historyError -> R.string.settings_review_sync
         SettingsGroup.SYNCHRONIZATION if state.isSyncing || state.isReconciling || state.isImportingHistory ||
             state.cloudBusy || state.cloudPresenceRefilingBusy -> R.string.settings_summary_account_syncing
