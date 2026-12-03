@@ -119,7 +119,7 @@ class SettingsShellNavigationTest {
         compose.waitUntil(5_000) {
             ViewCompat.getRootWindowInsets(compose.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == false
         }
-        compose.onNodeWithText("Save rules").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText("Review rule changes").performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Apply new rules?").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Apply new rules?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()

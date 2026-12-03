@@ -78,6 +78,7 @@ Every existing Settings control SHALL remain reachable at one canonical destinat
 #### Scenario: Advanced operations remain secondary
 - **WHEN** the player opens ordinary Settings
 - **THEN** diagnostics and editable rule constants are reachable through Advanced & diagnostics, including any required rule-change review
+- **AND** the diagnostics link describes the available logs, and the rule editors show review and discard actions only for a draft that needs attention
 
 #### Scenario: Preferences and pairing
 - **WHEN** the player looks for library, tracking, notification, or desktop controls

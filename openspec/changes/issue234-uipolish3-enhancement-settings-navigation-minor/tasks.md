@@ -42,3 +42,4 @@
 - [x] 6.7 Show the paired desktop’s reported installation count, details, freshness, and launch support.
 - [x] 6.8 Give Match Center, dataset checks, and contribution export consistent buttons in Completion times.
 - [x] 6.9 Explain what each privacy shortcut covers and verify its canonical owner and return path.
+- [x] 6.10 Clarify the diagnostics link and the review and discard actions shared by the rule editors.

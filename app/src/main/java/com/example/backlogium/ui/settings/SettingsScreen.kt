@@ -10,11 +10,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -412,7 +415,6 @@ internal fun SettingsDetailScreen(
                         SettingsSection.DAILY_QUEST -> {
                             SectionHeader(stringResource(R.string.settings_section_daily_quest))
                             DailyQuestCard(state, actions)
-                            RuleSaveBar(state, actions)
                         }
                         SettingsSection.HIDDEN_GAMES -> {
                             HiddenGamesCard(
@@ -456,15 +458,13 @@ internal fun SettingsDetailScreen(
                         }
                         SettingsSection.DATA_BACKUP -> DataBackupCard(state, actions)
                         SettingsSection.DIAGNOSTICS -> SettingsPreferenceRow(stringResource(R.string.settings_diagnostics_title), TablerIcons.Tool, { requestExit("diagnostics") }, stringResource(R.string.settings_diagnostics_description))
-                        SettingsSection.ADVANCED_RULES -> {
-                            AdvancedCard(state, actions)
-                            RuleSaveBar(state, actions)
-                        }
+                        SettingsSection.ADVANCED_RULES -> AdvancedCard(state, actions)
                         SettingsSection.DESKTOP -> desktopContent()
                         SettingsSection.CLOUD_HISTORY -> CloudHistoryContent(state, actions)
                     }
                 }
             }
+            if (editingRules) RuleDraftActions(state, actions)
             when (group) {
                 SettingsGroup.SYNCHRONIZATION -> {
                     for (page in listOf(SettingsGroup.CLOUD_CONNECTION, SettingsGroup.CLOUD_HISTORY, SettingsGroup.STEAM_HISTORY)) {
@@ -1129,8 +1129,9 @@ private fun AdvancedCard(state: SettingsUiState, actions: SettingsActions) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("settings-advanced-toggle")
-                    .clickable { actions.onAdvancedExpandedChanged(!state.advancedExpanded) },
+                    .clickable(role = Role.Button) { actions.onAdvancedExpandedChanged(!state.advancedExpanded) },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1198,18 +1199,16 @@ private fun RuleTextField(
 }
 
 /**
- * Save / discard for the pending rule edit. Save is only offered once the draft is both valid
- * and different from what is stored; while the preview recompute runs it shows progress rather
- * than blocking the tap.
+ * Both rule editors use this draft. Review previews the effect before applying the changes.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RuleSaveBar(state: SettingsUiState, actions: SettingsActions) {
+private fun RuleDraftActions(state: SettingsUiState, actions: SettingsActions) {
     if (!state.dirty && !state.hasInvalidField) return
 
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         Button(
             onClick = actions.onRequestSave,
@@ -1219,14 +1218,14 @@ private fun RuleSaveBar(state: SettingsUiState, actions: SettingsActions) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
-                Text(stringResource(R.string.settings_save_rules))
+                Spacer(Modifier.width(8.dp))
             }
+            Text(stringResource(if (state.previewing) R.string.settings_reviewing_rules else R.string.settings_review_rules))
         }
-        TextButton(onClick = actions.onDiscardChanges) {
-            Text(stringResource(R.string.settings_discard))
+        TextButton(onClick = actions.onDiscardChanges, enabled = !state.previewing) {
+            Text(stringResource(R.string.settings_discard_rule_edits))
         }
     }
 }
