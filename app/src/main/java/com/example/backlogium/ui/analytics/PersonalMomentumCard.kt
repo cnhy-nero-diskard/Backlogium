@@ -81,6 +81,16 @@ internal fun PersonalMomentumCard(state: MomentumUiState, onOpenGame: (Long) -> 
                     showYear, Modifier.weight(1f).testTag("momentum-current-dates"),
                 )
             }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.momentum_scope), Modifier.testTag("momentum-scope"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(R.string.momentum_tracking_gaps), Modifier.testTag("momentum-tracking-caveat"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             when (result.availability) {
                 MomentumAvailability.LEARNING -> AnalyticsDetailNote(stringResource(R.string.momentum_learning))
                 MomentumAvailability.EMPTY_LIBRARY -> AnalyticsDetailNote(stringResource(R.string.momentum_empty))

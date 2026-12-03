@@ -21,6 +21,14 @@ import androidx.compose.ui.unit.dp
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.PlaySession
 import com.example.backlogium.domain.DatedCreditedTotal
+import com.example.backlogium.domain.MomentumAvailability
+import com.example.backlogium.domain.MomentumCandidate
+import com.example.backlogium.domain.MomentumGame
+import com.example.backlogium.domain.MomentumKey
+import com.example.backlogium.domain.MomentumKind
+import com.example.backlogium.domain.MomentumRead
+import com.example.backlogium.domain.PersonalMomentum
+import com.example.backlogium.domain.completedWeeks
 import com.example.backlogium.ui.components.RecoveryExplanationKind
 import com.example.backlogium.ui.components.RecoveryWindowShare
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
@@ -61,6 +69,18 @@ class CorePlayInsightsUiTest {
     }
     private val date = LocalDate.of(2026, 11, 27)
     private val scope = "Nov 14, 2026 – Nov 27, 2026"
+    private fun momentumFixture(availability: MomentumAvailability): MomentumUiState {
+        val key = MomentumKey("fixture", date, ZoneId.of("UTC"))
+        val candidates = listOf(
+            MomentumCandidate(MomentumGame(1, "Fixture game", ""), 120, 80, 2, MomentumKind.GROWTH),
+            MomentumCandidate(MomentumGame(2, "Newly recorded game", ""), 90, 0, 2, MomentumKind.NEWLY_RECORDED),
+        )
+        return MomentumUiState(MomentumRead(key, PersonalMomentum(
+            key, completedWeeks(date), availability,
+            if (availability == MomentumAvailability.CANDIDATES) candidates else emptyList(),
+        )))
+    }
+
     private fun fixture(count: Int = 90): AnalyticsUiState {
         val window = AnalyticsWindow(date, if (count > 180) AnalyticsWindowLength.ONE_YEAR else if (count > 60) AnalyticsWindowLength.NINETY_DAYS else AnalyticsWindowLength.TWO_WEEKS)
         val days = (count - 1 downTo 0).map { offset ->
@@ -527,6 +547,43 @@ class CorePlayInsightsUiTest {
         assertTrue(description.contains("Change includes estimates from one or both ranges."))
         rule.onNodeWithText("Change includes estimates from one or both ranges.", substring = true)
             .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun momentumEvidenceScopeAndHistoryGateStayVisibleAcrossStates() {
+        val availability = mutableStateOf(MomentumAvailability.CANDIDATES)
+        rule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        PersonalMomentumCard(momentumFixture(availability.value)) {}
+                    }
+                }
+            }
+        }
+
+        listOf(
+            "candidates" to MomentumAvailability.CANDIDATES,
+            "learning" to MomentumAvailability.LEARNING,
+            "no-increase" to MomentumAvailability.NO_INCREASE,
+        ).forEach { (name, state) ->
+            rule.runOnIdle { availability.value = state }
+            rule.onNodeWithTag("momentum-scope").assertIsDisplayed()
+                .assertTextEquals("Recorded sessions · fixed 7-day comparison · independent of selected period.")
+            rule.onNodeWithTag("momentum-tracking-caveat").assertIsDisplayed()
+                .assertTextEquals("Gaps in tracking can affect results.")
+            when (state) {
+                MomentumAvailability.CANDIDATES -> rule.onNodeWithText("Played more").assertIsDisplayed()
+                MomentumAvailability.LEARNING -> rule.onNodeWithText(
+                    "A finalized session dated on or before the baseline start is needed. This does not prove continuous tracking.",
+                ).assertIsDisplayed()
+                MomentumAvailability.NO_INCREASE -> rule.onNodeWithText("No standout increases").assertIsDisplayed()
+                MomentumAvailability.EMPTY_LIBRARY -> error("Not captured")
+            }
+            rule.onNode(isDialog()).assertDoesNotExist()
+            rule.onNodeWithTag("personal-momentum").captureRoboImage(
+                "alternatives/analytics/momentum-$name/dark/narrow.png",
+            )
+        }
     }
 
     @Test fun openSessionKeepsStartAttributionWhileFinalizedStatisticsStayUnavailable() {

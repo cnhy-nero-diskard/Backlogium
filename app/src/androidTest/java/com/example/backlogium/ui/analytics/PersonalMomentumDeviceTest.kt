@@ -71,6 +71,18 @@ class PersonalMomentumDeviceTest {
         rule.onNodeWithText("Your momentum").assertIsDisplayed()
         rule.onNodeWithTag("momentum-current-dates").assertTextContains(UiFormat.dateRange(weeks.currentStart, weeks.currentEnd), substring = true)
         rule.onNodeWithTag("momentum-baseline-dates").assertTextContains(UiFormat.dateRange(weeks.baselineStart, weeks.baselineEnd), substring = true)
+        rule.onNodeWithTag("momentum-scope").assertIsDisplayed()
+            .assertTextEquals("Recorded sessions · fixed 7-day comparison · independent of selected period.")
+        rule.onNodeWithTag("momentum-tracking-caveat").assertIsDisplayed()
+            .assertTextEquals("Gaps in tracking can affect results.")
+        rule.onNode(isDialog()).assertDoesNotExist()
+        when (kind) {
+            "learning" -> rule.onNodeWithText(
+                "A finalized session dated on or before the baseline start is needed. This does not prove continuous tracking.",
+            ).assertIsDisplayed()
+            "no-increase" -> rule.onNodeWithText("No standout increases").assertIsDisplayed()
+            "candidates" -> rule.onNodeWithText("Played more").assertIsDisplayed()
+        }
         if (kind == "updating") rule.onNodeWithText("Updating momentum…").assertIsDisplayed()
         screenshot("$kind-${if (dark) "dark-large" else "light"}")
         if (kind in listOf("candidates", "updating")) {
@@ -100,7 +112,7 @@ class PersonalMomentumDeviceTest {
         rule.onNodeWithText("This game is no longer available in the visible library.").assertExists()
         rule.onNodeWithContentDescription("Momentum rules").performScrollTo().performClick()
         rule.onNodeWithText("+30 min\n+25%").assertExists()
-        rule.onNodeWithText("Gaps in tracking can affect results.", substring = true).assertExists()
+        rule.onNode(hasText("Gaps in tracking can affect results.") and hasAnyAncestor(isDialog())).assertExists()
         rule.onNodeWithText("OK").performClick()
     }
 
@@ -117,9 +129,16 @@ class PersonalMomentumDeviceTest {
             }
         } }
         val dates = rule.onNodeWithTag("momentum-current-dates").fetchSemanticsNode().config[SemanticsProperties.Text]
+        val scope = rule.onNodeWithTag("momentum-scope").performScrollTo().assertIsDisplayed()
+            .assertTextEquals("Recorded sessions · fixed 7-day comparison · independent of selected period.")
+        val scopeSemantics = scope.fetchSemanticsNode().config[SemanticsProperties.Text]
         rule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).performScrollTo().performClick()
         rule.onNodeWithText("1 year", useUnmergedTree = true).performScrollTo().performClick()
         rule.runOnIdle { assertEquals(AnalyticsWindowLength.ONE_YEAR, selected.length) }
+        scope.performScrollTo().assertIsDisplayed().assertTextEquals("Recorded sessions · fixed 7-day comparison · independent of selected period.")
+        assertEquals(scopeSemantics, scope.fetchSemanticsNode().config[SemanticsProperties.Text])
+        rule.onNodeWithTag("momentum-tracking-caveat").performScrollTo().assertIsDisplayed()
+        rule.onNode(isDialog()).assertDoesNotExist()
         rule.onNodeWithTag("momentum-current-dates").assertTextEquals(*dates.map { it.text }.toTypedArray())
         rule.onNodeWithTag("momentum-open-1").performScrollTo().performClick()
         rule.runOnIdle { assertEquals(1L, detail) }
