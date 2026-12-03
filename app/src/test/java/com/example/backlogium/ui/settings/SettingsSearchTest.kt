@@ -29,6 +29,12 @@ class SettingsSearchTest {
         assertTrue(searchSettings(resources, "xyznotasetting", configured, true).isEmpty())
     }
 
+    @Test fun manualAdditionKeepsTheFamilySharingSearchEntry() {
+        val result = searchSettings(resources, "manual addition", configured, false).single()
+        assertEquals(SettingsSection.FAMILY_SHARING, result.section)
+        assertEquals(result, searchSettings(resources, "family sharing", configured, false).single())
+    }
+
     @Test fun fallbackLocaleUsesPublicLabelsAndSynonyms() {
         val context = RuntimeEnvironment.getApplication()
         val config = Configuration(resources.configuration).apply { setLocale(Locale.GERMANY) }

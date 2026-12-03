@@ -38,3 +38,4 @@
 - [x] 6.3 Show animated cloud reader progress and results beside the verification action. Keep the masked form available through a failed attempt and verify retry and success.
 - [x] 6.4 Present the five existing routine catch-up policies with a labeled stepped slider that saves on selection.
 - [x] 6.5 Explain the optional dating of imported Steam playtime and the required tracking-start estimate next to their controls.
+- [x] 6.6 Label the first Library & games section Manual Addition and keep it discoverable through Family Sharing search terms.

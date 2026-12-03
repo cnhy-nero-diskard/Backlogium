@@ -72,7 +72,7 @@ enum class SettingsSection(val group: SettingsGroup, @StringRes val titleRes: In
     VERSION(SettingsGroup.ABOUT, R.string.settings_installed_version, R.string.settings_terms_version),
     UPDATES(SettingsGroup.ABOUT, R.string.settings_section_updates, R.string.settings_terms_updates),
     LIVE_MONITOR(SettingsGroup.GAMEPLAY, R.string.settings_section_live_monitor, R.string.settings_terms_live_monitor),
-    FAMILY_SHARING(SettingsGroup.LIBRARY, R.string.settings_section_family_sharing, R.string.settings_terms_family_sharing),
+    FAMILY_SHARING(SettingsGroup.LIBRARY, R.string.settings_section_manual_addition, R.string.settings_terms_family_sharing),
     REMOVED_SHARED_GAMES(SettingsGroup.LIBRARY, R.string.settings_section_removed_shared_games, R.string.settings_terms_removed_shared_games),
     DAILY_QUEST(SettingsGroup.GAMEPLAY, R.string.settings_section_daily_quest, R.string.settings_terms_daily_quest),
     HIDDEN_GAMES(SettingsGroup.LIBRARY, R.string.settings_section_hidden_games, R.string.settings_terms_hidden_games),
