@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.example.backlogium.R
+import com.example.backlogium.data.repo.CloudPresenceRangeMetadata
 import com.example.backlogium.ui.settings.*
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -104,6 +105,44 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         composeRule.onNodeWithText(message).performScrollTo().assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("settings-pages/cloud-connection-$status/dark/$viewport.png")
         composeRule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun cloudHistoryExplainsTheOptionalImportedPlaytimeCutoff() {
+        var state by mutableStateOf(SettingsUiState(
+            loading = false,
+            cloudEndpoint = "https://reader.example",
+            historyImported = true,
+            cloudHistoricalRangeControls = resolveCloudHistoricalRangeControls(
+                controls = CloudHistoricalRangeControls(
+                    lookupStatus = CloudHistoricalRangeLookupStatus.AVAILABLE,
+                    metadata = CloudPresenceRangeMetadata(
+                        account = "76561198000000000",
+                        earliestObservedAt = FIXED_SCREEN_TIME_MILLIS - 2_678_400_000L,
+                        current = null,
+                        readAt = FIXED_SCREEN_TIME_MILLIS,
+                    ),
+                ),
+                historyImported = true,
+                nowAt = FIXED_SCREEN_TIME_MILLIS,
+                zone = java.time.ZoneOffset.UTC,
+            ),
+        ))
+        val actions = noopActions().copy(onCloudHistoricalTransferChanged = { enabled ->
+            state = state.copy(cloudHistoricalRangeControls = state.cloudHistoricalRangeControls.copy(transferPreDataPlay = enabled))
+        })
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    SettingsDetailScreen(SettingsGroup.CLOUD_HISTORY, state, actions)
+                }
+            }
+        }
+        composeRule.onNodeWithText("Add dates to imported Steam playtime").performScrollTo().performClick()
+        composeRule.onNodeWithText("Choose date and time").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Review selected range").assertIsNotEnabled()
+        composeRule.onRoot().captureRoboImage("settings-pages/cloud-history-imported-playtime/dark/$viewport.png")
     }
 
     private fun capturePages(dark: Boolean) {

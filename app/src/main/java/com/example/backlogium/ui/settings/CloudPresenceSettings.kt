@@ -553,25 +553,32 @@ private fun CloudHistoricalRangeControlsCard(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(controls.transferPreDataPlay,
                 enabled = state.historyImported, role = Role.Checkbox, onValueChange = actions.onCloudHistoricalTransferChanged),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Checkbox(
                 checked = controls.transferPreDataPlay,
                 onCheckedChange = null,
                 enabled = state.historyImported,
             )
-            Text(
-                stringResource(R.string.settings_cloud_range_transfer_imported),
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.settings_cloud_range_transfer_imported))
+                Text(
+                    stringResource(if (state.historyImported) {
+                        R.string.settings_cloud_range_transfer_hint
+                    } else {
+                        R.string.settings_cloud_range_import_required
+                    }),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        if (!state.historyImported) {
+        if (controls.transferPreDataPlay && state.historyImported) {
             Text(
-                stringResource(R.string.settings_cloud_range_import_required),
+                stringResource(R.string.settings_cloud_range_cutoff_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        if (controls.transferPreDataPlay && state.historyImported) {
             OutlinedButton(
                 onClick = {
                     val initial = controls.cutoffLocalDateTime ?: LocalDateTime.now(zone)
@@ -607,13 +614,12 @@ private fun CloudHistoricalRangeControlsCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             when (controls.cutoffResolution) {
-                CloudPresencePreDataCutoffResolution.NotConfirmed ->
-                    Text(stringResource(R.string.settings_cloud_range_cutoff_required), color = MaterialTheme.colorScheme.error)
+                CloudPresencePreDataCutoffResolution.NotConfirmed,
+                is CloudPresencePreDataCutoffResolution.Confirmed -> Unit
                 CloudPresencePreDataCutoffResolution.InvalidLocalDateTime ->
                     Text(stringResource(R.string.settings_cloud_range_invalid_cutoff_dst), color = MaterialTheme.colorScheme.error)
                 CloudPresencePreDataCutoffResolution.OutsideSelectedRange ->
                     Text(stringResource(R.string.settings_cloud_range_cutoff_outside), color = MaterialTheme.colorScheme.error)
-                is CloudPresencePreDataCutoffResolution.Confirmed -> Unit
             }
         }
     }

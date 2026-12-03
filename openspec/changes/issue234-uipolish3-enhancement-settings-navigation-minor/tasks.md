@@ -37,3 +37,4 @@
 - [x] 6.2 Group full achievement refresh with its scope, on-demand browsing explanation, and operation progress.
 - [x] 6.3 Show animated cloud reader progress and results beside the verification action. Keep the masked form available through a failed attempt and verify retry and success.
 - [x] 6.4 Present the five existing routine catch-up policies with a labeled stepped slider that saves on selection.
+- [x] 6.5 Explain the optional dating of imported Steam playtime and the required tracking-start estimate next to their controls.

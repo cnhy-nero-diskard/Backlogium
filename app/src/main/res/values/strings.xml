@@ -135,11 +135,12 @@
     <string name="settings_cloud_range_before_earliest">The selected date is earlier than the earliest retained evidence.</string>
     <string name="settings_cloud_range_invalid_midnight">This local midnight is ambiguous or does not exist in your timezone.</string>
     <string name="settings_cloud_range_outside_fixed">The selected start is after the reader’s fixed end.</string>
-    <string name="settings_cloud_range_transfer_imported">Also date eligible, already-imported Steam minutes from before my cutoff</string>
-    <string name="settings_cloud_range_import_required">The separate Steam-history import has not been done. Cloud presence cannot create imported owned-game minutes.</string>
-    <string name="settings_cloud_range_choose_cutoff">Choose pre-data cutoff date and time</string>
-    <string name="settings_cloud_range_cutoff_zone">The cutoff uses this device timezone: %1$s</string>
-    <string name="settings_cloud_range_cutoff_required">Choose an explicit cutoff; it is not inferred from your first session.</string>
+    <string name="settings_cloud_range_transfer_imported">Add dates to imported Steam playtime</string>
+    <string name="settings_cloud_range_transfer_hint">Use matching cloud records to show that playtime on the days you played.</string>
+    <string name="settings_cloud_range_import_required">Import Steam history first to use this option.</string>
+    <string name="settings_cloud_range_choose_cutoff">Choose date and time</string>
+    <string name="settings_cloud_range_cutoff_zone">Device time zone · %1$s</string>
+    <string name="settings_cloud_range_cutoff_hint">Estimate when Backlogium started tracking your play. Only earlier playtime can be dated this way.</string>
     <string name="settings_cloud_range_invalid_cutoff_dst">This local time is ambiguous or does not exist in your timezone.</string>
     <string name="settings_cloud_range_cutoff_outside">The cutoff must be after the effective start and no later than the fixed end.</string>
     <string name="settings_cloud_range_selection_changed">The available range changed while you were choosing it. Review the refreshed range and try again.</string>
