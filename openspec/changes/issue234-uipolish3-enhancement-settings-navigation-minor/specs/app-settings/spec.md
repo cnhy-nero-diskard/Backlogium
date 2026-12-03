@@ -221,6 +221,7 @@ Desktop companion SHALL show the current pairing state and offer discovery, manu
 - **THEN** the section shows the paired machine, its address and whether the agent supports Play on Desktop, when known
 - **AND** it presents connection status separately from installation freshness and offers an icon-labeled refresh
 - **AND** the page itself lists visible installations by game name with icons and reported sizes
+- **AND** the player can sort the list by name or by reported size, largest first
 - **AND** names and icons use the local library first, with batched public Steam lookups for missing details and an app-ID fallback for unresolved entries
 
 #### Scenario: Paired and unreachable

@@ -45,3 +45,4 @@
 - [x] 6.10 Clarify the diagnostics link and the review and discard actions shared by the rule editors.
 - [x] 6.11 Show the project and maintainer in About & updates and verify all public links and in-app update gating.
 - [x] 6.12 Show named installations and icons inline on Paired desktop, distinguish saved reports, and add the refresh icon.
+- [x] 6.13 Add name and size sorting to the installation list and verify both orders.

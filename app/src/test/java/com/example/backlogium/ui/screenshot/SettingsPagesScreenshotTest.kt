@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithText
@@ -34,6 +35,7 @@ import com.example.backlogium.ui.settings.*
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -162,11 +164,11 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         val report = InstalledReport(
             desktop.pairingId,
             FIXED_SCREEN_TIME_MILLIS,
-            mapOf(620L to 12_000_000_000L, 413150L to 600_000_000L, 123L to 100_000_000L),
+            mapOf(620L to 600_000_000L, 413150L to 12_000_000_000L, 123L to 100_000_000L),
         )
         val installations = DesktopInstallationList(report, listOf(
-            DesktopInstallation(413150, 600_000_000L, "Stardew Valley", "https://fixture.example/stardew.jpg"),
-            DesktopInstallation(620, 12_000_000_000L, "Portal 2", "https://fixture.example/portal.jpg"),
+            DesktopInstallation(413150, report.games.getValue(413150), "Stardew Valley", "https://fixture.example/stardew.jpg"),
+            DesktopInstallation(620, report.games.getValue(620), "Portal 2", "https://fixture.example/portal.jpg"),
             DesktopInstallation(123, 100_000_000L),
         ))
         var desktopState by mutableStateOf(DesktopAgentState(
@@ -202,6 +204,16 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         composeRule.onNodeWithText("App ID 123").assertIsDisplayed()
         composeRule.onNodeWithText("App ID 620").assertDoesNotExist()
         composeRule.onNode(isDialog()).assertDoesNotExist()
+        val portal = composeRule.onNodeWithText("Portal 2")
+        val stardew = composeRule.onNodeWithText("Stardew Valley")
+        val sort = composeRule.onNodeWithContentDescription("Sort installed games")
+        assertTrue(portal.fetchSemanticsNode().boundsInRoot.top < stardew.fetchSemanticsNode().boundsInRoot.top)
+        sort.performClick()
+        composeRule.onNodeWithText("Size (largest first)").performClick()
+        assertTrue(stardew.fetchSemanticsNode().boundsInRoot.top < portal.fetchSemanticsNode().boundsInRoot.top)
+        sort.performClick()
+        composeRule.onNodeWithText("Name (A–Z)").performClick()
+        assertTrue(portal.fetchSemanticsNode().boundsInRoot.top < stardew.fetchSemanticsNode().boundsInRoot.top)
         composeRule.onRoot().captureRoboImage("settings-pages/desktop-paired/dark/$viewport.png")
         composeRule.onNodeWithText("Check installed games").performClick()
         assertEquals(1, refreshes)

@@ -2,6 +2,7 @@ package com.example.backlogium.ui.settings
 
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,6 +28,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -55,6 +58,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -82,6 +86,8 @@ import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
 import compose.icons.tablericons.AlertCircle
+import compose.icons.tablericons.ArrowsSort
+import compose.icons.tablericons.Check
 import compose.icons.tablericons.CircleCheck
 import compose.icons.tablericons.Clock
 import compose.icons.tablericons.DeviceDesktop
@@ -346,13 +352,16 @@ private fun PairedDesktopContent(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val report = state.report?.takeIf { it.pairingId == desktop.pairingId }
-    val entries = remember(report, list.report, list.installations) {
+    var sortBySize by rememberSaveable(desktop.pairingId) { mutableStateOf(false) }
+    val entries = remember(report, list.report, list.installations, sortBySize) {
         if (report == null || report != list.report) emptyList()
-        else list.installations.sortedWith(
-            compareBy<DesktopInstallation> { it.name == null }
+        else {
+            val byName = compareBy<DesktopInstallation> { it.name == null }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() }
-                .thenBy { it.appId },
-        )
+                .thenBy { it.appId }
+            val order = if (sortBySize) compareByDescending(DesktopInstallation::sizeBytes).then(byName) else byName
+            list.installations.sortedWith(order)
+        }
     }
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -416,12 +425,15 @@ private fun PairedDesktopContent(
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.desktop_installed_games), Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium)
-                    if (report != null && report == list.report) {
-                        Text(pluralStringResource(R.plurals.desktop_installation_count, entries.size, entries.size),
-                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.desktop_installed_games), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium)
+                        if (report != null && report == list.report) {
+                            Text(pluralStringResource(R.plurals.desktop_installation_count, entries.size, entries.size),
+                                style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                        }
                     }
+                    if (entries.size > 1) InstallationSortControl(sortBySize) { sortBySize = it }
                 }
                 val subtitle = if (report == null) {
                     stringResource(R.string.desktop_no_report)
@@ -454,6 +466,36 @@ private fun PairedDesktopContent(
                 },
                 trailingContent = { Text(Formatter.formatShortFileSize(context, entry.sizeBytes)) },
             )
+        }
+    }
+}
+
+@Composable
+private fun InstallationSortControl(bySize: Boolean, onSortChanged: (Boolean) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }) {
+            Icon(TablerIcons.ArrowsSort, stringResource(R.string.desktop_sort_installations), Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(if (bySize) R.string.desktop_sort_size else R.string.desktop_sort_name))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for ((size, label) in listOf(
+                false to R.string.desktop_sort_name_ascending,
+                true to R.string.desktop_sort_size_descending,
+            )) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    onClick = {
+                        onSortChanged(size)
+                        expanded = false
+                    },
+                    modifier = Modifier.semantics { selected = size == bySize },
+                    trailingIcon = if (size == bySize) {
+                        { Icon(TablerIcons.Check, contentDescription = null, Modifier.size(16.dp)) }
+                    } else null,
+                )
+            }
         }
     }
 }

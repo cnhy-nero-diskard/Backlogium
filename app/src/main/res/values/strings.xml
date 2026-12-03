@@ -1119,6 +1119,11 @@
     <string name="desktop_agent_launch_supported">Play on Desktop supported</string>
     <string name="desktop_agent_launch_unsupported">Agent update needed to launch games</string>
     <string name="desktop_installed_games">Installed games</string>
+    <string name="desktop_sort_installations">Sort installed games</string>
+    <string name="desktop_sort_name">Name</string>
+    <string name="desktop_sort_size">Size</string>
+    <string name="desktop_sort_name_ascending">Name (A–Z)</string>
+    <string name="desktop_sort_size_descending">Size (largest first)</string>
     <plurals name="desktop_installation_count">
         <item quantity="one">%1$d installation</item>
         <item quantity="other">%1$d installations</item>
