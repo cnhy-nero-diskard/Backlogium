@@ -319,6 +319,7 @@ internal fun CloudHistoryContent(state: SettingsUiState, actions: SettingsAction
         if (controls.operation == null) {
             Button(
                 onClick = actions.onRefileCloudPresence,
+                modifier = Modifier.settingsControl(SettingsControl.CLOUD_RANGE_REVIEW),
                 enabled = !state.cloudBusy && !state.cloudPresenceRefilingBusy && canReview,
             ) {
                 Text(
@@ -422,6 +423,7 @@ private fun CloudHistoricalRangeControlsCard(
     )
     OutlinedButton(
         onClick = actions.onRefreshCloudHistoricalRange,
+        modifier = Modifier.settingsControl(SettingsControl.CLOUD_RANGE_REFRESH),
         enabled = !isLookupBusy && !state.cloudBusy && !state.cloudPresenceRefilingBusy,
     ) {
         if (isLookupBusy) {
@@ -488,7 +490,13 @@ private fun CloudHistoricalRangeControlsCard(
         ).forEach { (choice, labelRes) ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().selectable(
+                modifier = Modifier.fillMaxWidth().settingsControl(
+                    if (choice == CloudPresenceHistoricalStartChoice.RECENT_31_DAYS) {
+                        SettingsControl.CLOUD_RANGE_RECENT_START
+                    } else {
+                        SettingsControl.CLOUD_RANGE_CUSTOM_START
+                    },
+                ).selectable(
                     selected = controls.startChoice == choice,
                     role = Role.RadioButton,
                     onClick = { actions.onCloudHistoricalStartChoiceChanged(choice) },
@@ -513,6 +521,7 @@ private fun CloudHistoricalRangeControlsCard(
                         initialDate.dayOfMonth,
                     ).show()
                 },
+                modifier = Modifier.settingsControl(SettingsControl.CLOUD_RANGE_START_DATE),
             ) {
                 Text(
                     controls.customStartDate?.toString()
@@ -550,8 +559,16 @@ private fun CloudHistoricalRangeControlsCard(
         }
 
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(controls.transferPreDataPlay,
-                enabled = state.historyImported, role = Role.Checkbox, onValueChange = actions.onCloudHistoricalTransferChanged),
+            Modifier
+                .fillMaxWidth()
+                .settingsControl(SettingsControl.CLOUD_RANGE_TRANSFER)
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    controls.transferPreDataPlay,
+                    enabled = state.historyImported,
+                    role = Role.Checkbox,
+                    onValueChange = actions.onCloudHistoricalTransferChanged,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -602,6 +619,7 @@ private fun CloudHistoricalRangeControlsCard(
                         initial.dayOfMonth,
                     ).show()
                 },
+                modifier = Modifier.settingsControl(SettingsControl.CLOUD_RANGE_CUTOFF),
             ) {
                 Text(
                     controls.cutoffLocalDateTime?.toString()
@@ -703,7 +721,11 @@ private fun CloudHistoricalProgressCard(
                 CloudHistoricalAcquisitionStatus.APPLY_FAILED,
             )
         ) {
-            Button(onClick = onContinue, enabled = !busy) {
+            Button(
+                onClick = onContinue,
+                enabled = !busy,
+                modifier = Modifier.settingsControl(SettingsControl.CLOUD_RANGE_CONTINUE),
+            ) {
                 Text(
                     stringResource(
                         if (operation.acquisitionComplete) {
@@ -716,7 +738,11 @@ private fun CloudHistoricalProgressCard(
             }
         }
         if (operation.state in setOf(CloudHistoricalStates.ACQUIRING, CloudHistoricalStates.COMPLETE)) {
-            TextButton(onClick = onChangeDates, enabled = !busy) {
+            TextButton(
+                onClick = onChangeDates,
+                enabled = !busy,
+                modifier = Modifier.settingsControl(SettingsControl.CLOUD_RANGE_CHANGE_DATES),
+            ) {
                 Text(stringResource(R.string.settings_cloud_range_change_dates))
             }
             Text(

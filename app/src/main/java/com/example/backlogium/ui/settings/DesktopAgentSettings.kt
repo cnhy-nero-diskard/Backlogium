@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -357,6 +358,18 @@ private fun PairedDesktopContent(
     val colors = MaterialTheme.colorScheme
     val report = state.report?.takeIf { it.pairingId == desktop.pairingId }
     val sortRequested = LocalSettingsControl.current == SettingsControl.DESKTOP_SORT
+    val listState = rememberLazyListState()
+    var sortTargetScrollHandled by rememberSaveable(desktop.pairingId) { mutableStateOf(false) }
+    LaunchedEffect(sortRequested) {
+        if (sortRequested) {
+            if (!sortTargetScrollHandled) {
+                listState.scrollToItem(1)
+                sortTargetScrollHandled = true
+            }
+        } else {
+            sortTargetScrollHandled = false
+        }
+    }
     var sortBySize by rememberSaveable(desktop.pairingId) { mutableStateOf(false) }
     val entries = remember(report, list.report, list.installations, sortBySize) {
         if (report == null || report != list.report) emptyList()
@@ -370,6 +383,7 @@ private fun PairedDesktopContent(
     }
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
+        state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp,
             bottom = 16.dp + LocalNavigationClearance.current),
         verticalArrangement = Arrangement.spacedBy(8.dp),

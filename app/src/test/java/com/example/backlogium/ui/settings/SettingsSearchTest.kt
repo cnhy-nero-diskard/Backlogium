@@ -2,6 +2,10 @@ package com.example.backlogium.ui.settings
 
 import android.content.res.Configuration
 import com.example.backlogium.R
+import com.example.backlogium.data.local.entity.CloudHistoricalOperation
+import com.example.backlogium.domain.CloudPresenceHistoricalRangeResolution
+import com.example.backlogium.domain.CloudPresenceHistoricalSelection
+import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,6 +69,109 @@ class SettingsSearchTest {
         )
     }
 
+    @Test fun cloudHistoryLabelsMatchOnlyVisibleActionsAndPrerequisites() {
+        val available = configured.copy(
+            historyImported = true,
+            cloudHistoricalRangeControls = CloudHistoricalRangeControls(
+                lookupStatus = CloudHistoricalRangeLookupStatus.AVAILABLE,
+                startChoice = CloudPresenceHistoricalStartChoice.CUSTOM_LOCAL_DATE,
+                transferPreDataPlay = true,
+                rangeResolution = CloudPresenceHistoricalRangeResolution.Ready(
+                    CloudPresenceHistoricalSelection(
+                        CloudPresenceHistoricalStartChoice.CUSTOM_LOCAL_DATE,
+                        10L,
+                        10L,
+                        20L,
+                        "UTC",
+                    ),
+                ),
+            ),
+        )
+        val labels = listOf(
+            R.string.settings_cloud_range_refresh to SettingsControl.CLOUD_RANGE_REFRESH,
+            R.string.settings_cloud_range_recent_choice to SettingsControl.CLOUD_RANGE_RECENT_START,
+            R.string.settings_cloud_range_custom_choice to SettingsControl.CLOUD_RANGE_CUSTOM_START,
+            R.string.settings_cloud_range_choose_date to SettingsControl.CLOUD_RANGE_START_DATE,
+            R.string.settings_cloud_range_transfer_imported to SettingsControl.CLOUD_RANGE_TRANSFER,
+            R.string.settings_cloud_range_choose_cutoff to SettingsControl.CLOUD_RANGE_CUTOFF,
+            R.string.settings_cloud_range_review to SettingsControl.CLOUD_RANGE_REVIEW,
+        )
+        for ((labelRes, control) in labels) {
+            val label = resources.getString(labelRes)
+            val result = searchSettings(resources, label, available, false).firstOrNull { it.control == control }
+            assertNotNull("$label should find $control", result)
+            assertEquals(label, control, result?.control)
+            assertEquals(label, "${SettingsGroup.CLOUD_HISTORY.route}?setting=${control.name}", result?.route)
+        }
+        assertEquals(
+            SettingsControl.CLOUD_RANGE_REFRESH,
+            searchSettings(resources, "Checking available range", available, false).single().control,
+        )
+        assertEquals(
+            SettingsControl.CLOUD_RANGE_REVIEW,
+            searchSettings(resources, "Re-filing", available, false).single().control,
+        )
+        assertEquals(
+            SettingsControl.CLOUD_RANGE_CUTOFF,
+            searchSettings(resources, "Choose date and time", available, false).single().control,
+        )
+
+        val activeAcquisition = available.copy(
+            cloudHistoricalRangeControls = available.cloudHistoricalRangeControls.copy(
+                operation = historicalOperation(acquisitionComplete = false, state = "ACQUIRING"),
+                acquisitionStatus = CloudHistoricalAcquisitionStatus.RUNNING,
+            ),
+        )
+        assertTrue(searchSettings(resources, "Refresh available range", activeAcquisition, false).isEmpty())
+        assertTrue(searchSettings(resources, "Review selected range", activeAcquisition, false).isEmpty())
+        assertTrue(searchSettings(resources, "Continue historical read", activeAcquisition, false).isEmpty())
+        assertEquals(
+            SettingsControl.CLOUD_RANGE_CHANGE_DATES,
+            searchSettings(resources, "Change dates", activeAcquisition, false).single().control,
+        )
+
+        val resumableAcquisition = activeAcquisition.copy(
+            cloudHistoricalRangeControls = activeAcquisition.cloudHistoricalRangeControls.copy(
+                acquisitionStatus = CloudHistoricalAcquisitionStatus.PARTIAL,
+            ),
+        )
+        assertEquals(
+            SettingsControl.CLOUD_RANGE_CONTINUE,
+            searchSettings(resources, "Continue historical read", resumableAcquisition, false).single().control,
+        )
+
+        val completeAcquisition = resumableAcquisition.copy(
+            cloudHistoricalRangeControls = resumableAcquisition.cloudHistoricalRangeControls.copy(
+                operation = historicalOperation(acquisitionComplete = true, state = "COMPLETE"),
+                acquisitionStatus = CloudHistoricalAcquisitionStatus.READY,
+            ),
+        )
+        assertEquals(
+            SettingsControl.CLOUD_RANGE_CONTINUE,
+            searchSettings(resources, "Apply complete range", completeAcquisition, false).single().control,
+        )
+        assertTrue(searchSettings(resources, "Refresh available range", completeAcquisition, false).isEmpty())
+
+        val appliedRefiling = available.copy(
+            cloudPresenceRefilingApplied = true,
+            cloudHistoricalRangeControls = CloudHistoricalRangeControls(),
+        )
+        assertTrue(searchSettings(resources, "Refresh available range", appliedRefiling, false).isEmpty())
+        assertTrue(searchSettings(resources, "Review selected range", appliedRefiling, false).isEmpty())
+        assertEquals(
+            SettingsControl.UNDO_REFILING,
+            searchSettings(resources, "Undo re-filing", appliedRefiling, false).single().control,
+        )
+        assertEquals(
+            SettingsControl.UNDO_REFILING,
+            searchSettings(resources, "Restoring", appliedRefiling, false).single().control,
+        )
+
+        val noReader = available.copy(cloudEndpoint = "")
+        assertTrue(searchSettings(resources, "Refresh available range", noReader, false).isEmpty())
+        assertTrue(searchSettings(resources, "Review selected range", noReader, false).isEmpty())
+    }
+
     @Test fun steamProfileSearchOpensLibrarySettingsForAConnectedAccount() {
         val state = configured.copy(steamId = "76561198000000000")
         val result = searchSettings(resources, "steam profile", state, false).single()
@@ -83,4 +190,18 @@ class SettingsSearchTest {
             assertTrue(searchSettings(localized, value, configured, false).isEmpty())
         }
     }
+
+    private fun historicalOperation(acquisitionComplete: Boolean, state: String) = CloudHistoricalOperation(
+        operationId = "operation",
+        account = "76561198000000000",
+        readerGeneration = 1L,
+        endpointIdentity = "https://reader.example",
+        selectedStartAt = 10L,
+        fromAt = 10L,
+        throughAt = 20L,
+        acquisitionComplete = acquisitionComplete,
+        state = state,
+        createdAt = 1L,
+        updatedAt = 1L,
+    )
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.BuildConfig
 import com.example.backlogium.R
+import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
 
 internal enum class SettingsControl(val section: SettingsSection, @StringRes val label: Int, @StringRes val synonyms: Int? = null) {
     SYNC_NOW(SettingsSection.SYNC, R.string.settings_sync_now),
@@ -39,7 +40,16 @@ internal enum class SettingsControl(val section: SettingsSection, @StringRes val
     DESKTOP_SORT(SettingsSection.DESKTOP, R.string.desktop_sort_installations, R.string.settings_find_desktop_sort),
     CLOUD_READ(SettingsSection.CLOUD_PRESENCE, R.string.settings_cloud_read_now),
     CLOUD_SCHEDULE(SettingsSection.CLOUD_PRESENCE, R.string.settings_cloud_routine_title, R.string.settings_find_schedule),
-    UNDO_REFILING(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_undo_refiling),
+    UNDO_REFILING(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_undo_refiling, R.string.settings_find_undo_refiling),
+    CLOUD_RANGE_REFRESH(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_refresh, R.string.settings_find_cloud_range_refresh),
+    CLOUD_RANGE_RECENT_START(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_recent_choice),
+    CLOUD_RANGE_CUSTOM_START(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_custom_choice),
+    CLOUD_RANGE_START_DATE(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_choose_date),
+    CLOUD_RANGE_TRANSFER(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_transfer_imported),
+    CLOUD_RANGE_CUTOFF(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_choose_cutoff),
+    CLOUD_RANGE_REVIEW(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_review, R.string.settings_find_cloud_range_review),
+    CLOUD_RANGE_CONTINUE(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_continue, R.string.settings_find_cloud_range_continue),
+    CLOUD_RANGE_CHANGE_DATES(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_change_dates),
     DATASET(SettingsSection.COMPLETION_TIMES, R.string.settings_completion_check),
     CONTRIBUTE(SettingsSection.COMPLETION_TIMES, R.string.settings_completion_export),
     AUTO_SNAPSHOT(SettingsSection.DATA_BACKUP, R.string.settings_backup_automatic_title),
@@ -54,6 +64,28 @@ internal enum class SettingsControl(val section: SettingsSection, @StringRes val
     fun available(state: SettingsUiState): Boolean = when (this) {
         CLOUD_READ, CLOUD_SCHEDULE -> state.cloudEndpoint.isNotBlank()
         UNDO_REFILING -> state.cloudPresenceRefilingApplied
+        CLOUD_RANGE_REFRESH, CLOUD_RANGE_REVIEW -> state.cloudEndpoint.isNotBlank() &&
+            !state.cloudPresenceRefilingApplied && state.cloudHistoricalRangeControls.operation == null
+        CLOUD_RANGE_RECENT_START, CLOUD_RANGE_CUSTOM_START, CLOUD_RANGE_TRANSFER -> state.cloudEndpoint.isNotBlank() &&
+            !state.cloudPresenceRefilingApplied && state.cloudHistoricalRangeControls.operation == null &&
+            state.cloudHistoricalRangeControls.lookupStatus == CloudHistoricalRangeLookupStatus.AVAILABLE
+        CLOUD_RANGE_START_DATE -> state.cloudEndpoint.isNotBlank() &&
+            !state.cloudPresenceRefilingApplied && state.cloudHistoricalRangeControls.operation == null &&
+            state.cloudHistoricalRangeControls.lookupStatus == CloudHistoricalRangeLookupStatus.AVAILABLE &&
+            state.cloudHistoricalRangeControls.startChoice == CloudPresenceHistoricalStartChoice.CUSTOM_LOCAL_DATE
+        CLOUD_RANGE_CUTOFF -> state.cloudEndpoint.isNotBlank() && state.historyImported &&
+            !state.cloudPresenceRefilingApplied && state.cloudHistoricalRangeControls.operation == null &&
+            state.cloudHistoricalRangeControls.lookupStatus == CloudHistoricalRangeLookupStatus.AVAILABLE &&
+            state.cloudHistoricalRangeControls.transferPreDataPlay
+        CLOUD_RANGE_CONTINUE -> state.cloudEndpoint.isNotBlank() && !state.cloudPresenceRefilingApplied &&
+            state.cloudHistoricalRangeControls.operation != null && state.cloudHistoricalRangeControls.acquisitionStatus in setOf(
+                CloudHistoricalAcquisitionStatus.PARTIAL,
+                CloudHistoricalAcquisitionStatus.FAILED,
+                CloudHistoricalAcquisitionStatus.READY,
+                CloudHistoricalAcquisitionStatus.APPLY_FAILED,
+            )
+        CLOUD_RANGE_CHANGE_DATES -> state.cloudEndpoint.isNotBlank() && !state.cloudPresenceRefilingApplied &&
+            state.cloudHistoricalRangeControls.operation?.state in setOf("ACQUIRING", "COMPLETE")
         SNAPSHOTS -> state.snapshots.isNotEmpty()
         REVIEW_UPDATE -> state.appUpdateState.available != null
         else -> true
