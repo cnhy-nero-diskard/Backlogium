@@ -390,9 +390,9 @@ class RecoveryOfflineRestartDeviceTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(TAG_HISTORY_DAY_ESTIMATE_HELP).performScrollTo().performClick()
-        composeRule.onNodeWithText("26 mins of that window fall on this day", substring = true)
+        composeRule.onNodeWithText("Shown here · 26 mins", substring = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithText("recovered 1 hr 45 mins in total", substring = true)
+        composeRule.onNodeWithText("Recovered · 1 hr 45 mins", substring = true)
             .assertIsDisplayed()
         composeRule.onNodeWithText("Got it").performClick()
         composeRule.onNode(hasContentDescription(game.name, substring = true))
@@ -445,9 +445,9 @@ class RecoveryOfflineRestartDeviceTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(TAG_HISTORY_DAY_ESTIMATE_HELP).performScrollTo().performClick()
-        composeRule.onNodeWithText("${leaf.minutes} mins of that window fall on this day", substring = true)
+        composeRule.onNodeWithText("Shown here · ${leaf.minutes} mins", substring = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithText("recovered $recoveredMinutes mins in total", substring = true)
+        composeRule.onNodeWithText("Recovered · $recoveredMinutes mins", substring = true)
             .assertIsDisplayed()
         composeRule.onNodeWithText("Got it").performClick()
         composeRule.onNode(hasContentDescription(game.name, substring = true)).performScrollTo().performClick()

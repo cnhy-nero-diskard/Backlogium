@@ -213,19 +213,27 @@ class SessionRepositoryRecoveryProjectionTest {
         val earlier = day.minusDays(40)
         db.sessionDao().insert(session(10L, earlier, 15))
         db.sessionDao().insert(session(10L, day, 30))
+        val window = AnalyticsWindow(day, AnalyticsWindowLength.TWO_WEEKS)
+        val selected = window.resolve()
+        val previous = requireNotNull(window.comparablePreviousBounds(day))
+        val previousDate = previous.start.plusDays(5)
         val recovery = db.playtimeRecoveryDao()
         recovery.insertContributionChecked(contribution("allocation-only", 13L, 15))
         recovery.insertAllocations(
             listOf(allocation("allocation-only-v1", "allocation-only", 13L, day, 15, RecoveryAllocationMethods.SINGLE_DAY)),
         )
+        recovery.insertContributionChecked(contribution("previous-only", 14L, 12))
+        recovery.insertAllocations(
+            listOf(allocation("previous-only-v1", "previous-only", 14L, previousDate, 12, RecoveryAllocationMethods.SINGLE_DAY)),
+        )
         val ledger = probe(
             sessions.datedActivityLedgerSnapshot(
                 zone = zone,
-                startDateInclusive = day.minusDays(1),
-                endDateExclusive = day.plusDays(1),
-                historyBefore = day.minusDays(1),
-                previousStartDateInclusive = earlier,
-                previousEndDateExclusive = earlier.plusDays(1),
+                startDateInclusive = selected.start,
+                endDateExclusive = selected.endInclusive.plusDays(1),
+                historyBefore = selected.start,
+                previousStartDateInclusive = previous.start,
+                previousEndDateExclusive = previous.endInclusive.plusDays(1),
             ),
         )
 
@@ -244,17 +252,36 @@ class SessionRepositoryRecoveryProjectionTest {
             snapshot.allocations.forEach { allocation ->
                 assertTrue(allocation.minutes > 0)
                 assertTrue((selectedByDateAndGame[allocation.date to allocation.appId] ?: 0L) >= allocation.minutes.toLong())
+                assertTrue(allocation.date in selected.start..selected.endInclusive)
+            }
+            snapshot.previousAllocations.forEach { allocation ->
+                assertTrue(allocation.date in previous.start..previous.endInclusive)
+                assertTrue((snapshot.previous.firstOrNull { it.date == allocation.date }
+                    ?.minutesByGame?.get(allocation.appId) ?: 0L) >= allocation.minutes.toLong())
             }
         }
 
         fun assertVisible(snapshot: DatedActivityLedgerSnapshot, allocationDate: LocalDate) {
             assertEquals(45L, periodFacts(snapshot.selected).minutes)
-            assertEquals(15L, periodFacts(snapshot.previous).minutes)
+            assertEquals(12L, periodFacts(snapshot.previous).minutes)
+            assertEquals(15L, snapshot.allocations.sumOf { it.minutes.toLong() })
+            assertEquals(12L, snapshot.previousAllocations.sumOf { it.minutes.toLong() })
             assertEquals(RecordedActivityBounds(earlier, earlier), snapshot.history[10L])
             val variety = deriveVariety(snapshot.selected, snapshot.history)
             assertEquals(listOf(13L), variety.firstRecorded)
             assertEquals(listOf(10L), variety.returned)
             assertAligned(snapshot, mapOf(allocationDate to 15L))
+            val comparison = requireNotNull(deriveAnalyticsComparison(
+                window = window,
+                today = day,
+                earliestTrackedDate = snapshot.earliestCanonicalActivityDate,
+                currentTotals = snapshot.selected,
+                previousTotals = snapshot.previous,
+                currentEstimatedMinutes = snapshot.allocations.sumOf { it.minutes.toLong() },
+                previousEstimatedMinutes = snapshot.previousAllocations.sumOf { it.minutes.toLong() },
+            ))
+            assertEquals(15L, comparison.current.estimatedMinutes)
+            assertEquals(12L, comparison.previous.estimatedMinutes)
         }
 
         try {
@@ -263,11 +290,28 @@ class SessionRepositoryRecoveryProjectionTest {
             hidden.hide(listOf(13L))
             val hiddenSnapshot = ledger.next()
             assertEquals(30L, periodFacts(hiddenSnapshot.selected).minutes)
-            assertEquals(15L, periodFacts(hiddenSnapshot.previous).minutes)
+            assertEquals(12L, periodFacts(hiddenSnapshot.previous).minutes)
             assertEquals(RecordedActivityBounds(earlier, earlier), hiddenSnapshot.history[10L])
             assertTrue(deriveVariety(hiddenSnapshot.selected, hiddenSnapshot.history).firstRecorded.isEmpty())
             assertAligned(hiddenSnapshot, emptyMap())
+            val hiddenCurrentComparison = requireNotNull(deriveAnalyticsComparison(
+                window = window,
+                today = day,
+                earliestTrackedDate = hiddenSnapshot.earliestCanonicalActivityDate,
+                currentTotals = hiddenSnapshot.selected,
+                previousTotals = hiddenSnapshot.previous,
+                currentEstimatedMinutes = hiddenSnapshot.allocations.sumOf { it.minutes.toLong() },
+                previousEstimatedMinutes = hiddenSnapshot.previousAllocations.sumOf { it.minutes.toLong() },
+            ))
+            assertEquals(0L, hiddenCurrentComparison.current.estimatedMinutes)
+            assertEquals(12L, hiddenCurrentComparison.previous.estimatedMinutes)
 
+            hidden.hide(listOf(14L))
+            val previousHidden = ledger.next()
+            assertEquals(0L, periodFacts(previousHidden.previous).minutes)
+            assertTrue(previousHidden.previousAllocations.isEmpty())
+
+            hidden.unhide(listOf(14L))
             hidden.unhide(listOf(13L))
             assertVisible(ledger.next(), day)
 

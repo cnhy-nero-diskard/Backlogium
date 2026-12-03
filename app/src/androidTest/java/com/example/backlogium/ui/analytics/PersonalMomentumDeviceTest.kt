@@ -18,6 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.domain.*
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
+import com.example.backlogium.ui.util.UiFormat
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -67,25 +68,41 @@ class PersonalMomentumDeviceTest {
                 } }
             }
         }
-        rule.onNodeWithText("Personal play momentum").assertIsDisplayed()
-        rule.onNodeWithTag("momentum-current-dates").assertTextContains("Sep 26", substring = true)
-        rule.onNodeWithTag("momentum-baseline-dates").assertTextContains("Sep 19", substring = true)
-        if (kind == "updating") rule.onNodeWithText("Updating personal comparison…").assertIsDisplayed()
+        rule.onNodeWithText("Your momentum").assertIsDisplayed()
+        rule.onNodeWithTag("momentum-current-dates").assertTextContains(UiFormat.dateRange(weeks.currentStart, weeks.currentEnd), substring = true)
+        rule.onNodeWithTag("momentum-baseline-dates").assertTextContains(UiFormat.dateRange(weeks.baselineStart, weeks.baselineEnd), substring = true)
+        rule.onNodeWithTag("momentum-scope").assertIsDisplayed()
+            .assertTextEquals("Recorded sessions · fixed 7-day comparison · independent of selected period.")
+        rule.onNodeWithTag("momentum-tracking-caveat").assertIsDisplayed()
+            .assertTextEquals("Gaps in tracking can affect results.")
+        rule.onNode(isDialog()).assertDoesNotExist()
+        when (kind) {
+            "learning" -> rule.onNodeWithText(
+                "A finalized session dated on or before the baseline start is needed. This does not prove continuous tracking.",
+            ).assertIsDisplayed()
+            "no-increase" -> rule.onNodeWithText("No standout increases").assertIsDisplayed()
+            "candidates" -> rule.onNodeWithText("Played more").assertIsDisplayed()
+        }
+        if (kind == "updating") rule.onNodeWithText("Updating momentum…").assertIsDisplayed()
         screenshot("$kind-${if (dark) "dark-large" else "light"}")
         if (kind in listOf("candidates", "updating")) {
             rule.onNodeWithTag("momentum-open-1").performScrollTo().assertHasClickAction()
-                .assert(hasText("Open $longName details"))
+                .assert(hasContentDescription("Open $longName details"))
+                .assert(SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription, "Week before 1 hr 20 mins. Last seven full days 2 hrs. Up 40 mins, or 50%.",
+                ))
             val height = rule.onNodeWithTag("momentum-open-1").fetchSemanticsNode().boundsInRoot.height
             assertTrue(height >= 48 * rule.activity.resources.displayMetrics.density)
             rule.onNodeWithTag("momentum-open-1").performClick()
             rule.runOnIdle { assertEquals(listOf(1L), opened) }
             rule.onNodeWithTag("momentum-open-2").performScrollTo().assertIsDisplayed()
-            rule.onNodeWithText("No positive finalized activity recorded in the previous week. This does not mean first-ever play.")
-                .assertExists()
-            rule.onNodeWithText("How personal momentum is calculated").performScrollTo().assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription, "Week before 0 mins. Last seven full days 1 hr 30 mins. No play recorded the week before.",
+                ))
+            rule.onNodeWithContentDescription("Momentum rules").performScrollTo().assertIsDisplayed()
             screenshot("$kind-${if (dark) "dark-large" else "light"}-newly-recorded")
         }
-        if (kind == "updating") rule.onNodeWithText("Updating personal comparison…").assertExists()
+        if (kind == "updating") rule.onNodeWithText("Updating momentum…").assertExists()
     }
 
     @Test fun explanationAndUnavailableFeedbackAreAccessible() {
@@ -93,9 +110,9 @@ class PersonalMomentumDeviceTest {
             PersonalMomentumCard(fixture("learning").copy(detailUnavailable = true)) {}
         } } }
         rule.onNodeWithText("This game is no longer available in the visible library.").assertExists()
-        rule.onNodeWithText("How personal momentum is calculated").performScrollTo().performClick()
-        rule.onNodeWithText("at least 25% growth", substring = true).assertExists()
-        rule.onNodeWithText("That history gate does not establish continuous coverage.", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Momentum rules").performScrollTo().performClick()
+        rule.onNodeWithText("+30 min\n+25%").assertExists()
+        rule.onNode(hasText("Gaps in tracking can affect results.") and hasAnyAncestor(isDialog())).assertExists()
         rule.onNodeWithText("OK").performClick()
     }
 
@@ -112,15 +129,22 @@ class PersonalMomentumDeviceTest {
             }
         } }
         val dates = rule.onNodeWithTag("momentum-current-dates").fetchSemanticsNode().config[SemanticsProperties.Text]
+        val scope = rule.onNodeWithTag("momentum-scope").performScrollTo().assertIsDisplayed()
+            .assertTextEquals("Recorded sessions · fixed 7-day comparison · independent of selected period.")
+        val scopeSemantics = scope.fetchSemanticsNode().config[SemanticsProperties.Text]
         rule.onNodeWithTag(TAG_ANALYTICS_WINDOW_OPTIONS).performScrollTo().performClick()
         rule.onNodeWithText("1 year", useUnmergedTree = true).performScrollTo().performClick()
         rule.runOnIdle { assertEquals(AnalyticsWindowLength.ONE_YEAR, selected.length) }
-        rule.onNodeWithTag("momentum-current-dates").assertTextEquals(dates.single().text)
+        scope.performScrollTo().assertIsDisplayed().assertTextEquals("Recorded sessions · fixed 7-day comparison · independent of selected period.")
+        assertEquals(scopeSemantics, scope.fetchSemanticsNode().config[SemanticsProperties.Text])
+        rule.onNodeWithTag("momentum-tracking-caveat").performScrollTo().assertIsDisplayed()
+        rule.onNode(isDialog()).assertDoesNotExist()
+        rule.onNodeWithTag("momentum-current-dates").assertTextEquals(*dates.map { it.text }.toTypedArray())
         rule.onNodeWithTag("momentum-open-1").performScrollTo().performClick()
         rule.runOnIdle { assertEquals(1L, detail) }
         rule.onNodeWithText("Return to Analytics").performClick()
         rule.runOnIdle { assertEquals(AnalyticsWindowLength.ONE_YEAR, selected.length) }
-        rule.onNodeWithTag("momentum-current-dates").assertTextEquals(dates.single().text)
+        rule.onNodeWithTag("momentum-current-dates").assertTextEquals(*dates.map { it.text }.toTypedArray())
     }
 
     private fun screenshot(name: String) {

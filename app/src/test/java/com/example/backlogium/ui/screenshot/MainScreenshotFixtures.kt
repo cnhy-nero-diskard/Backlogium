@@ -42,14 +42,19 @@ import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.SmartCollectionId
 import com.example.backlogium.gamification.RarityTier
+import com.example.backlogium.ui.analytics.AnalyticsComparison
 import com.example.backlogium.ui.analytics.AnalyticsContent
 import com.example.backlogium.ui.analytics.AnalyticsDay
 import com.example.backlogium.ui.analytics.AnalyticsGame
 import com.example.backlogium.ui.analytics.AnalyticsHeadline
+import com.example.backlogium.ui.analytics.AnalyticsPeriodFacts
 import com.example.backlogium.ui.analytics.AnalyticsRarityAchievement
 import com.example.backlogium.ui.analytics.AnalyticsUiState
 import com.example.backlogium.ui.analytics.AnalyticsWindow
+import com.example.backlogium.ui.analytics.AnalyticsWindowBounds
 import com.example.backlogium.ui.analytics.AnalyticsWindowLength
+import com.example.backlogium.ui.analytics.derivePlayMix
+import com.example.backlogium.domain.DatedCreditedTotal
 import com.example.backlogium.ui.analytics.RarityBreakdown
 import com.example.backlogium.ui.analytics.SessionInsights
 import com.example.backlogium.ui.analytics.TimeOfDayPattern
@@ -791,14 +796,16 @@ private fun analyticsState(
             minutes = 70,
         ),
     ).takeUnless { empty }.orEmpty()
-    val gamesByDate = if (empty) {
-        emptyMap()
-    } else {
-        mapOf(
-            FIXED_TODAY.minusDays(1) to listOf(games[0], games[1]),
-            FIXED_TODAY.minusDays(3) to listOf(games[2]),
-        )
-    }
+    val gamesByDate = days.filter { it.minutes > 0 }.mapIndexed { index, day ->
+        val played = if (day.date == FIXED_TODAY.minusDays(1)) {
+            listOf(games[0].copy(minutes = 60), games[1].copy(minutes = day.minutes - 60))
+        } else listOf(games[index % games.size].copy(minutes = day.minutes))
+        day.date to played
+    }.toMap()
+    val playMix = derivePlayMix(gamesByDate.map { (date, played) ->
+        DatedCreditedTotal(date, played.sumOf { it.minutes.toLong() }, played.associate { it.appId to it.minutes.toLong() })
+    })
+    val ranked = playMix.map { share -> games.first { it.appId == share.appId }.copy(minutes = share.minutes.toInt()) }
     return AnalyticsUiState(
         loading = false,
         configured = true,
@@ -810,9 +817,15 @@ private fun analyticsState(
         isCurrentWindow = true,
         headline = when {
             empty -> AnalyticsHeadline.NoData
-            selectedDay -> AnalyticsHeadline.LeadingGame(games.first().copy(minutes = 95))
-            else -> AnalyticsHeadline.Compared(currentMinutes = 395, previousMinutes = 320)
+            selectedDay -> AnalyticsHeadline.LeadingGame(ranked.first())
+            else -> AnalyticsHeadline.Compared(currentMinutes = minutes.sum(), previousMinutes = 320)
         },
+        comparison = if (empty || selectedDay) null else AnalyticsComparison(
+            currentBounds = AnalyticsWindowBounds(dates.first(), dates.last()),
+            previousBounds = AnalyticsWindowBounds(dates.first().minusMonths(1), dates.last().minusMonths(1)),
+            current = AnalyticsPeriodFacts(minutes.sum().toLong(), days.count { it.minutes > 0 }, ranked.size),
+            previous = AnalyticsPeriodFacts(320, 5, 3),
+        ),
         dailyMinutes = days,
         questThreshold = 45,
         currentStreak = 4,
@@ -820,7 +833,8 @@ private fun analyticsState(
         questMetDaysCount = days.count { it.questMet == true },
         questOutcomesAvailableDayCount = days.count { it.questMet != null },
         questOutcomesUnavailableDayCount = days.count { it.questMet == null },
-        topGames = games,
+        topGames = ranked,
+        playMix = playMix,
         rarityBreakdown = if (empty) {
             RarityBreakdown()
         } else {
@@ -861,7 +875,7 @@ private fun analyticsState(
 private fun analyticsAllocationsOnlyState(): AnalyticsUiState {
     val window = AnalyticsWindow(FIXED_TODAY, AnalyticsWindowLength.ONE_MONTH)
     val shares = listOf(27, 26, 26, 26)
-    val dates = (0..3).map { FIXED_TODAY.minusDays(it.toLong()) }
+    val dates = (3 downTo 0).map { FIXED_TODAY.minusDays(it.toLong()) }
     val game = AnalyticsGame(
         appId = 440L,
         name = "Hades II",
@@ -903,6 +917,7 @@ private fun analyticsAllocationsOnlyState(): AnalyticsUiState {
         questOutcomesAvailableDayCount = 0,
         questOutcomesUnavailableDayCount = days.size,
         topGames = listOf(game),
+        playMix = listOf(com.example.backlogium.ui.analytics.AnalyticsPlayShare(game.appId, 105, 100.0)),
         sessionInsights = SessionInsights(),
         timeOfDayPattern = TimeOfDayPattern(),
         gamesByDate = dates.mapIndexed { index, date ->

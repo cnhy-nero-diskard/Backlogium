@@ -524,8 +524,6 @@ class SessionRepository @Inject constructor(
                         !earliest.isAfter(startDateInclusive) &&
                         !earliest.isAfter(previousStart)
                 } == true
-                val fromIso = startDateInclusive.toString()
-                val toExclusiveIso = endDateExclusive.toString()
                 val analyticsSessions = analyticsEvidenceBounds?.let { bounds ->
                     dao.sessionsBetweenSnapshot(bounds.sessionStartInclusiveMillis, bounds.sessionEndExclusiveMillis)
                         .filterNot { it.appId in hidden }
@@ -557,6 +555,29 @@ class SessionRepository @Inject constructor(
                         }
                         .toList()
                 }.orEmpty()
+                suspend fun allocationsBetween(start: LocalDate, endExclusive: LocalDate): List<CreditedAllocation> {
+                    if (start >= endExclusive) return emptyList()
+                    val from = start.toString()
+                    val to = endExclusive.toString()
+                    return PlaytimeReadProjector.creditedAllocationsBetween(
+                        timedShares = dao.timedPlacementsByDateSnapshot(from, to)
+                            .filterNot { it.appId in hidden }
+                            .map(TimedContributionPlacement::toCredit),
+                        allocations = dao.datedAllocationsBetweenSnapshot(from, to)
+                            .filterNot { it.appId in hidden }
+                            .map(UnknownTimeAllocation::toCredit),
+                        recipes = recipes.filterNot { it.appId in hidden }
+                            .map(UnknownTimeAllocationRecipe::toCredit),
+                        startDateInclusive = start,
+                        endDateInclusive = endExclusive.minusDays(1),
+                    )
+                }
+                val previousAllocations = if (comparisonObserved) {
+                    allocationsBetween(
+                        requireNotNull(previousStartDateInclusive),
+                        requireNotNull(previousEndDateExclusive),
+                    )
+                } else emptyList()
                 DatedActivityLedgerSnapshot(
                     selected = dao.readDatedCreditedTotalsSnapshot(
                         zone, startDateInclusive, endDateExclusive, hidden, recipes,
@@ -572,18 +593,8 @@ class SessionRepository @Inject constructor(
                         )
                     },
                     earliestCanonicalActivityDate = earliest,
-                    allocations = PlaytimeReadProjector.creditedAllocationsBetween(
-                        timedShares = dao.timedPlacementsByDateSnapshot(fromIso, toExclusiveIso)
-                            .filterNot { it.appId in hidden }
-                            .map(TimedContributionPlacement::toCredit),
-                        allocations = dao.datedAllocationsBetweenSnapshot(fromIso, toExclusiveIso)
-                            .filterNot { it.appId in hidden }
-                            .map(UnknownTimeAllocation::toCredit),
-                        recipes = recipes.filterNot { it.appId in hidden }
-                            .map(UnknownTimeAllocationRecipe::toCredit),
-                        startDateInclusive = startDateInclusive,
-                        endDateInclusive = endDateExclusive.minusDays(1),
-                    ),
+                    allocations = allocationsBetween(startDateInclusive, endDateExclusive),
+                    previousAllocations = previousAllocations,
                     sessions = analyticsSessions,
                     evidence = achievementEvidence,
                     library = visibleGames,
@@ -595,22 +606,30 @@ class SessionRepository @Inject constructor(
         } else {
             flowOf(emptyList())
         }
+        val previousAllocations = if (previousStartDateInclusive != null) {
+            datedAllocationsBetween(
+                previousStartDateInclusive,
+                requireNotNull(previousEndDateExclusive).minusDays(1),
+            )
+        } else flowOf(emptyList())
         val previous = if (previousStartDateInclusive == null) flowOf(emptyList()) else {
             datedCreditedTotalsBetween(
                 zone, previousStartDateInclusive, requireNotNull(previousEndDateExclusive),
             )
         }
+        val allocationPair = combine(allocations, previousAllocations) { selected, prior -> selected to prior }
         val ledger = combine(
             datedCreditedTotalsBetween(zone, startDateInclusive, endDateExclusive),
             activityBoundariesBefore(zone, historyBefore),
             previous,
-            allocations,
+            allocationPair,
             earliestCanonicalActivityDate,
-        ) { selected, history, prior, explanationRows, earliest ->
+        ) { selected, history, prior, allocationRows, earliest ->
             DatedActivityLedgerSnapshot(
                 selected, history, prior,
-                allocations = explanationRows,
+                allocations = allocationRows.first,
                 earliestCanonicalActivityDate = earliest,
+                previousAllocations = allocationRows.second,
             )
         }
         val sessions = analyticsEvidenceBounds?.let { bounds ->
@@ -1158,6 +1177,8 @@ data class DatedActivityLedgerSnapshot(
     val sessions: List<PlaySession> = emptyList(),
     val evidence: AchievementEvidenceSnapshot = AchievementEvidenceSnapshot(),
     val library: List<LibraryGame> = emptyList(),
+    /** Bounded estimate explanations for the comparable previous range, from the same ledger generation. */
+    val previousAllocations: List<CreditedAllocation> = emptyList(),
 )
 
 /** Bounded session and achievement reads included in the coherent Analytics snapshot. */
