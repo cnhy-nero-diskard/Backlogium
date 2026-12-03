@@ -57,9 +57,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.backlogium.BuildConfig
@@ -68,6 +70,7 @@ import com.example.backlogium.data.backup.SnapshotMeta
 import com.example.backlogium.data.repo.CloudRoutinePolicy
 import com.example.backlogium.data.repo.HistoryImportReadiness
 import com.example.backlogium.data.repo.RemovedSharedGame
+import com.example.backlogium.data.repo.SteamLibraryStats
 import com.example.backlogium.data.steamassets.SteamAssetDownloadMode
 import com.example.backlogium.data.updates.AppUpdateState
 import com.example.backlogium.data.updates.ReleaseNotesContract
@@ -412,6 +415,9 @@ internal fun SettingsDetailScreen(
                         }
                         SettingsSection.PROGRESS_ALERTS -> ProgressAlertSettings(state.progressAlerts, actions.onProgressAlertChanged)
                         SettingsSection.MATCH_CENTER -> MatchCenterCard(onOpenReview)
+                        SettingsSection.STEAM_PROFILE -> state.steamProfileUrl?.let { url ->
+                            SteamProfileCard(url, state.steamLibraryStats)
+                        }
                         SettingsSection.FAMILY_SHARING -> ManualSharedGameCard(state, actions)
                         SettingsSection.REMOVED_SHARED_GAMES -> {
                             RemovedSharedGamesCard(
@@ -865,6 +871,69 @@ private fun genreStatusLabelRes(status: GenreEnrichmentStatus): Int = when (stat
     GenreEnrichmentStatus.QUEUED -> R.string.settings_genres_queued
     GenreEnrichmentStatus.RUNNING -> R.string.settings_genres_fetching
     GenreEnrichmentStatus.RETRYING -> R.string.settings_genres_retrying
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SteamProfileCard(url: String, stats: SteamLibraryStats?) {
+    val uriHandler = LocalUriHandler.current
+    val openProfile = stringResource(R.string.settings_open_steam_profile)
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = openProfile) { uriHandler.openUri(url) }
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(TablerIcons.BrandSteam, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(
+                stats?.personaName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_steam_profile),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(TablerIcons.ExternalLink, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        if (stats == null) {
+            Text(
+                stringResource(R.string.settings_steam_profile_first_sync),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                stats.steamLevel?.let { level ->
+                    SteamProfileMetric(UiFormat.count(level), R.string.settings_steam_profile_level)
+                }
+                SteamProfileMetric(UiFormat.count(stats.ownedGameCount), R.string.settings_steam_profile_owned_games)
+                SteamProfileMetric(
+                    UiFormat.localizedMinutes(stats.playtimeMinutes),
+                    R.string.settings_steam_profile_playtime,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SteamProfileMetric(value: String, @StringRes label: Int) {
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Text(value, style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -2,6 +2,22 @@
 
 ## ADDED Requirements
 
+### Requirement: Library settings show the connected Steam profile
+Library & games SHALL offer a link to the connected account's Steam Community profile and show the locally saved owned-game count and Steam playtime from that account's library. It SHALL show the saved Steam persona name and Steam level alongside the stats when available.
+
+#### Scenario: Viewing a synced Steam account
+- **WHEN** the player opens Library & games after a successful library sync, including offline
+- **THEN** the card shows stats for the connected account from the saved Steam-owned games, including hidden owned games
+- **AND** tapping the profile header opens that account's Steam Community page
+
+#### Scenario: No synced library for the connected account
+- **WHEN** the connected account has yet to complete its first library sync
+- **THEN** the profile link is available and the card indicates that stats appear after syncing
+
+#### Scenario: No Steam account connected
+- **WHEN** Steam is unconfigured
+- **THEN** the Steam profile card and its Settings search result are absent
+
 ### Requirement: Settings search opens the canonical destination
 Settings SHALL offer an accessible local search indexed by localized labels and synonyms. An available result SHALL open the current canonical destination and identify the matching control. Search SHALL observe build and runtime availability and SHALL index only public setting metadata.
 

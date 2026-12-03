@@ -6,6 +6,7 @@ The source routes below refer to the four-group layout at b9fae2b2. The Kotlin S
 | --- | --- | --- |
 | Account & sync | Steam account | Connect or edit through onboarding. Only configured accounts show the Steam ID and masked key. Run the existing setup checklist after connection. |
 | Account & sync | Library & games | Configured accounts can choose Auto or a validated country override in the storefront dialog. Cancel preserves the saved value. |
+| New | Library & games | Open the connected player's Steam Community profile and see the saved Steam level, synced owned-game count, and Steam playtime after a library sync. |
 | Gameplay | Library & games | Enter a shared app ID or store URL, submit, inspect validation or busy/error feedback. Removed games show Track again per game with pending and retry states. Hidden games opens the existing list with individual visibility and bulk non-game review. |
 | Gameplay | Gameplay & tracking | Live Monitor requires credentials. Daily quest goal, counting mode and grace days edit the shared draft. |
 | Gameplay | Notifications | Watch active-game achievements, choose 30 or 60 seconds and enable unlock alerts independently. Sampling requires Live Monitor. Progress preferences cover owned, shared, streak, quota, completion and recap. Show denied app permission, blocked channels and vibration status. Open Android app or channel settings and read fresh status on return. |

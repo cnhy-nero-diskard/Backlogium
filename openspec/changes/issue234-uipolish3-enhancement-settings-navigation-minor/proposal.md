@@ -11,6 +11,7 @@ Settings' four broad destination groups have accumulated long forms and repeated
 - Give each control one canonical destination. Add localized Settings search that opens those destinations directly and respects build and runtime availability.
 - Inventory controls, dialogs, effects, and busy states before relocating them. Preserve working operations, permission and consent flows, credential masking, unsaved rule drafts, and direct entry points.
 - Show compact progress and dependable recovery actions, and carry the desktop pairing keyboard behavior through the new layout with the separately tracked #232 fix.
+- Show the connected player's Steam profile link and saved library stats in Library & games.
 
 ## Capabilities
 

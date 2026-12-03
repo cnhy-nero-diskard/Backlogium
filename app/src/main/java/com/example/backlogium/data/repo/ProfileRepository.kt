@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
@@ -42,6 +43,14 @@ data class PlayerStats(
     val personaName: String?,
     /** Full-size Steam avatar URL, or null before the first sync observed one. */
     val avatarUrl: String?,
+)
+
+data class SteamLibraryStats(
+    val steamId: String,
+    val personaName: String?,
+    val steamLevel: Int?,
+    val ownedGameCount: Int,
+    val playtimeMinutes: Long,
 )
 
 /** Per-day play totals keyed by local calendar date (ISO-8601 "yyyy-MM-dd"). */
@@ -72,6 +81,17 @@ class ProfileRepository @Inject constructor(
         }
     }
     val profile: Flow<PlayerStats?> = profileDao.observe().map { it?.toDomain() }
+    val steamLibraryStats: Flow<SteamLibraryStats?> = profileDao.observeSteamLibraryStats().map { stats ->
+        if (stats == null) return@map null
+        SteamLibraryStats(
+            steamId = stats.steamId,
+            personaName = stats.personaName,
+            // The stored zero also represents an unavailable level.
+            steamLevel = stats.steamLevel.takeIf { it > 0 },
+            ownedGameCount = stats.ownedGameCount,
+            playtimeMinutes = stats.playtimeMinutes,
+        )
+    }.distinctUntilChanged()
     val dailyProgress: Flow<List<DayProgress>> = dailyProgressDao.observeAll()
         .map { rows -> rows.map(DailyProgress::toDomain) }
 

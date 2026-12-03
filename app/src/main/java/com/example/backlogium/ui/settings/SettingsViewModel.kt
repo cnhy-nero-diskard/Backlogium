@@ -46,6 +46,7 @@ import com.example.backlogium.data.repo.HltbDatasetCheckResult
 import com.example.backlogium.data.repo.HltbDatasetProgress
 import com.example.backlogium.data.repo.HltbDatasetRepository
 import com.example.backlogium.data.repo.SettingsRepository
+import com.example.backlogium.data.repo.SteamLibraryStats
 import com.example.backlogium.data.repo.WishlistRepository
 import com.example.backlogium.data.updates.AppUpdateRepository
 import com.example.backlogium.data.updates.AppUpdateState
@@ -234,6 +235,7 @@ data class SettingsUiState(
     val wishlistStoreCountry: String? = null,
     /** Active SteamID64, shown in the Account section when configured. */
     val steamId: String = "",
+    val steamLibraryStats: SteamLibraryStats? = null,
     /** Masked form of the API key; the raw key never reaches the UI. */
     val apiKeyMasked: String = "",
     /** Cloud reader endpoint; the credential itself is exposed only in masked form. */
@@ -496,6 +498,8 @@ class SettingsViewModel @Inject constructor(
             snapshotRetentionCount = autoSnapshot.retentionCount,
             snapshotIntervalHours = autoSnapshot.intervalHours,
         )
+    }.combine(profileRepository.steamLibraryStats) { state, stats ->
+        state.copy(steamLibraryStats = stats?.takeIf { it.steamId == state.steamId })
     }.combine(settings.liveMonitorEnabled) { state, monitorEnabled ->
         state.copy(liveMonitorEnabled = monitorEnabled)
     }.combine(settings.progressAlerts) { state, preferences ->

@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.example.backlogium.R
+import com.example.backlogium.data.hltb.SteamRoutes
 import com.example.backlogium.work.SteamAssetDownloadStatus
 
 /** Stable routes owned by the nested Settings graph. */
@@ -74,6 +75,7 @@ enum class SettingsSection(val group: SettingsGroup, @StringRes val titleRes: In
     UPDATES(SettingsGroup.ABOUT, R.string.settings_section_updates, R.string.settings_terms_updates),
     PROJECT(SettingsGroup.ABOUT, R.string.settings_project_title, R.string.settings_terms_project),
     LIVE_MONITOR(SettingsGroup.GAMEPLAY, R.string.settings_section_live_monitor, R.string.settings_terms_live_monitor),
+    STEAM_PROFILE(SettingsGroup.LIBRARY, R.string.settings_steam_profile, R.string.settings_terms_steam_profile),
     FAMILY_SHARING(SettingsGroup.LIBRARY, R.string.settings_section_manual_addition, R.string.settings_terms_family_sharing),
     REMOVED_SHARED_GAMES(SettingsGroup.LIBRARY, R.string.settings_section_removed_shared_games, R.string.settings_terms_removed_shared_games),
     DAILY_QUEST(SettingsGroup.GAMEPLAY, R.string.settings_section_daily_quest, R.string.settings_terms_daily_quest),
@@ -91,6 +93,7 @@ enum class SettingsSection(val group: SettingsGroup, @StringRes val titleRes: In
 
 enum class SettingsOperation {
     VIEW_VERSION,
+    OPEN_STEAM_PROFILE,
     OPEN_PROJECT_REPOSITORY,
     OPEN_PROJECT_MAINTAINER,
     OPEN_PROJECT_ISSUES,
@@ -257,6 +260,7 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
         SettingsSection.LIVE_MONITOR,
         setOf(SettingsOperation.TOGGLE_LIVE_MONITOR),
     ),
+    SettingsInventoryEntry(SettingsSection.STEAM_PROFILE, setOf(SettingsOperation.OPEN_STEAM_PROFILE)),
     SettingsInventoryEntry(
         SettingsSection.FAMILY_SHARING,
         setOf(SettingsOperation.IMPORT_SHARED_GAME),
@@ -469,7 +473,11 @@ internal fun SettingsGroup.status(state: SettingsUiState, upgradeable: Boolean):
     return SettingsText(status)
 }
 
+internal val SettingsUiState.steamProfileUrl: String?
+    get() = if (configured) SteamRoutes.profileUrl(steamId) else null
+
 internal fun SettingsSection.available(state: SettingsUiState, upgradeable: Boolean): Boolean = when (this) {
+    SettingsSection.STEAM_PROFILE -> state.steamProfileUrl != null
     SettingsSection.STOREFRONT -> state.configured
     SettingsSection.REMOVED_SHARED_GAMES -> state.removedSharedGames.isNotEmpty()
     SettingsSection.UPDATES -> upgradeable

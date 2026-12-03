@@ -31,6 +31,7 @@ import com.example.backlogium.data.agent.DesktopInstallationList
 import com.example.backlogium.data.agent.InstalledReport
 import com.example.backlogium.data.agent.PairedDesktop
 import com.example.backlogium.data.repo.CloudPresenceRangeMetadata
+import com.example.backlogium.data.repo.SteamLibraryStats
 import com.example.backlogium.ui.settings.*
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -53,11 +54,56 @@ internal class SettingsPagesNarrowTest : SettingsPagesScreenshots("narrow")
 internal class SettingsPagesStandardTest : SettingsPagesScreenshots("standard")
 
 internal abstract class SettingsPagesScreenshots(private val viewport: String) : MainScreenshotTestBase() {
+    private val steamLibraryStats = SteamLibraryStats(
+        steamId = "76561198000000000",
+        personaName = "Sample Player",
+        steamLevel = 24,
+        ownedGameCount = 342,
+        playtimeMinutes = 52_320,
+    )
+
     @Test
     fun lightPages() = capturePages(false)
 
     @Test
     fun darkPages() = capturePages(true)
+
+    @Test
+    fun libraryShowsTheConnectedSteamProfileBeforeAndAfterSync() {
+        val openedLinks = mutableListOf<String>()
+        val uriHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                openedLinks += uri
+            }
+        }
+        var state by mutableStateOf(SettingsUiState(loading = false))
+        val actions = noopActions()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                BacklogiumTheme(darkTheme = true) {
+                    Surface(Modifier.fillMaxSize()) {
+                        SettingsDetailScreen(SettingsGroup.LIBRARY, state, actions)
+                    }
+                }
+            }
+        }
+        val openProfile = composeRule.onNodeWithText("Steam profile")
+        openProfile.assertDoesNotExist()
+        composeRule.runOnIdle {
+            state = state.copy(configured = true, steamId = steamLibraryStats.steamId)
+        }
+        composeRule.onNodeWithText("Stats after first sync").assertIsDisplayed()
+        openProfile.performClick()
+
+        composeRule.runOnIdle { state = state.copy(steamLibraryStats = steamLibraryStats) }
+        composeRule.onNodeWithText("Sample Player").assertIsDisplayed().performClick()
+        for (text in listOf("24", "Level", "342", "Owned games", "872 hrs", "Playtime")) {
+            composeRule.onNodeWithText(text).assertIsDisplayed()
+        }
+        val expected = "https://steamcommunity.com/profiles/${steamLibraryStats.steamId}"
+        assertEquals(listOf(expected, expected), openedLinks)
+    }
 
     @Test
     fun cloudConnectionKeepsTheFormAndShowsVerificationOutcomes() {
@@ -275,7 +321,14 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         composeRule.mainClock.autoAdvance = true
         var group by mutableStateOf(SettingsGroup.entries.first())
         val theme = if (dark) "dark" else "light"
-        val state = SettingsUiState(loading = false, configured = true, steamId = "76561198000000000", apiKeyMasked = "••••1234", cloudEndpoint = "https://reader.example")
+        val state = SettingsUiState(
+            loading = false,
+            configured = true,
+            steamId = steamLibraryStats.steamId,
+            steamLibraryStats = steamLibraryStats,
+            apiKeyMasked = "••••1234",
+            cloudEndpoint = "https://reader.example",
+        )
         val actions = noopActions()
         composeRule.setContent {
             BacklogiumTheme(darkTheme = dark) {

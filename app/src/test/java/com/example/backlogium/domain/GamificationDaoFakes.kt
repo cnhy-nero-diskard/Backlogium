@@ -444,6 +444,7 @@ internal class FakePlayerProfileDao(initial: PlayerProfile? = null) : PlayerProf
     }
 
     override fun observe(): Flow<PlayerProfile?> = state.asStateFlow()
+    override fun observeSteamLibraryStats() = flowOf(null)
     override suspend fun get(): PlayerProfile? = state.value
     override suspend fun resetForAccountChange(steamId: String) {
         state.value = (state.value ?: PlayerProfile()).copy(steamId = steamId)

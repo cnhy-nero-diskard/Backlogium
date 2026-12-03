@@ -38,7 +38,7 @@
 - [x] 6.3 Show animated cloud reader progress and results beside the verification action. Keep the masked form available through a failed attempt and verify retry and success.
 - [x] 6.4 Present the five existing routine catch-up policies with a labeled stepped slider that saves on selection.
 - [x] 6.5 Explain the optional dating of imported Steam playtime and the required tracking-start estimate next to their controls.
-- [x] 6.6 Label the first Library & games section Manual Addition and keep it discoverable through Family Sharing search terms.
+- [x] 6.6 Label the Library & games import section Manual Addition and keep it discoverable through Family Sharing search terms.
 - [x] 6.7 Show the paired desktop’s reported installation count, details, freshness, and launch support.
 - [x] 6.8 Give Match Center, dataset checks, and contribution export consistent buttons in Completion times.
 - [x] 6.9 Explain what each privacy shortcut covers and verify its canonical owner and return path.
@@ -46,3 +46,4 @@
 - [x] 6.11 Show the project and maintainer in About & updates and verify all public links and in-app update gating.
 - [x] 6.12 Show named installations and icons inline on Paired desktop, distinguish saved reports, and add the refresh icon.
 - [x] 6.13 Add name and size sorting to the installation list and verify both orders.
+- [x] 6.14 Add the connected player's Steam profile link and saved library stats to Library & games. Verify the account link, first-sync and unconfigured states, and refresh the Library & games baselines.

@@ -58,6 +58,13 @@
     <string name="settings_terms_offline_steam_assets">download artwork images covers icons offline assets cancel storage</string>
     <string name="settings_terms_updates">software update</string>
     <string name="settings_terms_live_monitor">background monitoring track playtime sessions</string>
+    <string name="settings_steam_profile">Steam profile</string>
+    <string name="settings_open_steam_profile">Open Steam profile</string>
+    <string name="settings_steam_profile_first_sync">Stats after first sync</string>
+    <string name="settings_steam_profile_level">Level</string>
+    <string name="settings_steam_profile_playtime">Playtime</string>
+    <string name="settings_steam_profile_owned_games">Owned games</string>
+    <string name="settings_terms_steam_profile">open Steam Community profile link stats level owned games playtime</string>
     <string name="settings_terms_family_sharing">import shared game app ID store URL family sharing</string>
     <string name="settings_terms_removed_shared_games">restore removed shared games track again</string>
     <string name="settings_terms_daily_quest">daily quest goal counting mode streak grace days rules</string>

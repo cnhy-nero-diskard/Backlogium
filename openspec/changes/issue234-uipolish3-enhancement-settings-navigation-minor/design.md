@@ -18,6 +18,7 @@ The following table is the starting ownership map. Expand the current inventory 
 | Current entry or feature | Canonical destination |
 | --- | --- |
 | Steam credentials and setup | Steam account. Open the existing credential editor and setup checklist. |
+| Steam profile and library stats | Library & games. Use the connected SteamID64 for the community profile link and the saved Steam profile and owned library for the stats. |
 | Shared game import and restore, removed shared games, hidden games, wishlist storefront | Library & games. Reuse the Hidden games route, existing visibility safeguards, and saved storefront preference. |
 | Live Monitor, daily quest and player-facing rules | Gameplay & tracking. Keep expert rule constants in Advanced & diagnostics. |
 | Achievement watch and its Live Monitor prerequisite, achievement unlock alerts, progress alerts, system notification settings | Notifications. Prerequisite prompts link directly to Live Monitor. |
@@ -32,6 +33,8 @@ The following table is the starting ownership map. Expand the current inventory 
 Steam account is above the three sections. Preferences contains Library & games, Gameplay & tracking, and Notifications. Connectivity & data contains Synchronization, Desktop companion, Storage & backups, and Completion times. Application contains Privacy & permissions, Advanced & diagnostics, and About & updates. Keep the current top-level Settings entry and make each complete task reachable from its overview row. Cross-links use the canonical route, including readiness prompts that currently carry their own action button.
 
 The wishlist change `issue171-enhancement-wishlist-sale-expiry-minor` defines storefront behavior and defers to app-settings for placement in the task-based layout. Account & sync owns the control while the four-group layout is active. When the task-based layout ships, Library & games becomes the sole destination for the same Auto and country override preference. Search and any retained arrival paths route to that destination. The active layout determines placement in either implementation and archive order.
+
+The Steam profile card opens the community profile as soon as credentials are configured. An account-scoped Room read supplies the persona name, available Steam level, synced owned-game count, and Steam playtime after a successful library sync. The totals include hidden owned games and use Steam's saved cumulative minutes. Settings search indexes the public profile label and synonyms.
 
 ### Keep operation ownership at the graph
 

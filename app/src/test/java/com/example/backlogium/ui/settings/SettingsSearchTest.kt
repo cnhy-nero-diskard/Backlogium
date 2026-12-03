@@ -36,6 +36,14 @@ class SettingsSearchTest {
         assertEquals(result, searchSettings(resources, "family sharing", configured, false).single())
     }
 
+    @Test fun steamProfileSearchOpensLibrarySettingsForAConnectedAccount() {
+        val state = configured.copy(steamId = "76561198000000000")
+        val result = searchSettings(resources, "steam profile", state, false).single()
+        assertEquals("settings/library?setting=STEAM_PROFILE", result.route)
+        assertTrue(searchSettings(resources, "steam profile", state.copy(configured = false), false).isEmpty())
+        assertTrue(searchSettings(resources, "steam profile", configured, false).isEmpty())
+    }
+
     @Test fun fallbackLocaleUsesPublicLabelsAndSynonyms() {
         val context = RuntimeEnvironment.getApplication()
         val config = Configuration(resources.configuration).apply { setLocale(Locale.GERMANY) }

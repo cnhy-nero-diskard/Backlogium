@@ -6,6 +6,14 @@ import androidx.room.Upsert
 import com.example.backlogium.data.local.entity.PlayerProfile
 import kotlinx.coroutines.flow.Flow
 
+data class SteamLibraryStatsRow(
+    val steamId: String,
+    val personaName: String?,
+    val steamLevel: Int,
+    val ownedGameCount: Int,
+    val playtimeMinutes: Long,
+)
+
 @Dao
 interface PlayerProfileDao {
 
@@ -25,6 +33,20 @@ interface PlayerProfileDao {
 
     @Query("SELECT * FROM player_profile WHERE id = 0")
     fun observe(): Flow<PlayerProfile?>
+
+    // An imported backup can add games without Steam observations for this account.
+    @Query(
+        """
+        SELECT p.steamId, p.personaName, p.steamLevel, COUNT(r.appId) AS ownedGameCount,
+            COALESCE(SUM(r.highWaterMinutes), 0) AS playtimeMinutes
+        FROM player_profile p
+        LEFT JOIN game_recovery_state r ON r.account = p.steamId AND r.lastObservationAt IS NOT NULL
+            AND EXISTS (SELECT 1 FROM games g WHERE g.appId = r.appId AND g.source = 'STEAM_OWNED')
+        WHERE p.id = 0 AND p.lastSyncAt > 0
+        GROUP BY p.id
+        """,
+    )
+    fun observeSteamLibraryStats(): Flow<SteamLibraryStatsRow?>
 
     @Query("SELECT * FROM player_profile WHERE id = 0")
     suspend fun get(): PlayerProfile?
