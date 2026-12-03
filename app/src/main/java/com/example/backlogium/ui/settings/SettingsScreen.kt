@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,6 +55,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -300,7 +303,11 @@ internal fun SettingsDetailScreen(
     val guardExit = editingRules && (state.dirty || state.hasInvalidField)
     var pendingExit by rememberSaveable { mutableStateOf<String?>(null) }
     fun leave(target: String) {
-        if (target == "diagnostics") onOpenDiagnostics() else onBack()
+        when (target) {
+            "diagnostics" -> onOpenDiagnostics()
+            "account" -> onOpen(SettingsGroup.STEAM_ACCOUNT, SettingsSection.ACCOUNT)
+            else -> onBack()
+        }
     }
     fun requestExit(target: String) {
         if (guardExit) pendingExit = target else leave(target)
@@ -385,7 +392,7 @@ internal fun SettingsDetailScreen(
                                 onEnabledChanged = actions.onLiveMonitorEnabledChanged,
                             )
                             if (!state.configured) SettingsLink(SettingsGroup.STEAM_ACCOUNT) {
-                                onOpen(SettingsGroup.STEAM_ACCOUNT, SettingsSection.ACCOUNT)
+                                requestExit("account")
                             }
                         }
                         SettingsSection.ACHIEVEMENT_WATCH -> {
@@ -434,6 +441,7 @@ internal fun SettingsDetailScreen(
                                 state = state,
                                 onStart = actions.onDownloadSteamAssets,
                                 onCancel = actions.onCancelSteamAssetDownload,
+                                onOpenSync = { onOpen(SettingsGroup.SYNCHRONIZATION, SettingsSection.SYNC) },
                             )
                         }
                         SettingsSection.HISTORY -> {
@@ -441,11 +449,10 @@ internal fun SettingsDetailScreen(
                                 readiness = state.historyReadiness,
                                 error = state.historyError,
                                 importing = state.isImportingHistory,
-                                syncing = state.isSyncing,
                                 cloudTransferApplied = state.cloudPresenceTransferApplied,
                                 onImport = actions.onImportHistory,
                                 onReset = actions.onResetHistoryImport,
-                                onSync = { onOpen(SettingsGroup.SYNCHRONIZATION, SettingsSection.SYNC) },
+                                onOpenSync = { onOpen(SettingsGroup.SYNCHRONIZATION, SettingsSection.SYNC) },
                                 onResume = actions.onResumeHistoryImport,
                             )
                         }
@@ -988,6 +995,7 @@ private fun LiveMonitorCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .toggleable(enabled, enabled = configured, role = Role.Switch, onValueChange = onEnabledChanged)
                 .padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -1007,7 +1015,7 @@ private fun LiveMonitorCard(
             Spacer(Modifier.width(16.dp))
             Switch(
                 checked = enabled,
-                onCheckedChange = onEnabledChanged,
+                onCheckedChange = null,
                 enabled = configured,
             )
         }
@@ -1167,7 +1175,7 @@ private fun RuleTextField(
                 )
             }
         },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -1279,11 +1287,10 @@ private fun RuleChangeDialog(
 internal fun HistoryImportCard(
     readiness: HistoryImportReadiness,
     importing: Boolean,
-    syncing: Boolean,
     cloudTransferApplied: Boolean,
     onImport: () -> Unit,
     onReset: () -> Unit,
-    onSync: () -> Unit,
+    onOpenSync: () -> Unit,
     onResume: () -> Unit,
     error: Boolean = false,
 ) {
@@ -1341,8 +1348,8 @@ internal fun HistoryImportCard(
                     stringResource(R.string.settings_history_needs_sync),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(onClick = onSync, enabled = !syncing) {
-                    Text(stringResource(if (syncing) R.string.settings_history_syncing else R.string.settings_sync_now))
+                TextButton(onClick = onOpenSync) {
+                    Text(stringResource(R.string.settings_review_sync))
                 }
             } else if (readiness == HistoryImportReadiness.PENDING) {
                 Text(

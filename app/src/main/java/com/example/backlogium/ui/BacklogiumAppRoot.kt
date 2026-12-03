@@ -73,6 +73,8 @@ import com.example.backlogium.ui.navigation.GameNotificationViewModel
 import com.example.backlogium.ui.updates.AppUpdateSheet
 import com.example.backlogium.ui.updates.AppUpdateViewModel
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emptyFlow
@@ -143,19 +145,6 @@ internal fun BacklogiumAppRoot(
         openUpdateRequests.collect { updateSheetVisible = true }
     }
     val navController = rememberNavController()
-    LaunchedEffect(gameNotifications, navController) {
-        val routeReady = navController.currentBackStackEntryFlow.map { entry ->
-            entry.destination.route != ROUTE_ONBOARDING && entry.destination.route != ROUTE_SETUP
-        }
-        gameNotifications.collectOpenRequests(routeReady) { target ->
-            val current = navController.currentBackStackEntry
-            if (current?.destination?.route != ROUTE_GAME_DETAIL ||
-                current.arguments?.getLong("appId") != target.appId
-            ) {
-                navController.navigate(gameDetailRoute(target.appId))
-            }
-        }
-    }
     AchievementUnlockFeedback(onOpenGame = { account, appId ->
         gameNotifications.request(GameNotificationTarget(account, appId))
     })
@@ -170,6 +159,21 @@ internal fun BacklogiumAppRoot(
         navController.settingsGraphBackStackEntryOrNull()
     }
     val settingsViewModel = settingsGraphEntry?.let { hiltViewModel<SettingsViewModel>(it) }
+
+    LaunchedEffect(gameNotifications, navController, settingsViewModel) {
+        val canLeaveDraft = settingsViewModel?.uiState?.map { !it.dirty && !it.hasInvalidField } ?: flowOf(true)
+        val routeReady = combine(navController.currentBackStackEntryFlow, canLeaveDraft) { entry, ready ->
+            ready && entry.destination.route != ROUTE_ONBOARDING && entry.destination.route != ROUTE_SETUP
+        }
+        gameNotifications.collectOpenRequests(routeReady) { target ->
+            val current = navController.currentBackStackEntry
+            if (current?.destination?.route != ROUTE_GAME_DETAIL ||
+                current.arguments?.getLong("appId") != target.appId
+            ) {
+                navController.navigate(gameDetailRoute(target.appId))
+            }
+        }
+    }
 
     // Hoisted above the Scaffold so a screen-reported wash can paint behind the top bar too, not
     // just its own content area — the game detail screen's header-art wash, and Home's now-playing

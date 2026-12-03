@@ -30,6 +30,7 @@ class OfflineSteamAssetsCardTest {
         initial: SettingsUiState,
         onStart: (SteamAssetDownloadMode) -> Unit = {},
         onCancel: () -> Unit = {},
+        onOpenSync: () -> Unit = {},
     ): androidx.compose.runtime.MutableState<SettingsUiState> {
         val state = mutableStateOf(initial)
         composeRule.setContent {
@@ -38,6 +39,7 @@ class OfflineSteamAssetsCardTest {
                     state = state.value,
                     onStart = onStart,
                     onCancel = onCancel,
+                    onOpenSync = onOpenSync,
                 )
             }
         }
@@ -53,7 +55,8 @@ class OfflineSteamAssetsCardTest {
     }
 
     @Test
-    fun emptyInventory_showsZeroSummaryHintAndDisabledButton() {
+    fun emptyInventory_linksToSyncAndDisablesDownload() {
+        var syncVisits = 0
         setContent(
             SettingsUiState(
                 storedSteamAssetCount = 0,
@@ -61,11 +64,14 @@ class OfflineSteamAssetsCardTest {
                 lastSteamAssetRun = null,
                 hasSteamAssetInventory = false,
             ),
+            onOpenSync = { syncVisits++ },
         )
 
         composeRule.onNodeWithText("0 stored · 0 MB").assertIsDisplayed()
         composeRule.onNodeWithText("Sync a Steam library first to discover images.").assertIsDisplayed()
         composeRule.onNodeWithText("Download Steam assets").assertIsNotEnabled()
+        composeRule.onNodeWithText("Review synchronization").performClick()
+        composeRule.runOnIdle { assertEquals(1, syncVisits) }
     }
 
     @Test

@@ -3,6 +3,9 @@ package com.example.backlogium.ui.settings
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.MainActivity
 import org.junit.Rule
@@ -45,6 +48,19 @@ class SettingsShellNavigationTest {
         compose.onNodeWithText("Storage & backups").performClick()
         compose.onNodeWithText("Backups & snapshots").performScrollTo().performClick()
         compose.onNodeWithText("Snapshots to keep").assertExists()
+        compose.onNode(hasText("Automatic snapshots") and isToggleable())
+            .assertHeightIsAtLeast(48.dp).assertHasClickAction()
+        compose.onNodeWithTag("settings-back").assertHasClickAction()
+            .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        for (operation in listOf("Export backup", "Import backup")) {
+            compose.onNodeWithText(operation).performScrollTo().performClick()
+            compose.waitUntil(10_000) {
+                automation.rootInActiveWindow?.packageName?.toString()?.endsWith("documentsui") == true
+            }
+            deviceBack()
+            compose.onNodeWithTag("settings-detail-title").assertTextEquals("Backups & snapshots")
+        }
         compose.activityRule.scenario.recreate()
         compose.onNodeWithTag("settings-detail-title").assertTextEquals("Backups & snapshots")
         compose.onNodeWithTag("settings-back").performClick()
@@ -81,8 +97,13 @@ class SettingsShellNavigationTest {
     @Test fun unsavedRulesHistoryReadinessAndNotificationControlsRemainReachable() {
         openSettings()
         compose.onNodeWithTag("settings-group-gameplay").performScrollTo().performClick()
-        compose.onNodeWithText("Daily quest goal (minutes)").performScrollTo().performTextReplacement("123")
-        compose.onNodeWithText("Save rules").performScrollTo().performClick()
+        val goal = compose.onNodeWithText("Daily quest goal (minutes)").performScrollTo()
+        goal.performClick().performTextReplacement("123")
+        goal.assertTextContains("123").performImeAction()
+        compose.waitUntil(5_000) {
+            ViewCompat.getRootWindowInsets(compose.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == false
+        }
+        compose.onNodeWithText("Save rules").performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Apply new rules?").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Apply new rules?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
@@ -92,6 +113,10 @@ class SettingsShellNavigationTest {
         compose.onNode(hasText("Discard") and hasAnyAncestor(isDialog())).performClick()
         compose.onNodeWithTag("settings-group-synchronization").performScrollTo().performClick()
         compose.onNodeWithText("Steam history").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-detail-title").assertTextEquals("Steam history")
+        compose.onNodeWithText("Review synchronization").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-detail-title").assertTextEquals("Synchronization")
+        deviceBack()
         compose.onNodeWithTag("settings-detail-title").assertTextEquals("Steam history")
         compose.onNodeWithTag("settings-back").performClick()
         compose.onNodeWithTag("settings-back").performClick()

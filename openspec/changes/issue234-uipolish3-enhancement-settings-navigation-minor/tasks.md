@@ -28,5 +28,5 @@
 
 ## 5. Verify Settings through the app shell
 
-- [ ] 5.1 Verify long text, narrow width, font scaling, contrast, TalkBack labels and roles, touch targets, insets/keyboard, and Back. Smoke-test navigation, draft dialogs, recovery and backup flows, and notification controls through the real shell.
-- [ ] 5.2 Re-record affected screenshot baselines and run Roborazzi verification. Run the Settings inventory, navigation, unit, Compose and instrumented regressions using the documented GPU emulator launcher and explicit serial for device runs.
+- [x] 5.1 Verify long text, narrow width, font scaling, contrast, TalkBack labels and roles, touch targets, insets/keyboard, and Back. Smoke-test navigation, draft dialogs, recovery and backup flows, and notification controls through the real shell.
+- [x] 5.2 Re-record affected screenshot baselines and run Roborazzi verification. Run the Settings inventory, navigation, unit, Compose and instrumented regressions using the documented GPU emulator launcher and explicit serial for device runs.

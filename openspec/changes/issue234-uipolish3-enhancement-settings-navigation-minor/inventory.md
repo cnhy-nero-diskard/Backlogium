@@ -29,3 +29,9 @@ Onboarding completion pops to its caller. Setup, hidden games, Match Center and 
 ## Visual comparisons
 
 Commit 7b282295 contains the original overview and four detail groups in light and dark at 320 and 412 dp. The original overview status captures at 412 dp are in `evidence/original-statuses`. Compare them with `app/src/test/snapshots/settings-states` for healthy, unconfigured, failed sync, active sync and update-available fixtures. The update fixture uses release eligibility. The redesigned detail pages are in `app/src/test/snapshots/settings-pages`.
+
+## Acceptance checks
+
+The API 37 hardware-rendered emulator passed 43 instrumented checks. The real app shell covered search and scroll restoration after recreation, rule preview and discard, the Steam history prerequisite link, navigation to notification controls, and cancellation of both Android backup document pickers. Compose accessibility checks covered labels, roles and the 48 dp Back and automatic-snapshot targets. At 360 dp and 150% text, the desktop address and PIN steps remained reachable with the software keyboard open. The desktop peer and Steam data used test fixtures.
+
+For the overview, primary text, secondary text and the section accent measured at least 6.02:1 against the light background and 8.63:1 against the dark background. The screenshot grid covers 15 destinations at 320 and 412 dp in each theme, plus the five overview states. The debug build, release Kotlin compilation, 2,817 host tests, and Roborazzi verification passed.

@@ -1,10 +1,13 @@
 package com.example.backlogium.ui.settings
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,7 +58,8 @@ internal fun DataBackupCard(state: SettingsUiState, actions: SettingsActions) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().settingsControl(SettingsControl.AUTO_SNAPSHOT),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).settingsControl(SettingsControl.AUTO_SNAPSHOT)
+                    .toggleable(state.autoSnapshotEnabled, role = Role.Switch, onValueChange = actions.onAutoSnapshotEnabledChanged),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -73,7 +77,7 @@ internal fun DataBackupCard(state: SettingsUiState, actions: SettingsActions) {
                 }
                 Switch(
                     checked = state.autoSnapshotEnabled,
-                    onCheckedChange = actions.onAutoSnapshotEnabledChanged,
+                    onCheckedChange = null,
                 )
             }
 

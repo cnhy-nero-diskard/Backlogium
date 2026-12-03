@@ -68,8 +68,8 @@ abstract class SetupRecoveryScreenshotBase(private val viewport: String) {
                 Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (scene == "settings-history-pending") {
                         HistoryImportCard(
-                            HistoryImportReadiness.PENDING, importing = false, syncing = false,
-                            cloudTransferApplied = false, onImport = {}, onReset = {}, onSync = {}, onResume = {},
+                            HistoryImportReadiness.PENDING, importing = false,
+                            cloudTransferApplied = false, onImport = {}, onReset = {}, onOpenSync = {}, onResume = {},
                         )
                     } else if (scene.startsWith("history")) {
                         Text("Bring your past playtime", style = MaterialTheme.typography.headlineSmall)
