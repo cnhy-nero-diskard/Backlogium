@@ -40,7 +40,8 @@
     <string name="settings_watch_running">Refresh the running game while Live monitor is active.</string>
     <string name="settings_watch_prerequisite">Requires Live monitor. Achievement browsing is always available.</string>
     <string name="settings_watch_info">Best effort while monitoring can run. Offline pauses requests. Turning alerts off keeps achievement progress up to date.</string>
-    <string name="settings_refresh_info">Full achievement refresh covers eligible played and family-shared games. Unplayed owned games load their achievement lists when opened.</string>
+    <string name="settings_refresh_included">Updates achievements for eligible played and family-shared games.</string>
+    <string name="settings_refresh_on_demand">Open an unplayed game you own to load its achievements.</string>
     <string name="settings_terms_account">connect steam login credentials API key account ID edit onboarding</string>
     <string name="settings_terms_setup">guided checklist run setup stages</string>
     <string name="settings_terms_sync">manual sync now reconcile full achievement refresh genre progress</string>

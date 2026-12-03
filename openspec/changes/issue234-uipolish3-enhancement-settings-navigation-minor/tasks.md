@@ -34,3 +34,4 @@
 ## 6. Refine Settings from hands-on feedback
 
 - [x] 6.1 Compact the progress alert rows and verify each category still opens its own Android sound and vibration controls.
+- [x] 6.2 Group full achievement refresh with its scope, on-demand browsing explanation, and operation progress.

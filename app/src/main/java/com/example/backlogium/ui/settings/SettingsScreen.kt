@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -757,7 +756,6 @@ internal fun WishlistStoreCountryCard(country: String?, onChange: (String?) -> U
  * flight; "Full achievement refresh" disables while a reconciliation pass — forced or deferred —
  * is already enqueued or running, so a second tap can't cancel and restart an in-progress one.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun SyncCard(
     lastSyncAt: Long,
@@ -784,33 +782,38 @@ internal fun SyncCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onSyncNow, enabled = !syncing, modifier = Modifier.settingsControl(SettingsControl.SYNC_NOW)) {
-                    Text(
-                        stringResource(
-                            if (syncing) R.string.settings_sync_in_progress else R.string.settings_sync_now,
-                        ),
-                    )
-                }
-                TextButton(onClick = onReconcileNow, enabled = !reconciling, modifier = Modifier.settingsControl(SettingsControl.RECONCILE)) {
-                    Text(
-                        stringResource(
-                            if (reconciling) R.string.settings_refreshing else R.string.settings_full_achievement_refresh,
-                        ),
-                    )
-                }
+            Button(onClick = onSyncNow, enabled = !syncing, modifier = Modifier.settingsControl(SettingsControl.SYNC_NOW)) {
+                Text(stringResource(if (syncing) R.string.settings_sync_in_progress else R.string.settings_sync_now))
             }
             steamOperation?.let {
                 com.example.backlogium.ui.components.OperationStatusRow(
                     stringResource(R.string.operation_steam), it)
             }
+
+            HorizontalDivider()
+            OutlinedButton(
+                onClick = onReconcileNow,
+                enabled = !reconciling,
+                modifier = Modifier.settingsControl(SettingsControl.RECONCILE),
+            ) {
+                Text(stringResource(if (reconciling) R.string.settings_refreshing else R.string.settings_full_achievement_refresh))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(R.string.settings_refresh_included),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(R.string.settings_refresh_on_demand),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             achievementOperation?.let {
                 com.example.backlogium.ui.components.OperationStatusRow(
                     stringResource(R.string.operation_achievements), it)
             }
-            Text(stringResource(R.string.settings_refresh_info),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
