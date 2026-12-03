@@ -93,7 +93,8 @@ internal fun ProgressAlertSettings(preferences: Map<ProgressCategory, Boolean>, 
                             stringResource(R.string.progress_alerts_channel_settings, label),
                         )
                     }
-                    Switch(modifier = Modifier.semantics { contentDescription = label },
+                    Switch(modifier = Modifier.settingsControl(category.settingsControl())
+                        .semantics { contentDescription = label },
                         checked = preferences[category] ?: category.defaultEnabled,
                         onCheckedChange = { onChanged(category, it) })
                 }
@@ -109,4 +110,13 @@ private fun ProgressCategory.label(): Int = when (this) {
     ProgressCategory.QUOTA -> R.string.progress_alerts_quota
     ProgressCategory.COMPLETION -> R.string.progress_alerts_completion
     ProgressCategory.RECAP -> R.string.progress_alerts_recap
+}
+
+private fun ProgressCategory.settingsControl(): SettingsControl = when (this) {
+    ProgressCategory.OWNED -> SettingsControl.ALERT_NEW_GAMES
+    ProgressCategory.SHARED -> SettingsControl.ALERT_SHARED_GAMES
+    ProgressCategory.STREAK -> SettingsControl.ALERT_BROKEN_STREAKS
+    ProgressCategory.QUOTA -> SettingsControl.ALERT_DAILY_QUOTA
+    ProgressCategory.COMPLETION -> SettingsControl.ALERT_COMPLETED_GAMES
+    ProgressCategory.RECAP -> SettingsControl.ALERT_YESTERDAY_RECAP
 }

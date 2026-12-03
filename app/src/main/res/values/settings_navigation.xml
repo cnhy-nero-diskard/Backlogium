@@ -96,4 +96,11 @@
     <string name="settings_find_retention">snapshot retention count</string>
     <string name="settings_find_restore">restore delete saved snapshots</string>
     <string name="settings_find_release_notes">release notes update preview</string>
+    <string name="settings_find_alert_new_games">new owned games additions library</string>
+    <string name="settings_find_alert_shared_games">family shared games borrowed</string>
+    <string name="settings_find_alert_streaks">broken streak streaks</string>
+    <string name="settings_find_alert_quota">daily quota limit</string>
+    <string name="settings_find_alert_completed_games">completed games completion achievements</string>
+    <string name="settings_find_alert_recap">yesterday recap yesterday\'s recap weekly summary</string>
+    <string name="settings_find_desktop_sort">sort sorting order installed games by name size largest first A–Z A to Z Name (A–Z) Size (largest first)</string>
 </resources>

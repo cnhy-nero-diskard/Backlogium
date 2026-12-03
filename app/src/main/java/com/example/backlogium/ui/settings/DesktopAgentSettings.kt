@@ -253,12 +253,16 @@ internal fun DesktopAgentSettingsContent(
         PairedDesktopContent(desktop, state, pairing, installations, onRefresh, onUnpair)
         return
     }
+    val sortRequested = LocalSettingsControl.current == SettingsControl.DESKTOP_SORT
     var manualAddress by rememberSaveable { mutableStateOf("") }
     var enteringAddress by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.desktop_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.desktop_pair_instructions), style = MaterialTheme.typography.bodyMedium)
+            if (sortRequested) {
+                Text(stringResource(R.string.desktop_sort_prerequisite), Modifier.settingsControl(SettingsControl.DESKTOP_SORT))
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onDiscover, enabled = !pairing.searching && !pairing.busy) {
                     Text(stringResource(
@@ -352,6 +356,7 @@ private fun PairedDesktopContent(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val report = state.report?.takeIf { it.pairingId == desktop.pairingId }
+    val sortRequested = LocalSettingsControl.current == SettingsControl.DESKTOP_SORT
     var sortBySize by rememberSaveable(desktop.pairingId) { mutableStateOf(false) }
     val entries = remember(report, list.report, list.installations, sortBySize) {
         if (report == null || report != list.report) emptyList()
@@ -435,6 +440,14 @@ private fun PairedDesktopContent(
                     }
                     if (entries.size > 1) InstallationSortControl(sortBySize) { sortBySize = it }
                 }
+                if (sortRequested && entries.size <= 1) {
+                    Text(
+                        stringResource(R.string.desktop_sort_prerequisite),
+                        Modifier.settingsControl(SettingsControl.DESKTOP_SORT),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
                 val subtitle = if (report == null) {
                     stringResource(R.string.desktop_no_report)
                 } else {
@@ -474,7 +487,7 @@ private fun PairedDesktopContent(
 private fun InstallationSortControl(bySize: Boolean, onSortChanged: (Boolean) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { expanded = true }) {
+        TextButton(onClick = { expanded = true }, modifier = Modifier.settingsControl(SettingsControl.DESKTOP_SORT)) {
             Icon(TablerIcons.ArrowsSort, stringResource(R.string.desktop_sort_installations), Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text(stringResource(if (bySize) R.string.desktop_sort_size else R.string.desktop_sort_name))

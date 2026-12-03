@@ -199,6 +199,8 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
             }
         }
         composeRule.onNodeWithText("Add dates to imported Steam playtime").performScrollTo().performClick()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.settings_cloud_range_cutoff_hint))
+            .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Choose date and time").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Review selected range").assertIsNotEnabled()
         composeRule.onRoot().captureRoboImage("settings-pages/cloud-history-imported-playtime/dark/$viewport.png")

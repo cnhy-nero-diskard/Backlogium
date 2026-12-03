@@ -122,7 +122,7 @@
     <string name="settings_cloud_range_refresh">Refresh available range</string>
     <string name="settings_cloud_range_refreshing">Checking available range…</string>
     <string name="settings_cloud_range_not_checked">The available range has not been checked yet.</string>
-    <string name="settings_cloud_range_earliest">Earliest retained evidence: %1$s</string>
+    <string name="settings_cloud_range_earliest">Earliest retained evidence:\n%1$s</string>
     <string name="settings_cloud_range_checked_at">Range checked through: %1$s</string>
     <string name="settings_cloud_range_empty">No retained cloud evidence is available, so a historical re-file cannot start.</string>
     <string name="settings_cloud_range_lookup_failed">Could not check the range: %1$s. Refresh to try again.</string>
@@ -1186,6 +1186,7 @@
     <string name="desktop_agent_launch_unsupported">Agent update needed to launch games</string>
     <string name="desktop_installed_games">Installed games</string>
     <string name="desktop_sort_installations">Sort installed games</string>
+    <string name="desktop_sort_prerequisite">Pair a desktop and check its installed games; sorting is available once at least two are listed.</string>
     <string name="desktop_sort_name">Name</string>
     <string name="desktop_sort_size">Size</string>
     <string name="desktop_sort_name_ascending">Name (A–Z)</string>

@@ -1,6 +1,7 @@
 package com.example.backlogium.ui.settings
 
 import android.content.res.Configuration
+import com.example.backlogium.R
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +35,34 @@ class SettingsSearchTest {
         val result = searchSettings(resources, "manual addition", configured, false).single()
         assertEquals(SettingsSection.FAMILY_SHARING, result.section)
         assertEquals(result, searchSettings(resources, "family sharing", configured, false).single())
+    }
+
+    @Test fun exactVisibleControlLabelsResolveToTheirCanonicalControls() {
+        val labels = listOf(
+            R.string.progress_alerts_owned to SettingsControl.ALERT_NEW_GAMES,
+            R.string.progress_alerts_shared to SettingsControl.ALERT_SHARED_GAMES,
+            R.string.progress_alerts_streak to SettingsControl.ALERT_BROKEN_STREAKS,
+            R.string.progress_alerts_quota to SettingsControl.ALERT_DAILY_QUOTA,
+            R.string.progress_alerts_completion to SettingsControl.ALERT_COMPLETED_GAMES,
+            R.string.progress_alerts_recap to SettingsControl.ALERT_YESTERDAY_RECAP,
+            R.string.desktop_sort_installations to SettingsControl.DESKTOP_SORT,
+            R.string.desktop_sort_name_ascending to SettingsControl.DESKTOP_SORT,
+            R.string.desktop_sort_size_descending to SettingsControl.DESKTOP_SORT,
+        )
+        for ((labelRes, control) in labels) {
+            val label = resources.getString(labelRes)
+            val result = searchSettings(resources, label, configured, false).single()
+            assertEquals(label, control, result.control)
+            assertEquals(label, "${control.section.group.route}?setting=${control.name}", result.route)
+        }
+        assertEquals(
+            SettingsControl.DESKTOP_SORT,
+            searchSettings(resources, "sort by size", configured, false).single().control,
+        )
+        assertEquals(
+            SettingsControl.ALERT_YESTERDAY_RECAP,
+            searchSettings(resources, "Yesterday's recap", configured, false).single().control,
+        )
     }
 
     @Test fun steamProfileSearchOpensLibrarySettingsForAConnectedAccount() {

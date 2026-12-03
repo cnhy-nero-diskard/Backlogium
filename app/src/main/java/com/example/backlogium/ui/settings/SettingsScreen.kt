@@ -344,7 +344,12 @@ internal fun SettingsDetailScreen(
             return@Column
         }
         if (group == SettingsGroup.DESKTOP) {
-            desktopContent()
+            androidx.compose.runtime.CompositionLocalProvider(LocalSettingsControl provides selectedControl) {
+                if (selected == SettingsSection.DESKTOP && selectedControl == null) {
+                    SettingsMatchHeading(SettingsSection.DESKTOP)
+                }
+                desktopContent()
+            }
             return@Column
         }
         Column(
