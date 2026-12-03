@@ -31,6 +31,10 @@ Use the shared estimate disclosure at the affected total or game value. Keep ses
 
 Use the existing canonical play-mix ranking for one Most Played list with aligned minutes, shares, and a remaining share. Place session counts and durations, duration distribution, and weekday/time-of-day patterns together. Keep matrix headings aligned with values and expose the same data in readable text for accessibility. Give windowed achievements and records a named disclosure and keep current/longest streaks and all-time rarity in their own lifetime section. Use separate presentation blocks only when their evidence or scope differs.
 
+Use one chart-led playtime panel with an estimate segment in each affected trend bar. Make the game ranking a proportional bar chart and show the session heatmap beside the session metrics on the main screen. Group genre, achievement, and record disclosures beneath one visible date range. Keep evidence details attached to their values and make icon actions accessible by name.
+
+Use a donut for genre mix and a centered bar chart for changes in genre share. Keep Unknown separate from the smaller tagged genres and put exact minutes, full breakdowns, and coverage rules in the info dialog.
+
 ## Risks / Trade-offs
 
 - Bounds, chart highlight, and details may update in different frames → Test year and 90-day cross-bucket changes, rapid period changes, and retained snapshots during refresh.

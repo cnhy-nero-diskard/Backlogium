@@ -54,7 +54,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.data.network.ConnectivityStatus
 import com.example.backlogium.ui.analytics.AnalyticsActions
 import com.example.backlogium.ui.analytics.AnalyticsContent
-import com.example.backlogium.ui.analytics.AnalyticsGame
 import com.example.backlogium.ui.analytics.AnalyticsUiState
 import com.example.backlogium.ui.components.OfflineStatus
 import com.example.backlogium.ui.history.HistoryContent
@@ -224,7 +223,7 @@ class LibraryInsetCaptureTest {
                                     )
                                     Destination.HISTORY -> HistoryContent(HistoryUiState(loading = false, hasOlderHistory = true))
                                     Destination.ANALYTICS -> AnalyticsContent(
-                                        AnalyticsUiState(loading = false, topGames = listOf(AnalyticsGame(1, "Last game", "", 60))), AnalyticsActions(),
+                                        AnalyticsUiState(loading = false), AnalyticsActions(),
                                     )
                                     Destination.SETTINGS -> SettingsOverviewScreen(SettingsUiState()) {}
                                 }
@@ -238,7 +237,7 @@ class LibraryInsetCaptureTest {
             Destination.HOME to hasText("New"),
             Destination.LIBRARY to hasText("Library game 20"),
             Destination.HISTORY to hasText("Load older"),
-            Destination.ANALYTICS to hasText("Last game"),
+            Destination.ANALYTICS to hasText("No unlocked achievements yet."),
             Destination.SETTINGS to androidx.compose.ui.test.hasTestTag("settings-group-about"),
         )
         for ((destination, target) in targets) {

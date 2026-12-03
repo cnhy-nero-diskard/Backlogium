@@ -212,7 +212,7 @@ class HistoryClarityDeviceTest {
         rule.waitForIdle()
         screenshot("recovery-$font")
         rule.onNodeWithText("Got it").assertIsDisplayed()
-        rule.onAllNodesWithText("Attributed in the UTC timezone.").onLast().performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Time zone · UTC").onLast().performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Got it").performClick()
         rule.onNodeWithText("Estimated playtime").assertDoesNotExist()
     }

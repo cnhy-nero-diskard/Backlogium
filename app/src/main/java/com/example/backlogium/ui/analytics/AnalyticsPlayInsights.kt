@@ -4,7 +4,12 @@ import com.example.backlogium.domain.DatedCreditedTotal
 import java.time.LocalDate
 
 /** Counts use canonical visible dated credit in both periods, including allocations. */
-data class AnalyticsPeriodFacts(val minutes: Long, val activeDays: Int, val distinctGames: Int)
+data class AnalyticsPeriodFacts(
+    val minutes: Long,
+    val activeDays: Int,
+    val distinctGames: Int,
+    val estimatedMinutes: Long = 0,
+)
 
 data class AnalyticsComparison(
     val currentBounds: AnalyticsWindowBounds,
@@ -18,12 +23,16 @@ data class AnalyticsComparison(
         }
 }
 
-internal fun periodFacts(totals: List<DatedCreditedTotal>): AnalyticsPeriodFacts =
+internal fun periodFacts(
+    totals: List<DatedCreditedTotal>,
+    estimatedMinutes: Long = 0,
+): AnalyticsPeriodFacts =
     AnalyticsPeriodFacts(
         minutes = totals.sumOf { it.minutes },
         activeDays = totals.filter { it.minutes > 0 }.map { it.date }.distinct().size,
         distinctGames = totals.flatMap { it.minutesByGame.entries }
             .filter { it.value > 0 }.map { it.key }.distinct().size,
+        estimatedMinutes = estimatedMinutes,
     )
 
 internal fun deriveAnalyticsComparison(
@@ -32,10 +41,17 @@ internal fun deriveAnalyticsComparison(
     earliestTrackedDate: LocalDate?,
     currentTotals: List<DatedCreditedTotal>,
     previousTotals: List<DatedCreditedTotal>,
+    currentEstimatedMinutes: Long = 0,
+    previousEstimatedMinutes: Long = 0,
 ): AnalyticsComparison? {
     val current = window.resolveActivityBounds(today, earliestTrackedDate) ?: return null
     val previous = window.comparablePreviousBoundsIfFullyObserved(today, earliestTrackedDate) ?: return null
-    return AnalyticsComparison(current, previous, periodFacts(currentTotals), periodFacts(previousTotals))
+    return AnalyticsComparison(
+        current,
+        previous,
+        periodFacts(currentTotals, currentEstimatedMinutes),
+        periodFacts(previousTotals, previousEstimatedMinutes),
+    )
 }
 
 data class AnalyticsPlayShare(val appId: Long?, val minutes: Long, val percent: Double)

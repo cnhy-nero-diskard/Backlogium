@@ -1,60 +1,46 @@
 package com.example.backlogium.ui.analytics
 
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.LocalDate
 
 class AnalyticsDaySelectionTest {
-
-    private val days = listOf(
-        AnalyticsDay(LocalDate.of(2026, 9, 1), 0),
-        AnalyticsDay(LocalDate.of(2026, 9, 2), 25),
-        AnalyticsDay(LocalDate.of(2026, 9, 3), 0),
-    )
+    private val august = LocalDate.of(2026, 8, 14)
+    private val december = LocalDate.of(2026, 12, 2)
 
     @Test
-    fun zeroDayWindow_hasNoSelection() {
-        assertNull(initialAnalyticsDaySelection(emptyList()))
-        assertNull(stepAnalyticsDaySelection(0, dayCount = 0, delta = 1))
+    fun refreshKeepsARepresentedQuietDateAndFallsBackWhenItLeavesTheSnapshot() {
+        val quiet = AnalyticsDay(august, 0)
+        val active = AnalyticsDay(august.plusDays(1), 25)
+        assertEquals(quiet, analyticsDayToInspect(listOf(quiet, active), quiet.date))
+        assertEquals(active, analyticsDayToInspect(listOf(active), quiet.date))
+        assertEquals(quiet, analyticsDayToInspect(listOf(quiet), null))
+        assertNull(analyticsDayToInspect(emptyList(), quiet.date))
     }
 
     @Test
-    fun firstDay_isBoundedWhenSteppingEarlier() {
-        assertEquals(0, analyticsDaySelectionIndex(days.size, -4))
-        assertEquals(0, stepAnalyticsDaySelection(0, days.size, delta = -1))
+    fun selectingAnOlderBucketUsesItsLatestActiveOrLatestQuietDate() {
+        val bounds = AnalyticsWindowBounds(august, december)
+        val days = bounds.dates().map { date ->
+            AnalyticsDay(date, if (date in listOf(august, august.plusDays(3), december)) 20 else 0)
+        }
+        val buckets = analyticsTrendBuckets(days, AnalyticsWindowLength.ONE_YEAR)
+        assertEquals(august, buckets.first().start)
+        assertEquals(december, buckets.last().endInclusive)
+        assertEquals(august.plusDays(3), buckets.first().dateToInspect(days, december))
+        assertEquals(august.plusDays(2), buckets.first().dateToInspect(days, august.plusDays(2)))
+        assertEquals(LocalDate.of(2026, 9, 30), buckets[1].dateToInspect(days, december))
+        assertEquals(december, buckets.last().dateToInspect(days, august))
     }
 
     @Test
-    fun middleDay_movesThroughTheSharedSelectionPath() {
-        assertEquals(1, analyticsDaySelectionIndex(days.size, 1))
-        assertEquals(2, stepAnalyticsDaySelection(1, days.size, delta = 1))
-        assertEquals(0, stepAnalyticsDaySelection(1, days.size, delta = -1))
-    }
-
-    @Test
-    fun lastDay_isBoundedWhenSteppingLater() {
-        assertEquals(2, analyticsDaySelectionIndex(days.size, 99))
-        assertEquals(2, stepAnalyticsDaySelection(2, days.size, delta = 1))
-    }
-
-    @Test
-    fun activeDayInspectionKeepsTheDatesOmittedBetweenVisibleDays() {
-        val represented = listOf(
-            AnalyticsDay(LocalDate.of(2026, 9, 1), 20),
-            AnalyticsDay(LocalDate.of(2026, 9, 2), 0),
-            AnalyticsDay(LocalDate.of(2026, 9, 3), 0),
-            AnalyticsDay(LocalDate.of(2026, 9, 4), 40),
-            AnalyticsDay(LocalDate.of(2026, 9, 5), 0),
-        )
-        val active = represented.filter { it.minutes > 0 }
-
-        assertEquals(
-            listOf(
-                AnalyticsDateGap(LocalDate.of(2026, 9, 2), LocalDate.of(2026, 9, 3)),
-                AnalyticsDateGap(LocalDate.of(2026, 9, 5), LocalDate.of(2026, 9, 5)),
-            ),
-            analyticsDateGaps(represented, active, selectedVisibleIndex = 1),
-        )
+    fun axisContainsLeadingInteriorAndTrailingQuietDateIntervals() {
+        val days = listOf(0, 0, 20, 0, 0, 40, 0).mapIndexed { index, minutes ->
+            AnalyticsDay(august.plusDays(index.toLong()), minutes)
+        }
+        assertEquals(listOf(0..1, 3..4, 6..6), analyticsDateGaps(days))
+        assertEquals(listOf(0..1), analyticsDateGaps(days.take(2)))
+        assertEquals(emptyList<IntRange>(), analyticsDateGaps(days.filter { it.minutes > 0 }))
     }
 }

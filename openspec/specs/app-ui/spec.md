@@ -2267,7 +2267,7 @@ the day's expanded game list.
 - **THEN** the two rows are visually distinct and separately identifiable
 
 ### Requirement: Analytics labels its denominators and date gaps
-Analytics SHALL identify average playtime as an average per active day and label quest consistency with its evidenced denominator. Filtered chart days SHALL retain actual dates and disclose omitted dates.
+Analytics SHALL identify average playtime as an average per active day and label quest consistency with its evidenced denominator. Filtered chart days SHALL retain actual dates and disclose gaps visually on the time axis as well as accessibly.
 
 #### Scenario: Current year or recent tracking start
 - **WHEN** the selected calendar period contains future dates or dates before tracking began
@@ -2276,6 +2276,11 @@ Analytics SHALL identify average playtime as an average per active day and label
 #### Scenario: Active days only
 - **WHEN** zero-minute dates are filtered between consecutive visible bars
 - **THEN** the chart and accessible day inspection expose real dates and make the omitted interval apparent
+
+#### Scenario: Estimate and coverage affect a metric
+- **WHEN** a total includes estimated minutes, a quest metric has an outcome denominator, or a breakdown has insufficient evidence
+- **THEN** an adjacent label marks included estimates, names the applicable quest scope and denominators, or states which evidence is unavailable
+- **AND** the player can open accessible methodology or an estimate explanation for the qualified value
 
 ### Requirement: Lifetime figures are visually separate in Analytics
 The Analytics screen SHALL group current and longest streaks and the all-time rarity breakdown separately from selected-period figures.
@@ -2293,9 +2298,8 @@ The time-of-day view SHALL label its buckets as session-start attribution. It SH
 
 ### Requirement: Analytics screen
 The system SHALL provide an Analytics screen, reachable as a top-level destination, that
-summarizes the player's tracked play over a user-selected window using a daily
-playtime bar chart, a streak summary, a session-insights summary, a time-of-day pattern, an
-achievement-rarity breakdown, and a most-played-games list.
+summarizes the player's tracked play over a user-selected window using a playtime trend, a streak
+summary, session and timing insights, an achievement-rarity breakdown, and a ranked games list.
 
 The window SHALL be selected at the screen level and SHALL consist of a length and an anchor
 period. The offered lengths SHALL include at least two weeks, 30 days, one month, 90 days, and one
@@ -2313,7 +2317,7 @@ earlier than the period containing the earliest eligible canonical dated activit
 credited dated allocations that precede the first timestamped session, so periods that no data could
 ever populate are unreachable.
 
-The window SHALL apply to every selected-period figure. The daily playtime chart, most-played-games
+The window SHALL apply to every selected-period figure. The playtime trend, most-played-games
 list, and count of quest-met days SHALL derive from eligible canonical dated activity, including
 credited dated allocations. The session-insights summary and time-of-day pattern SHALL derive only
 from recorded sessions in the window; when eligible dated activity exists but no sessions do, those
@@ -2324,16 +2328,7 @@ distinction evident rather than presenting them as describing the selected perio
 selected-period figure SHALL derive from the same represented activity bounds, clipped to today and
 the earliest eligible canonical dated activity where applicable.
 
-The chart SHALL offer omitting zero-minute dates as a display option, independent of the selected
-window length. The screen SHALL render purely
-from locally stored state so it is usable offline, and SHALL present the window's empty state only
-when no eligible canonical dated activity exists in the window. Credited dated allocations count as
-activity even when no timestamped session exists. The daily playtime chart SHALL draw one bar per
-represented local day unless the active-days-only option is selected and SHALL mark the configured
-daily-quest threshold as a reference line. Quest-met labels SHALL use stored
-daily outcomes because the bar total and the eligible quest minutes can differ. The streak summary
-SHALL show the current streak, the longest streak, and the count of
-quest-met days within the window. The session-insights summary SHALL show the session count, the
+The daily chart SHALL offer omitting zero-minute dates as a display option. The screen SHALL render from locally stored state for offline use and SHALL present an empty-period state only when no eligible canonical dated activity exists in the window. Credited dated allocations count as activity even when no timestamped session exists. The 90-day trend SHALL use weekly aggregates and the year trend SHALL use monthly aggregates. Shorter trends SHALL use one bar per represented local day except when the active-days-only option is selected. A daily trend SHALL mark the configured daily-quest threshold as a reference line. Quest-met labels SHALL use stored daily outcomes. The window summary SHALL show its quest-met day count and the lifetime section SHALL show current and longest streaks. The session-insights summary SHALL show the session count, the
 average session length, and the longest session within the window. The time-of-day pattern SHALL
 group recorded session minutes by local start hour into morning, afternoon, evening, and night and SHALL highlight the peak
 bucket. The achievement-rarity breakdown SHALL show the count of unlocked achievements per rarity
@@ -2344,24 +2339,22 @@ SHALL show at most five entries.
 #### Scenario: Viewing analytics with data
 - **WHEN** the Analytics screen is shown and eligible canonical dated activity exists within the
   selected window
-- **THEN** the screen presents a daily playtime bar chart, a streak summary, and a most-played-games
+- **THEN** the screen presents a period-appropriate playtime trend, a streak summary, and a most-played-games
   list, each derived from locally stored state
 
 #### Scenario: Dated allocations without sessions
 - **WHEN** the selected window contains credited dated allocations but no recorded sessions
-- **THEN** the chart and most-played-games list include those dated minutes, play mix uses visible
-  dated minutes where shown, and the session-only insights identify timing as unavailable instead of
-  presenting the window as empty
+- **THEN** the trend and combined Most Played list include those visible dated minutes and the session-only insights identify timing as unavailable
 
 #### Scenario: Daily playtime chart
-- **WHEN** the Analytics screen is shown with tracked minutes on one or more days in the window
+- **WHEN** a daily trend is shown with tracked minutes on one or more represented days
 - **THEN** the chart draws one bar per represented local day in the window, subject to the active-days-only display option, with the bar height proportional to
   that day's tracked minutes, and a horizontal reference line at the configured daily-quest
   threshold. The chart includes readable max, midpoint, and baseline labels, sparse date labels for
   the window endpoints, and a legend identifying the quest threshold
 
 #### Scenario: Quest threshold reference line
-- **WHEN** the daily-quest threshold is greater than zero
+- **WHEN** a daily trend is shown and the daily-quest threshold is greater than zero
 - **THEN** the chart draws a reference line at that threshold value and uses stored outcomes to
   identify quest-met days, including when Focus-only credit or missing evidence differs from bar totals
 
@@ -2393,7 +2386,7 @@ SHALL show at most five entries.
 
 #### Scenario: Selecting a window length
 - **WHEN** the user selects a window length
-- **THEN** the daily chart, most-played games, session insights, quest-met day count, and
+- **THEN** the period-appropriate trend, most-played games, session insights, quest-met day count, and
   time-of-day pattern all update to describe that length, without requiring a network call
 
 #### Scenario: Two-week length always offered
@@ -2442,8 +2435,7 @@ SHALL show at most five entries.
 
 #### Scenario: Streak summary
 - **WHEN** the Analytics screen is shown
-- **THEN** the streak summary shows the current streak, the longest streak, and the number of
-  quest-met days within the selected window
+- **THEN** current and longest streak are grouped as lifetime figures and the quest-met day count appears with the selected-period insights
 
 #### Scenario: Streaks do not follow the window
 - **WHEN** the user moves the anchor to an earlier period
@@ -2454,7 +2446,7 @@ SHALL show at most five entries.
 #### Scenario: Most-played games
 - **WHEN** the Analytics screen is shown and one or more games have tracked minutes in the window
 - **THEN** up to five games are listed, ordered by tracked minutes in the window descending, each
-  with its name, icon, and tracked minutes in the window
+  with its name, icon, tracked minutes, and share of visible dated minutes in the window
 
 #### Scenario: Most-played games distinct from lifetime playtime
 - **WHEN** a game's lifetime Steam playtime greatly exceeds its tracked minutes in the window
@@ -2493,6 +2485,17 @@ SHALL show at most five entries.
 #### Scenario: Not configured
 - **WHEN** Steam credentials are not configured
 - **THEN** the Analytics screen presents a not-configured state rather than empty charts
+
+### Requirement: Analytics gives secondary insights clear scope
+Analytics SHALL label windowed achievements and records with their selected-period scope and organize lifetime figures under a distinct heading. Secondary details SHALL be available through named accessible actions.
+
+#### Scenario: Period and lifetime figures differ
+- **WHEN** windowed achievement or record facts appear alongside lifetime streak or rarity figures
+- **THEN** each identifies its actual scope, and the player can reach its supporting evidence without relying on color
+
+#### Scenario: Estimates without usable timing evidence
+- **WHEN** dated playtime exists but session timing or eligible finalized sessions are unavailable
+- **THEN** the trend and rank retain supported playtime and the affected session or clock breakdown clearly indicates unavailable evidence
 
 ### Requirement: Achievement rarity drill-down
 The achievement-rarity breakdown SHALL expand to list the twenty rarest unlocked achievements,
@@ -3272,7 +3275,7 @@ History SHALL provide concise contextual help through a labeled question-mark bu
 - **THEN** the help button takes the place of the persistent explanation below the title and opens the explanation on activation
 
 ### Requirement: Analytics leads with an interpretable insight
-Analytics SHALL present a plain-language summary derived from the selected window before secondary chart configuration. It SHALL visually distinguish selected-window figures from all-time figures. Essential insight meaning and its actual displayed period SHALL be visible as text as well as accessible semantics. A featured game's identity and minutes SHALL be visibly scoped to that game, while whole-period totals SHALL be labelled as covering all eligible visible games. Artwork SHALL NOT imply that the featured game owns aggregate figures, is currently being played, or has been completed without evidence.
+Analytics SHALL show the compact period selector, one primary playtime summary for the selected period with a comparable change when supported, and the trend before secondary chart configuration and insights. It SHALL visually distinguish selected-window figures from all-time figures. Essential insight meaning and its actual displayed period SHALL be visible as text as well as accessible semantics. A featured game's identity and minutes SHALL be visibly scoped to that game, while whole-period totals SHALL be labelled as covering all eligible visible games. Artwork SHALL NOT imply that the featured game owns aggregate figures, is currently being played, or has been completed without evidence.
 
 #### Scenario: Window contains activity
 - **WHEN** Analytics has tracked activity in the selected window
@@ -3293,6 +3296,15 @@ Analytics SHALL present a plain-language summary derived from the selected windo
 #### Scenario: Window is changing
 - **WHEN** the selected period changes while new figures are loading
 - **THEN** retained figures, featured identity/artwork, and scope labels remain attached to the same prior snapshot with an updating state until the replacement snapshot is available
+
+#### Scenario: Standard phone opens Analytics
+- **WHEN** a selected period with activity opens at standard phone sizing and default text
+- **THEN** the period control, primary playtime insight, and trend are visible in the first viewport
+- **AND** the fixed-week Momentum card follows the selected-period overview and trend
+
+#### Scenario: Narrow phone uses enlarged text
+- **WHEN** Analytics is shown at 360 dp with 130% text
+- **THEN** the period and chart controls use short labels and wrap or stack as needed while their actions, scope, and selected states remain readable and reachable
 
 ### Requirement: Featured-game presentation preserves evidence and fallback behavior
 Analytics SHALL bind featured identity, artwork, recorded minutes, and displayed scope to the same eligible leading game and snapshot. Missing artwork SHALL preserve the textual identity and meaning. A comparison or no-data headline SHALL NOT retain a stale featured-game panel. Existing deterministic headline priority and ranking, hidden-game exclusions, stored arithmetic, session attribution, and external request behavior SHALL remain unchanged.
@@ -3321,23 +3333,46 @@ Visible labels and accessibility descriptions SHALL convey the same featured-gam
 - **THEN** essential scope labels remain available and describe the same facts
 
 ### Requirement: Analytics chart inspection is accessible without precise touch
-Every day represented by the daily-playtime chart SHALL be inspectable through explicit previous/next-day controls and accessible semantics. Chart meaning SHALL also be available as text, including the selected date, minutes, goal state, and per-game breakdown.
+Every represented day SHALL be inspectable through explicit date navigation or the activity calendar and accessible semantics. The trend SHALL derive its highlight from the inspected date. In a daily trend with active-days-only enabled, an inspected zero-minute date SHALL retain its selection and show a labeled, accessible selected-gap marker on the filtered axis. Chart meaning SHALL also be available as text, including the selected bucket when grouped and the date, minutes, goal state, and per-game breakdown directly beneath the trend.
 
 #### Scenario: Inspect next day
-- **WHEN** the player activates the next-day control and a later chart day exists
-- **THEN** that day becomes selected and its date, minutes, goal state, and game breakdown are updated and announced
+- **WHEN** the player activates the next-day control and a later represented date exists in the current group or daily navigation
+- **THEN** the next represented date, including a quiet date, becomes selected and its date, minutes, goal state, and game breakdown are updated and announced
 
 #### Scenario: Inspect previous day
-- **WHEN** the player activates the previous-day control and an earlier chart day exists
-- **THEN** that day becomes selected and its details are updated and announced
+- **WHEN** the player activates the previous-day control and an earlier represented date exists in the current group or daily navigation
+- **THEN** the preceding represented date, including a quiet date, becomes selected and its details are updated and announced
 
 #### Scenario: Selection reaches a boundary
-- **WHEN** the selected day is the first or last displayed day
+- **WHEN** the selected day is the first or last date reachable by that control
 - **THEN** the unavailable direction is disabled and its state is exposed to assistive technology
 
 #### Scenario: Direct chart touch remains available
-- **WHEN** a sighted touch user selects a chart position
-- **THEN** the nearest represented day is selected with the same detail and announcement behavior as explicit navigation
+- **WHEN** the player taps a plotted day, week, or month
+- **THEN** the tapped day, week, or month is selected with the same detail and announcement behavior as explicit navigation
+
+#### Scenario: Inspect an August bucket from another month
+- **WHEN** a selected year shows December day details and the player selects the August bucket by touch, keyboard, or an accessible control
+- **THEN** August is highlighted, its range and total are shown near the chart, and the day inspector moves to an eligible August date immediately
+
+#### Scenario: Calendar selects an exact date
+- **WHEN** the player opens the on-demand calendar and selects a represented date, including a quiet date
+- **THEN** the day details use that exact date and the calendar distinguishes active, quiet, and selected dates in text or accessible state
+- **AND** the trend highlights its day or aggregate bucket when plotted, or shows its selected-gap marker when the daily filter hides it
+
+#### Scenario: Day navigation traverses a gap
+- **WHEN** next or previous day navigation reaches a quiet date in a filtered daily trend
+- **THEN** the inspector selects that date, shows zero recorded time, and moves the selected-gap marker to it without highlighting a neighboring bar
+- **AND** the controls continue through adjacent represented dates, with boundary availability based on those dates
+
+#### Scenario: Toggling active days with a quiet date selected
+- **WHEN** the player turns active-days-only off or on while inspecting a quiet date
+- **THEN** the inspector retains the same date and details, and the selection moves between that date's zero-minute axis position and its selected-gap marker
+
+#### Scenario: Selected snapshot refreshes
+- **WHEN** figures for the same represented period update or the period is changed
+- **THEN** the inspected date remains selected if valid for the new snapshot or moves to a valid date when it is no longer represented
+- **AND** retained figures and selection stay scoped to their own snapshot while a replacement is loading
 
 ### Requirement: Analytics period navigation is reversible
 Analytics SHALL provide earlier, later, and return-to-current controls, enabling only moves that are valid for the selected window and available history.
@@ -3929,7 +3964,7 @@ History clarity changes SHALL preserve its bounded loaded date window, older-con
 - **THEN** the previous account's records are cleared and late results cannot repopulate them
 
 ### Requirement: Analytics presents personal momentum with independent dated scope
-Analytics SHALL present a compact personal momentum card explicitly describing recorded personal activity over the last seven completed local days versus the preceding seven. Both actual date ranges and the fixed scope's independence from the main Analytics period selector SHALL be understandable in visible text and semantics. The card SHALL use the eligibility, ranking, limit, and caveats of personal-play-momentum, and distinguish growth from newly recorded activity. It SHALL not replace the main selected-window headline, label personal momentum as Steam community growth, or duplicate a recent-play collection's membership view.
+Analytics SHALL present a compact personal momentum card after the selected-period trend and day details, explicitly describing recorded personal activity over the last seven completed local days versus the preceding seven. Both actual date ranges and the fixed scope's independence from the main Analytics period selector SHALL be understandable in visible text and semantics. The card SHALL use the eligibility, ranking, limit, and caveats of personal-play-momentum, and distinguish growth from newly recorded activity. It SHALL not replace the main selected-window headline, label personal momentum as Steam community growth, or duplicate a recent-play collection's membership view.
 
 #### Scenario: Main period selector changes
 - **WHEN** the player selects a different Analytics month, year, or rolling window
@@ -3942,6 +3977,10 @@ Analytics SHALL present a compact personal momentum card explicitly describing r
 #### Scenario: Learning or no qualifying increase
 - **WHEN** history is insufficient or no title qualifies
 - **THEN** the card shows the corresponding concise explanation without unsupported growth or community claims
+
+#### Scenario: No Momentum result
+- **WHEN** the independently scoped comparison has no qualifying result or lacks enough history
+- **THEN** the short state explains why and leaves the selected-period overview in the leading position
 
 ### Requirement: Personal momentum rows offer accessible safe detail navigation
 Momentum game rows SHALL offer named accessible detail actions with adequate touch targets, locale-aware amounts/dates, and textual growth meaning independent of color. Essential scope and caveats SHALL remain legible on narrow screens, larger fonts, and both themes. A title that becomes hidden or unavailable before navigation SHALL produce a clear unavailable result; returning to Analytics SHALL preserve its existing main-period selection.
@@ -4042,7 +4081,7 @@ Tracked games with placeholder covers SHALL offer a labeled chooser for supporte
 - **THEN** the override is cleared and each cover surface resumes its default fallback order
 
 ### Requirement: Analytics offers accessible core play insights
-Analytics SHALL present compact comparisons and core insights for play mix, variety, sessions, Focus and quest consistency. It SHALL provide an activity calendar with textual date details and reuse the existing inspected day interaction.
+Analytics SHALL present compact comparisons and core insights for play mix, variety, sessions, Focus and quest consistency. The activity calendar SHALL be an on-demand exact-date control with compact month navigation, textual date details, and the same selection as the trend and day details.
 
 #### Scenario: Long selected range
 - **WHEN** the player selects 90 days or a year
@@ -4051,6 +4090,11 @@ Analytics SHALL present compact comparisons and core insights for play mix, vari
 #### Scenario: Alternative to precise touch
 - **WHEN** the player navigates with accessibility actions or enlarged text
 - **THEN** period and selected-day labels, values and interactions remain reachable without relying on color or chart geometry
+
+#### Scenario: Selected period contains game and session insights
+- **WHEN** the period contains enough evidence for the relevant metrics
+- **THEN** one ranked list combines Most Played and play mix with aligned minutes, shares and the remaining share
+- **AND** session counts and durations, duration distribution, and the weekday and time-of-day matrix are grouped, with matrix columns labeled where values are read
 
 ### Requirement: Advanced insights preserve window and evidence scope
 Analytics SHALL present genre mix and drift, weekday by time-of-day activity, windowed achievement momentum and expandable records using readable scope, units and coverage labels.

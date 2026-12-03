@@ -20,6 +20,36 @@ class AnalyticsPlayInsightsTest {
         assertTrue(derivePlayMix(emptyList()).isEmpty())
     }
 
+    @Test fun comparisonKeepsEstimateProvenanceForEachRangeWithoutChangingCanonicalTotals() {
+        val window = AnalyticsWindow(date, AnalyticsWindowLength.TWO_WEEKS)
+        val current = listOf(total(1L to 60L))
+        val previous = listOf(DatedCreditedTotal(date.minusDays(14), 120, mapOf(1L to 120L)))
+        val cases = listOf(
+            0L to 0L,
+            20L to 0L,
+            0L to 40L,
+            20L to 40L,
+        )
+
+        cases.forEach { (currentEstimated, previousEstimated) ->
+            val comparison = requireNotNull(deriveAnalyticsComparison(
+                window = window,
+                today = date,
+                earliestTrackedDate = date.minusDays(30),
+                currentTotals = current,
+                previousTotals = previous,
+                currentEstimatedMinutes = currentEstimated,
+                previousEstimatedMinutes = previousEstimated,
+            ))
+
+            assertEquals(60L, comparison.current.minutes)
+            assertEquals(120L, comparison.previous.minutes)
+            assertEquals(currentEstimated, comparison.current.estimatedMinutes)
+            assertEquals(previousEstimated, comparison.previous.estimatedMinutes)
+            assertEquals(-50.0, comparison.minutesChangePercent!!, 0.0)
+        }
+    }
+
     @Test fun zeroBaselineHasCountsWithoutPercentageGrowth() {
         val bounds = AnalyticsWindowBounds(date, date)
         val comparison = AnalyticsComparison(bounds, bounds, AnalyticsPeriodFacts(30, 1, 1), AnalyticsPeriodFacts(0, 0, 0))

@@ -1,22 +1,28 @@
 package com.example.backlogium.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.ui.util.UiFormat
+import compose.icons.TablerIcons
+import compose.icons.tablericons.AlertCircle
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -67,16 +75,7 @@ data class RecoveryWindowShare(
     val creditedDate: LocalDate?,
 )
 
-/**
- * The visible `!` indicator every estimated allocation carries (recover-missed-playtime app-ui
- * spec). The symbol is a rounded tonal badge with an accessible button name and a 48dp touch
- * target at normal font scaling; activating it explains what was recovered and where it landed —
- * window total versus this day's share, the frozen date window, and the allocation zone — with
- * single-day copy that never claims a multi-day distribution.
- *
- * [label] is the short sighted word on the control for leaf rows ("Estimated"). Aggregate rows pass
- * `null` and show the pinned `!` symbol alone.
- */
+/** Opens the recovery explanation from the estimate it describes. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecoveryExplanationControl(
@@ -87,37 +86,28 @@ fun RecoveryExplanationControl(
     var showExplanation by remember(shares) { mutableStateOf(false) }
     val accessibleName = stringResource(R.string.recovery_explanation_button)
 
+    val interactions = remember { MutableInteractionSource() }
     Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(CircleShape)
             .clickable(
+                interactionSource = interactions,
+                indication = null,
                 role = Role.Button,
                 onClick = { showExplanation = true },
             )
-            .semantics {
-                contentDescription = accessibleName
-                role = Role.Button
-            }
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .semantics { contentDescription = accessibleName },
     ) {
-        Text(
-            text = "!",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onTertiaryContainer,
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.tertiaryContainer)
-                .padding(horizontal = 6.dp, vertical = 1.dp),
-        )
+        Box(
+            modifier = Modifier.size(24.dp).clip(CircleShape).indication(interactions, ripple(bounded = false, radius = 12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(TablerIcons.AlertCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
         if (label != null) {
-            Text(
-                text = " $label",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
@@ -141,41 +131,10 @@ fun RecoveryExplanationControl(
                     modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    Text(stringResource(R.string.recovery_explanation_summary), style = MaterialTheme.typography.bodySmall)
                     shares.forEach { share ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = estimateBody(share),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            if (share.kind == RecoveryExplanationKind.MULTI_DAY_ESTIMATE &&
-                                share.shareMinutes != share.windowTotalMinutes
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.recovery_explanation_share,
-                                        UiFormat.localizedMinutes(share.shareMinutes),
-                                        UiFormat.localizedMinutes(share.windowTotalMinutes),
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                            if (share.creditedDate != null &&
-                                (share.windowStart != share.creditedDate || share.windowEnd != share.creditedDate)
-                            ) {
-                                Text(stringResource(
-                                    R.string.recovery_explanation_observations,
-                                    formatRecoveryDate(share.windowStart),
-                                    formatRecoveryDate(share.windowEnd),
-                                ), style = MaterialTheme.typography.bodySmall)
-                            }
-                            share.zone?.let { zone ->
-                                Text(
-                                    text = stringResource(R.string.recovery_explanation_zone, zone),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        HorizontalDivider()
+                        RecoveryEstimateDetails(share)
                     }
                 }
                 TextButton(
@@ -189,31 +148,41 @@ fun RecoveryExplanationControl(
     }
 }
 
-/** The one- or multi-day copy for a share, with locale-aware dates and amounts. */
 @Composable
-private fun estimateBody(share: RecoveryWindowShare): String {
-    val minutes = UiFormat.localizedMinutes(share.shareMinutes)
-    val start = formatRecoveryDate(share.windowStart)
-    val end = formatRecoveryDate(share.windowEnd)
-    return when (share.kind) {
-        RecoveryExplanationKind.MULTI_DAY_ESTIMATE -> stringResource(
-            R.string.recovery_explanation_multi_day,
-            UiFormat.localizedMinutes(share.windowTotalMinutes),
-            start,
-            end,
+private fun RecoveryEstimateDetails(share: RecoveryWindowShare) {
+    val dates = UiFormat.dateRange(share.windowStart, share.windowEnd)
+    val multiDay = share.kind == RecoveryExplanationKind.MULTI_DAY_ESTIMATE
+    val minutes = if (multiDay) share.windowTotalMinutes else share.shareMinutes
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = share.creditedDate?.let { formatRecoveryDate(it) } ?: dates,
+            style = MaterialTheme.typography.titleSmall,
         )
-
-        RecoveryExplanationKind.SINGLE_DAY_ESTIMATE -> stringResource(
-            R.string.recovery_explanation_single_day,
-            minutes,
-            formatRecoveryDate(requireNotNull(share.creditedDate)),
+        Text(
+            stringResource(R.string.recovery_explanation_total, UiFormat.localizedMinutes(minutes)),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
         )
-
-        RecoveryExplanationKind.KNOWN_TARGETED_DATE -> stringResource(
-            R.string.recovery_explanation_targeted_date,
-            minutes,
-            formatRecoveryDate(requireNotNull(share.creditedDate)),
+        Text(
+            stringResource(when (share.kind) {
+                RecoveryExplanationKind.MULTI_DAY_ESTIMATE -> R.string.recovery_explanation_multi_day
+                RecoveryExplanationKind.SINGLE_DAY_ESTIMATE -> R.string.recovery_explanation_single_day
+                RecoveryExplanationKind.KNOWN_TARGETED_DATE -> R.string.recovery_explanation_targeted_date
+            }),
+            style = MaterialTheme.typography.bodySmall,
         )
+        if (multiDay && share.shareMinutes != share.windowTotalMinutes) {
+            Text(stringResource(R.string.recovery_explanation_share, UiFormat.localizedMinutes(share.shareMinutes)),
+                style = MaterialTheme.typography.bodyMedium)
+        }
+        if (share.creditedDate != null &&
+            (share.windowStart != share.creditedDate || share.windowEnd != share.creditedDate)
+        ) {
+            Text(stringResource(R.string.recovery_explanation_observations, dates), style = MaterialTheme.typography.bodySmall)
+        }
+        share.zone?.let { zone ->
+            Text(stringResource(R.string.recovery_explanation_zone, zone), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

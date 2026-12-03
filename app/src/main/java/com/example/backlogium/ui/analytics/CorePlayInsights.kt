@@ -1,142 +1,220 @@
 package com.example.backlogium.ui.analytics
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.ui.util.UiFormat
+import compose.icons.TablerIcons
+import compose.icons.tablericons.CircleCheck
+import compose.icons.tablericons.Clock
+import compose.icons.tablericons.DeviceGamepad
+import compose.icons.tablericons.Help
+import compose.icons.tablericons.ChartBar
+import compose.icons.tablericons.Target
 import java.text.NumberFormat
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 @Composable
-internal fun CorePlayInsights(state: AnalyticsUiState) {
-    val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-    fun range(bounds: AnalyticsWindowBounds) = "${bounds.start.format(formatter)} – ${bounds.endInclusive.format(formatter)}"
-    val percent = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.analytics_core_insights), style = MaterialTheme.typography.titleSmall)
-            state.comparison?.let {
-                Text(stringResource(R.string.analytics_period_facts, range(it.currentBounds), UiFormat.count(it.current.minutes), it.current.activeDays, it.current.distinctGames))
-                Text(stringResource(R.string.analytics_period_facts, range(it.previousBounds), UiFormat.count(it.previous.minutes), it.previous.activeDays, it.previous.distinctGames))
-                it.minutesChangePercent?.let { change -> Text(stringResource(R.string.analytics_minutes_change, percent.format(change))) }
+internal fun CorePlayInsights(state: AnalyticsUiState, snapshot: AnalyticsOverviewSnapshot) {
+    var expanded by rememberSaveable(state.window, state.accountId) { mutableStateOf(false) }
+    var showMethodology by rememberSaveable(state.accountId) { mutableStateOf(false) }
+    AnalyticsPanel {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            AnalyticsCardTitle(stringResource(R.string.analytics_core_insights), TablerIcons.ChartBar, Modifier.weight(1f))
+            IconButton(onClick = { showMethodology = true }) {
+                Icon(TablerIcons.Help, stringResource(R.string.analytics_measurement_title), Modifier.size(20.dp))
             }
-            Text(stringResource(R.string.analytics_distinct_games, state.variety.distinctGames))
-            fun names(ids: List<Long>) = ids.joinToString { id ->
-                state.gamesByDate.values.flatten().firstOrNull { it.appId == id }?.name
-                    ?: state.topGames.firstOrNull { it.appId == id }?.name ?: "App $id"
-            }
-            if (state.variety.firstRecorded.isNotEmpty()) Text(stringResource(R.string.analytics_first_recorded, names(state.variety.firstRecorded)))
-            if (state.variety.returned.isNotEmpty()) Text(stringResource(R.string.analytics_returned, names(state.variety.returned)))
-            state.playMix.forEach { share ->
-                val name = share.appId?.let { id -> state.topGames.firstOrNull { it.appId == id }?.name ?: "App $id" }
-                    ?: stringResource(R.string.analytics_remaining_games)
-                Text(stringResource(R.string.analytics_play_share, name, UiFormat.count(share.minutes), percent.format(share.percent)))
-            }
-            val focus = state.focusShare
-            Text(stringResource(R.string.analytics_focus_share, UiFormat.count(focus.minutes), UiFormat.count(focus.visibleMinutes)))
-            val quest = state.activeQuestConsistency
-            Text(stringResource(R.string.analytics_active_quest_consistency, quest.metDays, quest.availableDays, quest.unavailableDays))
-            state.sessionInsights.medianMinutes?.let { median ->
-                Text(stringResource(R.string.analytics_median_duration, percent.format(median)))
-                val labels = listOf(R.string.analytics_session_under_30, R.string.analytics_session_30_59,
-                    R.string.analytics_session_60_119, R.string.analytics_session_120_plus)
-                labels.zip(state.sessionInsights.durationBuckets).forEach { (label, count) ->
-                    Text(stringResource(label, count))
+        }
+        if (snapshot.activeDays > 0 || state.variety.distinctGames > 0) {
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AnalyticsMetric(
+                    stringResource(R.string.analytics_games_played), UiFormat.count(state.variety.distinctGames),
+                    TablerIcons.DeviceGamepad, Modifier.weight(1f).fillMaxHeight(),
+                )
+                if (snapshot.activeDays > 0) AnalyticsMetric(
+                    stringResource(R.string.analytics_daily_average), UiFormat.minutes(snapshot.averageMinutes),
+                    TablerIcons.Clock, Modifier.weight(1f).fillMaxHeight().testTag("analytics-daily-average"),
+                ) {
+                    if (snapshot.estimatedMinutes > 0) AnalyticsDetailNote(
+                        stringResource(
+                            R.string.analytics_period_estimate_caption,
+                            UiFormat.localizedMinutes(snapshot.estimatedMinutes),
+                        ),
+                    )
                 }
             }
         }
-    }
-}
+        FocusAndQuestMetrics(state)
+        if (state.hasData || state.comparison != null) {
+            AnalyticsDisclosure(
+                expanded, R.string.analytics_show_play_details, R.string.analytics_hide_play_details,
+            ) { expanded = !expanded }
+        }
+        if (expanded) {
+            if (state.variety.firstRecorded.isNotEmpty()) {
+                AnalyticsDetailSection(stringResource(R.string.analytics_first_recorded)) {
+                    state.variety.firstRecorded.forEach { Text(insightsGameName(state, it)) }
+                }
+            }
+            if (state.variety.returned.isNotEmpty()) {
+                AnalyticsDetailSection(stringResource(R.string.analytics_returned)) {
+                    state.variety.returned.forEach { Text(insightsGameName(state, it)) }
+                }
+            }
 
-/** Calendar clicks and month navigation feed the existing inspected-date state. */
-@Composable
-internal fun AnalyticsActivityCalendar(days: List<AnalyticsDay>, selected: LocalDate?, onSelect: (LocalDate) -> Unit) {
-    if (days.isEmpty() || selected == null) return
-    val month = YearMonth.from(selected)
-    val first = days.first().date
-    val last = days.last().date
-    val byDate = days.associateBy { it.date }
-    val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.analytics_activity_calendar), style = MaterialTheme.typography.titleSmall)
-        Column(Modifier.fillMaxWidth()) {
-            TextButton(modifier = Modifier.fillMaxWidth(), enabled = month > YearMonth.from(first), onClick = { onSelect(maxOf(first, month.minusMonths(1).atDay(1))) }) {
-                Text(stringResource(R.string.analytics_calendar_previous))
-            }
-            TextButton(modifier = Modifier.fillMaxWidth(), enabled = month < YearMonth.from(last), onClick = { onSelect(minOf(last, month.plusMonths(1).atDay(1))) }) {
-                Text(stringResource(R.string.analytics_calendar_next))
-            }
-        }
-        Text(month.format(DateTimeFormatter.ofPattern("LLLL yyyy")))
-        Row(Modifier.fillMaxWidth()) {
-            java.time.DayOfWeek.entries.forEach { day ->
-                Text(day.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()),
-                    modifier = Modifier.weight(1f).semantics {
-                        contentDescription = day.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
-                    }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
-        }
-        val offset = month.atDay(1).dayOfWeek.value - 1
-        val cells = List<LocalDate?>(offset) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
-        cells.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth()) {
-                (0..6).forEach { index ->
-                    val date = week.getOrNull(index)
-                    val day = byDate[date]
-                    if (day == null) Spacer(Modifier.weight(1f).height(48.dp))
-                    else {
-                        val description = stringResource(R.string.analytics_calendar_day, day.date.format(formatter), UiFormat.localizedMinutes(day.minutes))
-                        TextButton(onClick = { onSelect(day.date) },
-                            colors = ButtonDefaults.textButtonColors(containerColor = if (day.date == selected)
-                                MaterialTheme.colorScheme.primaryContainer else Color.Transparent), contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
-                                contentDescription = description
-                                this.selected = day.date == selected
-                            }) { Text(UiFormat.count(day.date.dayOfMonth)) }
+            val quest = state.activeQuestConsistency
+            if (quest.availableDays > 0 || quest.unavailableDays > 0) {
+                AnalyticsDetailSection(stringResource(R.string.analytics_active_quest_days)) {
+                    if (quest.availableDays > 0) {
+                        AnalyticsDetailRow(
+                            stringResource(R.string.analytics_quests_met),
+                            stringResource(R.string.analytics_hits_of_attempts, UiFormat.count(quest.metDays), UiFormat.count(quest.availableDays)),
+                            Modifier.testTag("analytics-active-quest-results"),
+                            caption = stringResource(R.string.analytics_quest_result_days),
+                        )
+                    }
+                    if (quest.unavailableDays > 0) {
+                        AnalyticsDetailRow(stringResource(R.string.analytics_missing_quest_results), UiFormat.count(quest.unavailableDays))
                     }
                 }
             }
+            if (snapshot.familySharedMinutes > 0) {
+                AnalyticsDetailRow(
+                    stringResource(R.string.analytics_family_shared_observed),
+                    UiFormat.localizedMinutes(snapshot.familySharedMinutes),
+                    caption = state.familySharedEstimatedMinutes.takeIf { it > 0 }?.let {
+                        stringResource(R.string.analytics_period_estimate_caption, UiFormat.localizedMinutes(it.toLong()))
+                    },
+                )
+            }
+            state.comparison?.let { ComparisonDetails(it) }
+        }
+    }
+    if (showMethodology) AlertDialog(
+        onDismissRequest = { showMethodology = false },
+        title = { Text(stringResource(R.string.analytics_measurement_title), style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AnalyticsDetailSection(stringResource(R.string.analytics_measurement_playtime)) {
+                    AnalyticsDetailNote(stringResource(R.string.analytics_measurement_playtime_note))
+                }
+                AnalyticsDetailSection(stringResource(R.string.analytics_measurement_focus)) {
+                    AnalyticsDetailNote(stringResource(R.string.analytics_measurement_focus_note))
+                }
+                AnalyticsDetailSection(stringResource(R.string.analytics_window_quest_outcomes)) {
+                    AnalyticsDetailNote(stringResource(R.string.analytics_measurement_quest_note))
+                    AnalyticsDetailNote(stringResource(R.string.analytics_measurement_active_note))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { showMethodology = false }) { Text(stringResource(android.R.string.ok)) }
+        },
+    )
+}
+
+@Composable
+private fun FocusAndQuestMetrics(state: AnalyticsUiState) {
+    val focus = state.focusShare
+    val focusFraction = if (focus.visibleMinutes > 0) focus.minutes.toDouble() / focus.visibleMinutes else 0.0
+    val available = state.questOutcomesAvailableDayCount
+    val missing = state.questOutcomesUnavailableDayCount
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AnalyticsMetric(
+            stringResource(R.string.analytics_current_focus),
+            if (focus.visibleMinutes > 0) UiFormat.percent(focusFraction)
+            else stringResource(R.string.analytics_focus_unavailable),
+            TablerIcons.Target,
+            Modifier.weight(1f).fillMaxHeight().testTag("analytics-focus-share"),
+        ) {
+            if (focus.visibleMinutes > 0) {
+                AnalyticsMeter(focusFraction.toFloat(), trackColor = MaterialTheme.colorScheme.surface)
+                AnalyticsDetailNote(stringResource(R.string.analytics_focus_share, UiFormat.count(focus.minutes), UiFormat.count(focus.visibleMinutes)))
+            }
+        }
+        AnalyticsMetric(
+            stringResource(if (available > 0) R.string.analytics_quests_met else R.string.analytics_window_quest_outcomes),
+            if (available > 0) {
+                stringResource(R.string.analytics_hits_of_attempts, UiFormat.count(state.questMetDaysCount), UiFormat.count(available))
+            } else stringResource(R.string.analytics_window_quest_unavailable),
+            TablerIcons.CircleCheck,
+            Modifier.weight(1f).fillMaxHeight().testTag("analytics-quest-results"),
+        ) {
+            if (available > 0) {
+                AnalyticsMeter(state.questMetDaysCount.toFloat() / available, trackColor = MaterialTheme.colorScheme.surface)
+            }
+            val coverage = when {
+                available > 0 && missing > 0 -> stringResource(R.string.analytics_quest_result_coverage, UiFormat.count(missing))
+                available > 0 -> stringResource(R.string.analytics_quest_result_days)
+                missing > 0 -> pluralStringResource(R.plurals.analytics_quest_outcomes_unavailable, missing, UiFormat.count(missing))
+                else -> null
+            }
+            coverage?.let { AnalyticsDetailNote(it) }
         }
     }
 }
 
-/** Aggregate bars retain their exact represented-date range, separate from the day inspector. */
-internal data class AnalyticsTrendBucket(
-    val start: LocalDate,
-    val endInclusive: LocalDate,
-    val minutes: Int,
-    val estimatedMinutes: Int,
-)
-
-/** Long trends are calendar weeks/months; their daily detail remains independently selectable. */
-internal fun analyticsTrendBuckets(
-    days: List<AnalyticsDay>,
-    length: AnalyticsWindowLength,
-): List<AnalyticsTrendBucket> {
-    val grouped = length == AnalyticsWindowLength.NINETY_DAYS || length == AnalyticsWindowLength.ONE_YEAR
-    val buckets = if (!grouped) {
-        days.map { listOf(it) }
-    } else {
-        days.groupBy { day ->
-            if (length == AnalyticsWindowLength.ONE_YEAR) day.date.withDayOfMonth(1)
-            else day.date.minusDays((day.date.dayOfWeek.value - 1).toLong())
-        }.values.toList()
-    }
-    return buckets.map { group ->
-        AnalyticsTrendBucket(
-            start = group.first().date,
-            endInclusive = group.last().date,
-            minutes = group.sumOf { it.minutes },
-            estimatedMinutes = group.sumOf { it.estimatedMinutes },
-        )
+@Composable
+private fun ComparisonDetails(comparison: AnalyticsComparison) {
+    AnalyticsDetailSection(stringResource(R.string.analytics_play_comparison)) {
+        val includesEstimates = comparison.current.estimatedMinutes > 0 || comparison.previous.estimatedMinutes > 0
+        val max = maxOf(comparison.current.minutes, comparison.previous.minutes, 1)
+        listOf(comparison.currentBounds to comparison.current, comparison.previousBounds to comparison.previous)
+            .forEach { (bounds, facts) ->
+                val daysCaption = stringResource(
+                    R.string.analytics_play_comparison_days,
+                    UiFormat.count(facts.activeDays), UiFormat.count(facts.distinctGames),
+                )
+                val caption = if (facts.estimatedMinutes > 0) {
+                    "$daysCaption · ${stringResource(
+                        R.string.analytics_period_estimate_caption,
+                        UiFormat.localizedMinutes(facts.estimatedMinutes),
+                    )}"
+                } else daysCaption
+                AnalyticsDetailRow(
+                    UiFormat.dateRange(bounds.start, bounds.endInclusive),
+                    UiFormat.minutes(facts.minutes),
+                    caption = caption,
+                )
+                AnalyticsMeter(facts.minutes.toFloat() / max)
+            }
+        comparison.minutesChangePercent?.let { change ->
+            val number = NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 }
+            AnalyticsDetailRow(
+                stringResource(R.string.analytics_minutes_change),
+                number.format(change / 100),
+                caption = if (includesEstimates) stringResource(R.string.analytics_comparison_estimate_note) else null,
+            )
+        }
     }
 }
