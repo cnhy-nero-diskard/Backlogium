@@ -30,3 +30,7 @@
 
 - [x] 5.1 Verify long text, narrow width, font scaling, contrast, TalkBack labels and roles, touch targets, insets/keyboard, and Back. Smoke-test navigation, draft dialogs, recovery and backup flows, and notification controls through the real shell.
 - [x] 5.2 Re-record affected screenshot baselines and run Roborazzi verification. Run the Settings inventory, navigation, unit, Compose and instrumented regressions using the documented GPU emulator launcher and explicit serial for device runs.
+
+## 6. Refine Settings from hands-on feedback
+
+- [x] 6.1 Compact the progress alert rows and verify each category still opens its own Android sound and vibration controls.

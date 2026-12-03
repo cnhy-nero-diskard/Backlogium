@@ -965,10 +965,10 @@
     <string name="progress_alerts_recap">Yesterday’s recap</string>
     <string name="progress_alerts_permission_off">Android notifications are disabled. In-app progress remains available.</string>
     <string name="progress_alerts_system_settings">Allow notifications in Android settings</string>
-    <string name="progress_alerts_channel_off">Channel disabled in Android settings</string>
-    <string name="progress_alerts_vibration_on">Channel vibration enabled</string>
-    <string name="progress_alerts_vibration_off">Channel vibration disabled</string>
-    <string name="progress_alerts_channel_settings">Sound and vibration settings</string>
+    <string name="progress_alerts_channel_off">Blocked by Android</string>
+    <string name="progress_alerts_vibration_on">Vibration on</string>
+    <string name="progress_alerts_vibration_off">Vibration off</string>
+    <string name="progress_alerts_channel_settings">Android sound and vibration for %1$s</string>
     <string name="analytics_core_insights">Core play insights</string>
     <string name="analytics_period_facts">%1$s: %2$s min · %3$d active dates · %4$d games</string>
     <string name="analytics_minutes_change">Playtime change: %1$s%%</string>
