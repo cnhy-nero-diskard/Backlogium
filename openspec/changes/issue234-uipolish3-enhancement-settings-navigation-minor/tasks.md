@@ -40,3 +40,4 @@
 - [x] 6.5 Explain the optional dating of imported Steam playtime and the required tracking-start estimate next to their controls.
 - [x] 6.6 Label the first Library & games section Manual Addition and keep it discoverable through Family Sharing search terms.
 - [x] 6.7 Show the paired desktop’s reported installation count, details, freshness, and launch support.
+- [x] 6.8 Give Match Center, dataset checks, and contribution export consistent buttons in Completion times.

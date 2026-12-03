@@ -79,7 +79,6 @@ import compose.icons.tablericons.BrandSteam
 import compose.icons.tablericons.ChevronDown
 import compose.icons.tablericons.ChevronUp
 import compose.icons.tablericons.CircleCheck
-import compose.icons.tablericons.Clock
 import compose.icons.tablericons.Download
 import compose.icons.tablericons.Pencil
 import compose.icons.tablericons.Tool
@@ -401,7 +400,7 @@ internal fun SettingsDetailScreen(
                             }
                         }
                         SettingsSection.PROGRESS_ALERTS -> ProgressAlertSettings(state.progressAlerts, actions.onProgressAlertChanged)
-                        SettingsSection.MATCH_CENTER -> SettingsPreferenceRow(stringResource(R.string.settings_match_center_title), TablerIcons.Clock, onOpenReview, stringResource(R.string.settings_match_center_description))
+                        SettingsSection.MATCH_CENTER -> MatchCenterCard(onOpenReview)
                         SettingsSection.FAMILY_SHARING -> ManualSharedGameCard(state, actions)
                         SettingsSection.REMOVED_SHARED_GAMES -> {
                             RemovedSharedGamesCard(
@@ -907,6 +906,22 @@ private fun UpdateCard(
     }
 }
 
+@Composable
+private fun MatchCenterCard(onOpenReview: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(R.string.settings_match_center_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onOpenReview) {
+                Text(stringResource(R.string.settings_match_center_title))
+            }
+        }
+    }
+}
+
 /**
  * The state of the applied shared HowLongToBeat dataset and the two operations it offers: an
  * explicit check for a newer one, and producing a contribution file. Deliberately offers no
@@ -932,6 +947,7 @@ private fun CompletionTimesCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Text(stringResource(R.string.settings_completion_dataset_title), style = MaterialTheme.typography.titleMedium)
             if (gatheredAt != null) {
                 Text(
                     text = stringResource(
@@ -950,19 +966,12 @@ private fun CompletionTimesCard(
             checkMessage?.let { message ->
                 Text(message.resolveText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onCheck, enabled = !checking, modifier = Modifier.settingsControl(SettingsControl.DATASET)) {
-                    if (checking) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(
-                        stringResource(
-                            if (checking) R.string.settings_completion_checking
-                            else R.string.settings_completion_check,
-                        ),
-                    )
+            OutlinedButton(onClick = onCheck, enabled = !checking, modifier = Modifier.settingsControl(SettingsControl.DATASET)) {
+                if (checking) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
                 }
+                Text(stringResource(if (checking) R.string.settings_completion_checking else R.string.settings_completion_check))
             }
 
             HorizontalDivider()

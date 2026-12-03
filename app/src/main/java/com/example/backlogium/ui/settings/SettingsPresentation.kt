@@ -67,6 +67,7 @@ enum class SettingsSection(val group: SettingsGroup, @StringRes val titleRes: In
     SETUP(SettingsGroup.STEAM_ACCOUNT, R.string.settings_run_setup_title, R.string.settings_terms_setup),
     SYNC(SettingsGroup.SYNCHRONIZATION, R.string.settings_section_sync, R.string.settings_terms_sync),
     CLOUD_PRESENCE(SettingsGroup.CLOUD_CONNECTION, R.string.settings_cloud_reader_title, R.string.settings_terms_cloud_presence),
+    MATCH_CENTER(SettingsGroup.COMPLETION_TIMES, R.string.settings_match_center_title, R.string.settings_terms_match_center),
     COMPLETION_TIMES(SettingsGroup.COMPLETION_TIMES, R.string.settings_section_completion_times, R.string.settings_terms_completion_times),
     OFFLINE_STEAM_ASSETS(SettingsGroup.STORAGE, R.string.settings_section_offline_assets, R.string.settings_terms_offline_steam_assets),
     VERSION(SettingsGroup.ABOUT, R.string.settings_installed_version, R.string.settings_terms_version),
@@ -84,7 +85,6 @@ enum class SettingsSection(val group: SettingsGroup, @StringRes val titleRes: In
     ACHIEVEMENT_WATCH(SettingsGroup.NOTIFICATIONS, R.string.settings_watch, R.string.settings_terms_achievement_watch),
     PROGRESS_ALERTS(SettingsGroup.NOTIFICATIONS, R.string.progress_alerts_title, R.string.settings_terms_progress_alerts),
     DESKTOP(SettingsGroup.DESKTOP, R.string.desktop_title, R.string.settings_terms_desktop),
-    MATCH_CENTER(SettingsGroup.COMPLETION_TIMES, R.string.settings_match_center_title, R.string.settings_terms_match_center),
     CLOUD_HISTORY(SettingsGroup.CLOUD_HISTORY, R.string.settings_cloud_range_title, R.string.settings_terms_cloud_history),
 }
 

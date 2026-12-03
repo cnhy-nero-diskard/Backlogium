@@ -25,6 +25,7 @@
     <string name="settings_storage_busy">Storage operation in progress</string>
     <string name="settings_review_completion">Review completion-time data</string>
     <string name="settings_completion_busy">Updating completion-time data</string>
+    <string name="settings_completion_dataset_title">HowLongToBeat dataset</string>
     <string name="settings_back_action">Back</string>
     <string name="settings_connect_reader_first">Connect a cloud reader to review historical activity.</string>
     <string name="settings_cloud_verifying">Verifying cloud reader…</string>
