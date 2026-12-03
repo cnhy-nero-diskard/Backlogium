@@ -340,6 +340,10 @@ internal fun SettingsDetailScreen(
             SettingsLoadingRows()
             return@Column
         }
+        if (group == SettingsGroup.DESKTOP) {
+            desktopContent()
+            return@Column
+        }
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -463,7 +467,7 @@ internal fun SettingsDetailScreen(
                         SettingsSection.DATA_BACKUP -> DataBackupCard(state, actions)
                         SettingsSection.DIAGNOSTICS -> SettingsPreferenceRow(stringResource(R.string.settings_diagnostics_title), TablerIcons.Tool, { requestExit("diagnostics") }, stringResource(R.string.settings_diagnostics_description))
                         SettingsSection.ADVANCED_RULES -> AdvancedCard(state, actions)
-                        SettingsSection.DESKTOP -> desktopContent()
+                        SettingsSection.DESKTOP -> Unit
                         SettingsSection.CLOUD_HISTORY -> CloudHistoryContent(state, actions)
                     }
                 }

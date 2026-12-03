@@ -69,7 +69,7 @@
     <string name="settings_terms_storefront">wishlist store country region currency sale prices automatic Auto override</string>
     <string name="settings_terms_achievement_watch">achievement watch active game interval unlock alerts 30 60 seconds</string>
     <string name="settings_terms_progress_alerts">progress notifications owned shared quota streak completion recap vibration channel Android permission</string>
-    <string name="settings_terms_desktop">desktop companion pair discovery manual address fingerprint PIN refresh unpair computer</string>
+    <string name="settings_terms_desktop">desktop companion pair discovery manual address fingerprint PIN refresh unpair computer installed games installation report</string>
     <string name="settings_terms_match_center">matching lookup review completion times game match center</string>
     <string name="settings_terms_cloud_history">bounded historical range dates cutoff transfer preview refile re-filing batch continue receipt</string>
     <string name="settings_installed_version">Installed version</string>

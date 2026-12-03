@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -23,9 +26,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,11 +46,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,14 +71,28 @@ import com.example.backlogium.data.agent.AgentException
 import com.example.backlogium.data.agent.AgentFailure
 import com.example.backlogium.data.agent.AgentRepository
 import com.example.backlogium.data.agent.DesktopCandidate
-import com.example.backlogium.data.agent.InstalledReport
+import com.example.backlogium.data.agent.DesktopAgentState
+import com.example.backlogium.data.agent.DesktopInstallation
+import com.example.backlogium.data.agent.DesktopInstallationCatalog
+import com.example.backlogium.data.agent.DesktopInstallationList
+import com.example.backlogium.data.agent.PairedDesktop
 import com.example.backlogium.data.agent.VerifiedDesktop
+import com.example.backlogium.ui.components.GameIcon
+import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.ui.util.UiFormat
+import compose.icons.TablerIcons
+import compose.icons.tablericons.AlertCircle
+import compose.icons.tablericons.CircleCheck
+import compose.icons.tablericons.Clock
+import compose.icons.tablericons.DeviceDesktop
+import compose.icons.tablericons.PlayerPlay
+import compose.icons.tablericons.Refresh
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -83,8 +110,12 @@ internal data class DesktopPairingUi(
 @HiltViewModel
 internal class DesktopAgentSettingsViewModel @Inject constructor(
     private val agent: AgentRepository,
+    catalog: DesktopInstallationCatalog,
 ) : ViewModel() {
     val desktop = agent.state
+    val installations = catalog.observe(desktop.map { state ->
+        state.report?.takeIf { it.pairingId == state.desktop?.pairingId }
+    })
     private val mutablePairingUi = MutableStateFlow(DesktopPairingUi())
     val pairingUi = mutablePairingUi.asStateFlow()
     private var search: Job? = null
@@ -190,16 +221,17 @@ internal class DesktopAgentSettingsViewModel @Inject constructor(
 internal fun DesktopAgentSettings(viewModel: DesktopAgentSettingsViewModel = hiltViewModel()) {
     val state by viewModel.desktop.collectAsStateWithLifecycle()
     val pairing by viewModel.pairingUi.collectAsStateWithLifecycle()
+    val installations by viewModel.installations.collectAsStateWithLifecycle(DesktopInstallationList())
     DesktopAgentSettingsContent(
         state, pairing, viewModel::discover, viewModel::verify, viewModel::verify, viewModel::refresh,
-        viewModel::unpair, viewModel::cancelVerification, viewModel::pair,
+        viewModel::unpair, viewModel::cancelVerification, viewModel::pair, installations,
     )
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun DesktopAgentSettingsContent(
-    state: com.example.backlogium.data.agent.DesktopAgentState,
+    state: DesktopAgentState,
     pairing: DesktopPairingUi,
     onDiscover: () -> Unit,
     onVerifyCandidate: (DesktopCandidate) -> Unit,
@@ -208,144 +240,82 @@ internal fun DesktopAgentSettingsContent(
     onUnpair: () -> Unit,
     onDismiss: () -> Unit,
     onPair: (VerifiedDesktop, String) -> Unit,
+    installations: DesktopInstallationList = DesktopInstallationList(),
 ) {
+    val desktop = state.desktop
+    if (desktop != null) {
+        PairedDesktopContent(desktop, state, pairing, installations, onRefresh, onUnpair)
+        return
+    }
     var manualAddress by rememberSaveable { mutableStateOf("") }
     var enteringAddress by rememberSaveable { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.desktop_title), style = MaterialTheme.typography.titleMedium)
-            val desktop = state.desktop
-            if (desktop == null) {
-                Text(stringResource(R.string.desktop_pair_instructions), style = MaterialTheme.typography.bodyMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onDiscover, enabled = !pairing.searching && !pairing.busy) {
-                        Text(stringResource(
-                            if (pairing.searching) R.string.desktop_searching else R.string.desktop_search,
-                        ))
-                    }
-                    TextButton(onClick = { enteringAddress = !enteringAddress }, enabled = !pairing.busy) {
-                        Text(stringResource(
-                            if (enteringAddress) R.string.desktop_hide_address else R.string.desktop_enter_address,
-                        ))
-                    }
+            Text(stringResource(R.string.desktop_pair_instructions), style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onDiscover, enabled = !pairing.searching && !pairing.busy) {
+                    Text(stringResource(
+                        if (pairing.searching) R.string.desktop_searching else R.string.desktop_search,
+                    ))
                 }
-                val fallbackName = stringResource(R.string.desktop_discovered_fallback)
-                val candidatesByName = pairing.candidates.groupingBy { it.name.ifBlank { fallbackName } }.eachCount()
-                pairing.candidates.forEach { candidate ->
-                    val name = candidate.name.ifBlank { fallbackName }
-                    TextButton(onClick = { onVerifyCandidate(candidate) }, enabled = !pairing.busy) {
-                        Text(
-                            if (candidatesByName.getValue(name) > 1) {
-                                stringResource(R.string.desktop_discovered_at_address, name, candidate.address.authority)
-                            } else {
-                                name
-                            },
-                        )
-                    }
+                TextButton(onClick = { enteringAddress = !enteringAddress }, enabled = !pairing.busy) {
+                    Text(stringResource(
+                        if (enteringAddress) R.string.desktop_hide_address else R.string.desktop_enter_address,
+                    ))
                 }
-                if (pairing.searched && !pairing.searching && pairing.candidates.isEmpty() && pairing.error == null) {
-                    Text(stringResource(R.string.desktop_no_results), style = MaterialTheme.typography.bodySmall)
-                }
-                if (enteringAddress) {
-                    val focus = LocalFocusManager.current
-                    val canContinue = !pairing.busy && manualAddress.isNotBlank()
-                    val continueToPairing = {
-                        if (canContinue) {
-                            focus.clearFocus()
-                            onVerifyAddress(manualAddress)
-                        }
-                    }
-                    val addressForm = remember { BringIntoViewRequester() }
-                    LaunchedEffect(addressForm) {
-                        withFrameNanos { }
-                        addressForm.bringIntoView()
-                    }
-                    Column(
-                        modifier = Modifier.bringIntoViewRequester(addressForm),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = manualAddress,
-                            onValueChange = { manualAddress = it },
-                            label = { Text(stringResource(R.string.desktop_address)) },
-                            placeholder = { Text(stringResource(R.string.desktop_address_example)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { continueToPairing() }),
-                            enabled = !pairing.busy,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        TextButton(
-                            onClick = continueToPairing,
-                            enabled = canContinue,
-                        ) {
-                            Text(stringResource(R.string.desktop_verify_address))
-                        }
-                    }
-                }
-            } else {
-                val report = state.report?.takeIf { it.pairingId == desktop.pairingId }
-                var showReport by rememberSaveable(desktop.pairingId) { mutableStateOf(false) }
-                Text(desktop.name, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(when (state.connection) {
-                        AgentConnection.CHECKING -> R.string.desktop_checking
-                        AgentConnection.CONNECTED -> R.string.desktop_connected
-                        AgentConnection.UNCHECKED -> R.string.desktop_connection_unchecked
-                        AgentConnection.UNREACHABLE -> R.string.desktop_unreachable
-                        AgentConnection.UNVERIFIED -> R.string.desktop_unverified
-                        AgentConnection.AUTHENTICATION_FAILED -> R.string.desktop_authentication_failed
-                        AgentConnection.REPORT_UNAVAILABLE -> R.string.desktop_report_unavailable
-                    }),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    stringResource(R.string.desktop_paired_address, desktop.address.authority),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (state.connection == AgentConnection.CONNECTED) {
-                    state.supportsLaunch?.let { supported ->
-                        Text(
-                            stringResource(if (supported) R.string.desktop_agent_launch_supported
-                                else R.string.desktop_launch_update_required),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-                if (report != null) {
-                    val count = report.games.size
+            }
+            val fallbackName = stringResource(R.string.desktop_discovered_fallback)
+            val candidatesByName = pairing.candidates.groupingBy { it.name.ifBlank { fallbackName } }.eachCount()
+            pairing.candidates.forEach { candidate ->
+                val name = candidate.name.ifBlank { fallbackName }
+                TextButton(onClick = { onVerifyCandidate(candidate) }, enabled = !pairing.busy) {
                     Text(
-                        pluralStringResource(R.plurals.desktop_installed_apps, count, count),
-                        style = MaterialTheme.typography.titleSmall,
+                        if (candidatesByName.getValue(name) > 1) {
+                            stringResource(R.string.desktop_discovered_at_address, name, candidate.address.authority)
+                        } else {
+                            name
+                        },
                     )
-                    Text(
-                        stringResource(R.string.desktop_last_report, UiFormat.dateTime(report.confirmedAt)),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (state.connection != AgentConnection.CONNECTED) {
-                        Text(
-                            stringResource(R.string.desktop_saved_report),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (report.games.isNotEmpty()) {
-                        OutlinedButton(onClick = { showReport = true }) {
-                            Text(stringResource(R.string.desktop_view_report))
-                        }
-                        if (showReport) DesktopInstallationReportDialog(report) { showReport = false }
-                    }
-                } else {
-                    Text(stringResource(R.string.desktop_no_report), style = MaterialTheme.typography.bodySmall)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            }
+            if (pairing.searched && !pairing.searching && pairing.candidates.isEmpty() && pairing.error == null) {
+                Text(stringResource(R.string.desktop_no_results), style = MaterialTheme.typography.bodySmall)
+            }
+            if (enteringAddress) {
+                val focus = LocalFocusManager.current
+                val canContinue = !pairing.busy && manualAddress.isNotBlank()
+                val continueToPairing = {
+                    if (canContinue) {
+                        focus.clearFocus()
+                        onVerifyAddress(manualAddress)
+                    }
+                }
+                val addressForm = remember { BringIntoViewRequester() }
+                LaunchedEffect(addressForm) {
+                    withFrameNanos { }
+                    addressForm.bringIntoView()
+                }
+                Column(
+                    modifier = Modifier.bringIntoViewRequester(addressForm),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = manualAddress,
+                        onValueChange = { manualAddress = it },
+                        label = { Text(stringResource(R.string.desktop_address)) },
+                        placeholder = { Text(stringResource(R.string.desktop_address_example)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { continueToPairing() }),
+                        enabled = !pairing.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     TextButton(
-                        onClick = onRefresh,
-                        enabled = !pairing.busy && state.connection != AgentConnection.CHECKING,
-                    ) { Text(stringResource(R.string.desktop_refresh)) }
-                    TextButton(onClick = onUnpair, enabled = !pairing.busy) {
-                        Text(stringResource(R.string.desktop_unpair))
+                        onClick = continueToPairing,
+                        enabled = canContinue,
+                    ) {
+                        Text(stringResource(R.string.desktop_verify_address))
                     }
                 }
             }
@@ -363,33 +333,165 @@ internal fun DesktopAgentSettingsContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DesktopInstallationReportDialog(report: InstalledReport, onDismiss: () -> Unit) {
-    val entries = remember(report) { report.games.entries.sortedBy { it.key } }
+private fun PairedDesktopContent(
+    desktop: PairedDesktop,
+    state: DesktopAgentState,
+    pairing: DesktopPairingUi,
+    list: DesktopInstallationList,
+    onRefresh: () -> Unit,
+    onUnpair: () -> Unit,
+) {
     val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.desktop_report_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.desktop_report_description))
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(entries, key = { it.key }) { (appId, sizeBytes) ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(stringResource(R.string.desktop_report_app_id, appId), Modifier.weight(1f))
-                            Text(Formatter.formatShortFileSize(context, sizeBytes))
+    val colors = MaterialTheme.colorScheme
+    val report = state.report?.takeIf { it.pairingId == desktop.pairingId }
+    val entries = remember(report, list.report, list.installations) {
+        if (report == null || report != list.report) emptyList()
+        else list.installations.sortedWith(
+            compareBy<DesktopInstallation> { it.name == null }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() }
+                .thenBy { it.appId },
+        )
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp,
+            bottom = 16.dp + LocalNavigationClearance.current),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(shape = MaterialTheme.shapes.medium, color = colors.primaryContainer) {
+                            Icon(TablerIcons.DeviceDesktop, null, Modifier.padding(10.dp).size(24.dp))
                         }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(desktop.name, style = MaterialTheme.typography.titleMedium)
+                            Text(desktop.address.authority, style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant)
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        DesktopConnectionStatus(state.connection)
+                        if (state.connection == AgentConnection.CONNECTED && state.supportsLaunch != null) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(TablerIcons.PlayerPlay, null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                                Text(
+                                    stringResource(if (state.supportsLaunch) R.string.desktop_agent_launch_supported
+                                        else R.string.desktop_agent_launch_unsupported),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    val failure = pairing.error ?: if (state.connection == AgentConnection.AUTHENTICATION_FAILED) {
+                        R.string.desktop_authentication_failed
+                    } else {
+                        null
+                    }
+                    failure?.let { Text(stringResource(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onRefresh, enabled = !pairing.busy && state.connection != AgentConnection.CHECKING) {
+                            Icon(TablerIcons.Refresh, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.desktop_refresh))
+                        }
+                        SettingsDestructiveAction(stringResource(R.string.desktop_unpair), !pairing.busy, onUnpair)
                     }
                 }
             }
+        }
+        item {
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.desktop_installed_games), Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium)
+                    if (report != null && report == list.report) {
+                        Text(pluralStringResource(R.plurals.desktop_installation_count, entries.size, entries.size),
+                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    }
+                }
+                val subtitle = if (report == null) {
+                    stringResource(R.string.desktop_no_report)
+                } else {
+                    stringResource(
+                        if (state.connection == AgentConnection.CONNECTED) R.string.desktop_last_report else R.string.desktop_saved_report,
+                        UiFormat.dateTime(report.confirmedAt),
+                    )
+                }
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                val note = when {
+                    report == null -> null
+                    report != list.report || list.findingDetails -> R.string.desktop_finding_games
+                    entries.isEmpty() -> R.string.desktop_no_installations
+                    else -> null
+                }
+                note?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        items(entries, key = { it.appId }) { entry ->
+            ListItem(
+                modifier = Modifier.clip(MaterialTheme.shapes.medium),
+                colors = ListItemDefaults.colors(containerColor = colors.surfaceContainer),
+                leadingContent = { GameIcon(entry.iconUrl, iconSize = 44.dp) },
+                headlineContent = { Text(entry.name ?: stringResource(R.string.desktop_unknown_game)) },
+                supportingContent = if (entry.name == null) {
+                    { Text(stringResource(R.string.desktop_report_app_id, entry.appId)) }
+                } else {
+                    null
+                },
+                trailingContent = { Text(Formatter.formatShortFileSize(context, entry.sizeBytes)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DesktopConnectionStatus(connection: AgentConnection) {
+    val colors = MaterialTheme.colorScheme
+    val (label, icon) = when (connection) {
+        AgentConnection.CHECKING -> R.string.desktop_status_checking to TablerIcons.Refresh
+        AgentConnection.CONNECTED -> R.string.desktop_connected to TablerIcons.CircleCheck
+        AgentConnection.UNCHECKED -> R.string.desktop_connection_unchecked to TablerIcons.Clock
+        AgentConnection.UNREACHABLE -> R.string.desktop_status_unreachable to TablerIcons.AlertCircle
+        AgentConnection.UNVERIFIED -> R.string.desktop_status_unverified to TablerIcons.AlertCircle
+        AgentConnection.AUTHENTICATION_FAILED -> R.string.desktop_status_authentication_failed to TablerIcons.AlertCircle
+        AgentConnection.REPORT_UNAVAILABLE -> R.string.desktop_status_report_unavailable to TablerIcons.AlertCircle
+    }
+    Surface(
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        shape = MaterialTheme.shapes.extraLarge,
+        color = when (icon) {
+            TablerIcons.CircleCheck -> colors.primaryContainer
+            TablerIcons.AlertCircle -> colors.errorContainer
+            else -> colors.surfaceContainerHighest
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.desktop_close_report)) }
-        },
-    )
+    ) {
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (connection == AgentConnection.CHECKING) {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(icon, null, Modifier.size(14.dp))
+            }
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
+        }
+    }
 }
 
 @Composable

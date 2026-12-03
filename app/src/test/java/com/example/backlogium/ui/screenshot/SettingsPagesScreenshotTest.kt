@@ -25,6 +25,8 @@ import com.example.backlogium.R
 import com.example.backlogium.data.agent.AgentAddress
 import com.example.backlogium.data.agent.AgentConnection
 import com.example.backlogium.data.agent.DesktopAgentState
+import com.example.backlogium.data.agent.DesktopInstallation
+import com.example.backlogium.data.agent.DesktopInstallationList
 import com.example.backlogium.data.agent.InstalledReport
 import com.example.backlogium.data.agent.PairedDesktop
 import com.example.backlogium.data.repo.CloudPresenceRangeMetadata
@@ -155,13 +157,24 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
     }
 
     @Test
-    fun pairedDesktopShowsAndOpensTheSavedInstallationReport() {
+    fun pairedDesktopShowsNamedInstallationsInline() {
         val desktop = PairedDesktop("Living room PC", AgentAddress("192.168.1.10"), "sample-pairing")
+        val report = InstalledReport(
+            desktop.pairingId,
+            FIXED_SCREEN_TIME_MILLIS,
+            mapOf(620L to 12_000_000_000L, 413150L to 600_000_000L, 123L to 100_000_000L),
+        )
+        val installations = DesktopInstallationList(report, listOf(
+            DesktopInstallation(413150, 600_000_000L, "Stardew Valley", "https://fixture.example/stardew.jpg"),
+            DesktopInstallation(620, 12_000_000_000L, "Portal 2", "https://fixture.example/portal.jpg"),
+            DesktopInstallation(123, 100_000_000L),
+        ))
         var desktopState by mutableStateOf(DesktopAgentState(
             desktop = desktop,
             connection = AgentConnection.UNREACHABLE,
-            report = InstalledReport(desktop.pairingId, FIXED_SCREEN_TIME_MILLIS, mapOf(620L to 12_000_000_000L, 413150L to 600_000_000L)),
+            report = report,
         ))
+        var refreshes = 0
         composeRule.mainClock.autoAdvance = true
         composeRule.setContent {
             BacklogiumTheme(darkTheme = true) {
@@ -171,25 +184,33 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
                         SettingsUiState(loading = false),
                         noopActions(),
                         desktopContent = {
-                            DesktopAgentSettingsContent(desktopState, DesktopPairingUi(), {}, {}, {}, {}, {}, {}, { _, _ -> })
+                            WithFixtureArtwork {
+                                DesktopAgentSettingsContent(
+                                    desktopState, DesktopPairingUi(), {}, {}, {}, { refreshes++ }, {}, {},
+                                    { _, _ -> }, installations,
+                                )
+                            }
                         },
                     )
                 }
             }
         }
-        composeRule.onNodeWithText("2 fully installed Steam apps reported").assertIsDisplayed()
-        composeRule.onNodeWithText("Showing the last saved report.").assertIsDisplayed()
+        composeRule.onNodeWithText("3 installations").assertIsDisplayed()
+        composeRule.onNodeWithText("Saved report", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Portal 2").assertIsDisplayed()
+        composeRule.onNodeWithText("Stardew Valley").assertIsDisplayed()
+        composeRule.onNodeWithText("App ID 123").assertIsDisplayed()
+        composeRule.onNodeWithText("App ID 620").assertDoesNotExist()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
         composeRule.onRoot().captureRoboImage("settings-pages/desktop-paired/dark/$viewport.png")
-        composeRule.onNodeWithText("View installation report").performClick()
-        composeRule.onNodeWithText("App ID 620").assertIsDisplayed()
-        composeRule.onNodeWithText("App ID 413150").assertIsDisplayed()
-        composeRule.onNode(isDialog()).captureRoboImage("settings-pages/desktop-installation-report/dark/$viewport.png")
-        composeRule.onNodeWithText("Close").performClick()
+        composeRule.onNodeWithText("Check installed games").performClick()
+        assertEquals(1, refreshes)
         composeRule.runOnIdle {
             desktopState = desktopState.copy(connection = AgentConnection.CONNECTED, supportsLaunch = true)
         }
-        composeRule.onNodeWithText("Agent supports Play on Desktop.").assertIsDisplayed()
-        composeRule.onNodeWithText("Showing the last saved report.").assertDoesNotExist()
+        composeRule.onNodeWithText("Play on Desktop supported").assertIsDisplayed()
+        composeRule.onNodeWithText("Saved report", substring = true).assertDoesNotExist()
+        composeRule.onRoot().captureRoboImage("settings-pages/desktop-connected/dark/$viewport.png")
     }
 
     @Test

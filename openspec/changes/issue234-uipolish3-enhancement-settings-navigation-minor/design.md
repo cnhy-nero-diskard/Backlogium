@@ -22,7 +22,7 @@ The following table is the starting ownership map. Expand the current inventory 
 | Live Monitor, daily quest and player-facing rules | Gameplay & tracking. Keep expert rule constants in Advanced & diagnostics. |
 | Achievement watch and its Live Monitor prerequisite, achievement unlock alerts, progress alerts, system notification settings | Notifications. Prerequisite prompts link directly to Live Monitor. |
 | Steam sync and reconciliation, operation status, cloud reader, Steam history import or reset, cloud range acquisition, apply and re-file or undo | Synchronization. Complex cloud connection and history actions open focused pages. |
-| Discover, manually enter an address, verify and pair, view connection, refresh, unpair | Desktop companion. Present the existing paired-device model and its connection states. |
+| Discover, manually enter an address, verify and pair, view connection and installations, refresh, unpair | Desktop companion. Use the paired-device model for connection status and a scrollable installation list with local or public Steam metadata. |
 | Offline Steam artwork, download and cancel, automatic snapshots, retention and interval, backup export/import, snapshot restore/delete | Storage & backups. Put backup and snapshot management on a focused page. |
 | Dataset status and check, contribution disclosure and export, game matching | Completion times. Link directly to the existing Match Center route. |
 | Existing data-sharing disclosures, permission controls and account access | Privacy & permissions. Link to the owning feature or OS control and show useful context. |

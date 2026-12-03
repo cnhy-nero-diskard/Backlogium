@@ -32,9 +32,12 @@ You can use **More info → Run anyway** for that build if Windows offers the op
    and select your PC by name.
 3. Compare every line of the fingerprint on the phone with the one on the PC. If they match, select
    **The fingerprints match**, enter the code, and tap **Pair desktop**. If they differ, tap **Cancel**.
-4. Wait for a date to appear under **Installations checked**. You can check again anytime with
-   **Check installed games**. **View installation report** opens the Steam app IDs and disk
-   sizes the agent reported. The page identifies saved reports if the desktop is unreachable.
+4. Wait for **Installed games** to show the last check and your games with their icons and disk
+   sizes. Tap **Check installed games** to refresh. If the desktop is unreachable, the page
+   labels the last available list as a saved report.
+
+Backlogium uses saved library details and checks the public Steam catalog for missing
+names or icons.
 
 ### Enter the address manually
 

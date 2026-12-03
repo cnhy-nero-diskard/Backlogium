@@ -219,8 +219,9 @@ Desktop companion SHALL show the current pairing state and offer discovery, manu
 #### Scenario: Paired and reachable
 - **WHEN** an agent is paired and reachable
 - **THEN** the section shows the paired machine, its address and whether the agent supports Play on Desktop, when known
-- **AND** it shows the last report time and how many fully installed Steam apps were reported, or indicates that a report has yet to arrive
-- **AND** a nonempty report can be inspected by Steam app ID and reported size on disk
+- **AND** it presents connection status separately from installation freshness and offers an icon-labeled refresh
+- **AND** the page itself lists visible installations by game name with icons and reported sizes
+- **AND** names and icons use the local library first, with batched public Steam lookups for missing details and an app-ID fallback for unresolved entries
 
 #### Scenario: Paired and unreachable
 - **WHEN** a paired agent cannot be reached
