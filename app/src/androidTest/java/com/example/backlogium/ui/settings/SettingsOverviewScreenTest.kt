@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import com.example.backlogium.gamification.RuleConfig
 import org.junit.Assert.assertEquals
@@ -17,7 +18,7 @@ class SettingsOverviewScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun loadingKeepsFourRowsNavigableAndDoesNotExposeResolvedAction() {
+    fun loadingKeepsTaskRowsNavigableAndDoesNotExposeResolvedAction() {
         var openedGroup: SettingsGroup? = null
         composeRule.setContent {
             SettingsOverviewScreen(
@@ -26,17 +27,17 @@ class SettingsOverviewScreenTest {
             )
         }
 
-        SettingsGroup.entries.forEach { group ->
+        SettingsGroup.entries.filter { it == SettingsGroup.STEAM_ACCOUNT || it.category != null }.forEach { group ->
             composeRule.onNodeWithTag("settings-group-${group.route.substringAfterLast('/')}")
-                .assertIsDisplayed()
+                .performScrollTo().assertIsDisplayed()
         }
         composeRule.onAllNodesWithText("Loading saved settings", substring = true)
-            .assertCountEquals(SettingsGroup.entries.size)
+            .assertCountEquals(0)
         composeRule.onNodeWithText("Connect account").assertDoesNotExist()
 
-        SettingsGroup.entries.forEach { group ->
+        SettingsGroup.entries.filter { it == SettingsGroup.STEAM_ACCOUNT || it.category != null }.forEach { group ->
             composeRule.onNodeWithTag("settings-group-${group.route.substringAfterLast('/')}")
-                .performClick()
+                .performScrollTo().performClick()
             assertEquals(group, openedGroup)
         }
     }
@@ -56,11 +57,12 @@ class SettingsOverviewScreenTest {
             )
         }
 
-        composeRule.onNodeWithText("Account & sync").assertIsDisplayed()
-        composeRule.onNodeWithText("Status: Your account and sync are ready").assertIsDisplayed()
-        composeRule.onNodeWithText("Next: Manage account & sync").assertIsDisplayed()
-        composeRule.onNodeWithText("Status: Your data tools are quiet and healthy").assertIsDisplayed()
-        composeRule.onNodeWithText("Next: Manage data & privacy").assertIsDisplayed()
+        composeRule.onNodeWithText("Steam account").assertIsDisplayed()
+        composeRule.onNodeWithText("Preferences").assertIsDisplayed()
+        composeRule.onNodeWithText("Connectivity & data").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Application").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Status:", substring = true).assertCountEquals(0)
+
     }
 
     @Test
@@ -73,7 +75,7 @@ class SettingsOverviewScreenTest {
             )
         }
 
-        composeRule.onNodeWithTag("settings-group-data-privacy").performClick()
-        assertEquals(SettingsGroup.DATA_PRIVACY, opened)
+        composeRule.onNodeWithTag("settings-group-privacy").performScrollTo().performClick()
+        assertEquals(SettingsGroup.PRIVACY, opened)
     }
 }

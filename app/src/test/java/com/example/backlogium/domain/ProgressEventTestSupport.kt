@@ -60,6 +60,8 @@ internal class GatedPlayerProfileDao(
 
     override fun observe(): Flow<PlayerProfile?> = delegate.observe()
 
+    override fun observeSteamLibraryStats() = delegate.observeSteamLibraryStats()
+
     override suspend fun get(): PlayerProfile? = delegate.get()
 
     override suspend fun resetForAccountChange(steamId: String) =

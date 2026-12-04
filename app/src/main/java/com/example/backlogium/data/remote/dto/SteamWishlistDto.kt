@@ -69,4 +69,5 @@ data class StoreItemDto(
 data class StoreItemAssetsDto(
     @SerialName("asset_url_format") val assetUrlFormat: String? = null,
     val header: String? = null,
+    @SerialName("community_icon") val communityIcon: String? = null,
 )

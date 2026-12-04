@@ -34,6 +34,9 @@ alter the goldens:
   --tests com.example.backlogium.ui.screenshot.DeadlineArchiveScreenshotTest `
   --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotNarrowTest `
   --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotStandardTest `
+  --tests com.example.backlogium.ui.screenshot.SettingsPagesNarrowTest `
+  --tests com.example.backlogium.ui.screenshot.SettingsPagesStandardTest `
+  --tests com.example.backlogium.ui.screenshot.SettingsStatusScreenshotTest `
   --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotNarrowTest `
   --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotStandardTest `
   --tests com.example.backlogium.ui.screenshot.SetupRecoveryScreenshotNarrowTest `
@@ -53,6 +56,8 @@ screen, state, theme, and viewport:
 - `alternatives/analytics/core-estimate-comparison-large/dark/narrow.png` covers estimated average, family-shared, and comparative playtime labels at 1.5× text size.
 - `alternatives/analytics/advanced-{genre,clock,achievements,records}-large/dark/narrow.png` covers advanced values, evidence scopes and expandable records at 1.5× text size; `advanced-clock-values/dark/narrow.png` shows the full matrix at default text size.
 - `alternatives/analytics/advanced-genre-drift-large/dark/narrow.png` covers the signed genre share chart at 1.5× text size.
+- `settings-pages/<destination>/<theme>/<viewport>.png` covers the 15 Settings destinations at both widths.
+- `settings-states/<state>/<theme>/standard.png` covers healthy, unconfigured, failed sync, active sync and update-available overviews. The release-eligible update fixture runs locally.
 - `spike/dark-standard/theme-card.png` is the toolchain compatibility spike.
 - `collections/archive-preview/dark/narrow.png` covers the deadline result, hidden member evidence and permanent archive confirmation.
 - `detail/<state>/<theme>/<viewport>.png` covers owned, shared-overlay, missing-data, and achievement states.
@@ -75,6 +80,9 @@ classes used by CI:
   --tests com.example.backlogium.ui.screenshot.DeadlineArchiveScreenshotTest `
   --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotNarrowTest `
   --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotStandardTest `
+  --tests com.example.backlogium.ui.screenshot.SettingsPagesNarrowTest `
+  --tests com.example.backlogium.ui.screenshot.SettingsPagesStandardTest `
+  --tests com.example.backlogium.ui.screenshot.SettingsStatusScreenshotTest `
   --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotNarrowTest `
   --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotStandardTest `
   --tests com.example.backlogium.ui.screenshot.SetupRecoveryScreenshotNarrowTest `

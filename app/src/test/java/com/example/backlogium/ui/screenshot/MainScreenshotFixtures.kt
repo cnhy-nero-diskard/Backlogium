@@ -131,26 +131,29 @@ internal enum class MainFixtureKind {
     SETTINGS_ATTENTION,
 }
 
-/**
- * Render the actual stateless production content with local, deterministic presentation state.
- * Coil's local loader is the test seam for all Steam art requests; its fetcher never accesses network.
- */
+/** Coil's fixture loader resolves artwork locally without opening any network requests. */
 @Suppress("DEPRECATION") // A composition-scoped loader keeps the fake isolated to screenshot captures.
 @Composable
-internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
+internal fun WithFixtureArtwork(unavailable: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val imageLoader = remember(context) {
+    val imageLoader = remember(context, unavailable) {
         ImageLoader.Builder(context)
             // Complete in-memory artwork loads inline so captures see the resolved images.
             .fetcherDispatcher(Dispatchers.Main.immediate)
-            .components { add(FixtureArtworkFetcher.Factory(fixture.kind == MainFixtureKind.DETAIL_MISSING)) }
+            .components { add(FixtureArtworkFetcher.Factory(unavailable)) }
             .build()
     }
     DisposableEffect(imageLoader) {
         onDispose { imageLoader.shutdown() }
     }
 
-    CompositionLocalProvider(LocalImageLoader provides imageLoader) {
+    CompositionLocalProvider(LocalImageLoader provides imageLoader, content = content)
+}
+
+/** Render the actual stateless production content with local, deterministic presentation state. */
+@Composable
+internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
+    WithFixtureArtwork(unavailable = fixture.kind == MainFixtureKind.DETAIL_MISSING) {
         when (fixture.kind) {
             MainFixtureKind.DETAIL_OWNED, MainFixtureKind.DETAIL_SHARED,
             MainFixtureKind.DETAIL_MISSING, MainFixtureKind.DETAIL_INSTALLED -> {

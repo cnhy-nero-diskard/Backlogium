@@ -1,6 +1,6 @@
 # Progress notifications
 
-Open **Settings → Gameplay → Progress notifications**. Owned-game additions,
+Open **Settings → Notifications → Progress notifications**. Owned-game additions,
 broken streaks, daily quota, confirmed completion, and yesterday’s recap start
 off. Family-shared admission alerts retain their existing enabled default and
 `shared_games` Android channel. Achievement-watch controls remain independent.

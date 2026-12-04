@@ -30,6 +30,7 @@ internal fun OfflineSteamAssetsCard(
     state: SettingsUiState,
     onStart: (SteamAssetDownloadMode) -> Unit,
     onCancel: () -> Unit,
+    onOpenSync: () -> Unit,
 ) {
     var choosingMode by remember { mutableStateOf(false) }
     val active = state.steamAssetStatus in setOf(
@@ -100,6 +101,7 @@ internal fun OfflineSteamAssetsCard(
                         stringResource(R.string.settings_assets_need_sync),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    TextButton(onClick = onOpenSync) { Text(stringResource(R.string.settings_review_sync)) }
                 }
                 OutlinedButton(
                     onClick = { choosingMode = true },

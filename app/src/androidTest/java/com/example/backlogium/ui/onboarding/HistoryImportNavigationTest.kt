@@ -149,6 +149,7 @@ class HistoryImportNavigationTest {
             finishRecompute.await()
             totalXp.set(125L)
             pendingImportRecompute.set(false)
+            historyImportReadiness.value = HistoryImportReadiness.IMPORTED
             return true
         }
     }

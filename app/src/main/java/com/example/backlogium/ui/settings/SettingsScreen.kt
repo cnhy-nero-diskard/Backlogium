@@ -1,45 +1,43 @@
 package com.example.backlogium.ui.settings
 
-import android.net.Uri
 import android.widget.Toast
-import com.example.backlogium.BuildConfig
-import com.example.backlogium.R
-import com.example.backlogium.domain.steamStoreCountry
-import com.example.backlogium.data.repo.HistoryImportReadiness
-import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,94 +47,54 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.backlogium.BuildConfig
+import com.example.backlogium.R
 import com.example.backlogium.data.backup.SnapshotMeta
-import com.example.backlogium.data.repo.RemovedSharedGame
-import com.example.backlogium.data.repo.CloudReadFailure
 import com.example.backlogium.data.repo.CloudRoutinePolicy
-import com.example.backlogium.data.repo.CloudReadSummaryOutcome
-import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
-import com.example.backlogium.domain.CloudPresenceHistoricalRangeResolution
-import com.example.backlogium.domain.CloudPresencePreDataCutoffResolution
-import com.example.backlogium.data.local.entity.CloudHistoricalOperation
-import com.example.backlogium.data.local.entity.CloudHistoricalStates
-import com.example.backlogium.data.repo.CloudPresenceRefilingReceipt
-import androidx.compose.ui.semantics.Role
-import com.example.backlogium.data.updates.AppUpdateState
-import com.example.backlogium.gamification.QuestMode
+import com.example.backlogium.data.repo.HistoryImportReadiness
+import com.example.backlogium.data.repo.RemovedSharedGame
+import com.example.backlogium.data.repo.SteamLibraryStats
 import com.example.backlogium.data.steamassets.SteamAssetDownloadMode
+import com.example.backlogium.data.updates.AppUpdateState
+import com.example.backlogium.data.updates.ReleaseNotesContract
+import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
+import com.example.backlogium.domain.steamStoreCountry
+import com.example.backlogium.gamification.QuestMode
 import com.example.backlogium.ui.util.HapticIntent
 import com.example.backlogium.ui.util.UiFormat
 import com.example.backlogium.ui.util.playIfNotSilent
 import com.example.backlogium.ui.util.rememberHaptics
 import com.example.backlogium.work.GenreEnrichmentStatus
-import com.example.backlogium.work.SteamAssetDownloadStatus
 import compose.icons.TablerIcons
 import compose.icons.tablericons.BrandSteam
-import compose.icons.tablericons.ArrowLeft
 import compose.icons.tablericons.ChevronDown
 import compose.icons.tablericons.ChevronUp
 import compose.icons.tablericons.CircleCheck
 import compose.icons.tablericons.Download
+import compose.icons.tablericons.ExternalLink
 import compose.icons.tablericons.Pencil
-import compose.icons.tablericons.Upload
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
+import compose.icons.tablericons.Tool
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.Instant
-import java.time.ZoneId
-
-/**
- * The app's administration surface: the Steam account, sync, data, and rule-configuration
- * controls that Home used to carry alongside its progress cards.
- *
- * Everything here renders from locally stored state, so the screen is fully usable offline.
- * Unlike the profile header — which hides entirely while unconfigured — a tab in the navigation
- * bar cannot disappear without the bar reflowing, so the unconfigured state is a route into
- * onboarding rather than a dead end. The rule controls stay editable either way: they are local
- * preferences and need no credentials.
- */
-@Composable
-fun SettingsScreen(
-    onEditCredentials: () -> Unit,
-    onOpenDiagnostics: () -> Unit,
-    onOpenSetup: () -> Unit = {},
-    onOpenUpdate: () -> Unit = {},
-    onOpenHiddenGames: () -> Unit = {},
-    onOpenReview: () -> Unit = {},
-    viewModel: SettingsViewModel = hiltViewModel(),
-) {
-    SettingsGraphScreen(viewModel = viewModel) { graph ->
-        graph?.let {
-            SettingsScreen(
-                state = it.state,
-                onEditCredentials = onEditCredentials,
-                onOpenDiagnostics = onOpenDiagnostics,
-                onOpenSetup = onOpenSetup,
-                onOpenUpdate = onOpenUpdate,
-                onOpenHiddenGames = onOpenHiddenGames,
-                onOpenReview = onOpenReview,
-                actions = it.actions,
-                desktopContent = { DesktopAgentSettings() },
-            )
-        }
-    }
-}
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 
 /**
  * Shared Settings-graph host. It owns activity-result launchers, transient dialogs, haptics, and
@@ -329,205 +287,6 @@ data class SettingsActions(
     val onChangeCloudPresenceRefilingDates: () -> Unit = {},
 )
 
-/** The stateless half: renders [state] and raises [actions]. */
-@Composable
-fun SettingsScreen(
-    state: SettingsUiState,
-    onEditCredentials: () -> Unit,
-    onOpenDiagnostics: () -> Unit = {},
-    onOpenSetup: () -> Unit = {},
-    onOpenUpdate: () -> Unit = {},
-    onOpenHiddenGames: () -> Unit = {},
-    onOpenReview: () -> Unit = {},
-    actions: SettingsActions,
-    desktopContent: @Composable () -> Unit = {},
-) {
-    if (state.loading) {
-        SettingsLoadingContent()
-        return
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        AccountSyncSettingsContent(
-            state = state,
-            actions = actions,
-            onEditCredentials = onEditCredentials,
-            onOpenSetup = onOpenSetup,
-            onOpenUpdate = onOpenUpdate,
-        )
-        desktopContent()
-        GameplaySettingsContent(
-            state = state,
-            actions = actions,
-            onOpenHiddenGames = onOpenHiddenGames,
-            onOpenReview = onOpenReview,
-        )
-        DataPrivacySettingsContent(state = state, actions = actions)
-        AdvancedSettingsContent(
-            state = state,
-            actions = actions,
-            onOpenDiagnostics = onOpenDiagnostics,
-        )
-    }
-}
-
-@Composable
-internal fun AccountSyncSettingsContent(
-    state: SettingsUiState,
-    actions: SettingsActions,
-    onEditCredentials: () -> Unit,
-    onOpenSetup: () -> Unit,
-    onOpenUpdate: () -> Unit,
-) {
-    SectionHeader(stringResource(R.string.settings_section_account))
-    SteamAccountCard(
-        configured = state.configured,
-        steamId = state.steamId,
-        apiKeyMasked = state.apiKeyMasked,
-        onEdit = onEditCredentials,
-    )
-    if (state.configured) {
-        WishlistStoreCountryCard(
-            country = state.wishlistStoreCountry,
-            onChange = actions.onWishlistStoreCountryChanged,
-        )
-    }
-    SectionHeader(stringResource(R.string.settings_section_setup))
-    RunSetupCard(configured = state.configured, onOpenSetup = onOpenSetup)
-    SectionHeader(stringResource(R.string.settings_section_sync))
-    SyncCard(
-        lastSyncAt = state.lastSyncAt,
-        syncing = state.isSyncing,
-        reconciling = state.isReconciling,
-        steamOperation = state.steamOperation,
-        achievementOperation = state.achievementOperation,
-        genreStatus = state.genreEnrichmentStatus,
-        onSyncNow = actions.onSyncNow,
-        onReconcileNow = actions.onReconcileNow,
-    )
-    if (!BuildConfig.DEBUG) {
-        SectionHeader(stringResource(R.string.settings_section_updates))
-        UpdateCard(
-            state = state.appUpdateState,
-            checking = state.updateCheckInProgress,
-            message = state.updateCheckMessage,
-            onCheck = actions.onCheckForUpdates,
-            onOpenUpdate = onOpenUpdate,
-        )
-    }
-}
-
-@Composable
-internal fun GameplaySettingsContent(
-    state: SettingsUiState,
-    actions: SettingsActions,
-    onOpenHiddenGames: () -> Unit,
-    onOpenReview: () -> Unit = {},
-) {
-    SectionHeader(stringResource(R.string.settings_section_completion_times))
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenReview)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.settings_match_center_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.settings_match_center_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-    SectionHeader(stringResource(R.string.settings_section_live_monitor))
-    LiveMonitorCard(
-        enabled = state.liveMonitorEnabled,
-        configured = state.configured,
-        onEnabledChanged = actions.onLiveMonitorEnabledChanged,
-    )
-    AchievementWatchSettings(state.achievementWatch, state.liveMonitorEnabled, actions.onAchievementWatchChanged)
-    ProgressAlertSettings(state.progressAlerts, actions.onProgressAlertChanged)
-    SectionHeader(stringResource(R.string.settings_section_family_sharing))
-    ManualSharedGameCard(state, actions)
-    if (state.removedSharedGames.isNotEmpty()) {
-        SectionHeader(stringResource(R.string.settings_section_removed_shared_games))
-        RemovedSharedGamesCard(
-            removed = state.removedSharedGames,
-            statuses = state.sharedRestoreStatus,
-            onRestore = actions.onRestoreSharedGame,
-        )
-    }
-    SectionHeader(stringResource(R.string.settings_section_daily_quest))
-    DailyQuestCard(state = state, actions = actions)
-    SectionHeader(stringResource(R.string.settings_section_hidden_games))
-    HiddenGamesCard(
-        hiddenCount = state.hiddenGameCount,
-        nonGameCandidateCount = state.nonGameCandidateCount,
-        onOpen = onOpenHiddenGames,
-    )
-}
-
-@Composable
-internal fun DataPrivacySettingsContent(state: SettingsUiState, actions: SettingsActions) {
-    SectionHeader(stringResource(R.string.settings_section_cloud_presence))
-    CloudPresenceCard(state = state, actions = actions)
-    SectionHeader(stringResource(R.string.settings_section_completion_times))
-    CompletionTimesCard(
-        gatheredAt = state.hltbDatasetGatheredAt,
-        coveredGameCount = state.hltbDatasetCoveredGameCount,
-        checking = state.hltbDatasetCheckInProgress,
-        checkMessage = state.hltbDatasetCheckMessage,
-        contributionBusy = state.hltbContributionBusy,
-        contributionMessage = state.hltbContributionMessage,
-        onCheck = actions.onCheckHltbDataset,
-        onRequestContributionExport = actions.onRequestContributionExport,
-    )
-    SectionHeader(stringResource(R.string.settings_section_offline_assets))
-    OfflineSteamAssetsCard(
-        state = state,
-        onStart = actions.onDownloadSteamAssets,
-        onCancel = actions.onCancelSteamAssetDownload,
-    )
-    SectionHeader(stringResource(R.string.settings_section_data))
-    HistoryImportCard(
-        readiness = state.historyReadiness,
-        error = state.historyError,
-        importing = state.isImportingHistory,
-        syncing = state.isSyncing,
-        cloudTransferApplied = state.cloudPresenceTransferApplied,
-        onImport = actions.onImportHistory,
-        onReset = actions.onResetHistoryImport,
-        onSync = actions.onSyncNow,
-        onResume = actions.onResumeHistoryImport,
-    )
-    SectionHeader(stringResource(R.string.settings_section_data_backup))
-    DataBackupCard(state = state, actions = actions)
-}
-
-@Composable
-internal fun AdvancedSettingsContent(
-    state: SettingsUiState,
-    actions: SettingsActions,
-    onOpenDiagnostics: () -> Unit,
-) {
-    SectionHeader(stringResource(R.string.settings_section_diagnostics))
-    Card(modifier = Modifier.fillMaxWidth().clickable { onOpenDiagnostics() }) {
-        Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.settings_diagnostics_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.settings_diagnostics_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-    SectionHeader(stringResource(R.string.settings_section_advanced))
-    AdvancedCard(state = state, actions = actions)
-    RuleSaveBar(state = state, actions = actions)
-}
-
 @Composable
 internal fun SettingsDetailScreen(
     group: SettingsGroup,
@@ -540,53 +299,249 @@ internal fun SettingsDetailScreen(
     onOpenUpdate: () -> Unit = {},
     onOpenHiddenGames: () -> Unit = {},
     onOpenReview: () -> Unit = {},
+    selected: SettingsSection? = null,
+    selectedControl: SettingsControl? = null,
+    desktopPaired: Boolean = false,
+    upgradeable: Boolean = !BuildConfig.DEBUG,
+    installedVersion: String = BuildConfig.VERSION_NAME,
+    onOpen: (SettingsGroup, SettingsSection?) -> Unit = { _, _ -> },
     desktopContent: @Composable () -> Unit = {},
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.testTag("settings-back"),
-            ) {
-                Icon(
-                    imageVector = TablerIcons.ArrowLeft,
-                    contentDescription = stringResource(com.example.backlogium.R.string.settings_back),
-                )
-            }
-            Text(
-                stringResource(group.titleRes),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.testTag("settings-detail-title"),
-            )
+    val editingRules = group == SettingsGroup.GAMEPLAY || group == SettingsGroup.ADVANCED
+    val guardExit = editingRules && (state.dirty || state.hasInvalidField)
+    var pendingExit by rememberSaveable { mutableStateOf<String?>(null) }
+    fun leave(target: String) {
+        when (target) {
+            "diagnostics" -> onOpenDiagnostics()
+            "account" -> onOpen(SettingsGroup.STEAM_ACCOUNT, SettingsSection.ACCOUNT)
+            else -> onBack()
         }
+    }
+    fun requestExit(target: String) {
+        if (guardExit) pendingExit = target else leave(target)
+    }
+    androidx.activity.compose.BackHandler(enabled = guardExit) { requestExit("back") }
+    pendingExit?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingExit = null },
+            title = { Text(stringResource(R.string.settings_unsaved)) },
+            text = { Text(stringResource(R.string.settings_unsaved_message)) },
+            confirmButton = {
+                TextButton(onClick = { pendingExit = null }) { Text(stringResource(R.string.settings_stay)) }
+            },
+            dismissButton = {
+                SettingsDestructiveAction(stringResource(R.string.settings_discard), !state.previewing) {
+                    actions.onDiscardChanges()
+                    pendingExit = null
+                    leave(target)
+                }
+            },
+        )
+    }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        SettingsHeader(stringResource(group.titleRes)) { requestExit("back") }
         if (state.loading) {
             SettingsLoadingRows()
-        } else {
-            when (group) {
-                SettingsGroup.ACCOUNT_SYNC -> {
-                    AccountSyncSettingsContent(state, actions, onEditCredentials, onOpenSetup, onOpenUpdate)
-                    desktopContent()
+            return@Column
+        }
+        if (group == SettingsGroup.DESKTOP) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalSettingsControl provides selectedControl) {
+                if (selectedControl?.available(state, desktopPaired) == false) {
+                    Text(stringResource(R.string.settings_match_unavailable))
                 }
-                SettingsGroup.GAMEPLAY -> GameplaySettingsContent(state, actions, onOpenHiddenGames, onOpenReview)
-                SettingsGroup.DATA_PRIVACY -> DataPrivacySettingsContent(state, actions)
-                SettingsGroup.ADVANCED -> AdvancedSettingsContent(state, actions, onOpenDiagnostics)
+                if (selected == SettingsSection.DESKTOP && selectedControl == null) {
+                    SettingsMatchHeading(SettingsSection.DESKTOP)
+                }
+                desktopContent()
+            }
+            return@Column
+        }
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (group == SettingsGroup.SYNCHRONIZATION && state.lastSyncError != null) {
+                Text(stringResource(R.string.settings_summary_account_sync_failed), color = MaterialTheme.colorScheme.error)
+            }
+            val sections = SettingsSection.entries.filter { it.group == group && it.available(state, upgradeable) }
+            if ((selected != null && selected !in sections) || selectedControl?.available(state, desktopPaired) == false) {
+                Text(stringResource(R.string.settings_match_unavailable))
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalSettingsControl provides selectedControl) {
+                for (section in sections) {
+                    if (section == selected && selectedControl == null) {
+                        SettingsMatchHeading(section)
+                    }
+                    when (section) {
+                        SettingsSection.ACCOUNT -> {
+                            SteamAccountCard(
+                                configured = state.configured,
+                                steamId = state.steamId,
+                                apiKeyMasked = state.apiKeyMasked,
+                                onEdit = onEditCredentials,
+                            )
+                        }
+                        SettingsSection.SETUP -> RunSetupCard(state.configured, onOpenSetup)
+                        SettingsSection.STOREFRONT -> WishlistStoreCountryCard(state.wishlistStoreCountry, actions.onWishlistStoreCountryChanged)
+                        SettingsSection.SYNC -> {
+                            SyncCard(
+                                lastSyncAt = state.lastSyncAt,
+                                syncing = state.isSyncing,
+                                reconciling = state.isReconciling,
+                                steamOperation = state.steamOperation,
+                                achievementOperation = state.achievementOperation,
+                                genreStatus = state.genreEnrichmentStatus,
+                                onSyncNow = actions.onSyncNow,
+                                onReconcileNow = actions.onReconcileNow,
+                            )
+                        }
+                        SettingsSection.VERSION -> Text(stringResource(R.string.settings_update_version, installedVersion))
+                        SettingsSection.UPDATES -> {
+                            UpdateCard(
+                                state = state.appUpdateState,
+                                checking = state.updateCheckInProgress,
+                                message = state.updateCheckMessage,
+                                onCheck = actions.onCheckForUpdates,
+                                onOpenUpdate = onOpenUpdate,
+                            )
+                        }
+                        SettingsSection.PROJECT -> ProjectCard()
+                        SettingsSection.LIVE_MONITOR -> {
+                            LiveMonitorCard(
+                                enabled = state.liveMonitorEnabled,
+                                configured = state.configured,
+                                onEnabledChanged = actions.onLiveMonitorEnabledChanged,
+                            )
+                            if (!state.configured) SettingsLink(SettingsGroup.STEAM_ACCOUNT) {
+                                requestExit("account")
+                            }
+                        }
+                        SettingsSection.ACHIEVEMENT_WATCH -> {
+                            AchievementWatchSettings(state.achievementWatch, state.liveMonitorEnabled, actions.onAchievementWatchChanged)
+                            if (!state.liveMonitorEnabled) {
+                                SettingsLink(SettingsGroup.GAMEPLAY, onClick = { onOpen(SettingsGroup.GAMEPLAY, SettingsSection.LIVE_MONITOR) })
+                            }
+                        }
+                        SettingsSection.PROGRESS_ALERTS -> ProgressAlertSettings(state.progressAlerts, actions.onProgressAlertChanged)
+                        SettingsSection.MATCH_CENTER -> MatchCenterCard(onOpenReview)
+                        SettingsSection.STEAM_PROFILE -> state.steamProfileUrl?.let { url ->
+                            SteamProfileCard(url, state.steamLibraryStats)
+                        }
+                        SettingsSection.FAMILY_SHARING -> ManualSharedGameCard(state, actions)
+                        SettingsSection.REMOVED_SHARED_GAMES -> {
+                            RemovedSharedGamesCard(
+                                removed = state.removedSharedGames,
+                                statuses = state.sharedRestoreStatus,
+                                onRestore = actions.onRestoreSharedGame,
+                            )
+                        }
+                        SettingsSection.DAILY_QUEST -> {
+                            SectionHeader(stringResource(R.string.settings_section_daily_quest))
+                            DailyQuestCard(state, actions)
+                        }
+                        SettingsSection.HIDDEN_GAMES -> {
+                            HiddenGamesCard(
+                                hiddenCount = state.hiddenGameCount,
+                                nonGameCandidateCount = state.nonGameCandidateCount,
+                                onOpen = onOpenHiddenGames,
+                            )
+                        }
+                        SettingsSection.CLOUD_PRESENCE -> CloudPresenceCard(state, actions)
+                        SettingsSection.COMPLETION_TIMES -> {
+                            CompletionTimesCard(
+                                gatheredAt = state.hltbDatasetGatheredAt,
+                                coveredGameCount = state.hltbDatasetCoveredGameCount,
+                                checking = state.hltbDatasetCheckInProgress,
+                                checkMessage = state.hltbDatasetCheckMessage,
+                                contributionBusy = state.hltbContributionBusy,
+                                contributionMessage = state.hltbContributionMessage,
+                                onCheck = actions.onCheckHltbDataset,
+                                onRequestContributionExport = actions.onRequestContributionExport,
+                            )
+                        }
+                        SettingsSection.OFFLINE_STEAM_ASSETS -> {
+                            OfflineSteamAssetsCard(
+                                state = state,
+                                onStart = actions.onDownloadSteamAssets,
+                                onCancel = actions.onCancelSteamAssetDownload,
+                                onOpenSync = { onOpen(SettingsGroup.SYNCHRONIZATION, SettingsSection.SYNC) },
+                            )
+                        }
+                        SettingsSection.HISTORY -> {
+                            HistoryImportCard(
+                                readiness = state.historyReadiness,
+                                error = state.historyError,
+                                importing = state.isImportingHistory,
+                                cloudTransferApplied = state.cloudPresenceTransferApplied,
+                                onImport = actions.onImportHistory,
+                                onReset = actions.onResetHistoryImport,
+                                onOpenSync = { onOpen(SettingsGroup.SYNCHRONIZATION, SettingsSection.SYNC) },
+                                onResume = actions.onResumeHistoryImport,
+                            )
+                        }
+                        SettingsSection.DATA_BACKUP -> DataBackupCard(state, actions)
+                        SettingsSection.DIAGNOSTICS -> SettingsPreferenceRow(stringResource(R.string.settings_diagnostics_title), TablerIcons.Tool, { requestExit("diagnostics") }, stringResource(R.string.settings_diagnostics_description))
+                        SettingsSection.ADVANCED_RULES -> AdvancedCard(state, actions)
+                        SettingsSection.DESKTOP -> Unit
+                        SettingsSection.CLOUD_HISTORY -> CloudHistoryContent(state, actions)
+                    }
+                }
+            }
+            if (editingRules) RuleDraftActions(state, actions)
+            when (group) {
+                SettingsGroup.SYNCHRONIZATION -> {
+                    for (page in listOf(SettingsGroup.CLOUD_CONNECTION, SettingsGroup.CLOUD_HISTORY, SettingsGroup.STEAM_HISTORY)) {
+                        SettingsLink(page) { onOpen(page, null) }
+                    }
+                }
+                SettingsGroup.CLOUD_HISTORY -> if (SettingsSection.CLOUD_HISTORY !in sections) {
+                    Text(stringResource(R.string.settings_connect_reader_first))
+                    SettingsLink(SettingsGroup.CLOUD_CONNECTION) { onOpen(SettingsGroup.CLOUD_CONNECTION, null) }
+                }
+                SettingsGroup.STORAGE -> SettingsLink(SettingsGroup.BACKUPS) { onOpen(SettingsGroup.BACKUPS, null) }
+                SettingsGroup.PRIVACY -> {
+                    for ((label, description, target) in listOf(
+                        Triple(R.string.settings_privacy_account, R.string.settings_privacy_account_info, SettingsSection.ACCOUNT),
+                        Triple(R.string.settings_privacy_notifications, R.string.settings_privacy_notifications_info, SettingsSection.PROGRESS_ALERTS),
+                        Triple(R.string.settings_privacy_cloud, R.string.settings_privacy_cloud_info, SettingsSection.CLOUD_PRESENCE),
+                        Triple(R.string.settings_privacy_contribution, R.string.settings_privacy_contribution_info, SettingsSection.COMPLETION_TIMES),
+                    )) {
+                        SettingsPreferenceRow(
+                            title = stringResource(label),
+                            icon = target.group.icon,
+                            onClick = { onOpen(target.group, target) },
+                            subtitle = stringResource(description),
+                        )
+                    }
+                }
+                else -> Unit
             }
         }
     }
 }
 
 @Composable
-internal fun SettingsLoadingContent() {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun SettingsMatchHeading(section: SettingsSection) {
+    val requester = remember { BringIntoViewRequester() }
+    var located by rememberSaveable(section) { mutableStateOf(false) }
+    Text(stringResource(section.titleRes), Modifier.bringIntoViewRequester(requester),
+        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    LaunchedEffect(section) {
+        if (!located) {
+            requester.bringIntoView()
+            located = true
+        }
+    }
+}
+
+@Composable
+internal fun SettingsLoadingContent(group: SettingsGroup, onBack: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        SettingsHeader(stringResource(group.titleRes), onBack)
         SettingsLoadingRows()
     }
 }
@@ -840,58 +795,52 @@ internal fun SyncCard(
     onReconcileNow: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = if (syncing) {
+                    stringResource(R.string.settings_syncing)
+                } else {
+                    stringResource(R.string.settings_last_sync, UiFormat.dateTime(lastSyncAt))
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                text = stringResource(genreStatusLabelRes(genreStatus)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+            )
+            Button(onClick = onSyncNow, enabled = !syncing, modifier = Modifier.settingsControl(SettingsControl.SYNC_NOW)) {
+                Text(stringResource(if (syncing) R.string.settings_sync_in_progress else R.string.settings_sync_now))
+            }
+            steamOperation?.let {
+                com.example.backlogium.ui.components.OperationStatusRow(
+                    stringResource(R.string.operation_steam), it)
+            }
+
+            HorizontalDivider()
+            OutlinedButton(
+                onClick = onReconcileNow,
+                enabled = !reconciling,
+                modifier = Modifier.settingsControl(SettingsControl.RECONCILE),
+            ) {
+                Text(stringResource(if (reconciling) R.string.settings_refreshing else R.string.settings_full_achievement_refresh))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = if (syncing) {
-                        stringResource(R.string.settings_syncing)
-                    } else {
-                        stringResource(R.string.settings_last_sync, UiFormat.dateTime(lastSyncAt))
-                    },
+                    stringResource(R.string.settings_refresh_included),
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = stringResource(genreStatusLabelRes(genreStatus)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    stringResource(R.string.settings_refresh_on_demand),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Button(onClick = onSyncNow, enabled = !syncing) {
-                    Text(
-                        stringResource(
-                            if (syncing) R.string.settings_sync_in_progress else R.string.settings_sync_now,
-                        ),
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onReconcileNow, enabled = !reconciling) {
-                    Text(
-                        stringResource(
-                            if (reconciling) R.string.settings_refreshing else R.string.settings_full_achievement_refresh,
-                        ),
-                    )
-                }
+            achievementOperation?.let {
+                com.example.backlogium.ui.components.OperationStatusRow(
+                    stringResource(R.string.operation_achievements), it)
             }
-        }
-        steamOperation?.let {
-            com.example.backlogium.ui.components.OperationStatusRow(
-                stringResource(R.string.operation_steam), it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        }
-        achievementOperation?.let {
-            com.example.backlogium.ui.components.OperationStatusRow(
-                stringResource(R.string.operation_achievements), it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        }
-        Text("Full achievement refresh covers eligible played and family-shared games. Unplayed owned games load their achievement lists when opened.",
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -904,27 +853,22 @@ internal fun AchievementWatchSettings(
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Achievement watch", style = MaterialTheme.typography.titleMedium)
-            Text(if (liveMonitorEnabled) "Refresh the running game while Live monitor is active."
-                else "Requires Live monitor. Achievement browsing is always available.", style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Watch active-game achievements", Modifier.weight(1f))
-                Switch(checked = preferences.enabled, onCheckedChange = { onChanged(preferences.copy(enabled = it)) },
-                    modifier = Modifier.semantics { contentDescription = "Watch active-game achievements" })
+            Text(stringResource(R.string.settings_watch), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(if (liveMonitorEnabled) R.string.settings_watch_running else R.string.settings_watch_prerequisite), style = MaterialTheme.typography.bodySmall)
+            SettingsSwitch(stringResource(R.string.settings_watch_active), preferences.enabled) {
+                onChanged(preferences.copy(enabled = it))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(60, 30).forEach { seconds ->
                     FilterChip(selected = preferences.intervalSeconds == seconds,
                         onClick = { onChanged(preferences.copy(intervalSeconds = seconds)) },
-                        label = { Text("$seconds seconds") })
+                        label = { Text(stringResource(R.string.settings_watch_interval, seconds)) })
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Achievement unlock alerts", Modifier.weight(1f))
-                Switch(checked = preferences.alertsEnabled, onCheckedChange = { onChanged(preferences.copy(alertsEnabled = it)) },
-                    modifier = Modifier.semantics { contentDescription = "Achievement unlock alerts" })
+            SettingsSwitch(stringResource(R.string.settings_unlock_alerts), preferences.alertsEnabled, Modifier.settingsControl(SettingsControl.UNLOCK_ALERTS)) {
+                onChanged(preferences.copy(alertsEnabled = it))
             }
-            Text("Best effort while monitoring can run. Offline pauses requests; failures may back off longer. Turning alerts off keeps achievement progress up to date.",
+            Text(stringResource(R.string.settings_watch_info),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -938,725 +882,101 @@ private fun genreStatusLabelRes(status: GenreEnrichmentStatus): Int = when (stat
     GenreEnrichmentStatus.RETRYING -> R.string.settings_genres_retrying
 }
 
-internal const val CLOUD_PRESENCE_DISCLOSURE =
-    "Compare a bounded cloud presence window with this phone's local ledger. " +
-        "Cloud presence adds a record of when play happened, even while Backlogium is closed. " +
-        "Recovered shared-game sessions update observed time and progress without retroactive celebrations. " +
-        "Backlogium functions fully without it. " +
-        "It never imports Steam lifetime playtime or invents unobserved time."
-
-internal const val CLOUD_PRESENCE_REFILING_DISCLOSURE =
-    "Dates, daily quests, and streaks may change. If you opt in, already-imported playtime can move " +
-        "from imported to dated tracked sessions. Experience, levels, combined credited minutes, and " +
-        "total Steam playtime will not change."
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CloudPresenceCard(
-    state: SettingsUiState,
-    actions: SettingsActions,
-) {
-    var endpoint by remember(state.cloudEndpoint) { mutableStateOf(state.cloudEndpoint) }
-    var token by remember { mutableStateOf("") }
-
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(stringResource(R.string.settings_cloud_reader_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.settings_cloud_disclosure),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (state.cloudEndpoint.isNotBlank()) {
-                Text(
-                    stringResource(R.string.settings_cloud_connected, state.cloudEndpoint),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                val healthText = when {
-                    state.cloudHealthy == true ->
-                        state.cloudLastSuccessAt?.let {
-                            stringResource(R.string.settings_cloud_healthy_with_last_read, UiFormat.dateTime(it))
-                        } ?: stringResource(R.string.settings_cloud_healthy)
-                    state.cloudHealthy == false ->
-                        stringResource(
-                            R.string.settings_cloud_last_read_failed,
-                            stringResource(cloudFailureLabelRes(state.cloudLastFailure)),
-                        ) + state.cloudLastSuccessAt?.let {
-                            stringResource(R.string.settings_cloud_last_success, UiFormat.dateTime(it))
-                        }.orEmpty()
-                    else -> stringResource(R.string.settings_cloud_configured_no_read)
-                }
-                Text(
-                    text = healthText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (state.cloudHealthy == false) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-                Text(
-                    stringResource(R.string.settings_cloud_credential, state.cloudTokenMasked),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    stringResource(R.string.settings_cloud_refiling_disclosure),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (!state.cloudPresenceRefilingApplied) {
-                    val historicalOperation = state.cloudHistoricalRangeControls.operation
-                    if (historicalOperation == null) {
-                        CloudHistoricalRangeControlsCard(state, actions)
-                    } else {
-                        CloudHistoricalProgressCard(
-                            operation = historicalOperation,
-                            status = state.cloudHistoricalRangeControls.acquisitionStatus,
-                            pagesThisBatch = state.cloudHistoricalRangeControls.lastBatchPages,
-                            transitionsThisBatch = state.cloudHistoricalRangeControls.lastBatchTransitions,
-                            busy = state.cloudPresenceRefilingBusy,
-                            onContinue = actions.onContinueCloudPresenceRefiling,
-                            onChangeDates = actions.onChangeCloudPresenceRefilingDates,
-                        )
-                    }
-                }
-                if (state.cloudPresenceRefilingApplied) {
-                    state.cloudPresenceRefilingReceipt?.let { receipt ->
-                        CloudHistoricalReceiptCard(receipt = receipt)
-                    }
-                    OutlinedButton(
-                        onClick = actions.onReverseCloudPresenceRefiling,
-                        enabled = !state.cloudBusy && !state.cloudPresenceRefilingBusy,
-                    ) {
-                        Text(
-                            stringResource(
-                                if (state.cloudPresenceRefilingBusy) {
-                                    R.string.settings_cloud_restoring
-                                } else {
-                                    R.string.settings_cloud_undo_refiling
-                                },
-                            ),
-                        )
-                    }
-                } else {
-                    val controls = state.cloudHistoricalRangeControls
-                    val canReview = controls.selection != null &&
-                        (!controls.transferPreDataPlay ||
-                            controls.cutoffResolution is CloudPresencePreDataCutoffResolution.Confirmed) &&
-                        controls.operation == null
-                    if (controls.operation == null) {
-                        Button(
-                            onClick = actions.onRefileCloudPresence,
-                            enabled = !state.cloudBusy && !state.cloudPresenceRefilingBusy && canReview,
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (state.cloudPresenceRefilingBusy) {
-                                        R.string.settings_cloud_refiling
-                                    } else {
-                                        R.string.settings_cloud_range_review
-                                    },
-                                ),
-                            )
-                        }
-                    }
-                }
-                state.cloudPresenceRefilingMessage?.let { message ->
-                    Text(
-                        message.resolveText(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (
-                            state.cloudPresenceRefilingMessageSeverity == SettingsResultSeverity.ERROR
-                        ) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-                state.cloudHistoricalRangeControls.pendingConfirmation?.let { confirmation ->
-                    AlertDialog(
-                        onDismissRequest = actions.onCancelCloudPresenceRefilingConfirmation,
-                        title = { Text(stringResource(R.string.settings_cloud_range_confirmation_title)) },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    stringResource(
-                                        R.string.settings_cloud_range_confirmation_selected,
-                                        historicalInstant(confirmation.selection.selectedStartAt, confirmation.selection.zoneId),
-                                        historicalInstant(confirmation.selection.effectiveStartAt, confirmation.selection.zoneId),
-                                        historicalInstant(confirmation.selection.throughAt, confirmation.selection.zoneId),
-                                    ),
-                                )
-                                if (confirmation.confirmedCutoffAt != null) {
-                                    Text(
-                                        stringResource(
-                                            R.string.settings_cloud_range_confirmation_cutoff,
-                                            historicalInstant(confirmation.confirmedCutoffAt, confirmation.selection.zoneId),
-                                        ),
-                                    )
-                                }
-                                if (confirmation.selection.choice == CloudPresenceHistoricalStartChoice.CUSTOM_LOCAL_DATE &&
-                                    confirmation.selection.selectedStartAt != confirmation.selection.effectiveStartAt
-                                ) {
-                                    Text(stringResource(R.string.settings_cloud_range_confirmation_clipped))
-                                }
-                                if (confirmation.confirmedCutoffAt != null) {
-                                    Text(
-                                        stringResource(
-                                            R.string.settings_cloud_range_confirmation_imported_ceiling,
-                                            confirmation.importedBalanceCeilingMinutes,
-                                        ),
-                                    )
-                                }
-                                Text(stringResource(R.string.settings_cloud_range_confirmation_coverage))
-                                Text(stringResource(R.string.settings_cloud_range_confirmation_disclosure))
-                                Text(stringResource(R.string.settings_cloud_range_confirmation_batches))
-                            }
-                        },
-                        confirmButton = {
-                            Button(
-                                onClick = actions.onConfirmCloudPresenceRefiling,
-                                enabled = !state.cloudBusy && !state.cloudPresenceRefilingBusy,
-                            ) {
-                                Text(stringResource(R.string.settings_cloud_range_confirmation_confirm))
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = actions.onCancelCloudPresenceRefilingConfirmation) {
-                                Text(stringResource(R.string.settings_cloud_range_confirmation_cancel))
-                            }
-                        },
-                    )
-                }
-            }
-            OutlinedTextField(
-                value = endpoint,
-                onValueChange = { endpoint = it },
-                label = { Text(stringResource(R.string.settings_cloud_reader_url)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = token,
-                onValueChange = { token = it },
-                label = {
-                    Text(
-                        stringResource(
-                            if (state.cloudEndpoint.isBlank()) {
-                                R.string.settings_cloud_reader_credential
-                            } else {
-                                R.string.settings_cloud_replace_credential
-                            },
-                        ),
-                    )
-                },
-                placeholder = {
-                    if (state.cloudEndpoint.isNotBlank()) Text(state.cloudTokenMasked)
-                },
-                singleLine = true,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        actions.onVerifyCloudPresence(endpoint, token)
-                        token = ""
-                    },
-                    enabled = !state.cloudBusy && endpoint.isNotBlank() && token.isNotBlank(),
-                ) {
-                    Text(
-                        stringResource(
-                            if (state.cloudEndpoint.isBlank()) {
-                                R.string.settings_cloud_verify_save
-                            } else {
-                                R.string.settings_cloud_verify_replacement
-                            },
-                        ),
-                    )
-                }
-                if (state.cloudEndpoint.isNotBlank()) {
-                    OutlinedButton(
-                        onClick = actions.onReadCloudPresence,
-                        enabled = !state.cloudBusy,
-                    ) {
-                        Text(
-                            stringResource(
-                                if (state.cloudBusy) R.string.settings_cloud_reading
-                                else R.string.settings_cloud_read_now,
-                            ),
-                        )
-                    }
-                }
-            }
-            if (state.cloudEndpoint.isNotBlank()) {
-                CloudRoutineControls(state, actions.onCloudRoutinePolicyChanged)
-                TextButton(
-                    onClick = actions.onRemoveCloudPresence,
-                    enabled = !state.cloudBusy,
-                ) {
-                    Text(stringResource(R.string.settings_cloud_remove_reader))
-                }
-            }
-            state.cloudMessage?.let { message ->
-                Text(
-                    message.resolveText(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (state.cloudMessageSeverity == SettingsResultSeverity.ERROR) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CloudHistoricalRangeControlsCard(
-    state: SettingsUiState,
-    actions: SettingsActions,
-) {
-    val controls = state.cloudHistoricalRangeControls
-    val context = LocalContext.current
-    val zone = ZoneId.systemDefault()
-    val isLookupBusy = controls.lookupStatus == CloudHistoricalRangeLookupStatus.LOADING
-
-    HorizontalDivider()
-    Text(stringResource(R.string.settings_cloud_range_title), style = MaterialTheme.typography.titleSmall)
-    Text(
-        stringResource(R.string.settings_cloud_range_description),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    OutlinedButton(
-        onClick = actions.onRefreshCloudHistoricalRange,
-        enabled = !isLookupBusy && !state.cloudBusy && !state.cloudPresenceRefilingBusy,
-    ) {
-        if (isLookupBusy) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            stringResource(
-                if (isLookupBusy) R.string.settings_cloud_range_refreshing
-                else R.string.settings_cloud_range_refresh,
-            ),
-        )
-    }
-
-    when (controls.lookupStatus) {
-        CloudHistoricalRangeLookupStatus.NOT_REQUESTED ->
-            Text(stringResource(R.string.settings_cloud_range_not_checked), style = MaterialTheme.typography.bodySmall)
-        CloudHistoricalRangeLookupStatus.LOADING -> Unit
-        CloudHistoricalRangeLookupStatus.AVAILABLE,
-        CloudHistoricalRangeLookupStatus.EMPTY -> {
-            val metadata = controls.metadata
-            if (metadata?.earliestObservedAt != null) {
-                Text(
-                    stringResource(
-                        R.string.settings_cloud_range_earliest,
-                        UiFormat.dateTime(metadata.earliestObservedAt),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            } else {
-                Text(
-                    stringResource(R.string.settings_cloud_range_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            metadata?.let {
-                Text(
-                    stringResource(R.string.settings_cloud_range_checked_at, UiFormat.dateTime(it.readAt)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        CloudHistoricalRangeLookupStatus.UNCONFIGURED ->
-            Text(stringResource(R.string.settings_cloud_range_unconfigured), style = MaterialTheme.typography.bodySmall)
-        CloudHistoricalRangeLookupStatus.NO_STEAM_ACCOUNT ->
-            Text(stringResource(R.string.settings_cloud_feedback_read_account_required), style = MaterialTheme.typography.bodySmall)
-        CloudHistoricalRangeLookupStatus.FAILED ->
-            Text(
-                stringResource(
-                    R.string.settings_cloud_range_lookup_failed,
-                    stringResource(cloudFailureLabelRes(controls.lookupFailure)),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-    }
-
-    if (controls.lookupStatus == CloudHistoricalRangeLookupStatus.AVAILABLE) {
-        listOf(
-            CloudPresenceHistoricalStartChoice.RECENT_31_DAYS to R.string.settings_cloud_range_recent_choice,
-            CloudPresenceHistoricalStartChoice.CUSTOM_LOCAL_DATE to R.string.settings_cloud_range_custom_choice,
-        ).forEach { (choice, labelRes) ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().selectable(
-                    selected = controls.startChoice == choice,
-                    role = Role.RadioButton,
-                    onClick = { actions.onCloudHistoricalStartChoiceChanged(choice) },
-                ),
-            ) {
-                RadioButton(selected = controls.startChoice == choice, onClick = null)
-                Text(stringResource(labelRes), modifier = Modifier.padding(start = 8.dp))
-            }
-        }
-
-        if (controls.startChoice == CloudPresenceHistoricalStartChoice.CUSTOM_LOCAL_DATE) {
-            OutlinedButton(
-                onClick = {
-                    val initialDate = controls.customStartDate ?: LocalDate.now(zone)
-                    android.app.DatePickerDialog(
-                        context,
-                        { _, year, month, day ->
-                            actions.onCloudHistoricalStartDateChanged(LocalDate.of(year, month + 1, day))
-                        },
-                        initialDate.year,
-                        initialDate.monthValue - 1,
-                        initialDate.dayOfMonth,
-                    ).show()
-                },
-            ) {
-                Text(
-                    controls.customStartDate?.toString()
-                        ?: stringResource(R.string.settings_cloud_range_choose_date),
-                )
-            }
-        }
-
-        when (val resolution = controls.rangeResolution) {
-            is CloudPresenceHistoricalRangeResolution.Ready -> {
-                val selection = resolution.selection
-                Text(
-                    stringResource(
-                        R.string.settings_cloud_range_selected,
-                        UiFormat.dateTime(selection.selectedStartAt),
-                        UiFormat.dateTime(selection.effectiveStartAt),
-                        UiFormat.dateTime(selection.throughAt),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            CloudPresenceHistoricalRangeResolution.NoAvailableEvidence ->
-                Text(stringResource(R.string.settings_cloud_range_empty), color = MaterialTheme.colorScheme.error)
-            CloudPresenceHistoricalRangeResolution.CustomDateNotInPast ->
-                Text(stringResource(R.string.settings_cloud_range_custom_must_be_past), color = MaterialTheme.colorScheme.error)
-            CloudPresenceHistoricalRangeResolution.BeforeEarliestEvidence ->
-                Text(stringResource(R.string.settings_cloud_range_before_earliest), color = MaterialTheme.colorScheme.error)
-            CloudPresenceHistoricalRangeResolution.InvalidLocalMidnight ->
-                Text(stringResource(R.string.settings_cloud_range_invalid_midnight), color = MaterialTheme.colorScheme.error)
-            CloudPresenceHistoricalRangeResolution.OutsideFixedRange ->
-                Text(stringResource(R.string.settings_cloud_range_outside_fixed), color = MaterialTheme.colorScheme.error)
-            null -> if (controls.startChoice == CloudPresenceHistoricalStartChoice.CUSTOM_LOCAL_DATE) {
-                Text(stringResource(R.string.settings_cloud_range_choose_date), style = MaterialTheme.typography.bodySmall)
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(
-                checked = controls.transferPreDataPlay,
-                onCheckedChange = actions.onCloudHistoricalTransferChanged,
-                enabled = state.historyImported,
-            )
-            Text(
-                stringResource(R.string.settings_cloud_range_transfer_imported),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        if (!state.historyImported) {
-            Text(
-                stringResource(R.string.settings_cloud_range_import_required),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (controls.transferPreDataPlay && state.historyImported) {
-            OutlinedButton(
-                onClick = {
-                    val initial = controls.cutoffLocalDateTime ?: LocalDateTime.now(zone)
-                    android.app.DatePickerDialog(
-                        context,
-                        { _, year, month, day ->
-                            val pickedDate = LocalDate.of(year, month + 1, day)
-                            val initialTime = controls.cutoffLocalDateTime?.toLocalTime() ?: LocalTime.NOON
-                            android.app.TimePickerDialog(
-                                context,
-                                { _, hour, minute ->
-                                    actions.onCloudHistoricalCutoffChanged(pickedDate.atTime(hour, minute))
-                                },
-                                initialTime.hour,
-                                initialTime.minute,
-                                android.text.format.DateFormat.is24HourFormat(context),
-                            ).show()
-                        },
-                        initial.year,
-                        initial.monthValue - 1,
-                        initial.dayOfMonth,
-                    ).show()
-                },
-            ) {
-                Text(
-                    controls.cutoffLocalDateTime?.toString()
-                        ?: stringResource(R.string.settings_cloud_range_choose_cutoff),
-                )
-            }
-            Text(
-                stringResource(R.string.settings_cloud_range_cutoff_zone, zone.id),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            when (controls.cutoffResolution) {
-                CloudPresencePreDataCutoffResolution.NotConfirmed ->
-                    Text(stringResource(R.string.settings_cloud_range_cutoff_required), color = MaterialTheme.colorScheme.error)
-                CloudPresencePreDataCutoffResolution.InvalidLocalDateTime ->
-                    Text(stringResource(R.string.settings_cloud_range_invalid_cutoff_dst), color = MaterialTheme.colorScheme.error)
-                CloudPresencePreDataCutoffResolution.OutsideSelectedRange ->
-                    Text(stringResource(R.string.settings_cloud_range_cutoff_outside), color = MaterialTheme.colorScheme.error)
-                is CloudPresencePreDataCutoffResolution.Confirmed -> Unit
-            }
-        }
-    }
-}
-
-@Composable
-private fun CloudHistoricalProgressCard(
-    operation: CloudHistoricalOperation,
-    status: CloudHistoricalAcquisitionStatus,
-    pagesThisBatch: Int,
-    transitionsThisBatch: Int,
-    busy: Boolean,
-    onContinue: () -> Unit,
-    onChangeDates: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HorizontalDivider()
-        Text(stringResource(R.string.settings_cloud_range_progress_title), style = MaterialTheme.typography.titleSmall)
-        Text(
-            stringResource(
-                R.string.settings_cloud_range_progress_selected,
-                historicalInstant(operation.selectedStartAt, operation.zoneId),
-                historicalInstant(operation.fromAt, operation.zoneId),
-                historicalInstant(operation.throughAt, operation.zoneId),
-            ),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        operation.confirmedCutoffAt?.let { cutoff ->
-            Text(
-                stringResource(
-                    R.string.settings_cloud_range_confirmation_cutoff,
-                    historicalInstant(cutoff, operation.zoneId),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Text(
-            stringResource(
-                R.string.settings_cloud_range_progress_totals,
-                operation.pagesFetched,
-                operation.transitionsFetched,
-                operation.coveredStartAt?.let { historicalInstant(it, operation.zoneId) }
-                    ?: stringResource(R.string.settings_cloud_range_progress_not_covered),
-                operation.coveredEndAt?.let { historicalInstant(it, operation.zoneId) }
-                    ?: stringResource(R.string.settings_cloud_range_progress_not_covered),
-            ),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        when (status) {
-            CloudHistoricalAcquisitionStatus.STARTING -> Text(stringResource(R.string.settings_cloud_range_starting))
-            CloudHistoricalAcquisitionStatus.RUNNING -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(
-                        stringResource(R.string.settings_cloud_range_running, pagesThisBatch, transitionsThisBatch),
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
-            }
-            CloudHistoricalAcquisitionStatus.PARTIAL -> Text(
-                stringResource(R.string.settings_cloud_range_partial, pagesThisBatch, transitionsThisBatch),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            CloudHistoricalAcquisitionStatus.FAILED -> Text(
-                stringResource(R.string.settings_cloud_range_failed_continue),
-                color = MaterialTheme.colorScheme.error,
-            )
-            CloudHistoricalAcquisitionStatus.READY -> Text(stringResource(R.string.settings_cloud_range_ready_apply))
-            CloudHistoricalAcquisitionStatus.APPLYING -> Text(stringResource(R.string.settings_cloud_range_applying))
-            CloudHistoricalAcquisitionStatus.APPLY_FAILED -> Text(
-                stringResource(R.string.settings_cloud_range_apply_failed),
-                color = MaterialTheme.colorScheme.error,
-            )
-            CloudHistoricalAcquisitionStatus.APPLIED -> Unit
-            CloudHistoricalAcquisitionStatus.IDLE -> Text(stringResource(R.string.settings_cloud_range_partial, 0, 0))
-        }
-        if (status in setOf(
-                CloudHistoricalAcquisitionStatus.PARTIAL,
-                CloudHistoricalAcquisitionStatus.FAILED,
-                CloudHistoricalAcquisitionStatus.READY,
-                CloudHistoricalAcquisitionStatus.APPLY_FAILED,
-            )
-        ) {
-            Button(onClick = onContinue, enabled = !busy) {
-                Text(
-                    stringResource(
-                        if (operation.acquisitionComplete) {
-                            R.string.settings_cloud_range_apply_complete
-                        } else {
-                            R.string.settings_cloud_range_continue
-                        },
-                    ),
-                )
-            }
-        }
-        if (operation.state in setOf(CloudHistoricalStates.ACQUIRING, CloudHistoricalStates.COMPLETE)) {
-            TextButton(onClick = onChangeDates, enabled = !busy) {
-                Text(stringResource(R.string.settings_cloud_range_change_dates))
-            }
-            Text(
-                stringResource(R.string.settings_cloud_range_change_dates_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CloudHistoricalReceiptCard(receipt: CloudPresenceRefilingReceipt) {
-    val summary = receipt.toSettingsSummary()
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.settings_cloud_range_receipt_title), style = MaterialTheme.typography.titleSmall)
-        Text(
-            stringResource(
-                R.string.settings_cloud_range_progress_selected,
-                historicalInstant(summary.selectedStartAt, summary.zoneId),
-                historicalInstant(summary.effectiveStartAt, summary.zoneId),
-                historicalInstant(summary.throughAt, summary.zoneId),
-            ),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        summary.confirmedCutoffAt?.let { cutoff ->
-            Text(
-                stringResource(
-                    R.string.settings_cloud_range_confirmation_cutoff,
-                    historicalInstant(cutoff, summary.zoneId),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Text(
-            stringResource(
-                R.string.settings_cloud_range_receipt_coverage,
-                summary.coveredStartAt?.let { historicalInstant(it, summary.zoneId) }
-                    ?: stringResource(R.string.settings_cloud_range_progress_not_covered),
-                summary.coveredEndAt?.let { historicalInstant(it, summary.zoneId) }
-                    ?: stringResource(R.string.settings_cloud_range_progress_not_covered),
-            ),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            stringResource(
-                R.string.settings_cloud_range_receipt_counts,
-                summary.pagesFetched,
-                summary.transitionsFetched,
-                summary.sessionsRefiled,
-                summary.datesAffected,
-                summary.transferredMinutes,
-                summary.remainingImportedMinutes,
-            ),
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-}
-
-private fun historicalInstant(epochMillis: Long, zoneId: String): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.of(zoneId)).toString()
-
-@Composable
-private fun CloudRoutineControls(
-    state: SettingsUiState,
-    onPolicyChanged: (CloudRoutinePolicy) -> Unit,
-) {
-    var showRoutineDetails by remember { mutableStateOf(false) }
-    val routine = state.cloudRoutine
-    Text(stringResource(R.string.settings_cloud_routine_title), style = MaterialTheme.typography.titleSmall)
-    CloudRoutinePolicy.entries.forEach { policy ->
-        val label = stringResource(when (policy) {
-            CloudRoutinePolicy.AUTOMATIC -> R.string.settings_cloud_routine_automatic
-            CloudRoutinePolicy.EVERY_12_HOURS -> R.string.settings_cloud_routine_12h
-            CloudRoutinePolicy.DAILY -> R.string.settings_cloud_routine_daily
-            CloudRoutinePolicy.EVERY_48_HOURS -> R.string.settings_cloud_routine_48h
-            CloudRoutinePolicy.OFF_MANUAL_ONLY -> R.string.settings_cloud_routine_manual_only
-        })
+private fun SteamProfileCard(url: String, stats: SteamLibraryStats?) {
+    val uriHandler = LocalUriHandler.current
+    val openProfile = stringResource(R.string.settings_open_steam_profile)
+    Card(Modifier.fillMaxWidth()) {
         Row(
+            modifier = Modifier.fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = openProfile) { uriHandler.openUri(url) }
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .selectable(selected = routine.policy == policy, role = Role.RadioButton,
-                onClick = { onPolicyChanged(policy) }),
         ) {
-            RadioButton(selected = routine.policy == policy, onClick = null)
-            Text(label, modifier = Modifier.padding(start = 8.dp))
+            Icon(TablerIcons.BrandSteam, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(
+                stats?.personaName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_steam_profile),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(TablerIcons.ExternalLink, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
         }
-    }
-    Text(stringResource(R.string.settings_cloud_routine_summary),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (routine.policy == CloudRoutinePolicy.OFF_MANUAL_ONLY) {
-        Text(stringResource(R.string.settings_cloud_routine_off_status),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    TextButton(onClick = { showRoutineDetails = !showRoutineDetails }) {
-        Text(stringResource(if (showRoutineDetails) {
-            R.string.settings_cloud_routine_details_hide
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        if (stats == null) {
+            Text(
+                stringResource(R.string.settings_steam_profile_first_sync),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         } else {
-            R.string.settings_cloud_routine_details_show
-        }))
-    }
-    if (showRoutineDetails) {
-        Text(stringResource(R.string.settings_cloud_routine_details),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    val attempt = routine.lastAdmittedAt
-    Text(if (attempt != null) {
-        stringResource(R.string.settings_cloud_routine_last_attempt, UiFormat.dateTime(attempt),
-            stringResource(when (routine.lastOutcome) {
-                CloudReadSummaryOutcome.COMPLETE -> R.string.history_cloud_read_complete
-                CloudReadSummaryOutcome.NO_NEW_DATA -> R.string.history_cloud_read_no_transitions
-                CloudReadSummaryOutcome.PARTIAL -> R.string.history_cloud_read_partial
-                CloudReadSummaryOutcome.FAILED -> R.string.history_cloud_read_failed
-                null -> R.string.settings_cloud_routine_no_outcome
-            }))
-    } else stringResource(R.string.settings_cloud_routine_no_attempt),
-        style = MaterialTheme.typography.bodySmall)
-    Text(stringResource(R.string.history_cloud_last_success,
-        state.cloudReadSummary.lastSuccessAt?.let(UiFormat::dateTime) ?:
-            stringResource(R.string.history_cloud_unknown)), style = MaterialTheme.typography.bodySmall)
-    val minimumGapHours = routine.policy?.minimumGapHours
-    if (minimumGapHours != null && attempt != null) {
-        val next = attempt + minimumGapHours * 60L * 60L * 1000L
-        Text(stringResource(R.string.settings_cloud_routine_eligible, UiFormat.dateTime(next)),
-            style = MaterialTheme.typography.bodySmall)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                stats.steamLevel?.let { level ->
+                    SteamProfileMetric(UiFormat.count(level), R.string.settings_steam_profile_level)
+                }
+                SteamProfileMetric(UiFormat.count(stats.ownedGameCount), R.string.settings_steam_profile_owned_games)
+                SteamProfileMetric(
+                    UiFormat.localizedMinutes(stats.playtimeMinutes),
+                    R.string.settings_steam_profile_playtime,
+                )
+            }
+        }
     }
 }
 
-@StringRes
-private fun cloudFailureLabelRes(failure: CloudReadFailure?): Int = when (failure) {
-    CloudReadFailure.UNREACHABLE -> R.string.settings_cloud_failure_unreachable
-    CloudReadFailure.REJECTED_CREDENTIAL -> R.string.settings_cloud_failure_rejected
-    CloudReadFailure.ACCOUNT_MISMATCH -> R.string.settings_cloud_failure_mismatch
-    CloudReadFailure.UNUSABLE_RESPONSE -> R.string.settings_cloud_failure_unusable
-    null -> R.string.settings_cloud_failure_unknown
+@Composable
+private fun SteamProfileMetric(value: String, @StringRes label: Int) {
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Text(value, style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProjectCard() {
+    val uriHandler = LocalUriHandler.current
+    val repository = ReleaseNotesContract.REPOSITORY_URL
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.settings_project_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.settings_project_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((label, url) in listOf(
+                    R.string.settings_project_repository to repository,
+                    R.string.settings_project_maintainer to repository.substringBeforeLast('/'),
+                    R.string.settings_project_issues to "$repository/issues",
+                    R.string.settings_project_releases to "$repository/releases",
+                    R.string.settings_project_license to "$repository/blob/master/LICENSE",
+                )) {
+                    TextButton(onClick = { uriHandler.openUri(url) }) {
+                        Icon(TablerIcons.ExternalLink, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(label))
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun UpdateCard(
     state: AppUpdateState,
@@ -1675,10 +995,6 @@ private fun UpdateCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                stringResource(R.string.settings_update_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
                 text = state.lastCheckAtMillis?.let {
                     stringResource(R.string.settings_update_last_checked, UiFormat.dateTime(it))
                 } ?: stringResource(R.string.settings_update_never_checked),
@@ -1690,7 +1006,7 @@ private fun UpdateCard(
                     text = stringResource(R.string.settings_update_available, state.available.versionName),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                OutlinedButton(onClick = onOpenUpdate) {
+                OutlinedButton(onClick = onOpenUpdate, modifier = Modifier.settingsControl(SettingsControl.REVIEW_UPDATE)) {
                     Text(stringResource(R.string.settings_update_review))
                 }
             } else if (message != null) {
@@ -1698,7 +1014,7 @@ private fun UpdateCard(
             } else if (state.lastCheckAtMillis != null) {
                 Text(stringResource(R.string.settings_update_none), style = MaterialTheme.typography.bodySmall)
             }
-            Button(onClick = onCheck, enabled = !checking) {
+            Button(onClick = onCheck, enabled = !checking, modifier = Modifier.settingsControl(SettingsControl.CHECK_UPDATE)) {
                 if (checking) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
@@ -1708,6 +1024,22 @@ private fun UpdateCard(
                         if (checking) R.string.settings_update_checking else R.string.settings_update_check,
                     ),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchCenterCard(onOpenReview: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(R.string.settings_match_center_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onOpenReview) {
+                Text(stringResource(R.string.settings_match_center_title))
             }
         }
     }
@@ -1738,6 +1070,7 @@ private fun CompletionTimesCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Text(stringResource(R.string.settings_completion_dataset_title), style = MaterialTheme.typography.titleMedium)
             if (gatheredAt != null) {
                 Text(
                     text = stringResource(
@@ -1756,19 +1089,12 @@ private fun CompletionTimesCard(
             checkMessage?.let { message ->
                 Text(message.resolveText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onCheck, enabled = !checking) {
-                    if (checking) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(
-                        stringResource(
-                            if (checking) R.string.settings_completion_checking
-                            else R.string.settings_completion_check,
-                        ),
-                    )
+            OutlinedButton(onClick = onCheck, enabled = !checking, modifier = Modifier.settingsControl(SettingsControl.DATASET)) {
+                if (checking) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
                 }
+                Text(stringResource(if (checking) R.string.settings_completion_checking else R.string.settings_completion_check))
             }
 
             HorizontalDivider()
@@ -1781,7 +1107,7 @@ private fun CompletionTimesCard(
             contributionMessage?.let { message ->
                 Text(message.resolveText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            OutlinedButton(onClick = onRequestContributionExport, enabled = !contributionBusy) {
+            OutlinedButton(onClick = onRequestContributionExport, enabled = !contributionBusy, modifier = Modifier.settingsControl(SettingsControl.CONTRIBUTE)) {
                 Text(
                     stringResource(
                         if (contributionBusy) R.string.settings_completion_preparing
@@ -1804,6 +1130,7 @@ private fun LiveMonitorCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .toggleable(enabled, enabled = configured, role = Role.Switch, onValueChange = onEnabledChanged)
                 .padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -1823,7 +1150,7 @@ private fun LiveMonitorCard(
             Spacer(Modifier.width(16.dp))
             Switch(
                 checked = enabled,
-                onCheckedChange = onEnabledChanged,
+                onCheckedChange = null,
                 enabled = configured,
             )
         }
@@ -1920,8 +1247,9 @@ private fun AdvancedCard(state: SettingsUiState, actions: SettingsActions) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("settings-advanced-toggle")
-                    .clickable { actions.onAdvancedExpandedChanged(!state.advancedExpanded) },
+                    .clickable(role = Role.Button) { actions.onAdvancedExpandedChanged(!state.advancedExpanded) },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1983,24 +1311,22 @@ private fun RuleTextField(
                 )
             }
         },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth(),
     )
 }
 
 /**
- * Save / discard for the pending rule edit. Save is only offered once the draft is both valid
- * and different from what is stored; while the preview recompute runs it shows progress rather
- * than blocking the tap.
+ * Both rule editors use this draft. Review previews the effect before applying the changes.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RuleSaveBar(state: SettingsUiState, actions: SettingsActions) {
+private fun RuleDraftActions(state: SettingsUiState, actions: SettingsActions) {
     if (!state.dirty && !state.hasInvalidField) return
 
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         Button(
             onClick = actions.onRequestSave,
@@ -2010,14 +1336,14 @@ private fun RuleSaveBar(state: SettingsUiState, actions: SettingsActions) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
-                Text(stringResource(R.string.settings_save_rules))
+                Spacer(Modifier.width(8.dp))
             }
+            Text(stringResource(if (state.previewing) R.string.settings_reviewing_rules else R.string.settings_review_rules))
         }
-        TextButton(onClick = actions.onDiscardChanges) {
-            Text(stringResource(R.string.settings_discard))
+        TextButton(onClick = actions.onDiscardChanges, enabled = !state.previewing) {
+            Text(stringResource(R.string.settings_discard_rule_edits))
         }
     }
 }
@@ -2086,199 +1412,6 @@ private fun RuleChangeDialog(
 }
 
 /**
- * The "Data & Backup" section (add-backup-restore): automatic-snapshot configuration, the
- * current snapshot list with per-entry restore, and the manual export/import actions — always
- * enabled regardless of the auto-snapshot toggle.
- */
-@Composable
-private fun DataBackupCard(state: SettingsUiState, actions: SettingsActions) {
-    var deleteTarget by remember { mutableStateOf<SnapshotMeta?>(null) }
-
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_backup_automatic_title), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = stringResource(
-                            R.string.settings_backup_schedule,
-                            state.snapshotIntervalHours,
-                            state.snapshotRetentionCount,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = state.autoSnapshotEnabled,
-                    onCheckedChange = actions.onAutoSnapshotEnabledChanged,
-                )
-            }
-
-            OutlinedTextField(
-                value = state.snapshotRetentionCount.toString(),
-                onValueChange = { text ->
-                    text.trim().toIntOrNull()?.takeIf { it > 0 }
-                        ?.let(actions.onSnapshotRetentionCountChanged)
-                },
-                label = { Text(stringResource(R.string.settings_backup_keep)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = state.snapshotIntervalHours.toString(),
-                onValueChange = { text ->
-                    text.trim().toIntOrNull()?.takeIf { it > 0 }
-                        ?.let(actions.onSnapshotIntervalHoursChanged)
-                },
-                label = { Text(stringResource(R.string.settings_backup_interval)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (state.snapshots.isNotEmpty()) {
-                HorizontalDivider()
-                Text(stringResource(R.string.settings_backup_snapshots), style = MaterialTheme.typography.bodyMedium)
-                state.snapshots.forEach { snapshot ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = UiFormat.dateTime(snapshot.writtenAtMillis),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(
-                                onClick = { actions.onRestoreSnapshot(snapshot) },
-                                enabled = !state.backupBusy,
-                            ) {
-                                Text(stringResource(R.string.settings_restore))
-                            }
-                            TextButton(
-                                onClick = { deleteTarget = snapshot },
-                                enabled = !state.backupBusy,
-                            ) {
-                                Text(stringResource(R.string.settings_delete))
-                            }
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = actions.onExportBackup,
-                    enabled = !state.backupBusy,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = TablerIcons.Upload,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.settings_export_backup))
-                }
-                OutlinedButton(
-                    onClick = actions.onImportBackup,
-                    enabled = !state.backupBusy,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = TablerIcons.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.settings_import_backup))
-                }
-            }
-            if (state.backupBusy) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            }
-        }
-    }
-
-    deleteTarget?.let { snapshot ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.settings_delete_snapshot_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.settings_delete_snapshot_message,
-                        UiFormat.dateTime(snapshot.writtenAtMillis),
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleteTarget = null
-                        actions.onDeleteSnapshot(snapshot)
-                    },
-                ) {
-                    Text(stringResource(R.string.settings_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(R.string.settings_cancel))
-                }
-            },
-        )
-    }
-}
-
-/**
- * Cross-account warning shown before an import/restore proceeds when the backup's recorded
- * SteamID64 differs from the signed-in account (warn, don't block — the SteamID is public and
- * carries no credential).
- */
-@Composable
-private fun MismatchImportDialog(
-    currentSteamId: String,
-    backupSteamId: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_different_account_title)) },
-        text = {
-            Text(
-                stringResource(
-                    R.string.settings_different_account_message,
-                    backupSteamId,
-                    currentSteamId,
-                ),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text(stringResource(R.string.settings_import_anyway)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cancel)) }
-        },
-    )
-}
-
-/**
  * One-time "Import Steam history" control (add-playtime-backfill). Before importing it offers
  * the action behind a confirmation that spells out the effect (counts past playtime toward XP,
  * one-time, matched games capped / unmatched counted in full). After importing it reflects the
@@ -2288,11 +1421,10 @@ private fun MismatchImportDialog(
 internal fun HistoryImportCard(
     readiness: HistoryImportReadiness,
     importing: Boolean,
-    syncing: Boolean,
     cloudTransferApplied: Boolean,
     onImport: () -> Unit,
     onReset: () -> Unit,
-    onSync: () -> Unit,
+    onOpenSync: () -> Unit,
     onResume: () -> Unit,
     error: Boolean = false,
 ) {
@@ -2350,8 +1482,8 @@ internal fun HistoryImportCard(
                     stringResource(R.string.settings_history_needs_sync),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(onClick = onSync, enabled = !syncing) {
-                    Text(stringResource(if (syncing) R.string.settings_history_syncing else R.string.settings_sync_now))
+                TextButton(onClick = onOpenSync) {
+                    Text(stringResource(R.string.settings_review_sync))
                 }
             } else if (readiness == HistoryImportReadiness.PENDING) {
                 Text(

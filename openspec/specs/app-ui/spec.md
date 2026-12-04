@@ -3072,8 +3072,7 @@ instructions to a place it no longer is.
 #### Scenario: Steam account guidance names the account surface
 - **WHEN** the Library, History, or Analytics screen is shown while Steam credentials are not
   configured
-- **THEN** its guidance directs the player to the surface that currently hosts Steam account
-  configuration, and does not direct them to Home
+- **THEN** its guidance directs the player to Settings and the Steam account entry that hosts credential configuration
 
 #### Scenario: Guidance is reachable and therefore load-bearing
 - **WHEN** the app is opened without configured credentials
@@ -3731,8 +3730,7 @@ the app process ends.
 
 ### Requirement: HLTB reviewer entry points across Library and Settings
 Library list and both grid densities SHALL offer an accessible per-game completion-time lookup or
-review action that reaches the existing targeted HLTB route. Settings Gameplay SHALL offer a direct
-Match Center shortcut even when no attention badge is present.
+review action that reaches the existing targeted HLTB route. Settings Completion times SHALL offer a direct Match Center shortcut even when no attention badge is present.
 
 #### Scenario: Per-game action in both grids
 - **WHEN** the player uses either Library grid density
@@ -3740,7 +3738,7 @@ Match Center shortcut even when no attention badge is present.
   with the same target game behavior as the list
 
 #### Scenario: Settings Gameplay shortcut
-- **WHEN** the player opens Settings Gameplay
+- **WHEN** the player opens Completion times in Settings
 - **THEN** a Match Center shortcut opens the general reviewer regardless of attention count
 
 #### Scenario: Targeted route remains scoped

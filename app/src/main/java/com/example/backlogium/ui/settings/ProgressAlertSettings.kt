@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -35,6 +37,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.backlogium.R
 import com.example.backlogium.data.notifications.ProgressCategory
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Adjustments
 
 @Composable
 internal fun ProgressAlertSettings(preferences: Map<ProgressCategory, Boolean>, onChanged: (ProgressCategory, Boolean) -> Unit) {
@@ -66,20 +70,34 @@ internal fun ProgressAlertSettings(preferences: Map<ProgressCategory, Boolean>, 
                 }
                 val label = stringResource(category.label())
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, Modifier.weight(1f))
-                    Switch(modifier = Modifier.semantics { contentDescription = label },
+                    Column(Modifier.weight(1f)) {
+                        Text(label)
+                        Text(
+                            stringResource(when {
+                                channel?.importance == NotificationManager.IMPORTANCE_NONE ->
+                                    R.string.progress_alerts_channel_off
+                                channel?.shouldVibrate() == true -> R.string.progress_alerts_vibration_on
+                                else -> R.string.progress_alerts_vibration_off
+                            }),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, category.channelId))
+                    }) {
+                        Icon(
+                            TablerIcons.Adjustments,
+                            stringResource(R.string.progress_alerts_channel_settings, label),
+                        )
+                    }
+                    Switch(modifier = Modifier.settingsControl(category.settingsControl())
+                        .semantics { contentDescription = label },
                         checked = preferences[category] ?: category.defaultEnabled,
                         onCheckedChange = { onChanged(category, it) })
                 }
-                Text(stringResource(if (channel?.importance == NotificationManager.IMPORTANCE_NONE)
-                    R.string.progress_alerts_channel_off else if (channel?.shouldVibrate() == true)
-                    R.string.progress_alerts_vibration_on else R.string.progress_alerts_vibration_off),
-                    style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = {
-                    context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                        .putExtra(Settings.EXTRA_CHANNEL_ID, category.channelId))
-                }) { Text(stringResource(R.string.progress_alerts_channel_settings)) }
             }
         }
     }
@@ -92,4 +110,13 @@ private fun ProgressCategory.label(): Int = when (this) {
     ProgressCategory.QUOTA -> R.string.progress_alerts_quota
     ProgressCategory.COMPLETION -> R.string.progress_alerts_completion
     ProgressCategory.RECAP -> R.string.progress_alerts_recap
+}
+
+private fun ProgressCategory.settingsControl(): SettingsControl = when (this) {
+    ProgressCategory.OWNED -> SettingsControl.ALERT_NEW_GAMES
+    ProgressCategory.SHARED -> SettingsControl.ALERT_SHARED_GAMES
+    ProgressCategory.STREAK -> SettingsControl.ALERT_BROKEN_STREAKS
+    ProgressCategory.QUOTA -> SettingsControl.ALERT_DAILY_QUOTA
+    ProgressCategory.COMPLETION -> SettingsControl.ALERT_COMPLETED_GAMES
+    ProgressCategory.RECAP -> SettingsControl.ALERT_YESTERDAY_RECAP
 }

@@ -105,6 +105,9 @@ jobs:
           --tests com.example.backlogium.ui.screenshot.DeadlineArchiveScreenshotTest
           --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotNarrowTest
           --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotStandardTest
+          --tests com.example.backlogium.ui.screenshot.SettingsPagesNarrowTest
+          --tests com.example.backlogium.ui.screenshot.SettingsPagesStandardTest
+          --tests com.example.backlogium.ui.screenshot.SettingsStatusScreenshotTest
           --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotNarrowTest
           --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotStandardTest
           --tests com.example.backlogium.ui.screenshot.SetupRecoveryScreenshotNarrowTest

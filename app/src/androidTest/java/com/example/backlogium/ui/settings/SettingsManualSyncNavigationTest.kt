@@ -71,7 +71,7 @@ class SettingsManualSyncNavigationTest {
 
         composeRule.onNodeWithTag("settings-group-gameplay").performClick()
         composeRule.onNodeWithTag("settings-detail-title").assertIsDisplayed()
-        composeRule.onNodeWithText("Gameplay").assertIsDisplayed()
+        composeRule.onNodeWithText("Gameplay & tracking").assertIsDisplayed()
         composeRule.onNodeWithTag("settings-back").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("settings-overview-title").assertIsDisplayed()
     }
@@ -109,8 +109,8 @@ class SettingsManualSyncNavigationTest {
                     composable(SettingsRoutes.OVERVIEW) {
                         Column {
                             Text("Settings overview")
-                            Button(onClick = { navController.navigate(SettingsRoutes.ACCOUNT_SYNC) }) {
-                                Text("Account & sync")
+                            Button(onClick = { navController.navigate(SettingsGroup.SYNCHRONIZATION.route) }) {
+                                Text("Synchronization")
                             }
                             if (isSyncing) {
                                 Button(
@@ -122,9 +122,9 @@ class SettingsManualSyncNavigationTest {
                             }
                         }
                     }
-                    composable(SettingsRoutes.ACCOUNT_SYNC) {
+                    composable(SettingsGroup.SYNCHRONIZATION.route) {
                         SettingsDetailScreen(
-                            group = SettingsGroup.ACCOUNT_SYNC,
+                            group = SettingsGroup.SYNCHRONIZATION,
                             state = SettingsUiState(
                                 loading = false,
                                 configured = true,
@@ -144,7 +144,7 @@ class SettingsManualSyncNavigationTest {
             }
         }
 
-        composeRule.onNodeWithText("Account & sync").performClick()
+        composeRule.onNodeWithText("Synchronization").performClick()
         composeRule.onNodeWithText("Sync now").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings-back").performClick()

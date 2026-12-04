@@ -73,9 +73,9 @@ abstract class SyncFeedbackScreenshotBase(private val viewport: String) {
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.padding(16.dp)) {
                     if (scene == "settings-history-error") {
-                        HistoryImportCard(HistoryImportReadiness.READY, importing = false, syncing = false,
+                        HistoryImportCard(HistoryImportReadiness.READY, importing = false,
                             cloudTransferApplied = false, error = true,
-                            onImport = {}, onReset = {}, onSync = {}, onResume = {})
+                            onImport = {}, onReset = {}, onOpenSync = {}, onResume = {})
                     } else if (scene.startsWith("offline")) {
                         OfflineStatus(ConnectivityStatus.OFFLINE)
                         Box(Modifier.weight(1f)) {

@@ -30,6 +30,7 @@ class OfflineSteamAssetsCardTest {
         initial: SettingsUiState,
         onStart: (SteamAssetDownloadMode) -> Unit = {},
         onCancel: () -> Unit = {},
+        onOpenSync: () -> Unit = {},
     ): androidx.compose.runtime.MutableState<SettingsUiState> {
         val state = mutableStateOf(initial)
         composeRule.setContent {
@@ -38,6 +39,7 @@ class OfflineSteamAssetsCardTest {
                     state = state.value,
                     onStart = onStart,
                     onCancel = onCancel,
+                    onOpenSync = onOpenSync,
                 )
             }
         }
@@ -53,7 +55,8 @@ class OfflineSteamAssetsCardTest {
     }
 
     @Test
-    fun emptyInventory_showsZeroSummaryHintAndDisabledButton() {
+    fun emptyInventory_linksToSyncAndDisablesDownload() {
+        var syncVisits = 0
         setContent(
             SettingsUiState(
                 storedSteamAssetCount = 0,
@@ -61,11 +64,14 @@ class OfflineSteamAssetsCardTest {
                 lastSteamAssetRun = null,
                 hasSteamAssetInventory = false,
             ),
+            onOpenSync = { syncVisits++ },
         )
 
-        composeRule.onNodeWithText("0 stored • 0 MB").assertIsDisplayed()
+        composeRule.onNodeWithText("0 stored · 0 MB").assertIsDisplayed()
         composeRule.onNodeWithText("Sync a Steam library first to discover images.").assertIsDisplayed()
         composeRule.onNodeWithText("Download Steam assets").assertIsNotEnabled()
+        composeRule.onNodeWithText("Review synchronization").performClick()
+        composeRule.runOnIdle { assertEquals(1, syncVisits) }
     }
 
     @Test
@@ -87,7 +93,7 @@ class OfflineSteamAssetsCardTest {
             ),
         )
 
-        composeRule.onNodeWithText("42 stored • 10 MB").assertIsDisplayed()
+        composeRule.onNodeWithText("42 stored · 10 MB").assertIsDisplayed()
         composeRule.onNodeWithText("Last run: 12 downloaded, 3 already present, 1 unavailable, 2 failed")
             .assertIsDisplayed()
         composeRule.onNodeWithText("Download Steam assets").assertIsEnabled()
@@ -138,7 +144,8 @@ class OfflineSteamAssetsCardTest {
 
         // AlertDialog's onDismissRequest is wired to back-press dismissal; neither of the
         // dialog's two buttons is pressed, so onStart must never fire.
-        Espresso.pressBack()
+        val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("input keyevent 4")).use { it.readBytes() }
         composeRule.waitForIdle()
 
         assertNull(started)
@@ -179,7 +186,7 @@ class OfflineSteamAssetsCardTest {
         )
 
         composeRule.onNodeWithText("Downloading Steam assets").assertIsDisplayed()
-        composeRule.onNodeWithText("25 / 100 • 20 downloaded, 1 unavailable, 1 failed").assertIsDisplayed()
+        composeRule.onNodeWithText("25 / 100 · 20 downloaded, 1 unavailable, 1 failed").assertIsDisplayed()
     }
 
     @Test

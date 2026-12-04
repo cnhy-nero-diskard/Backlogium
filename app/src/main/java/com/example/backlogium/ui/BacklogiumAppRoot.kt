@@ -55,11 +55,16 @@ import com.example.backlogium.ui.onboarding.OnboardingScreen
 import com.example.backlogium.ui.setup.SetupScreen
 import com.example.backlogium.ui.review.HltbReviewScreen
 import com.example.backlogium.ui.settings.DesktopAgentSettings
+import com.example.backlogium.ui.settings.DesktopAgentSettingsViewModel
 import com.example.backlogium.ui.settings.SettingsDetailScreen
 import com.example.backlogium.ui.settings.SettingsGraphScreen
 import com.example.backlogium.ui.settings.SettingsGroup
 import com.example.backlogium.ui.settings.SettingsLoadingContent
 import com.example.backlogium.ui.settings.SettingsOverviewScreen
+import com.example.backlogium.ui.settings.SettingsControl
+import com.example.backlogium.ui.settings.SettingsSearchScreen
+import com.example.backlogium.ui.settings.SettingsUiState
+import com.example.backlogium.ui.settings.SettingsSection
 import com.example.backlogium.ui.settings.SettingsRoutes
 import com.example.backlogium.ui.settings.SettingsViewModel
 import com.example.backlogium.ui.settings.hidden.HiddenGamesScreen
@@ -69,6 +74,8 @@ import com.example.backlogium.ui.navigation.GameNotificationViewModel
 import com.example.backlogium.ui.updates.AppUpdateSheet
 import com.example.backlogium.ui.updates.AppUpdateViewModel
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emptyFlow
@@ -139,19 +146,6 @@ internal fun BacklogiumAppRoot(
         openUpdateRequests.collect { updateSheetVisible = true }
     }
     val navController = rememberNavController()
-    LaunchedEffect(gameNotifications, navController) {
-        val routeReady = navController.currentBackStackEntryFlow.map { entry ->
-            entry.destination.route != ROUTE_ONBOARDING && entry.destination.route != ROUTE_SETUP
-        }
-        gameNotifications.collectOpenRequests(routeReady) { target ->
-            val current = navController.currentBackStackEntry
-            if (current?.destination?.route != ROUTE_GAME_DETAIL ||
-                current.arguments?.getLong("appId") != target.appId
-            ) {
-                navController.navigate(gameDetailRoute(target.appId))
-            }
-        }
-    }
     AchievementUnlockFeedback(onOpenGame = { account, appId ->
         gameNotifications.request(GameNotificationTarget(account, appId))
     })
@@ -166,6 +160,21 @@ internal fun BacklogiumAppRoot(
         navController.settingsGraphBackStackEntryOrNull()
     }
     val settingsViewModel = settingsGraphEntry?.let { hiltViewModel<SettingsViewModel>(it) }
+
+    LaunchedEffect(gameNotifications, navController, settingsViewModel) {
+        val canLeaveDraft = settingsViewModel?.uiState?.map { !it.dirty && !it.hasInvalidField } ?: flowOf(true)
+        val routeReady = combine(navController.currentBackStackEntryFlow, canLeaveDraft) { entry, ready ->
+            ready && entry.destination.route != ROUTE_ONBOARDING && entry.destination.route != ROUTE_SETUP
+        }
+        gameNotifications.collectOpenRequests(routeReady) { target ->
+            val current = navController.currentBackStackEntry
+            if (current?.destination?.route != ROUTE_GAME_DETAIL ||
+                current.arguments?.getLong("appId") != target.appId
+            ) {
+                navController.navigate(gameDetailRoute(target.appId))
+            }
+        }
+    }
 
     // Hoisted above the Scaffold so a screen-reported wash can paint behind the top bar too, not
     // just its own content area — the game detail screen's header-art wash, and Home's now-playing
@@ -283,68 +292,61 @@ internal fun BacklogiumAppRoot(
                     route = SettingsRoutes.GRAPH,
                 ) {
                     composable(SettingsRoutes.OVERVIEW) {
-                        if (settings == null) {
-                            SettingsLoadingContent()
-                        } else {
-                            SettingsOverviewScreen(
-                                state = settings.state,
-                                onOpenGroup = { group -> navController.navigate(group.route) },
-                            )
-                        }
+                        SettingsOverviewScreen(
+                            state = settings?.state ?: SettingsUiState(),
+                            onOpenGroup = { group -> navController.navigate(group.route) },
+                            onSearch = { navController.navigate(SettingsRoutes.SEARCH) },
+                        )
                     }
-                    composable(SettingsRoutes.ACCOUNT_SYNC) {
-                        if (settings == null) {
-                            SettingsLoadingContent()
-                        } else {
-                            SettingsDetailScreen(
-                                group = SettingsGroup.ACCOUNT_SYNC,
-                                desktopContent = { DesktopAgentSettings() },
-                                state = settings.state,
-                                actions = settings.actions,
-                                onBack = { navController.popBackStack() },
-                                onEditCredentials = { navController.navigate(ROUTE_ONBOARDING) },
-                                onOpenSetup = { navController.navigate(ROUTE_SETUP) },
-                                onOpenUpdate = { updateSheetVisible = true },
-                            )
-                        }
+                    composable(SettingsRoutes.SEARCH) {
+                        val desktop by hiltViewModel<DesktopAgentSettingsViewModel>().desktop.collectAsStateWithLifecycle()
+                        SettingsSearchScreen(
+                            settings?.state ?: SettingsUiState(),
+                            onBack = { navController.popBackStack() },
+                            desktopPaired = desktop.desktop != null,
+                        ) { route -> navController.navigate(route) }
                     }
-                    composable(SettingsRoutes.GAMEPLAY) {
-                        if (settings == null) {
-                            SettingsLoadingContent()
-                        } else {
-                            SettingsDetailScreen(
-                                group = SettingsGroup.GAMEPLAY,
-                                state = settings.state,
-                                actions = settings.actions,
-                                onBack = { navController.popBackStack() },
-                                onOpenHiddenGames = { navController.navigate(ROUTE_HIDDEN_GAMES) },
-                                onOpenReview = { navController.navigate(hltbReviewRoute(null)) },
-                            )
+                    for (group in SettingsGroup.entries) {
+                        val routes = when (group) {
+                            SettingsGroup.STEAM_ACCOUNT -> listOf(group.route, SettingsRoutes.ACCOUNT_SYNC)
+                            SettingsGroup.PRIVACY -> listOf(group.route, SettingsRoutes.DATA_PRIVACY)
+                            else -> listOf(group.route)
                         }
-                    }
-                    composable(SettingsRoutes.DATA_PRIVACY) {
-                        if (settings == null) {
-                            SettingsLoadingContent()
-                        } else {
-                            SettingsDetailScreen(
-                                group = SettingsGroup.DATA_PRIVACY,
-                                state = settings.state,
-                                actions = settings.actions,
-                                onBack = { navController.popBackStack() },
-                            )
-                        }
-                    }
-                    composable(SettingsRoutes.ADVANCED) {
-                        if (settings == null) {
-                            SettingsLoadingContent()
-                        } else {
-                            SettingsDetailScreen(
-                                group = SettingsGroup.ADVANCED,
-                                state = settings.state,
-                                actions = settings.actions,
-                                onBack = { navController.popBackStack() },
-                                onOpenDiagnostics = { navController.navigate(ROUTE_DIAGNOSTICS) },
-                            )
+                        for (route in routes) {
+                            composable("$route?setting={setting}", arguments = listOf(
+                                navArgument("setting") { type = NavType.StringType; nullable = true; defaultValue = null },
+                            )) { entry ->
+                                if (settings == null) {
+                                    SettingsLoadingContent(group) { navController.popBackStack() }
+                                } else {
+                                    val desktopPaired = if (group == SettingsGroup.DESKTOP) {
+                                        hiltViewModel<DesktopAgentSettingsViewModel>()
+                                            .desktop.collectAsStateWithLifecycle().value.desktop != null
+                                    } else {
+                                        false
+                                    }
+                                    val target = entry.arguments?.getString("setting")
+                                    val control = SettingsControl.entries.find { it.name == target && it.section.group == group }
+                                    val section = control?.section ?: SettingsSection.entries.find { it.name == target && it.group == group }
+                                    SettingsDetailScreen(
+                                        group = group,
+                                        state = settings.state,
+                                        actions = settings.actions,
+                                        selected = section,
+                                        selectedControl = control,
+                                        desktopPaired = desktopPaired,
+                                        onOpen = { page, item -> navController.navigate(page.target(item)) },
+                                        desktopContent = { DesktopAgentSettings() },
+                                        onBack = { navController.popBackStack() },
+                                        onEditCredentials = { navController.navigate(ROUTE_ONBOARDING) },
+                                        onOpenSetup = { navController.navigate(ROUTE_SETUP) },
+                                        onOpenUpdate = { updateSheetVisible = true },
+                                        onOpenHiddenGames = { navController.navigate(ROUTE_HIDDEN_GAMES) },
+                                        onOpenReview = { navController.navigate(hltbReviewRoute(null)) },
+                                        onOpenDiagnostics = { navController.navigate(ROUTE_DIAGNOSTICS) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }

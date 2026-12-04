@@ -21,10 +21,11 @@ data class WishlistEntry(
     val addedAtMillis: Long,
 )
 
-/** What the store says about a wishlisted app beyond its price. */
+/** Public app details shared by the wishlist and desktop installations. */
 data class WishlistItemDetails(
     val name: String,
     val artworkUrl: String,
+    val iconUrl: String = "",
 )
 
 /**
@@ -116,6 +117,10 @@ class SteamWishlistDataSource @Inject constructor(
                     artworkUrl = SteamIconMapper
                         .storeAssetUrl(item.assets?.assetUrlFormat, item.assets?.header)
                         .ifEmpty { SteamIconMapper.headerUrl(appId) },
+                    iconUrl = SteamIconMapper.iconUrl(
+                        appId,
+                        item.assets?.communityIcon?.takeIf(COMMUNITY_ICON_HASH::matches).orEmpty(),
+                    ),
                 )
             }
         }
@@ -167,5 +172,6 @@ class SteamWishlistDataSource @Inject constructor(
 
         /** Matched to the price request's chunk size so the two paths stay in step. */
         const val MAX_APPS_PER_REQUEST = 100
+        val COMMUNITY_ICON_HASH = Regex("[0-9a-fA-F]{40}")
     }
 }

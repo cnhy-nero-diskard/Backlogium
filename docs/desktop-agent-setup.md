@@ -2,7 +2,7 @@
 
 Pair a Windows PC with your Android phone to see which Steam games are ready to play and launch
 them from Backlogium. You’ll need
-Steam installed on the PC, an Android build of Backlogium with **Paired desktop** in Settings, and
+Steam installed on the PC, an Android build of Backlogium with **Desktop companion** in Settings, and
 both devices on the same trusted home network.
 
 ## Build and open the agent
@@ -28,12 +28,16 @@ You can use **More info → Run anyway** for that build if Windows offers the op
 
 1. On your PC, open the Backlogium Agent tray menu and choose **Pair phone**. Leave the window open.
    It shows the fingerprint and a six-digit pairing code that expires after two minutes.
-2. In Backlogium on Android, open **Settings → Account & sync → Paired desktop**. Tap **Find desktops**
+2. In Backlogium on Android, open **Settings → Desktop companion**. Tap **Find desktops**
    and select your PC by name.
 3. Compare every line of the fingerprint on the phone with the one on the PC. If they match, select
    **The fingerprints match**, enter the code, and tap **Pair desktop**. If they differ, tap **Cancel**.
-4. Wait for a date to appear under **Installations checked**. You can check again anytime with
-   **Check installed games**.
+4. Wait for **Installed games** to show the last check and your games with their icons and disk
+   sizes. Tap **Check installed games** to refresh. If the desktop is unreachable, the page
+   labels the last available list as a saved report.
+
+Backlogium uses saved library details and checks the public Steam catalog for missing
+names or icons.
 
 ### Enter the address manually
 
@@ -71,7 +75,7 @@ Choose **Start with Windows** from the tray menu to open the agent when you sign
 before moving the executable. Open it from the new folder and turn **Start with Windows** off and on
 to update the shortcut.
 
-Use **Unpair** in Android Settings to clear the phone’s pairing and saved installation status, even
+Use **Settings → Desktop companion → Unpair** in Backlogium to clear the phone’s pairing and saved installation status, even
 if the PC is offline. Choose **Revoke pairing** in the PC’s tray to remove the phone’s access there.
 The agent supports one paired phone at a time. Pairing a new phone replaces the previous pairing.
 

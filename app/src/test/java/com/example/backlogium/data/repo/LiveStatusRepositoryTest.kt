@@ -1322,6 +1322,7 @@ class LiveStatusRepositoryTest {
             if (stored == null) stored = PlayerProfile()
         }
         override fun observe(): Flow<PlayerProfile?> = error("not used")
+        override fun observeSteamLibraryStats() = error("not used")
         override suspend fun get(): PlayerProfile? = stored
         override suspend fun resetForAccountChange(steamId: String) = error("not used")
         override suspend fun updateSyncStatus(lastSyncAt: Long, lastSyncError: String?) = error("not used")

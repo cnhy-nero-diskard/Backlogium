@@ -1,5 +1,20 @@
 package com.example.backlogium.ui.settings
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Bell
+import compose.icons.tablericons.Book
+import compose.icons.tablericons.BrandSteam
+import compose.icons.tablericons.Clock
+import compose.icons.tablericons.Cloud
+import compose.icons.tablericons.Database
+import compose.icons.tablericons.DeviceDesktop
+import compose.icons.tablericons.DeviceGamepad
+import compose.icons.tablericons.History
+import compose.icons.tablericons.InfoCircle
+import compose.icons.tablericons.Lock
+import compose.icons.tablericons.Refresh
+import compose.icons.tablericons.Tool
 import android.content.res.Resources
 import androidx.annotation.AnyRes
 import androidx.annotation.StringRes
@@ -8,8 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.example.backlogium.R
-import com.example.backlogium.data.repo.CloudReadFailure
-import com.example.backlogium.data.updates.AppUpdateState
+import com.example.backlogium.data.hltb.SteamRoutes
 import com.example.backlogium.work.SteamAssetDownloadStatus
 
 /** Stable routes owned by the nested Settings graph. */
@@ -21,47 +35,98 @@ object SettingsRoutes {
     const val DATA_PRIVACY = "settings/data-privacy"
     const val ADVANCED = "settings/advanced"
 
-    val detailRoutes: Set<String> = setOf(ACCOUNT_SYNC, GAMEPLAY, DATA_PRIVACY, ADVANCED)
-}
-
-/** The nested graph's toolbar and system back target; top-level destinations are outside it. */
-fun settingsBackStackTarget(route: String): String? = when {
-    route == SettingsRoutes.OVERVIEW -> SettingsRoutes.OVERVIEW
-    route in SettingsRoutes.detailRoutes -> SettingsRoutes.OVERVIEW
-    else -> null
+    const val SEARCH = "settings/search"
 }
 
 enum class SettingsGroup(
     @StringRes val titleRes: Int,
     val route: String,
+    val icon: ImageVector,
+    @StringRes val category: Int? = null,
 ) {
-    ACCOUNT_SYNC(R.string.settings_group_account_sync_title, SettingsRoutes.ACCOUNT_SYNC),
-    GAMEPLAY(R.string.settings_group_gameplay_title, SettingsRoutes.GAMEPLAY),
-    DATA_PRIVACY(R.string.settings_group_data_privacy_title, SettingsRoutes.DATA_PRIVACY),
-    ADVANCED(R.string.settings_group_advanced_title, SettingsRoutes.ADVANCED),
+    STEAM_ACCOUNT(R.string.settings_page_steam_account, "settings/steam-account", TablerIcons.BrandSteam),
+    LIBRARY(R.string.settings_page_library, "settings/library", TablerIcons.Book, R.string.settings_category_preferences),
+    GAMEPLAY(R.string.settings_page_gameplay, "settings/gameplay", TablerIcons.DeviceGamepad, R.string.settings_category_preferences),
+    NOTIFICATIONS(R.string.settings_page_notifications, "settings/notifications", TablerIcons.Bell, R.string.settings_category_preferences),
+    SYNCHRONIZATION(R.string.settings_page_synchronization, "settings/synchronization", TablerIcons.Refresh, R.string.settings_category_connectivity),
+    DESKTOP(R.string.settings_page_desktop, "settings/desktop", TablerIcons.DeviceDesktop, R.string.settings_category_connectivity),
+    STORAGE(R.string.settings_page_storage, "settings/storage", TablerIcons.Database, R.string.settings_category_connectivity),
+    COMPLETION_TIMES(R.string.settings_page_completion_times, "settings/completion-times", TablerIcons.Clock, R.string.settings_category_connectivity),
+    PRIVACY(R.string.settings_page_privacy, "settings/privacy", TablerIcons.Lock, R.string.settings_category_application),
+    ADVANCED(R.string.settings_page_advanced, "settings/advanced", TablerIcons.Tool, R.string.settings_category_application),
+    ABOUT(R.string.settings_page_about, "settings/about", TablerIcons.InfoCircle, R.string.settings_category_application),
+    CLOUD_CONNECTION(R.string.settings_page_cloud_connection, "settings/cloud-connection", TablerIcons.Cloud),
+    CLOUD_HISTORY(R.string.settings_page_cloud_history, "settings/cloud-history", TablerIcons.History),
+    STEAM_HISTORY(R.string.settings_page_steam_history, "settings/steam-history", TablerIcons.History),
+    BACKUPS(R.string.settings_page_backups, "settings/backups", TablerIcons.Database);
+
+    fun target(section: SettingsSection?): String = if (section?.group == this) "$route?setting=${section.name}" else route
 }
 
-/** Every former first-level card is recorded once so extraction cannot silently lose a control. */
-enum class SettingsSection {
-    ACCOUNT,
-    SETUP,
-    SYNC,
-    CLOUD_PRESENCE,
-    COMPLETION_TIMES,
-    OFFLINE_STEAM_ASSETS,
-    UPDATES,
-    LIVE_MONITOR,
-    FAMILY_SHARING,
-    REMOVED_SHARED_GAMES,
-    DAILY_QUEST,
-    HIDDEN_GAMES,
-    HISTORY,
-    DATA_BACKUP,
-    DIAGNOSTICS,
-    ADVANCED_RULES,
+enum class SettingsSection(val group: SettingsGroup, @StringRes val titleRes: Int, @StringRes val keywordsRes: Int) {
+    ACCOUNT(SettingsGroup.STEAM_ACCOUNT, R.string.settings_steam_account_title, R.string.settings_terms_account),
+    SETUP(SettingsGroup.STEAM_ACCOUNT, R.string.settings_run_setup_title, R.string.settings_terms_setup),
+    SYNC(SettingsGroup.SYNCHRONIZATION, R.string.settings_section_sync, R.string.settings_terms_sync),
+    CLOUD_PRESENCE(SettingsGroup.CLOUD_CONNECTION, R.string.settings_cloud_reader_title, R.string.settings_terms_cloud_presence),
+    MATCH_CENTER(SettingsGroup.COMPLETION_TIMES, R.string.settings_match_center_title, R.string.settings_terms_match_center),
+    COMPLETION_TIMES(SettingsGroup.COMPLETION_TIMES, R.string.settings_section_completion_times, R.string.settings_terms_completion_times),
+    OFFLINE_STEAM_ASSETS(SettingsGroup.STORAGE, R.string.settings_section_offline_assets, R.string.settings_terms_offline_steam_assets),
+    VERSION(SettingsGroup.ABOUT, R.string.settings_installed_version, R.string.settings_terms_version),
+    UPDATES(SettingsGroup.ABOUT, R.string.settings_section_updates, R.string.settings_terms_updates),
+    PROJECT(SettingsGroup.ABOUT, R.string.settings_project_title, R.string.settings_terms_project),
+    LIVE_MONITOR(SettingsGroup.GAMEPLAY, R.string.settings_section_live_monitor, R.string.settings_terms_live_monitor),
+    STEAM_PROFILE(SettingsGroup.LIBRARY, R.string.settings_steam_profile, R.string.settings_terms_steam_profile),
+    FAMILY_SHARING(SettingsGroup.LIBRARY, R.string.settings_section_manual_addition, R.string.settings_terms_family_sharing),
+    REMOVED_SHARED_GAMES(SettingsGroup.LIBRARY, R.string.settings_section_removed_shared_games, R.string.settings_terms_removed_shared_games),
+    DAILY_QUEST(SettingsGroup.GAMEPLAY, R.string.settings_section_daily_quest, R.string.settings_terms_daily_quest),
+    HIDDEN_GAMES(SettingsGroup.LIBRARY, R.string.settings_section_hidden_games, R.string.settings_terms_hidden_games),
+    HISTORY(SettingsGroup.STEAM_HISTORY, R.string.settings_history_title, R.string.settings_terms_history),
+    DATA_BACKUP(SettingsGroup.BACKUPS, R.string.settings_page_backups, R.string.settings_terms_data_backup),
+    DIAGNOSTICS(SettingsGroup.ADVANCED, R.string.settings_diagnostics_title, R.string.settings_terms_diagnostics),
+    ADVANCED_RULES(SettingsGroup.ADVANCED, R.string.settings_advanced_title, R.string.settings_terms_advanced_rules),
+    STOREFRONT(SettingsGroup.LIBRARY, R.string.settings_wishlist_storefront, R.string.settings_terms_storefront),
+    ACHIEVEMENT_WATCH(SettingsGroup.NOTIFICATIONS, R.string.settings_watch, R.string.settings_terms_achievement_watch),
+    PROGRESS_ALERTS(SettingsGroup.NOTIFICATIONS, R.string.progress_alerts_title, R.string.settings_terms_progress_alerts),
+    DESKTOP(SettingsGroup.DESKTOP, R.string.desktop_title, R.string.settings_terms_desktop),
+    CLOUD_HISTORY(SettingsGroup.CLOUD_HISTORY, R.string.settings_cloud_range_title, R.string.settings_terms_cloud_history),
 }
 
 enum class SettingsOperation {
+    VIEW_VERSION,
+    OPEN_STEAM_PROFILE,
+    OPEN_PROJECT_REPOSITORY,
+    OPEN_PROJECT_MAINTAINER,
+    OPEN_PROJECT_ISSUES,
+    OPEN_PROJECT_RELEASES,
+    OPEN_PROJECT_LICENSE,
+    CHANGE_READER_SCHEDULE,
+    VIEW_ROUTINE_DETAILS,
+    RESUME_STEAM_HISTORY,
+    SELECT_STOREFRONT,
+    TOGGLE_ACHIEVEMENT_WATCH,
+    CHANGE_WATCH_INTERVAL,
+    TOGGLE_UNLOCK_ALERTS,
+    CHANGE_PROGRESS_ALERT,
+    OPEN_APP_NOTIFICATION_SETTINGS,
+    OPEN_CHANNEL_SETTINGS,
+    DISCOVER_DESKTOP,
+    ENTER_DESKTOP_ADDRESS,
+    VERIFY_DESKTOP,
+    VERIFY_FINGERPRINT,
+    SUBMIT_PAIRING_CODE,
+    REFRESH_DESKTOP,
+    VIEW_DESKTOP_INSTALLATIONS,
+    SORT_DESKTOP_INSTALLATIONS,
+    UNPAIR_DESKTOP,
+    OPEN_MATCH_CENTER,
+    REFRESH_RANGE,
+    SELECT_START_DATE,
+    SELECT_TRANSFER,
+    SELECT_CUTOFF,
+    REVIEW_RANGE,
+    CONFIRM_RANGE,
+    CONTINUE_RANGE,
+    CHANGE_DATES,
     EDIT_CREDENTIALS,
     OPEN_SETUP,
     SYNC_NOW,
@@ -105,6 +170,9 @@ enum class SettingsDialog {
     BACKUP_ACCOUNT_MISMATCH,
     SNAPSHOT_DELETE,
     RULE_CHANGE_CONFIRMATION,
+    DESKTOP_VERIFICATION,
+    RANGE_CONFIRMATION,
+    STOREFRONT_SELECTION,
 }
 
 enum class SettingsBusyState {
@@ -120,11 +188,12 @@ enum class SettingsBusyState {
     HISTORY_IMPORT,
     BACKUP,
     RULE_PREVIEW,
+    DESKTOP_DISCOVERY,
+    DESKTOP_PAIRING,
 }
 
 data class SettingsInventoryEntry(
     val section: SettingsSection,
-    val group: SettingsGroup,
     val operations: Set<SettingsOperation>,
     val dialogs: Set<SettingsDialog> = emptySet(),
     val busyStates: Set<SettingsBusyState> = emptySet(),
@@ -134,35 +203,30 @@ data class SettingsInventoryEntry(
 val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
     SettingsInventoryEntry(
         SettingsSection.ACCOUNT,
-        SettingsGroup.ACCOUNT_SYNC,
         setOf(SettingsOperation.EDIT_CREDENTIALS),
     ),
     SettingsInventoryEntry(
         SettingsSection.SETUP,
-        SettingsGroup.ACCOUNT_SYNC,
         setOf(SettingsOperation.OPEN_SETUP),
     ),
     SettingsInventoryEntry(
         SettingsSection.SYNC,
-        SettingsGroup.ACCOUNT_SYNC,
         setOf(SettingsOperation.SYNC_NOW, SettingsOperation.RECONCILE_NOW),
         busyStates = setOf(SettingsBusyState.SYNC, SettingsBusyState.RECONCILIATION),
     ),
     SettingsInventoryEntry(
         SettingsSection.CLOUD_PRESENCE,
-        SettingsGroup.DATA_PRIVACY,
         setOf(
             SettingsOperation.VERIFY_CLOUD_READER,
             SettingsOperation.READ_CLOUD_PRESENCE,
             SettingsOperation.REMOVE_CLOUD_READER,
-            SettingsOperation.REFILE_CLOUD_PRESENCE,
-            SettingsOperation.REVERSE_CLOUD_REFILING,
+            SettingsOperation.CHANGE_READER_SCHEDULE,
+            SettingsOperation.VIEW_ROUTINE_DETAILS,
         ),
-        busyStates = setOf(SettingsBusyState.CLOUD_READ, SettingsBusyState.CLOUD_REFILING),
+        busyStates = setOf(SettingsBusyState.CLOUD_READ),
     ),
     SettingsInventoryEntry(
         SettingsSection.COMPLETION_TIMES,
-        SettingsGroup.DATA_PRIVACY,
         setOf(SettingsOperation.CHECK_COMPLETION_DATASET, SettingsOperation.EXPORT_COMPLETION_CONTRIBUTION),
         dialogs = setOf(SettingsDialog.CONTRIBUTION_DISCLOSURE),
         busyStates = setOf(SettingsBusyState.COMPLETION_DATASET, SettingsBusyState.COMPLETION_CONTRIBUTION),
@@ -170,27 +234,35 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
     ),
     SettingsInventoryEntry(
         SettingsSection.OFFLINE_STEAM_ASSETS,
-        SettingsGroup.DATA_PRIVACY,
         setOf(SettingsOperation.DOWNLOAD_STEAM_ASSETS, SettingsOperation.CANCEL_STEAM_ASSET_DOWNLOAD),
         dialogs = setOf(SettingsDialog.ASSET_DOWNLOAD_MODE),
         busyStates = setOf(SettingsBusyState.STEAM_ASSET_DOWNLOAD),
         testTags = setOf("offline-steam-assets"),
     ),
+    SettingsInventoryEntry(SettingsSection.VERSION, setOf(SettingsOperation.VIEW_VERSION)),
     SettingsInventoryEntry(
         SettingsSection.UPDATES,
-        SettingsGroup.ACCOUNT_SYNC,
         setOf(SettingsOperation.CHECK_FOR_UPDATES, SettingsOperation.REVIEW_UPDATE),
         busyStates = setOf(SettingsBusyState.UPDATE_CHECK),
         testTags = setOf("updates_section"),
     ),
     SettingsInventoryEntry(
-        SettingsSection.LIVE_MONITOR,
-        SettingsGroup.GAMEPLAY,
-        setOf(SettingsOperation.TOGGLE_LIVE_MONITOR),
+        SettingsSection.PROJECT,
+        setOf(
+            SettingsOperation.OPEN_PROJECT_REPOSITORY,
+            SettingsOperation.OPEN_PROJECT_MAINTAINER,
+            SettingsOperation.OPEN_PROJECT_ISSUES,
+            SettingsOperation.OPEN_PROJECT_RELEASES,
+            SettingsOperation.OPEN_PROJECT_LICENSE,
+        ),
     ),
     SettingsInventoryEntry(
+        SettingsSection.LIVE_MONITOR,
+        setOf(SettingsOperation.TOGGLE_LIVE_MONITOR),
+    ),
+    SettingsInventoryEntry(SettingsSection.STEAM_PROFILE, setOf(SettingsOperation.OPEN_STEAM_PROFILE)),
+    SettingsInventoryEntry(
         SettingsSection.FAMILY_SHARING,
-        SettingsGroup.GAMEPLAY,
         setOf(SettingsOperation.IMPORT_SHARED_GAME),
         busyStates = setOf(SettingsBusyState.MANUAL_SHARED_GAME),
         testTags = setOf(
@@ -201,29 +273,24 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
     ),
     SettingsInventoryEntry(
         SettingsSection.REMOVED_SHARED_GAMES,
-        SettingsGroup.GAMEPLAY,
         setOf(SettingsOperation.RESTORE_SHARED_GAME),
     ),
     SettingsInventoryEntry(
         SettingsSection.DAILY_QUEST,
-        SettingsGroup.GAMEPLAY,
         setOf(SettingsOperation.CHANGE_QUEST_RULES),
     ),
     SettingsInventoryEntry(
         SettingsSection.HIDDEN_GAMES,
-        SettingsGroup.GAMEPLAY,
         setOf(SettingsOperation.OPEN_HIDDEN_GAMES),
     ),
     SettingsInventoryEntry(
         SettingsSection.HISTORY,
-        SettingsGroup.DATA_PRIVACY,
-        setOf(SettingsOperation.IMPORT_STEAM_HISTORY, SettingsOperation.RESET_STEAM_HISTORY),
+        setOf(SettingsOperation.IMPORT_STEAM_HISTORY, SettingsOperation.RESET_STEAM_HISTORY, SettingsOperation.RESUME_STEAM_HISTORY),
         dialogs = setOf(SettingsDialog.HISTORY_IMPORT, SettingsDialog.HISTORY_RESET),
         busyStates = setOf(SettingsBusyState.HISTORY_IMPORT),
     ),
     SettingsInventoryEntry(
         SettingsSection.DATA_BACKUP,
-        SettingsGroup.DATA_PRIVACY,
         setOf(
             SettingsOperation.TOGGLE_AUTO_SNAPSHOTS,
             SettingsOperation.EDIT_SNAPSHOT_SETTINGS,
@@ -241,16 +308,76 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
     ),
     SettingsInventoryEntry(
         SettingsSection.DIAGNOSTICS,
-        SettingsGroup.ADVANCED,
         setOf(SettingsOperation.OPEN_DIAGNOSTICS),
     ),
     SettingsInventoryEntry(
         SettingsSection.ADVANCED_RULES,
-        SettingsGroup.ADVANCED,
         setOf(SettingsOperation.EDIT_ADVANCED_RULES, SettingsOperation.SAVE_RULES, SettingsOperation.DISCARD_RULES),
         dialogs = setOf(SettingsDialog.RULE_CHANGE_CONFIRMATION),
         busyStates = setOf(SettingsBusyState.RULE_PREVIEW),
         testTags = setOf("settings-advanced-toggle"),
+    ),
+    SettingsInventoryEntry(
+        SettingsSection.STOREFRONT,
+        setOf(
+            SettingsOperation.SELECT_STOREFRONT,
+        ),
+        dialogs = setOf(SettingsDialog.STOREFRONT_SELECTION),
+    ),
+    SettingsInventoryEntry(
+        SettingsSection.ACHIEVEMENT_WATCH,
+        setOf(
+            SettingsOperation.TOGGLE_ACHIEVEMENT_WATCH,
+            SettingsOperation.CHANGE_WATCH_INTERVAL,
+            SettingsOperation.TOGGLE_UNLOCK_ALERTS,
+        ),
+    ),
+    SettingsInventoryEntry(
+        SettingsSection.PROGRESS_ALERTS,
+        setOf(
+            SettingsOperation.CHANGE_PROGRESS_ALERT,
+            SettingsOperation.OPEN_APP_NOTIFICATION_SETTINGS,
+            SettingsOperation.OPEN_CHANNEL_SETTINGS,
+        ),
+    ),
+    SettingsInventoryEntry(
+        SettingsSection.DESKTOP,
+        setOf(
+            SettingsOperation.DISCOVER_DESKTOP,
+            SettingsOperation.ENTER_DESKTOP_ADDRESS,
+            SettingsOperation.VERIFY_DESKTOP,
+            SettingsOperation.VERIFY_FINGERPRINT,
+            SettingsOperation.SUBMIT_PAIRING_CODE,
+            SettingsOperation.REFRESH_DESKTOP,
+            SettingsOperation.VIEW_DESKTOP_INSTALLATIONS,
+            SettingsOperation.SORT_DESKTOP_INSTALLATIONS,
+            SettingsOperation.UNPAIR_DESKTOP,
+        ),
+        dialogs = setOf(SettingsDialog.DESKTOP_VERIFICATION),
+        busyStates = setOf(SettingsBusyState.DESKTOP_DISCOVERY, SettingsBusyState.DESKTOP_PAIRING),
+    ),
+    SettingsInventoryEntry(
+        SettingsSection.MATCH_CENTER,
+        setOf(
+            SettingsOperation.OPEN_MATCH_CENTER,
+        ),
+    ),
+    SettingsInventoryEntry(
+        SettingsSection.CLOUD_HISTORY,
+        setOf(
+            SettingsOperation.REFRESH_RANGE,
+            SettingsOperation.SELECT_START_DATE,
+            SettingsOperation.SELECT_TRANSFER,
+            SettingsOperation.SELECT_CUTOFF,
+            SettingsOperation.REVIEW_RANGE,
+            SettingsOperation.CONFIRM_RANGE,
+            SettingsOperation.CONTINUE_RANGE,
+            SettingsOperation.CHANGE_DATES,
+            SettingsOperation.REFILE_CLOUD_PRESENCE,
+            SettingsOperation.REVERSE_CLOUD_REFILING,
+        ),
+        dialogs = setOf(SettingsDialog.RANGE_CONFIRMATION),
+        busyStates = setOf(SettingsBusyState.CLOUD_REFILING),
     ),
 )
 
@@ -273,8 +400,6 @@ fun settingsInventoryIssues(): List<String> = buildList {
     if (busyStates.toSet() != SettingsBusyState.entries.toSet()) add("a Settings busy state is unmapped")
 }
 
-@StringRes
-private fun SettingsGroup.summaryTitleRes(): Int = titleRes
 
 data class SettingsText(
     @param:AnyRes
@@ -304,27 +429,8 @@ private fun Any?.resolveSettingsTextArgument(resources: Resources): Any? = when 
     else -> this
 }
 
-typealias SettingsSummaryText = SettingsText
-
 @Composable
 internal fun SettingsText.resolveText(): String = resolve(LocalContext.current.resources)
-
-enum class SettingsAttention {
-    BLOCKING,
-    IN_PROGRESS,
-    RECOMMENDED,
-    HEALTHY,
-}
-
-data class SettingsGroupSummary(
-    val group: SettingsGroup,
-    val title: SettingsSummaryText,
-    val status: SettingsSummaryText,
-    val nextAction: SettingsSummaryText,
-    val attention: SettingsAttention,
-    val destination: String = group.route,
-    val loading: Boolean = false,
-)
 
 internal fun historyImportResetEnabled(
     imported: Boolean,
@@ -332,166 +438,49 @@ internal fun historyImportResetEnabled(
     cloudTransferApplied: Boolean,
 ): Boolean = imported && !importing && !cloudTransferApplied
 
-/** Blocking always wins over in-progress, which wins over a recommendation, then quiet health. */
-fun settingsAttention(
-    blocking: Boolean,
-    inProgress: Boolean,
-    recommended: Boolean,
-): SettingsAttention = when {
-    blocking -> SettingsAttention.BLOCKING
-    inProgress -> SettingsAttention.IN_PROGRESS
-    recommended -> SettingsAttention.RECOMMENDED
-    else -> SettingsAttention.HEALTHY
+
+/** Summaries contain public resource text only. A healthy destination needs no subtitle. */
+internal fun SettingsGroup.status(state: SettingsUiState, upgradeable: Boolean): SettingsText? {
+    if (state.loading) return null
+    val error = SettingsResultSeverity.ERROR
+    val status = when (this) {
+        SettingsGroup.STEAM_ACCOUNT if !state.configured -> R.string.settings_summary_account_connect
+        SettingsGroup.LIBRARY if state.manualSharedGameFeedback?.tone == ManualImportFeedbackTone.ERROR ||
+            SharedRestoreStatus.FAILED in state.sharedRestoreStatus.values -> R.string.settings_summary_gameplay_attention
+        SettingsGroup.LIBRARY if state.manualSharedGameBusy -> R.string.settings_summary_gameplay_checking
+        SettingsGroup.LIBRARY if state.nonGameCandidateCount > 0 -> return SettingsText(
+            R.plurals.settings_summary_gameplay_candidates, listOf(state.nonGameCandidateCount), state.nonGameCandidateCount)
+        SettingsGroup.SYNCHRONIZATION if state.lastSyncError != null -> R.string.settings_summary_account_sync_failed
+        SettingsGroup.SYNCHRONIZATION if state.cloudHealthy == false || state.cloudReaderStatus?.result?.severity == error ||
+            state.cloudPresenceRefilingMessageSeverity == error || state.historyError -> R.string.settings_review_sync
+        SettingsGroup.SYNCHRONIZATION if state.isSyncing || state.isReconciling || state.isImportingHistory ||
+            state.cloudBusy || state.cloudPresenceRefilingBusy -> R.string.settings_summary_account_syncing
+        SettingsGroup.STORAGE if state.steamAssetStatus == SteamAssetDownloadStatus.FAILED -> R.string.settings_review_assets
+        SettingsGroup.STORAGE if state.backupBusy || state.steamAssetStatus in setOf(
+            SteamAssetDownloadStatus.QUEUED, SteamAssetDownloadStatus.PREPARING, SteamAssetDownloadStatus.RUNNING,
+        ) -> R.string.settings_storage_busy
+        SettingsGroup.COMPLETION_TIMES if state.hltbDatasetCheckSeverity == error || state.hltbContributionSeverity == error ->
+            R.string.settings_review_completion
+        SettingsGroup.COMPLETION_TIMES if state.hltbDatasetCheckInProgress || state.hltbContributionBusy -> R.string.settings_completion_busy
+        SettingsGroup.ADVANCED if state.hasInvalidField -> R.string.settings_summary_advanced_invalid
+        SettingsGroup.ADVANCED if state.previewing -> R.string.settings_summary_advanced_working
+        SettingsGroup.ADVANCED if state.dirty || state.confirmation != null -> R.string.settings_summary_advanced_review
+        SettingsGroup.ABOUT if upgradeable && state.updateCheckSeverity == error -> R.string.settings_summary_account_update_check_failed
+        SettingsGroup.ABOUT if upgradeable && state.updateCheckInProgress -> R.string.settings_update_checking
+        SettingsGroup.ABOUT if upgradeable && state.appUpdateState.available != null -> R.string.settings_summary_account_update_ready
+        else -> return null
+    }
+    return SettingsText(status)
 }
 
-fun settingsGroupSummaries(state: SettingsUiState): List<SettingsGroupSummary> {
-    if (state.loading) {
-        return SettingsGroup.entries.map { group ->
-            SettingsGroupSummary(
-                group = group,
-                title = SettingsSummaryText(group.summaryTitleRes()),
-                status = SettingsSummaryText(R.string.settings_summary_loading),
-                nextAction = SettingsSummaryText(R.string.settings_summary_loading_action),
-                attention = SettingsAttention.IN_PROGRESS,
-                loading = true,
-            )
-        }
-    }
+internal val SettingsUiState.steamProfileUrl: String?
+    get() = if (configured) SteamRoutes.profileUrl(steamId) else null
 
-    val accountBlocking = !state.configured ||
-        state.lastSyncError != null ||
-        state.updateCheckSeverity == SettingsResultSeverity.ERROR
-    val accountInProgress = state.isSyncing || state.isReconciling || state.updateCheckInProgress
-    val accountRecommended = state.appUpdateState.available != null
-    val accountAttention = settingsAttention(accountBlocking, accountInProgress, accountRecommended)
-
-    val gameplayBlocking = state.manualSharedGameFeedback?.tone == ManualImportFeedbackTone.ERROR
-    val gameplayInProgress = state.manualSharedGameBusy
-    val gameplayRecommended = state.nonGameCandidateCount > 0
-    val gameplayAttention = settingsAttention(gameplayBlocking, gameplayInProgress, gameplayRecommended)
-
-    val dataBlocking = state.hasDataAttention()
-    val dataInProgress = state.cloudBusy ||
-        state.cloudPresenceRefilingBusy ||
-        state.backupBusy ||
-        state.isImportingHistory ||
-        state.hltbDatasetCheckInProgress ||
-        state.hltbContributionBusy ||
-        state.steamAssetStatus in setOf(
-            SteamAssetDownloadStatus.QUEUED,
-            SteamAssetDownloadStatus.PREPARING,
-            SteamAssetDownloadStatus.RUNNING,
-        )
-    val dataRecommended = state.cloudEndpoint.isBlank() && state.cloudHealthy == null
-    val dataAttention = settingsAttention(dataBlocking, dataInProgress, dataRecommended)
-
-    val advancedInProgress = state.previewing
-    val advancedRecommended = state.dirty || state.confirmation != null
-    val advancedAttention = settingsAttention(state.hasInvalidField, advancedInProgress, advancedRecommended)
-
-    return listOf(
-        SettingsGroupSummary(
-            group = SettingsGroup.ACCOUNT_SYNC,
-            title = SettingsSummaryText(R.string.settings_group_account_sync_title),
-            status = when (accountAttention) {
-                SettingsAttention.BLOCKING if !state.configured ->
-                    SettingsSummaryText(R.string.settings_summary_account_connect)
-                SettingsAttention.BLOCKING if state.updateCheckSeverity == SettingsResultSeverity.ERROR &&
-                    state.lastSyncError == null ->
-                    SettingsSummaryText(R.string.settings_summary_account_update_check_failed)
-                SettingsAttention.BLOCKING -> SettingsSummaryText(R.string.settings_summary_account_sync_failed)
-                SettingsAttention.IN_PROGRESS -> SettingsSummaryText(R.string.settings_summary_account_syncing)
-                SettingsAttention.RECOMMENDED -> SettingsSummaryText(R.string.settings_summary_account_update_ready)
-                SettingsAttention.HEALTHY -> SettingsSummaryText(R.string.settings_summary_account_ready)
-            },
-            nextAction = when (accountAttention) {
-                SettingsAttention.BLOCKING if !state.configured ->
-                    SettingsSummaryText(R.string.settings_action_connect_account)
-                SettingsAttention.BLOCKING if state.updateCheckSeverity == SettingsResultSeverity.ERROR &&
-                    state.lastSyncError == null ->
-                    SettingsSummaryText(R.string.settings_action_retry_update_check)
-                SettingsAttention.BLOCKING -> SettingsSummaryText(R.string.settings_action_retry_sync)
-                SettingsAttention.IN_PROGRESS -> SettingsSummaryText(R.string.settings_action_view_progress)
-                SettingsAttention.RECOMMENDED -> SettingsSummaryText(R.string.settings_action_review_update)
-                SettingsAttention.HEALTHY -> SettingsSummaryText(R.string.settings_action_manage_account)
-            },
-            attention = accountAttention,
-        ),
-        SettingsGroupSummary(
-            group = SettingsGroup.GAMEPLAY,
-            title = SettingsSummaryText(R.string.settings_group_gameplay_title),
-            status = when (gameplayAttention) {
-                SettingsAttention.BLOCKING -> SettingsSummaryText(R.string.settings_summary_gameplay_attention)
-                SettingsAttention.IN_PROGRESS -> SettingsSummaryText(R.string.settings_summary_gameplay_checking)
-                SettingsAttention.RECOMMENDED -> SettingsSummaryText(
-                    R.plurals.settings_summary_gameplay_candidates,
-                    listOf(state.nonGameCandidateCount),
-                    quantity = state.nonGameCandidateCount,
-                )
-                else -> SettingsSummaryText(
-                    if (state.liveMonitorEnabled) {
-                        R.string.settings_summary_gameplay_monitoring
-                    } else {
-                        R.string.settings_summary_gameplay_ready
-                    },
-                )
-            },
-            nextAction = SettingsSummaryText(R.string.settings_action_manage_gameplay),
-            attention = gameplayAttention,
-        ),
-        SettingsGroupSummary(
-            group = SettingsGroup.DATA_PRIVACY,
-            title = SettingsSummaryText(R.string.settings_group_data_privacy_title),
-            status = when (dataAttention) {
-                SettingsAttention.BLOCKING -> SettingsSummaryText(R.string.settings_summary_data_attention)
-                SettingsAttention.IN_PROGRESS -> SettingsSummaryText(R.string.settings_summary_data_working)
-                SettingsAttention.RECOMMENDED -> SettingsSummaryText(R.string.settings_summary_data_optional)
-                SettingsAttention.HEALTHY -> SettingsSummaryText(R.string.settings_summary_data_healthy)
-            },
-            nextAction = when (dataAttention) {
-                SettingsAttention.BLOCKING -> SettingsSummaryText(R.string.settings_action_review_data)
-                SettingsAttention.IN_PROGRESS -> SettingsSummaryText(R.string.settings_action_view_progress)
-                else -> SettingsSummaryText(R.string.settings_action_manage_data)
-            },
-            attention = dataAttention,
-        ),
-        SettingsGroupSummary(
-            group = SettingsGroup.ADVANCED,
-            title = SettingsSummaryText(R.string.settings_group_advanced_title),
-            status = when (advancedAttention) {
-                SettingsAttention.BLOCKING -> SettingsSummaryText(R.string.settings_summary_advanced_invalid)
-                SettingsAttention.IN_PROGRESS -> SettingsSummaryText(R.string.settings_summary_advanced_working)
-                SettingsAttention.RECOMMENDED -> SettingsSummaryText(R.string.settings_summary_advanced_review)
-                SettingsAttention.HEALTHY -> SettingsSummaryText(R.string.settings_summary_advanced_quiet)
-            },
-            nextAction = when (advancedAttention) {
-                SettingsAttention.BLOCKING -> SettingsSummaryText(R.string.settings_action_fix_invalid_rules)
-                SettingsAttention.RECOMMENDED -> SettingsSummaryText(R.string.settings_action_review_rules)
-                else -> SettingsSummaryText(R.string.settings_action_manage_advanced)
-            },
-            attention = advancedAttention,
-        ),
-    )
+internal fun SettingsSection.available(state: SettingsUiState, upgradeable: Boolean): Boolean = when (this) {
+    SettingsSection.STEAM_PROFILE -> state.steamProfileUrl != null
+    SettingsSection.STOREFRONT -> state.configured
+    SettingsSection.REMOVED_SHARED_GAMES -> state.removedSharedGames.isNotEmpty()
+    SettingsSection.UPDATES -> upgradeable
+    SettingsSection.CLOUD_HISTORY -> state.cloudEndpoint.isNotBlank() || state.cloudPresenceRefilingApplied
+    else -> true
 }
-
-/** Useful to callers that need to reason about a failure without exposing its technical detail. */
-fun SettingsUiState.hasDataAttention(): Boolean = steamAssetStatus == SteamAssetDownloadStatus.FAILED ||
-    cloudHealthy == false ||
-    cloudMessageSeverity == SettingsResultSeverity.ERROR ||
-    cloudPresenceRefilingMessageSeverity == SettingsResultSeverity.ERROR ||
-    hltbDatasetCheckSeverity == SettingsResultSeverity.ERROR ||
-    hltbContributionSeverity == SettingsResultSeverity.ERROR
-
-/** Keep the model's privacy contract obvious to tests and future summary additions. */
-fun SettingsSummaryText.containsSensitiveSettingsValue(state: SettingsUiState): Boolean =
-    args.any { value ->
-        value is String && value.isNotBlank() && listOf(
-            state.steamId,
-            state.apiKeyMasked,
-            state.cloudEndpoint,
-            state.cloudTokenMasked,
-        ).contains(value)
-    }
-
-@Suppress("UNUSED_PARAMETER")
-private fun AppUpdateState.hasNoSensitiveSummaryValue(): Boolean = true

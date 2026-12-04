@@ -238,7 +238,7 @@ class LibraryInsetCaptureTest {
             Destination.LIBRARY to hasText("Library game 20"),
             Destination.HISTORY to hasText("Load older"),
             Destination.ANALYTICS to hasText("No unlocked achievements yet."),
-            Destination.SETTINGS to androidx.compose.ui.test.hasTestTag("settings-group-advanced"),
+            Destination.SETTINGS to androidx.compose.ui.test.hasTestTag("settings-group-about"),
         )
         for ((destination, target) in targets) {
             val tabButton = composeRule.onNode(hasContentDescription(destination.label))
