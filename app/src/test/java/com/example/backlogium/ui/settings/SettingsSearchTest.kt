@@ -2,7 +2,10 @@ package com.example.backlogium.ui.settings
 
 import android.content.res.Configuration
 import com.example.backlogium.R
+import com.example.backlogium.data.backup.SnapshotMeta
 import com.example.backlogium.data.local.entity.CloudHistoricalOperation
+import com.example.backlogium.data.updates.AppUpdateState
+import com.example.backlogium.data.updates.AvailableUpdate
 import com.example.backlogium.domain.CloudPresenceHistoricalRangeResolution
 import com.example.backlogium.domain.CloudPresenceHistoricalSelection
 import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
@@ -42,22 +45,72 @@ class SettingsSearchTest {
     }
 
     @Test fun exactVisibleControlLabelsResolveToTheirCanonicalControls() {
-        val labels = listOf(
-            R.string.progress_alerts_owned to SettingsControl.ALERT_NEW_GAMES,
-            R.string.progress_alerts_shared to SettingsControl.ALERT_SHARED_GAMES,
-            R.string.progress_alerts_streak to SettingsControl.ALERT_BROKEN_STREAKS,
-            R.string.progress_alerts_quota to SettingsControl.ALERT_DAILY_QUOTA,
-            R.string.progress_alerts_completion to SettingsControl.ALERT_COMPLETED_GAMES,
-            R.string.progress_alerts_recap to SettingsControl.ALERT_YESTERDAY_RECAP,
-            R.string.desktop_sort_installations to SettingsControl.DESKTOP_SORT,
-            R.string.desktop_sort_name_ascending to SettingsControl.DESKTOP_SORT,
-            R.string.desktop_sort_size_descending to SettingsControl.DESKTOP_SORT,
+        val cloudRange = cloudRangeState()
+        val resumableRange = cloudRange.copy(
+            cloudHistoricalRangeControls = cloudRange.cloudHistoricalRangeControls.copy(
+                operation = historicalOperation(acquisitionComplete = false, state = "ACQUIRING"),
+                acquisitionStatus = CloudHistoricalAcquisitionStatus.PARTIAL,
+            ),
         )
-        for ((labelRes, control) in labels) {
-            val label = resources.getString(labelRes)
-            val result = searchSettings(resources, label, configured, false).single()
-            assertEquals(label, control, result.control)
-            assertEquals(label, "${control.section.group.route}?setting=${control.name}", result.route)
+        val updateAvailable = configured.copy(
+            appUpdateState = AppUpdateState(
+                available = AvailableUpdate("v2", "2", 2L, "Release 2", "Notes", "app.apk", "https://example.invalid/app.apk", "https://example.invalid/checksum"),
+            ),
+        )
+        fun case(
+            control: SettingsControl,
+            state: SettingsUiState = configured,
+            desktopPaired: Boolean = false,
+        ) = control to (state to desktopPaired)
+        val cases = listOf(
+            case(SettingsControl.SYNC_NOW),
+            case(SettingsControl.RECONCILE),
+            case(SettingsControl.UNLOCK_ALERTS),
+            case(SettingsControl.ALERT_NEW_GAMES),
+            case(SettingsControl.ALERT_SHARED_GAMES),
+            case(SettingsControl.ALERT_BROKEN_STREAKS),
+            case(SettingsControl.ALERT_DAILY_QUOTA),
+            case(SettingsControl.ALERT_COMPLETED_GAMES),
+            case(SettingsControl.ALERT_YESTERDAY_RECAP),
+            case(SettingsControl.DESKTOP_FIND),
+            case(SettingsControl.DESKTOP_ENTER_ADDRESS),
+            case(SettingsControl.DESKTOP_REFRESH, desktopPaired = true),
+            case(SettingsControl.DESKTOP_UNPAIR, desktopPaired = true),
+            case(SettingsControl.DESKTOP_SORT),
+            case(SettingsControl.CLOUD_VERIFY_SAVE, configured.copy(cloudEndpoint = "")),
+            case(SettingsControl.CLOUD_VERIFY_REPLACEMENT),
+            case(SettingsControl.CLOUD_REMOVE_READER),
+            case(SettingsControl.CLOUD_READ),
+            case(SettingsControl.CLOUD_SCHEDULE),
+            case(SettingsControl.UNDO_REFILING, cloudRange.copy(cloudPresenceRefilingApplied = true)),
+            case(SettingsControl.CLOUD_RANGE_REFRESH, cloudRange),
+            case(SettingsControl.CLOUD_RANGE_RECENT_START, cloudRange),
+            case(SettingsControl.CLOUD_RANGE_CUSTOM_START, cloudRange),
+            case(SettingsControl.CLOUD_RANGE_START_DATE, cloudRange),
+            case(SettingsControl.CLOUD_RANGE_TRANSFER, cloudRange),
+            case(SettingsControl.CLOUD_RANGE_CUTOFF, cloudRange),
+            case(SettingsControl.CLOUD_RANGE_REVIEW, cloudRange),
+            case(SettingsControl.CLOUD_RANGE_CONTINUE, resumableRange),
+            case(SettingsControl.CLOUD_RANGE_CHANGE_DATES, resumableRange),
+            case(SettingsControl.DATASET),
+            case(SettingsControl.CONTRIBUTE),
+            case(SettingsControl.AUTO_SNAPSHOT),
+            case(SettingsControl.RETENTION),
+            case(SettingsControl.INTERVAL),
+            case(SettingsControl.SNAPSHOTS, configured.copy(snapshots = listOf(SnapshotMeta("snapshot.bak", 1L)))),
+            case(SettingsControl.EXPORT_BACKUP),
+            case(SettingsControl.IMPORT_BACKUP),
+            case(SettingsControl.CHECK_UPDATE),
+            case(SettingsControl.REVIEW_UPDATE, updateAvailable),
+        )
+        assertEquals(SettingsControl.entries.toSet(), cases.map { it.first }.toSet())
+        for ((control, fixture) in cases) {
+            val (state, desktopPaired) = fixture
+            val label = resources.getString(control.label)
+            val result = searchSettings(resources, label, state, true, desktopPaired).firstOrNull { it.control == control }
+            assertNotNull("$label should find $control in its visible state", result)
+            assertEquals(label, control, result?.control)
+            assertEquals("${control.section.group.route}?setting=${control.name}", result?.route)
         }
         assertEquals(
             SettingsControl.DESKTOP_SORT,
@@ -67,6 +120,36 @@ class SettingsSearchTest {
             SettingsControl.ALERT_YESTERDAY_RECAP,
             searchSettings(resources, "Yesterday's recap", configured, false).single().control,
         )
+    }
+
+    @Test fun desktopAndCloudPrimaryActionsFollowVisibleState() {
+        for ((query, control) in listOf(
+            "Find desktops" to SettingsControl.DESKTOP_FIND,
+            "Enter address" to SettingsControl.DESKTOP_ENTER_ADDRESS,
+        )) {
+            assertEquals(control, searchSettings(resources, query, configured, false, desktopPaired = false).single().control)
+            assertTrue(searchSettings(resources, query, configured, false, desktopPaired = true).none { it.control == control })
+        }
+        for ((query, control) in listOf(
+            "Check installed games" to SettingsControl.DESKTOP_REFRESH,
+            "Unpair" to SettingsControl.DESKTOP_UNPAIR,
+        )) {
+            assertEquals(control, searchSettings(resources, query, configured, false, desktopPaired = true).single().control)
+            assertTrue(searchSettings(resources, query, configured, false, desktopPaired = false).none { it.control == control })
+        }
+
+        val newReader = configured.copy(cloudEndpoint = "")
+        assertEquals(SettingsControl.CLOUD_VERIFY_SAVE, searchSettings(resources, "Verify and save", newReader, false).single().control)
+        assertTrue(searchSettings(resources, "Verify replacement", newReader, false).isEmpty())
+        assertEquals(SettingsControl.CLOUD_VERIFY_REPLACEMENT, searchSettings(resources, "Verify replacement", configured, false).single().control)
+        assertTrue(searchSettings(resources, "Verify and save", configured, false).isEmpty())
+        assertTrue(searchSettings(resources, "Remove reader", newReader, false)
+            .none { it.control == SettingsControl.CLOUD_REMOVE_READER })
+        assertEquals(SettingsControl.CLOUD_REMOVE_READER, searchSettings(resources, "Remove reader", configured, false).single().control)
+        assertEquals(SettingsControl.DESKTOP_FIND, searchSettings(resources, "search local network", configured, false).single().control)
+        assertEquals(SettingsControl.DESKTOP_ENTER_ADDRESS, searchSettings(resources, "manual IP", configured, false).single().control)
+        assertEquals(SettingsControl.CLOUD_VERIFY_SAVE, searchSettings(resources, "connect cloud reader", newReader, false).single().control)
+        assertEquals(SettingsControl.CLOUD_VERIFY_REPLACEMENT, searchSettings(resources, "replace cloud reader", configured, false).single().control)
     }
 
     @Test fun cloudHistoryLabelsMatchOnlyVisibleActionsAndPrerequisites() {
@@ -203,5 +286,23 @@ class SettingsSearchTest {
         state = state,
         createdAt = 1L,
         updatedAt = 1L,
+    )
+
+    private fun cloudRangeState() = configured.copy(
+        historyImported = true,
+        cloudHistoricalRangeControls = CloudHistoricalRangeControls(
+            lookupStatus = CloudHistoricalRangeLookupStatus.AVAILABLE,
+            startChoice = CloudPresenceHistoricalStartChoice.CUSTOM_LOCAL_DATE,
+            transferPreDataPlay = true,
+            rangeResolution = CloudPresenceHistoricalRangeResolution.Ready(
+                CloudPresenceHistoricalSelection(
+                    CloudPresenceHistoricalStartChoice.CUSTOM_LOCAL_DATE,
+                    10L,
+                    10L,
+                    20L,
+                    "UTC",
+                ),
+            ),
+        ),
     )
 }

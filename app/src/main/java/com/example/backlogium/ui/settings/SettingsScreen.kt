@@ -301,6 +301,7 @@ internal fun SettingsDetailScreen(
     onOpenReview: () -> Unit = {},
     selected: SettingsSection? = null,
     selectedControl: SettingsControl? = null,
+    desktopPaired: Boolean = false,
     upgradeable: Boolean = !BuildConfig.DEBUG,
     installedVersion: String = BuildConfig.VERSION_NAME,
     onOpen: (SettingsGroup, SettingsSection?) -> Unit = { _, _ -> },
@@ -345,6 +346,9 @@ internal fun SettingsDetailScreen(
         }
         if (group == SettingsGroup.DESKTOP) {
             androidx.compose.runtime.CompositionLocalProvider(LocalSettingsControl provides selectedControl) {
+                if (selectedControl?.available(state, desktopPaired) == false) {
+                    Text(stringResource(R.string.settings_match_unavailable))
+                }
                 if (selected == SettingsSection.DESKTOP && selectedControl == null) {
                     SettingsMatchHeading(SettingsSection.DESKTOP)
                 }
@@ -360,7 +364,7 @@ internal fun SettingsDetailScreen(
                 Text(stringResource(R.string.settings_summary_account_sync_failed), color = MaterialTheme.colorScheme.error)
             }
             val sections = SettingsSection.entries.filter { it.group == group && it.available(state, upgradeable) }
-            if ((selected != null && selected !in sections) || selectedControl?.available(state) == false) {
+            if ((selected != null && selected !in sections) || selectedControl?.available(state, desktopPaired) == false) {
                 Text(stringResource(R.string.settings_match_unavailable))
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalSettingsControl provides selectedControl) {

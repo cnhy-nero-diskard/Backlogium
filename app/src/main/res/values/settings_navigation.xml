@@ -102,7 +102,11 @@
     <string name="settings_find_alert_quota">daily quota limit</string>
     <string name="settings_find_alert_completed_games">completed games completion achievements</string>
     <string name="settings_find_alert_recap">yesterday recap yesterday\'s recap weekly summary</string>
+    <string name="settings_find_desktop_discovery">discover search local network computers</string>
+    <string name="settings_find_desktop_address">manual address host IP</string>
     <string name="settings_find_desktop_sort">sort sorting order installed games by name size largest first A–Z A to Z Name (A–Z) Size (largest first)</string>
+    <string name="settings_find_cloud_verify_save">connect configure setup cloud reader endpoint</string>
+    <string name="settings_find_cloud_verify_replacement">replace update cloud reader credential</string>
     <string name="settings_find_cloud_range_refresh">Checking available range</string>
     <string name="settings_find_cloud_range_continue">Apply complete range</string>
     <string name="settings_find_cloud_range_review">Re-filing</string>

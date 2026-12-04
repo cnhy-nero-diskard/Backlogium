@@ -265,12 +265,20 @@ internal fun DesktopAgentSettingsContent(
                 Text(stringResource(R.string.desktop_sort_prerequisite), Modifier.settingsControl(SettingsControl.DESKTOP_SORT))
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDiscover, enabled = !pairing.searching && !pairing.busy) {
+                TextButton(
+                    onClick = onDiscover,
+                    enabled = !pairing.searching && !pairing.busy,
+                    modifier = Modifier.settingsControl(SettingsControl.DESKTOP_FIND),
+                ) {
                     Text(stringResource(
                         if (pairing.searching) R.string.desktop_searching else R.string.desktop_search,
                     ))
                 }
-                TextButton(onClick = { enteringAddress = !enteringAddress }, enabled = !pairing.busy) {
+                TextButton(
+                    onClick = { enteringAddress = !enteringAddress },
+                    enabled = !pairing.busy,
+                    modifier = Modifier.settingsControl(SettingsControl.DESKTOP_ENTER_ADDRESS),
+                ) {
                     Text(stringResource(
                         if (enteringAddress) R.string.desktop_hide_address else R.string.desktop_enter_address,
                     ))
@@ -430,12 +438,20 @@ private fun PairedDesktopContent(
                     }
                     failure?.let { Text(stringResource(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onRefresh, enabled = !pairing.busy && state.connection != AgentConnection.CHECKING) {
+                        OutlinedButton(
+                            onClick = onRefresh,
+                            enabled = !pairing.busy && state.connection != AgentConnection.CHECKING,
+                            modifier = Modifier.settingsControl(SettingsControl.DESKTOP_REFRESH),
+                        ) {
                             Icon(TablerIcons.Refresh, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.desktop_refresh))
                         }
-                        SettingsDestructiveAction(stringResource(R.string.desktop_unpair), !pairing.busy, onUnpair)
+                        SettingsDestructiveAction(
+                            stringResource(R.string.desktop_unpair),
+                            !pairing.busy,
+                            modifier = Modifier.settingsControl(SettingsControl.DESKTOP_UNPAIR),
+                        ) { onUnpair() }
                     }
                 }
             }

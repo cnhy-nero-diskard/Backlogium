@@ -55,6 +55,7 @@ import com.example.backlogium.ui.onboarding.OnboardingScreen
 import com.example.backlogium.ui.setup.SetupScreen
 import com.example.backlogium.ui.review.HltbReviewScreen
 import com.example.backlogium.ui.settings.DesktopAgentSettings
+import com.example.backlogium.ui.settings.DesktopAgentSettingsViewModel
 import com.example.backlogium.ui.settings.SettingsDetailScreen
 import com.example.backlogium.ui.settings.SettingsGraphScreen
 import com.example.backlogium.ui.settings.SettingsGroup
@@ -298,9 +299,12 @@ internal fun BacklogiumAppRoot(
                         )
                     }
                     composable(SettingsRoutes.SEARCH) {
-                        SettingsSearchScreen(settings?.state ?: SettingsUiState(), onBack = { navController.popBackStack() }) { route ->
-                            navController.navigate(route)
-                        }
+                        val desktop by hiltViewModel<DesktopAgentSettingsViewModel>().desktop.collectAsStateWithLifecycle()
+                        SettingsSearchScreen(
+                            settings?.state ?: SettingsUiState(),
+                            onBack = { navController.popBackStack() },
+                            desktopPaired = desktop.desktop != null,
+                        ) { route -> navController.navigate(route) }
                     }
                     for (group in SettingsGroup.entries) {
                         val routes = when (group) {
@@ -315,6 +319,12 @@ internal fun BacklogiumAppRoot(
                                 if (settings == null) {
                                     SettingsLoadingContent(group) { navController.popBackStack() }
                                 } else {
+                                    val desktopPaired = if (group == SettingsGroup.DESKTOP) {
+                                        hiltViewModel<DesktopAgentSettingsViewModel>()
+                                            .desktop.collectAsStateWithLifecycle().value.desktop != null
+                                    } else {
+                                        false
+                                    }
                                     val target = entry.arguments?.getString("setting")
                                     val control = SettingsControl.entries.find { it.name == target && it.section.group == group }
                                     val section = control?.section ?: SettingsSection.entries.find { it.name == target && it.group == group }
@@ -324,6 +334,7 @@ internal fun BacklogiumAppRoot(
                                         actions = settings.actions,
                                         selected = section,
                                         selectedControl = control,
+                                        desktopPaired = desktopPaired,
                                         onOpen = { page, item -> navController.navigate(page.target(item)) },
                                         desktopContent = { DesktopAgentSettings() },
                                         onBack = { navController.popBackStack() },

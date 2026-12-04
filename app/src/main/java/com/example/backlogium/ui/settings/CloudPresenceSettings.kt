@@ -187,6 +187,10 @@ internal fun CloudPresenceCard(
                         actions.onVerifyCloudPresence(endpoint, token)
                     },
                     enabled = actionsEnabled && endpoint.isNotBlank() && token.isNotBlank(),
+                    modifier = Modifier.settingsControl(
+                        if (state.cloudEndpoint.isBlank()) SettingsControl.CLOUD_VERIFY_SAVE
+                        else SettingsControl.CLOUD_VERIFY_REPLACEMENT,
+                    ),
                 ) {
                     Text(
                         stringResource(
@@ -211,7 +215,11 @@ internal fun CloudPresenceCard(
             CloudReaderFeedback(readerStatus)
             if (state.cloudEndpoint.isNotBlank()) {
                 CloudRoutineControls(state, actions.onCloudRoutinePolicyChanged)
-                SettingsDestructiveAction(stringResource(R.string.settings_cloud_remove_reader), actionsEnabled, actions.onRemoveCloudPresence)
+                SettingsDestructiveAction(
+                    stringResource(R.string.settings_cloud_remove_reader),
+                    actionsEnabled,
+                    modifier = Modifier.settingsControl(SettingsControl.CLOUD_REMOVE_READER),
+                ) { actions.onRemoveCloudPresence() }
             }
         }
     }

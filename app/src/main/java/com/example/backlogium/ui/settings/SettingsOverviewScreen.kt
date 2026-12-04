@@ -104,8 +104,13 @@ internal fun SettingsSwitch(label: String, checked: Boolean, modifier: Modifier 
 }
 
 @Composable
-internal fun SettingsDestructiveAction(label: String, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled,
+internal fun SettingsDestructiveAction(
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = modifier,
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
         Text(label)
     }

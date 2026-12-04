@@ -105,6 +105,97 @@ class SettingsSearchControlNavigationTest {
     }
 
     @Test
+    fun desktopFindSearchHighlightsDiscoveryWithoutStartingIt() {
+        var discoveryCalls = 0
+        showSearchHost(paired = false, onDiscover = { discoveryCalls++ })
+
+        compose.onNode(hasSetTextAction()).performTextInput("Find desktops")
+        compose.onAllNodesWithText("Find desktops").onLast().performClick()
+
+        assertEquals(SettingsControl.DESKTOP_FIND.name, navController.currentBackStackEntry?.arguments?.getString("setting"))
+        compose.onNode(hasText("Find desktops") and hasStateDescription("Search match")).assertIsDisplayed()
+        assertEquals(0, discoveryCalls)
+    }
+
+    @Test
+    fun desktopEnterAddressSearchHighlightsTheButtonWithoutVerifying() {
+        var verifyCalls = 0
+        showSearchHost(paired = false, onVerifyAddress = { verifyCalls++ })
+
+        compose.onNode(hasSetTextAction()).performTextInput("Enter address")
+        compose.onAllNodesWithText("Enter address").onLast().performClick()
+
+        assertEquals(SettingsControl.DESKTOP_ENTER_ADDRESS.name, navController.currentBackStackEntry?.arguments?.getString("setting"))
+        compose.onNode(hasText("Enter address") and hasStateDescription("Search match")).assertIsDisplayed()
+        assertEquals(0, verifyCalls)
+    }
+
+    @Test
+    fun pairedDesktopSearchHighlightsOnlyPairedActions() {
+        var refreshCalls = 0
+        showSearchHost(paired = true, onRefresh = { refreshCalls++ })
+
+        compose.onNode(hasSetTextAction()).performTextInput("Check installed games")
+        compose.onAllNodesWithText("Check installed games").onLast().performClick()
+
+        assertEquals(SettingsControl.DESKTOP_REFRESH.name, navController.currentBackStackEntry?.arguments?.getString("setting"))
+        compose.onNode(hasText("Check installed games") and hasStateDescription("Search match")).assertIsDisplayed()
+        assertEquals(0, refreshCalls)
+    }
+
+    @Test
+    fun pairedDesktopUnpairSearchNavigatesWithoutUnpairing() {
+        var unpairCalls = 0
+        showSearchHost(paired = true, onUnpair = { unpairCalls++ })
+
+        compose.onNode(hasSetTextAction()).performTextInput("Unpair")
+        compose.onAllNodesWithText("Unpair").onLast().performClick()
+
+        assertEquals(SettingsControl.DESKTOP_UNPAIR.name, navController.currentBackStackEntry?.arguments?.getString("setting"))
+        compose.onNode(hasText("Unpair") and hasStateDescription("Search match")).assertIsDisplayed()
+        assertEquals(0, unpairCalls)
+    }
+
+    @Test
+    fun newCloudReaderVerifySearchNavigatesWithoutVerifying() {
+        var verifyCalls = 0
+        showSearchHost(
+            paired = false,
+            cloudConnectionState = SettingsUiState(loading = false, configured = true),
+            actions = noopActions().copy(onVerifyCloudPresence = { _, _ -> verifyCalls++ }),
+        )
+
+        compose.onNode(hasSetTextAction()).performTextInput("Verify and save")
+        compose.onAllNodesWithText("Verify and save").onLast().performClick()
+
+        assertEquals(SettingsControl.CLOUD_VERIFY_SAVE.name, navController.currentBackStackEntry?.arguments?.getString("setting"))
+        compose.onNode(hasText("Verify and save") and hasStateDescription("Search match")).assertIsDisplayed()
+        assertEquals(0, verifyCalls)
+    }
+
+    @Test
+    fun configuredCloudReaderReplacementSearchNavigatesWithoutVerifying() {
+        var verifyCalls = 0
+        showSearchHost(
+            paired = false,
+            cloudConnectionState = SettingsUiState(
+                loading = false,
+                configured = true,
+                cloudEndpoint = "https://reader.example",
+                cloudTokenMasked = "private-token",
+            ),
+            actions = noopActions().copy(onVerifyCloudPresence = { _, _ -> verifyCalls++ }),
+        )
+
+        compose.onNode(hasSetTextAction()).performTextInput("Verify replacement")
+        compose.onAllNodesWithText("Verify replacement").onLast().performClick()
+
+        assertEquals(SettingsControl.CLOUD_VERIFY_REPLACEMENT.name, navController.currentBackStackEntry?.arguments?.getString("setting"))
+        compose.onNode(hasText("Verify replacement") and hasStateDescription("Search match")).assertIsDisplayed()
+        assertEquals(0, verifyCalls)
+    }
+
+    @Test
     fun cloudRangeRefreshSearchOpensItsButtonWithoutStartingALookup() {
         var refreshCalls = 0
         showSearchHost(
@@ -171,9 +262,14 @@ class SettingsSearchControlNavigationTest {
         constrainedViewport: Boolean = false,
         installationCount: Int = 2,
         cloudHistoryState: SettingsUiState? = null,
+        cloudConnectionState: SettingsUiState? = null,
         actions: SettingsActions = noopActions(),
+        onDiscover: () -> Unit = {},
+        onVerifyAddress: (String) -> Unit = {},
+        onRefresh: () -> Unit = {},
+        onUnpair: () -> Unit = {},
     ) {
-        val state = cloudHistoryState ?: SettingsUiState(loading = false, configured = true)
+        val state = cloudConnectionState ?: cloudHistoryState ?: SettingsUiState(loading = false, configured = true)
         val desktop = desktopFixture(paired, installationCount)
         compose.setContent {
             BacklogiumTheme {
@@ -191,11 +287,16 @@ class SettingsSearchControlNavigationTest {
                             navController = controller
                             NavHost(controller, startDestination = SettingsRoutes.SEARCH, modifier = Modifier.fillMaxSize()) {
                                 composable(SettingsRoutes.SEARCH) {
-                                    SettingsSearchScreen(state, onBack = { controller.popBackStack() }) { controller.navigate(it) }
+                                    SettingsSearchScreen(
+                                        state,
+                                        onBack = { controller.popBackStack() },
+                                        desktopPaired = paired,
+                                    ) { controller.navigate(it) }
                                 }
                                 val groups = buildList {
                                     add(SettingsGroup.NOTIFICATIONS)
                                     add(SettingsGroup.DESKTOP)
+                                    if (cloudConnectionState != null) add(SettingsGroup.CLOUD_CONNECTION)
                                     if (cloudHistoryState != null) add(SettingsGroup.CLOUD_HISTORY)
                                 }
                                 for (group in groups) {
@@ -220,17 +321,18 @@ class SettingsSearchControlNavigationTest {
                                             actions = actions,
                                             selected = section,
                                             selectedControl = control,
+                                            desktopPaired = paired,
                                             onBack = { controller.popBackStack() },
                                             desktopContent = {
                                                 if (group == SettingsGroup.DESKTOP) {
                                                     DesktopAgentSettingsContent(
                                                         state = desktop.state,
                                                         pairing = DesktopPairingUi(),
-                                                        onDiscover = {},
+                                                        onDiscover = onDiscover,
                                                         onVerifyCandidate = {},
-                                                        onVerifyAddress = {},
-                                                        onRefresh = {},
-                                                        onUnpair = {},
+                                                        onVerifyAddress = onVerifyAddress,
+                                                        onRefresh = onRefresh,
+                                                        onUnpair = onUnpair,
                                                         onDismiss = {},
                                                         onPair = { _, _ -> },
                                                         installations = desktop.installations,

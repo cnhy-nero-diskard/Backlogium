@@ -37,7 +37,22 @@ internal enum class SettingsControl(val section: SettingsSection, @StringRes val
     ALERT_DAILY_QUOTA(SettingsSection.PROGRESS_ALERTS, R.string.progress_alerts_quota, R.string.settings_find_alert_quota),
     ALERT_COMPLETED_GAMES(SettingsSection.PROGRESS_ALERTS, R.string.progress_alerts_completion, R.string.settings_find_alert_completed_games),
     ALERT_YESTERDAY_RECAP(SettingsSection.PROGRESS_ALERTS, R.string.progress_alerts_recap, R.string.settings_find_alert_recap),
+    DESKTOP_FIND(SettingsSection.DESKTOP, R.string.desktop_search, R.string.settings_find_desktop_discovery),
+    DESKTOP_ENTER_ADDRESS(SettingsSection.DESKTOP, R.string.desktop_enter_address, R.string.settings_find_desktop_address),
+    DESKTOP_REFRESH(SettingsSection.DESKTOP, R.string.desktop_refresh),
+    DESKTOP_UNPAIR(SettingsSection.DESKTOP, R.string.desktop_unpair),
     DESKTOP_SORT(SettingsSection.DESKTOP, R.string.desktop_sort_installations, R.string.settings_find_desktop_sort),
+    CLOUD_VERIFY_SAVE(
+        SettingsSection.CLOUD_PRESENCE,
+        R.string.settings_cloud_verify_save,
+        R.string.settings_find_cloud_verify_save,
+    ),
+    CLOUD_VERIFY_REPLACEMENT(
+        SettingsSection.CLOUD_PRESENCE,
+        R.string.settings_cloud_verify_replacement,
+        R.string.settings_find_cloud_verify_replacement,
+    ),
+    CLOUD_REMOVE_READER(SettingsSection.CLOUD_PRESENCE, R.string.settings_cloud_remove_reader),
     CLOUD_READ(SettingsSection.CLOUD_PRESENCE, R.string.settings_cloud_read_now),
     CLOUD_SCHEDULE(SettingsSection.CLOUD_PRESENCE, R.string.settings_cloud_routine_title, R.string.settings_find_schedule),
     UNDO_REFILING(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_undo_refiling, R.string.settings_find_undo_refiling),
@@ -61,7 +76,11 @@ internal enum class SettingsControl(val section: SettingsSection, @StringRes val
     CHECK_UPDATE(SettingsSection.UPDATES, R.string.settings_update_check),
     REVIEW_UPDATE(SettingsSection.UPDATES, R.string.settings_update_review, R.string.settings_find_release_notes);
 
-    fun available(state: SettingsUiState): Boolean = when (this) {
+    fun available(state: SettingsUiState, desktopPaired: Boolean = false): Boolean = when (this) {
+        DESKTOP_FIND, DESKTOP_ENTER_ADDRESS -> !desktopPaired
+        DESKTOP_REFRESH, DESKTOP_UNPAIR -> desktopPaired
+        CLOUD_VERIFY_SAVE -> state.cloudEndpoint.isBlank()
+        CLOUD_VERIFY_REPLACEMENT, CLOUD_REMOVE_READER -> state.cloudEndpoint.isNotBlank()
         CLOUD_READ, CLOUD_SCHEDULE -> state.cloudEndpoint.isNotBlank()
         UNDO_REFILING -> state.cloudPresenceRefilingApplied
         CLOUD_RANGE_REFRESH, CLOUD_RANGE_REVIEW -> state.cloudEndpoint.isNotBlank() &&
@@ -127,6 +146,7 @@ internal fun searchSettings(
     query: String,
     state: SettingsUiState,
     upgradeable: Boolean,
+    desktopPaired: Boolean = false,
 ): List<SettingsSearchResult> {
     if (query.isBlank() || state.loading) return emptyList()
     val words = query.trim().split(Regex("\\s+"))
@@ -143,7 +163,7 @@ internal fun searchSettings(
             for (section in sections) {
                 val label = resources.getString(section.titleRes)
                 val controls = SettingsControl.entries.filter { control ->
-                    control.section == section && control.available(state) &&
+                    control.section == section && control.available(state, desktopPaired) &&
                         matches("${resources.getString(control.label)} ${control.synonyms?.let { resources.getString(it) }.orEmpty()}")
                 }
                 if (controls.isNotEmpty()) {
@@ -160,13 +180,14 @@ internal fun searchSettings(
 internal fun SettingsSearchScreen(
     state: SettingsUiState,
     onBack: () -> Unit,
+    desktopPaired: Boolean = false,
     onOpen: (String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
     val resources = LocalContext.current.resources
-    val results = remember(query, state, LocalConfiguration.current) {
-        searchSettings(resources, query, state, !BuildConfig.DEBUG)
+    val results = remember(query, state, desktopPaired, LocalConfiguration.current) {
+        searchSettings(resources, query, state, !BuildConfig.DEBUG, desktopPaired)
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         SettingsHeader(stringResource(R.string.settings_search), onBack)
