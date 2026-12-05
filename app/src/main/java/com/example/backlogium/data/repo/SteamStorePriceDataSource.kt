@@ -28,6 +28,7 @@ sealed interface StorePrice {
         val formatted: String,
         val listFormatted: String?,
         val saleDeadline: WishlistSaleDeadline? = null,
+        val verifiedPackageAppIds: List<Long>? = null,
     ) : StorePrice {
         val explicitZero: Boolean get() = finalMinorUnits == 0L
     }

@@ -1,0 +1,386 @@
+package com.example.backlogium.data.repo
+
+import androidx.room.Room
+import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.data.local.entity.WishlistItem
+import com.example.backlogium.data.local.entity.WishlistPriceObservation
+import com.example.backlogium.data.remote.dto.WishlistResponse
+import com.example.backlogium.domain.FakeSettingsRepository
+import com.example.backlogium.domain.TimeProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.BufferedSource
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import retrofit2.Response
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+class WishlistBundleRepositoryTest {
+    private lateinit var db: BacklogiumDatabase
+    private val time = TestTime()
+    private val settings = FakeSettingsRepository()
+    private val client = StoreFixture()
+
+    @Before fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BacklogiumDatabase::class.java).build()
+    }
+
+    @After fun tearDown() = db.close()
+
+    @Test fun freshGamePricesStillDiscoverBatchesAndKeepIndependentPartialResults() = runBlocking {
+        val ids = (1L..51L).toList()
+        seedFresh("US", ids)
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(request.ids.map { app(it, if (it == 51L) listOf(71, 72) else listOf(71)) }))
+                "bundleid" -> if (request.ids == listOf(72L)) Reply("", code = 503)
+                else Reply(items(listOf(bundle(71, ids))))
+                else -> currency()
+            }
+        }
+        val repo = repository()
+
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+
+        assertEquals(listOf(50, 1), client.requests.filter { it.kind == "appid" }.map { it.ids.size })
+        assertEquals(listOf(listOf(71L), listOf(72L)), client.requests.filter { it.kind == "bundleid" }.map { it.ids })
+        val games = repo.wishlist.first()
+        assertEquals(51, games.count { it.bundles.single().current })
+        assertEquals(51, games.first().bundles.single().wantedCount)
+        val last = db.wishlistBundleDao().discoveries("US", "USD").single { it.appId == 51L }
+        assertNotNull(last.retryAt)
+        assertEquals(listOf(71L), last.bundleIds)
+        val afterFirstPass = client.requests.toList()
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+        assertEquals(afterFirstPass, client.requests.toList())
+
+        time.now = checkNotNull(last.retryAt)
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(listOf(app(51, listOf(71, 72)))))
+                "bundleid" -> Reply(items(listOf(bundle(72, listOf(51)))))
+                else -> error("The known storefront needs no further currency lookup")
+            }
+        }
+        repo.refresh()
+        assertEquals(listOf(51L), client.requests.filter { it.kind == "appid" }.last().ids)
+        assertEquals(listOf(71L, 72L), repo.wishlist.first().last().bundles.map { it.bundleId })
+    }
+
+    @Test fun autoVerifiesEvenFullPricesAndAnUnresolvedAutoKeepsOriginalCountryAndDate() = runBlocking {
+        seedFresh(null, listOf(42))
+        client.oneBundle("PHP")
+        val detected = FixtureSaleApi(country = "PH")
+        repository(detected).refresh()
+        assertEquals(1, detected.countryRequests)
+        val calls = client.requests.toList()
+        assertTrue(calls.all { it.country == "PH" })
+
+        val unknownCountry = FixtureSaleApi(country = "ZZ")
+        val reopened = repository(unknownCountry)
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, reopened.refresh())
+
+        val retained = reopened.wishlist.first().single().bundles.single()
+        assertEquals("PH", retained.country)
+        assertEquals("PHP", retained.currency)
+        assertEquals(START, retained.observedAt)
+        assertFalse(retained.current)
+        assertEquals(calls, client.requests.toList())
+        reopened.refresh()
+        assertEquals(1, unknownCountry.countryRequests)
+    }
+
+    @Test fun requestsFromThePreviousStorefrontRemainScopedWhenSelectionChanges() = runBlocking {
+        seedFresh("US", listOf(42))
+        val requested = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(listOf(app(42, listOf(71)))))
+                "bundleid" -> {
+                    if (request.country == "US") {
+                        requested.complete(Unit)
+                        check(release.await(8, TimeUnit.SECONDS))
+                    }
+                    Reply(items(listOf(bundle(71, listOf(42), request.country))))
+                }
+                else -> currency(if (request.country == "US") "USD" else "PHP")
+            }
+        }
+        val membership = listed(42)
+        val priceApi = FakePriceApi { _, country -> Response.success(gamePrice(42, if (country == "US") "USD" else "PHP")) }
+        val repo = repository(membership = membership, prices = priceApi)
+        val old = async { repo.refresh() }
+        try {
+            withTimeout(5_000) { requested.await() }
+            repo.setStoreCountry("PH")
+            assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+            val offer = repo.wishlist.first().single().bundles.single()
+            assertEquals("PH", offer.country)
+            assertEquals("PHP", offer.currency)
+            assertTrue(offer.current)
+        } finally {
+            release.countDown()
+        }
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, old.await())
+        assertEquals("PH", repo.wishlist.first().single().bundles.single().country)
+        assertEquals("US", db.wishlistBundleDao().quotes("US", "USD").single().quote.country)
+    }
+
+    @Test fun providerBackoffPreservesQuotesAndConfirmedEmptyRetiresAssociations() = runBlocking {
+        seedFresh("US", listOf(42, 43))
+        client.oneBundle()
+        val repo = repository()
+        repo.refresh()
+        time.now += WishlistRepository.FRESHNESS_WINDOW_MILLIS + 1
+        seedFresh("US", listOf(42, 43))
+        client.handler = { request ->
+            if (request.kind == "appid") Reply("", code = 429, retryAfter = "300") else currency()
+        }
+        repo.refresh()
+
+        val games = repo.wishlist.first().associateBy { it.appId }
+        val retained = games.getValue(42).bundles.single()
+        assertEquals(START, retained.observedAt)
+        assertFalse(retained.current)
+        assertTrue(games.getValue(43).bundles.isEmpty())
+        val reads = client.requests.size
+        time.now += 180_000
+        repo.refresh()
+        assertEquals(reads, client.requests.size)
+
+        time.now += 120_000
+        client.handler = { request -> Reply(items(request.ids.map { app(it, emptyList()) })) }
+        repo.refresh()
+        assertTrue(repo.wishlist.first().all { it.bundles.isEmpty() })
+        assertTrue(db.wishlistBundleDao().discoveries("US", "USD").all { it.checkedAt == time.now && it.retryAt == null })
+    }
+
+    @Test fun staleMembershipLeavesFreshBundlesAloneAndSamplingOnlyInvalidatesChangedContents() = runBlocking {
+        seedFresh("US", listOf(42, 43))
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(request.ids.map { app(it, listOf(it + 100)) }))
+                "bundleid" -> Reply(items(request.ids.map { bundle(it, listOf(it - 100)) }))
+                else -> currency()
+            }
+        }
+        var firstPrice = 2000
+        val membership = listed(42, 43)
+        val prices = FakePriceApi { _, _ ->
+            Response.success(JsonObject(gamePrice(42, "USD", firstPrice) + gamePrice(43, "USD")))
+        }
+        val repo = repository(membership = membership, prices = prices)
+        repo.refresh()
+        val initialCalls = client.requests.toList()
+        db.playerProfileDao().clearLastSuccessfulWishlistReadAt()
+
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals(initialCalls, client.requests.toList())
+        assertEquals(1, membership.wishlistCalls)
+
+        firstPrice = 3000
+        time.now += 100
+        repo.refresh(force = true)
+        assertEquals(initialCalls, client.requests.toList())
+        val retained = repo.wishlist.first().associateBy { it.appId }
+        assertFalse(retained.getValue(42).bundles.single().current)
+        assertTrue(retained.getValue(43).bundles.single().current)
+
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+        assertEquals(listOf(42L), client.requests.filter { it.kind == "appid" }.last().ids)
+        assertEquals(listOf(142L), client.requests.filter { it.kind == "bundleid" }.last().ids)
+        assertTrue(repo.wishlist.first().all { it.bundles.single().current })
+    }
+
+    @Test fun oversizedAndTimedOutResponsesLeaveAlreadyVerifiedExactBatchesUsable() = runBlocking {
+        seedFresh("US", listOf(42))
+        val allBundles = (101L..201L).toList()
+        val stuck = CountDownLatch(1)
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(listOf(app(42, allBundles))))
+                "bundleid" -> when (request.ids.first()) {
+                    101L -> Reply(items(request.ids.map { bundle(it, listOf(42)) }))
+                    151L -> Reply(" ".repeat(SteamBundleDataSource.MAX_RESPONSE_BYTES + 1), streamed = true)
+                    else -> {
+                        stuck.await(12, TimeUnit.SECONDS)
+                        Reply(items(listOf(bundle(201, listOf(42)))))
+                    }
+                }
+                else -> currency()
+            }
+        }
+        val repo = repository()
+        val start = System.nanoTime()
+        try {
+            repo.refresh()
+        } finally {
+            stuck.countDown()
+        }
+        val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+        assertTrue("bundle pass took ${elapsed}ms", elapsed < 11_500)
+        assertEquals(listOf(50, 50, 1), client.requests.filter { it.kind == "bundleid" }.map { it.ids.size })
+        assertEquals((101L..150L).toList(), repo.wishlist.first().single().bundles.map { it.bundleId })
+        assertNotNull(db.wishlistBundleDao().discoveries("US", "USD").single().retryAt)
+    }
+
+    @Test fun aRegionalBundleThatLosesItsParentOrIsRestrictedRetiresOnlyThoseAssociations() = runBlocking {
+        seedFresh("US", listOf(42, 43))
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(request.ids.map { app(it, listOf(71, 72)) }))
+                "bundleid" -> Reply(items(request.ids.map { bundle(it, listOf(42, 43)) }))
+                else -> currency()
+            }
+        }
+        val repo = repository()
+        repo.refresh()
+        assertTrue(repo.wishlist.first().all { it.bundles.size == 2 })
+
+        time.now += WishlistRepository.FRESHNESS_WINDOW_MILLIS + 1
+        seedFresh("US", listOf(42, 43))
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(request.ids.map { app(it, listOf(71, 72)) }))
+                "bundleid" -> Reply(items(listOf(bundle(71, listOf(43)), """{"id":72,"item_type":2,"success":15,"visible":false}""")))
+                else -> currency()
+            }
+        }
+        repo.refresh()
+        val games = repo.wishlist.first().associateBy { it.appId }
+        assertTrue(games.getValue(42).bundles.isEmpty())
+        assertEquals(listOf(71L), games.getValue(43).bundles.map { it.bundleId })
+        assertEquals(null, db.wishlistBundleDao().quotes("US", "USD").single { it.quote.bundleId == 72L }.quote.details)
+    }
+
+    private fun repository(
+        storefront: FixtureSaleApi = FixtureSaleApi(),
+        membership: FakeWishlistApi = FakeWishlistApi(wishlist = { error("membership is fresh") }),
+        prices: FakePriceApi = FakePriceApi { _, _ -> error("game pricing is fresh") },
+    ): WishlistRepository {
+        val bundles = WishlistBundleRepository(
+            db.wishlistBundleDao(), db.wishlistDao(),
+            SteamBundleDataSource(client.http, SteamSaleDataSource(storefront, time), time),
+            time,
+        )
+        return WishlistRepository(
+            db.wishlistDao(), db.playerProfileDao(), FakeCredentials("test-steam-id"),
+            SteamWishlistDataSource(membership), SteamStorePriceDataSource(prices), time, settings, bundles,
+        )
+    }
+
+    private suspend fun seedFresh(country: String?, ids: List<Long>) {
+        settings.setWishlistStoreCountry(country.orEmpty())
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateLastSuccessfulWishlistReadAt(time.now)
+        db.wishlistDao().upsertItems(ids.map { WishlistItem(it, "Wanted $it", "", it.toInt(), 0, time.now) })
+        db.wishlistDao().insertObservations(ids.map {
+            WishlistPriceObservation(
+                appId = it, observedAt = time.now, currency = if (country == "US") "USD" else "PHP",
+                finalMinorUnits = 2000, initialMinorUnits = 2000, discountPercent = 0, formatted = "20.00",
+                storefrontPolicy = country ?: "AUTO", resolvedStorefront = country,
+            )
+        })
+    }
+
+    private fun listed(vararg ids: Long) = FakeWishlistApi(wishlist = {
+        val items = ids.joinToString(",") { """{"appid":$it,"priority":$it,"date_added":1}""" }
+        Json.decodeFromString<WishlistResponse>("""{"response":{"items":[$items]}}""")
+    })
+
+    private fun gamePrice(app: Long, currency: String, payable: Int = 2000): JsonObject = Json.decodeFromString(
+        """{"$app":{"success":true,"data":{"price_overview":{"currency":"$currency","initial":$payable,
+          "final":$payable,"discount_percent":0,"final_formatted":"20.00"}}}}""",
+    )
+
+    private data class Request(val country: String, val kind: String, val ids: List<Long>)
+    private data class Reply(val body: String, val code: Int = 200, val retryAfter: String? = null, val streamed: Boolean = false)
+
+    private class StoreFixture {
+        val requests = Collections.synchronizedList(mutableListOf<Request>())
+        var handler: (Request) -> Reply = { error("Unexpected StoreBrowse request $it") }
+
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val json = Json.decodeFromString<JsonObject>(checkNotNull(request.url.queryParameter("input_json")))
+            val country = checkNotNull(json.str("country_code") ?: json.obj("context").str("country_code"))
+            val ids = json["ids"] as? JsonArray
+            val kind = (ids?.first() as? JsonObject)?.keys?.single() ?: "currency"
+            val numbers = ids.orEmpty().map { checkNotNull((it as JsonObject).num(kind)) }
+            val call = Request(country, kind, numbers)
+            requests += call
+            val result = handler(call)
+            val response = result.body.toResponseBody("application/json".toMediaType())
+            okhttp3.Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("Fixture").code(result.code)
+                .apply { result.retryAfter?.let { header("Retry-After", it) } }
+                .body(if (result.streamed) object : ResponseBody() {
+                    override fun contentType() = response.contentType()
+                    override fun contentLength() = -1L
+                    override fun source(): BufferedSource = response.source()
+                } else response)
+                .build()
+        }.build()
+
+        fun oneBundle(currency: String = "USD") {
+            handler = { request ->
+                when (request.kind) {
+                    "appid" -> Reply(items(request.ids.map { app(it, if (it == 42L) listOf(71) else emptyList()) }))
+                    "bundleid" -> Reply(items(listOf(bundle(71, listOf(42)))))
+                    else -> currency(currency)
+                }
+            }
+        }
+    }
+
+    private class TestTime : TimeProvider {
+        @Volatile var now = START
+        override fun nowMillis() = now
+        override fun today() = LocalDate.of(2026, 12, 5)
+        override fun zone() = ZoneId.of("UTC")
+    }
+
+    private companion object {
+        const val START = 1_796_472_000_000L
+
+        fun items(values: List<String>) = """{"response":{"store_items":[${values.joinToString(",")}]}}"""
+        fun app(id: Long, bundles: List<Long>): String {
+            val options = bundles.joinToString(",") { """{"bundleid":$it}""" }
+            return """{"id":$id,"appid":$id,"item_type":0,"success":1,"visible":true,"purchase_options":[$options]}"""
+        }
+
+        fun bundle(id: Long, apps: List<Long>, name: String = "Bundle $id"): String {
+            val members = apps.joinToString(",") { """{"id":$it,"appid":$it,"item_type":0,"success":1,"type":0}""" }
+            return """{"id":$id,"item_type":2,"success":1,"visible":true,"name":"$name",
+                "included_appids":$apps,"included_items":{"included_apps":[$members]},
+                "purchase_options":[{"bundleid":$id,"must_purchase_as_set":false,
+                  "formatted_final_price":"30.00","final_price_in_cents":"3000"}]}"""
+        }
+
+        fun currency(code: String = "USD") = Reply("""{"response":{"currency_code":"$code"}}""")
+    }
+}

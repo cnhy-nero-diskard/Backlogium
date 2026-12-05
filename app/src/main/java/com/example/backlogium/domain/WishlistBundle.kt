@@ -40,3 +40,16 @@ data class WishlistBundleDetails(
     internal fun wantedCount(wantedAppIds: Set<Long>): Int =
         contents.map { it.appId }.toSet().count { it in wantedAppIds }
 }
+
+data class WishlistBundleOffer(
+    val bundleId: Long,
+    val name: String,
+    val country: String,
+    val currency: String?,
+    val observedAt: Long,
+    val current: Boolean,
+    val details: WishlistBundleDetails,
+    val wantedCount: Int,
+) {
+    val storeUrl: String get() = "https://store.steampowered.com/bundle/$bundleId/"
+}

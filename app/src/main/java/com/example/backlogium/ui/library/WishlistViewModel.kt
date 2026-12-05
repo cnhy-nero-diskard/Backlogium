@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -110,6 +111,7 @@ class WishlistViewModel internal constructor(
 
     private val expanded = MutableStateFlow(false)
     private val refreshing = MutableStateFlow(false)
+    private val refreshingStorefronts = mutableSetOf<String?>()
     private val sortMode = MutableStateFlow(WishlistSortMode.DEALS_FIRST)
 
     private val sortedEntries = combine(repository.wishlist, sortMode) { games, mode ->
@@ -150,13 +152,15 @@ class WishlistViewModel internal constructor(
     }
 
     private fun refresh() {
-        if (refreshing.value) return
         viewModelScope.launch {
+            val country = repository.storeCountry.first()
+            if (!refreshingStorefronts.add(country)) return@launch
             refreshing.value = true
             try {
                 repository.refresh()
             } finally {
-                refreshing.value = false
+                refreshingStorefronts.remove(country)
+                refreshing.value = refreshingStorefronts.isNotEmpty()
             }
         }
     }

@@ -68,8 +68,8 @@ interface WishlistDao {
         "SELECT * FROM wishlist_price_observations WHERE id IN " +
             "(SELECT MAX(o.id) FROM wishlist_price_observations o " +
             "INNER JOIN wishlist_items i ON i.appId = o.appId " +
-            "WHERE o.sale_storefront = :storefront OR (o.storefrontPolicy = :policy " +
-            "AND (o.sale_storefront IS NULL OR :storefront IS NULL)) GROUP BY o.appId)",
+            "WHERE COALESCE(o.resolvedStorefront, o.sale_storefront) = :storefront OR (o.storefrontPolicy = :policy " +
+            "AND (COALESCE(o.resolvedStorefront, o.sale_storefront) IS NULL OR :storefront IS NULL)) GROUP BY o.appId)",
     )
     suspend fun latestPricesForReplay(policy: String, storefront: String?): List<WishlistPriceObservation>
 

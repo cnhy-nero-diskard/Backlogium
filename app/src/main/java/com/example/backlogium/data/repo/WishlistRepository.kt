@@ -6,6 +6,7 @@ import com.example.backlogium.data.local.entity.WishlistItem
 import com.example.backlogium.data.local.entity.WishlistPriceObservation
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.domain.WishlistBundleOffer
 import com.example.backlogium.domain.WishlistSaleCountdown
 import com.example.backlogium.domain.countdownAt
 import com.example.backlogium.domain.exactExpiryTicks
@@ -37,6 +38,7 @@ data class WishlistGame(
     val addedAt: Long,
     val price: WishlistPrice,
     val storeUrl: String,
+    val bundles: List<WishlistBundleOffer> = emptyList(),
 )
 
 /**
@@ -129,6 +131,7 @@ class WishlistRepository @Inject constructor(
     private val priceSource: SteamStorePriceDataSource,
     private val time: TimeProvider,
     private val settings: SettingsRepository? = null,
+    private val bundles: WishlistBundleRepository? = null,
 ) {
     private val refreshMutex = Mutex()
     private val availabilityState = MutableStateFlow(WishlistAvailability.UNKNOWN)
@@ -149,6 +152,7 @@ class WishlistRepository @Inject constructor(
             if (settings == null && storeCountry.first().orEmpty() == preference) return
             playerProfileDao.clearLastSuccessfulWishlistReadAt()
             settings?.setWishlistStoreCountry(preference)
+            bundles?.resetStorefrontCheck(preference.ifEmpty { null })
         }
     }
 
@@ -178,15 +182,28 @@ class WishlistRepository @Inject constructor(
         wishlistDao.observeWantedItems(),
         wishlistDao.observeLatestPrices(),
         storeCountry,
-    ) { items, observations, country ->
+        bundles?.cache ?: flowOf(WishlistBundleCache()),
+    ) { items, observations, country, bundleCache ->
         val latest = observations.associateBy { it.appId }
-        WishlistJoin(items.map { it to latest[it.appId] }, country.storefrontPolicy())
+        WishlistJoin(items.map { it to latest[it.appId] }, country, bundleCache)
     }.flatMapLatest { join ->
         exactExpiryTicks(
             nowMillis = time::nowMillis,
-            nextExpiryAt = { now -> nextPriceExpiryAt(join, now) },
+            nextExpiryAt = { now ->
+                listOfNotNull(
+                    nextPriceExpiryAt(join, now),
+                    join.bundleCache.nextChangeAt(join.wanted, join.country, now),
+                ).minOrNull()
+            },
         ).map { now ->
-            join.items.map { (item, observation) -> item.toDomain(observation, now, join.storefrontPolicy) }
+            join.items.map { (item, observation) ->
+                item.toDomain(
+                    observation,
+                    now,
+                    join.country.storefrontPolicy(),
+                    join.bundleCache.offersFor(item.appId, join.country, now, join.wanted),
+                )
+            }
                 .sortedByDescending { it.price.isLiveDiscount }
         }
     }
@@ -206,11 +223,17 @@ class WishlistRepository @Inject constructor(
      * that must never happen is an absence being written over a price that was simply not
      * re-observed.
      */
-    suspend fun refresh(force: Boolean = false): WishlistRefresh = refreshMutex.withLock {
-        val steamId = (credentials.currentCredentials())?.steamId
-        if (steamId.isNullOrBlank()) return@withLock WishlistRefresh.NOT_CONFIGURED
+    suspend fun refresh(force: Boolean = false): WishlistRefresh {
+        val result = refreshMutex.withLock { refreshGames(force) }
+        if (!force && result != WishlistRefresh.NOT_CONFIGURED) bundles?.refresh(storeCountry.first())
+        return result
+    }
 
-        if (!force && isFresh()) return@withLock WishlistRefresh.SKIPPED_FRESH
+    private suspend fun refreshGames(force: Boolean): WishlistRefresh {
+        val steamId = (credentials.currentCredentials())?.steamId
+        if (steamId.isNullOrBlank()) return WishlistRefresh.NOT_CONFIGURED
+
+        if (!force && isFresh()) return WishlistRefresh.SKIPPED_FRESH
 
         // Auto keeps the app-level price request anonymous. The sale source resolves the
         // storefront only when it has a discounted offer to verify.
@@ -243,7 +266,7 @@ class WishlistRepository @Inject constructor(
         // Prices are still worth refreshing when the list could not be re-read: the entries
         // already stored are the same games, and a stale price is the thing most worth replacing.
         val priced = refreshPrices(region, region.storefrontPolicy())
-        when {
+        return when {
             listed || priced -> WishlistRefresh.REFRESHED
             else -> WishlistRefresh.FAILED
         }
@@ -328,8 +351,9 @@ class WishlistRepository @Inject constructor(
         val batch = priceSource.pricesFor(appIds, region)
         if (batch.prices.isEmpty()) return false
         val now = time.nowMillis()
-        val previous = if (batch.prices.values.any { it is StorePrice.Amount && it.discountPercent > 0 }) {
-            wishlistDao.latestPricesForReplay(storefrontPolicy, batch.storefront).associateBy { it.appId }
+        val resolvedStorefront = batch.storefront ?: bundles?.resolvedCountry(region)
+        val previous = if (bundles != null || batch.prices.values.any { it is StorePrice.Amount && it.discountPercent > 0 }) {
+            wishlistDao.latestPricesForReplay(storefrontPolicy, resolvedStorefront).associateBy { it.appId }
         } else {
             emptyMap()
         }
@@ -351,6 +375,8 @@ class WishlistRepository @Inject constructor(
                         explicitZero = price.explicitZero,
                         storefrontPolicy = storefrontPolicy,
                         saleDeadline = price.saleDeadline?.takeIf { price.discountPercent > 0 },
+                        resolvedStorefront = resolvedStorefront,
+                        verifiedPackageAppIds = price.verifiedPackageAppIds,
                     )
                     // An observed absence, recorded with its date. Nothing is written for the ids
                     // in `batch.unresolved`: a failed chunk is not an observation.
@@ -358,11 +384,15 @@ class WishlistRepository @Inject constructor(
                         appId = appId,
                         observedAt = now,
                         storefrontPolicy = storefrontPolicy,
+                        resolvedStorefront = resolvedStorefront,
                     )
                 }
             }
         }
-        if (observations.isNotEmpty()) wishlistDao.insertObservations(observations)
+        if (observations.isNotEmpty()) {
+            wishlistDao.insertObservations(observations)
+            bundles?.invalidateChangedComponents(previous, observations)
+        }
         return observations.isNotEmpty()
     }
 
@@ -376,7 +406,7 @@ class WishlistRepository @Inject constructor(
 
     private fun nextPriceExpiryAt(join: WishlistJoin, now: Long): Long? {
         return join.items.asSequence().mapNotNull { it.second }
-            .filter { it.storefrontPolicy == join.storefrontPolicy }
+            .filter { it.storefrontPolicy == join.country.storefrontPolicy() }
             .mapNotNull {
                 if (it.formatted.isNullOrBlank()) {
                     (it.observedAt + FRESHNESS_WINDOW_MILLIS + 1).takeIf { expiryAt -> expiryAt > now }
@@ -410,6 +440,7 @@ class WishlistRepository @Inject constructor(
         observation: WishlistPriceObservation?,
         now: Long,
         storefrontPolicy: String,
+        bundles: List<WishlistBundleOffer>,
     ) = WishlistGame(
         appId = appId,
         // The wishlist endpoint carries no name, and the store lookup that supplies one can fail
@@ -421,6 +452,7 @@ class WishlistRepository @Inject constructor(
         addedAt = addedAt,
         price = observation.toPrice(now, storefrontPolicy),
         storeUrl = storeUrlFor(appId),
+        bundles = bundles,
     )
 
     private fun WishlistPriceObservation?.toPrice(
@@ -453,8 +485,11 @@ class WishlistRepository @Inject constructor(
 
     private data class WishlistJoin(
         val items: List<Pair<WishlistItem, WishlistPriceObservation?>>,
-        val storefrontPolicy: String,
-    )
+        val country: String?,
+        val bundleCache: WishlistBundleCache,
+    ) {
+        val wanted = items.mapTo(mutableSetOf()) { it.first.appId }
+    }
 
     companion object {
         private const val AUTO_STOREFRONT_POLICY = "AUTO"
