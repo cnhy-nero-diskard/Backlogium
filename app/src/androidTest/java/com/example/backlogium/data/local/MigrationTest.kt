@@ -1,6 +1,7 @@
 package com.example.backlogium.data.local
 
 import android.content.Context
+import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -8,6 +9,15 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.backlogium.data.local.entity.WishlistBundleDiscovery
+import com.example.backlogium.data.local.entity.WishlistBundleIdentity
+import com.example.backlogium.data.local.entity.WishlistBundleQuote
+import com.example.backlogium.domain.WishlistBundleContent
+import com.example.backlogium.domain.WishlistBundleDetails
+import com.example.backlogium.domain.WishlistBundlePrice
+import com.example.backlogium.domain.WishlistBundleType
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -116,7 +126,83 @@ class MigrationTest {
         BacklogiumDatabase.MIGRATION_58_59,
         BacklogiumDatabase.MIGRATION_59_60,
         BacklogiumDatabase.MIGRATION_60_61,
+        BacklogiumDatabase.MIGRATION_61_62,
     )
+
+    @Test
+    fun v61ToV62KeepsPriceHistoryAndStoresIndependentBundleObservations() = runBlocking {
+        val name = "wishlist-bundles-${System.nanoTime()}"
+        try {
+            migrationTestHelper.createDatabase(name, 61).use { db ->
+                db.execSQL(
+                    "INSERT INTO wishlist_items (appId, name, artworkUrl, priority, addedAt, lastSeenAt) " +
+                        "VALUES (42, 'Wanted', '', 1, 0, 100), (43, 'Also wanted', '', 2, 0, 100)",
+                )
+                db.execSQL(
+                    "INSERT INTO wishlist_price_observations " +
+                        "(appId, observedAt, currency, finalMinorUnits, discountPercent, formatted, storefrontPolicy) " +
+                        "VALUES (42, 100, 'PHP', 900, 50, 'P9.00', 'PH'), (42, 200, 'PHP', 1800, 0, 'P18.00', 'PH')",
+                )
+            }
+            migrationTestHelper.runMigrationsAndValidate(name, 62, true, BacklogiumDatabase.MIGRATION_61_62).use { db ->
+                db.query("SELECT observedAt, resolvedStorefront FROM wishlist_price_observations ORDER BY id").use {
+                    assertTrue(it.moveToNext())
+                    assertEquals(100L, it.getLong(0))
+                    assertTrue(it.isNull(1))
+                    assertTrue(it.moveToNext())
+                    assertEquals(200L, it.getLong(0))
+                    assertFalse(it.moveToNext())
+                }
+                db.query("SELECT * FROM wishlist_bundle_quotes").use { assertFalse(it.moveToFirst()) }
+            }
+
+            val details = WishlistBundleDetails(
+                WishlistBundleType.MUST_PURCHASE_TOGETHER,
+                listOf(
+                    WishlistBundleContent(42, "Wanted", WishlistBundleContent.Type.GAME),
+                    WishlistBundleContent(43, "Also wanted", WishlistBundleContent.Type.GAME),
+                ),
+                WishlistBundlePrice("₱40.00", 4000, null, null),
+                componentPriceChangeAt = null,
+            )
+            val ph = WishlistBundleQuote("PH", "PHP", 71, 300, details, invalidatedAt = 400)
+            val us = ph.copy(country = "US", currency = "USD", observedAt = 350, invalidatedAt = null)
+            val unknown = ph.copy(currency = "", observedAt = 450, details = null, invalidatedAt = null)
+            fun open() = Room.databaseBuilder(context, BacklogiumDatabase::class.java, name).build()
+
+            val writer = open()
+            try {
+                writer.wishlistBundleDao().saveBatch(
+                    listOf(WishlistBundleIdentity(71, "Shared bundle")),
+                    listOf(ph, us, unknown),
+                    listOf(
+                        WishlistBundleDiscovery(42, "PH", "PHP", 300, 500, listOf(71), listOf(71)),
+                        WishlistBundleDiscovery(43, "PH", "PHP", 300, null, listOf(71)),
+                    ),
+                )
+            } finally {
+                writer.close()
+            }
+            val reader = open()
+            try {
+                val dao = reader.wishlistBundleDao()
+                assertEquals(listOf("Shared bundle"), dao.observeQuotes().first().map { it.name }.distinct())
+                assertEquals(ph, dao.quotes("PH", "PHP").single().quote)
+                assertEquals(us, dao.quotes("US", "USD").single().quote)
+                assertEquals(unknown, dao.quotes("PH", "").single().quote)
+                assertTrue(dao.quotes("US", "PHP").isEmpty())
+                val discovery = dao.discoveries("PH", "PHP")
+                assertEquals(listOf(42L, 43L), discovery.map { it.appId }.sorted())
+                assertTrue(discovery.all { it.bundleIds == listOf(71L) })
+                assertEquals(listOf(71L), discovery.single { it.appId == 42L }.retainedBundleIds)
+                assertEquals("PH", reader.wishlistDao().observeLatestPrices().first().single().storefrontPolicy)
+            } finally {
+                reader.close()
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
 
     @Test
     fun v60ToV61PreservesWishlistHistoryAndStartsWithoutADesktopReport() {
@@ -2377,6 +2463,7 @@ class MigrationTest {
                 BacklogiumDatabase.MIGRATION_58_59,
                 BacklogiumDatabase.MIGRATION_59_60,
                 BacklogiumDatabase.MIGRATION_60_61,
+                BacklogiumDatabase.MIGRATION_61_62,
             ).use { db ->
                 db.query("SELECT name FROM games WHERE appId = 10").use {
                     assertTrue(it.moveToFirst())

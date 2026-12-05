@@ -103,6 +103,7 @@ object DatabaseModule {
                 BacklogiumDatabase.MIGRATION_58_59,
                 BacklogiumDatabase.MIGRATION_59_60,
                 BacklogiumDatabase.MIGRATION_60_61,
+                BacklogiumDatabase.MIGRATION_61_62,
             )
             // Never silently replace a user's database when a branch has an unexpected schema
             // version. A real version bump must ship and register its migration; otherwise the
@@ -177,6 +178,9 @@ object DatabaseModule {
 
     @Provides
     fun provideWishlistDao(db: BacklogiumDatabase): WishlistDao = db.wishlistDao()
+
+    @Provides
+    fun provideWishlistBundleDao(db: BacklogiumDatabase) = db.wishlistBundleDao()
 
     @Provides
     fun provideHiddenGameDao(db: BacklogiumDatabase): HiddenGameDao = db.hiddenGameDao()

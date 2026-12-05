@@ -26,7 +26,7 @@
 ## 5. Refresh and retain bundle results alongside prices
 
 - [x] 5.1 Reconcile personal ownership consistently in wishlist display, game pricing, freshness and bundle discovery. Verify a shared-only game remains wanted and an ownership upgrade removes it and updates overlap without a new wishlist read.
-- [ ] 5.2 Add the bundle identity and regional observation cache with an additive Room migration. Verify old price history survives, multiple entries share one bundle identity, country and currency scopes stay isolated, and retained results survive a restart.
+- [x] 5.2 Add the bundle identity and regional observation cache with an additive Room migration. Verify old price history survives, multiple entries share one bundle identity, country and currency scopes stay isolated, and retained results survive a restart.
 - [ ] 5.3 Add bounded automatic discovery and batch quotes through the existing storefront selection. Verify deduplication, resolved and unresolved Auto, switching storefronts during a request, distinct empty and failed results, removal, backoff, time and response limits, and partial batches with independent game refresh and sampling. Assert that eligible unchecked or stale bundle discovery resumes within its bounded pass when membership and game prices are fresh, subject to retry backoff; stale membership or game prices refresh without re-fetching fresh bundle results unless a verified component-price change invalidates them. Confirm sorting, search, and expansion remain cache-only.
 
 ## 6. Show bundle details in the wishlist

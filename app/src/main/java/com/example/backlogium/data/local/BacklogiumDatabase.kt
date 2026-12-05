@@ -40,6 +40,7 @@ import com.example.backlogium.data.local.dao.PendingCloudEvidenceDao
 import com.example.backlogium.data.local.dao.CloudHistoricalDao
 import com.example.backlogium.data.local.dao.SteamAssetDao
 import com.example.backlogium.data.local.dao.SteamReviewCacheDao
+import com.example.backlogium.data.local.dao.WishlistBundleDao
 import com.example.backlogium.data.local.dao.WishlistDao
 import com.example.backlogium.data.local.entity.Achievement
 import com.example.backlogium.data.local.entity.Collection
@@ -71,6 +72,9 @@ import com.example.backlogium.data.local.entity.LocalTimingEvidence
 import com.example.backlogium.data.local.entity.UnknownTimeAllocation
 import com.example.backlogium.data.local.entity.UnknownTimeAllocationRecipe
 import com.example.backlogium.data.local.entity.PlaytimeRecoveryJournal
+import com.example.backlogium.data.local.entity.WishlistBundleDiscovery
+import com.example.backlogium.data.local.entity.WishlistBundleIdentity
+import com.example.backlogium.data.local.entity.WishlistBundleQuote
 import com.example.backlogium.data.local.entity.WishlistItem
 import com.example.backlogium.data.local.entity.WishlistPriceObservation
 import com.example.backlogium.data.local.entity.PresenceDecision
@@ -119,6 +123,9 @@ import com.example.backlogium.data.local.entity.SyncRun
         ExcludedSharedGame::class,
         WishlistItem::class,
         WishlistPriceObservation::class,
+        WishlistBundleIdentity::class,
+        WishlistBundleQuote::class,
+        WishlistBundleDiscovery::class,
         HiddenGame::class,
         SteamReviewCache::class,
         CloudHistoricalOperation::class,
@@ -136,10 +143,10 @@ import com.example.backlogium.data.local.entity.SyncRun
         InstalledGameRow::class,
         InstalledReportRow::class,
     ],
-    version = 61,
+    version = 62,
     exportSchema = true,
 )
-@TypeConverters(Converters::class)
+@TypeConverters(Converters::class, WishlistBundleConverters::class)
 abstract class BacklogiumDatabase : RoomDatabase() {
     abstract fun progressAlertDao(): com.example.backlogium.data.local.dao.ProgressAlertDao
     abstract fun gamePreferenceDao(): GamePreferenceDao
@@ -167,6 +174,7 @@ abstract class BacklogiumDatabase : RoomDatabase() {
     abstract fun steamAssetDao(): SteamAssetDao
     abstract fun excludedSharedGameDao(): ExcludedSharedGameDao
     abstract fun wishlistDao(): WishlistDao
+    abstract fun wishlistBundleDao(): WishlistBundleDao
     abstract fun hiddenGameDao(): HiddenGameDao
     abstract fun steamReviewCacheDao(): SteamReviewCacheDao
     abstract fun playtimeRecoveryDao(): PlaytimeRecoveryDao
@@ -228,6 +236,36 @@ abstract class BacklogiumDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `desktop_installed_games` (" +
                         "`appId` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, PRIMARY KEY(`appId`))",
+                )
+            }
+        }
+
+        val MIGRATION_61_62 = object : Migration(61, 62) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE wishlist_price_observations ADD COLUMN resolvedStorefront TEXT")
+                db.execSQL("ALTER TABLE wishlist_price_observations ADD COLUMN verifiedPackageAppIds TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS wishlist_bundle_identities (" +
+                        "bundleId INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS wishlist_bundle_quotes (" +
+                        "country TEXT NOT NULL, currency TEXT NOT NULL, bundleId INTEGER NOT NULL, " +
+                        "observedAt INTEGER NOT NULL, details TEXT, invalidatedAt INTEGER, " +
+                        "PRIMARY KEY(country, currency, bundleId), " +
+                        "FOREIGN KEY(bundleId) REFERENCES wishlist_bundle_identities(bundleId) ON DELETE CASCADE)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_wishlist_bundle_quotes_bundleId ON wishlist_bundle_quotes(bundleId)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS wishlist_bundle_discovery (" +
+                        "appId INTEGER NOT NULL, country TEXT NOT NULL, currency TEXT NOT NULL, " +
+                        "checkedAt INTEGER, retryAt INTEGER, bundleIds TEXT NOT NULL, " +
+                        "retainedBundleIds TEXT NOT NULL, gameOffer TEXT, PRIMARY KEY(appId, country, currency), " +
+                        "FOREIGN KEY(appId) REFERENCES wishlist_items(appId) ON DELETE CASCADE)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_wishlist_bundle_discovery_country_currency " +
+                        "ON wishlist_bundle_discovery(country, currency)",
                 )
             }
         }
