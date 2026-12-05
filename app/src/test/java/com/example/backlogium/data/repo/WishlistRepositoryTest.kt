@@ -65,7 +65,6 @@ class WishlistRepositoryTest {
         settings: SettingsRepository? = null,
     ) = WishlistRepository(
         wishlistDao = db.wishlistDao(),
-        gameDao = db.gameDao(),
         playerProfileDao = db.playerProfileDao(),
         credentials = FakeCredentials(steamId),
         wishlistSource = SteamWishlistDataSource(api),
@@ -672,6 +671,39 @@ class WishlistRepositoryTest {
         repo.refresh()
 
         assertEquals(listOf("1"), priceApi.requests.map { it.first })
+    }
+
+    @Test fun sharedAccessRemainsWantedUntilTheOwnedLibraryReportsAPurchase() = runBlocking {
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateLastSuccessfulWishlistReadAt(NOW - 1_000)
+        db.wishlistDao().upsertItems(listOf(item(42)))
+        db.gameDao().insertSharedGameIfMissing(42, "Borrowed game", "", NOW - 100)
+        val api = listedStorefrontWishlist(42)
+        val prices = FakePriceApi { ids, _ -> Response.success(fullStorefrontPrices(ids, "USD")) }
+        val repo = repository(api = api, priceApi = prices)
+        val details = (decodeRegionalBundles(bundleFixture("bundles-US"), setOf(32470L), "USD")
+            .getValue(32470L) as SteamBundleResult.Available).details
+        val bundle = details.copy(contents = details.contents.mapIndexed { index, content ->
+            content.copy(appId = 42L + index)
+        })
+
+        assertEquals(listOf(42L), db.wishlistDao().wantedAppIds())
+        assertEquals(1, bundle.wantedCount(db.wishlistDao().wantedAppIds().toSet()))
+        assertEquals(listOf(42L), repo.wishlist.first().map { it.appId })
+        assertEquals(0L, db.wishlistDao().oldestLatestObservationAt(NOW, "AUTO"))
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+        assertEquals(listOf("42" to null), prices.requests)
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+
+        db.gameDao().convertSharedToOwned(42, 5, 0, NOW)
+
+        assertEquals(emptyList<Long>(), db.wishlistDao().wantedAppIds())
+        assertEquals(0, bundle.wantedCount(db.wishlistDao().wantedAppIds().toSet()))
+        assertEquals(emptyList<WishlistGame>(), repo.wishlist.first())
+        assertNull(db.wishlistDao().oldestLatestObservationAt(NOW, "AUTO"))
+        assertEquals(listOf(42L), db.wishlistDao().items().map { it.appId })
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+        assertEquals(1, api.wishlistCalls)
     }
 
     @Test fun overrideSwitchesRetainMismatchedPricesAndRetryPartialReplacement() = runBlocking {

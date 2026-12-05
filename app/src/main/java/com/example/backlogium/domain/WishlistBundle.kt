@@ -36,4 +36,7 @@ data class WishlistBundleDetails(
     val contents: List<WishlistBundleContent>,
     val price: WishlistBundlePrice?,
     val componentPriceChangeAt: Long?,
-)
+) {
+    internal fun wantedCount(wantedAppIds: Set<Long>): Int =
+        contents.map { it.appId }.toSet().count { it in wantedAppIds }
+}

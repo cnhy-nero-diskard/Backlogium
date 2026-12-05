@@ -115,7 +115,6 @@ class WishlistSortUiTest {
         }
         repository = WishlistRepository(
             wishlistDao = db.wishlistDao(),
-            gameDao = db.gameDao(),
             playerProfileDao = db.playerProfileDao(),
             credentials = FakeCredentials("test-steam-id"),
             wishlistSource = SteamWishlistDataSource(wishlistApi),

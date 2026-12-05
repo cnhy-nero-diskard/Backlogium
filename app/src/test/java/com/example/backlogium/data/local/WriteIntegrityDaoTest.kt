@@ -606,7 +606,7 @@ class WriteIntegrityDaoTest {
         assertNull(profile.storeRegion)
         assertNull(profile.lastSuccessfulWishlistReadAt)
         assertFalse(profile.pendingImportRecompute)
-        assertTrue(database.wishlistDao().observeItems().first().isEmpty())
+        assertTrue(database.wishlistDao().items().isEmpty())
         assertTrue(database.wishlistDao().observeLatestPrices().first().isEmpty())
 
         // The old identity's recovery state is fully cleared: baselines, snapshots, contributions,

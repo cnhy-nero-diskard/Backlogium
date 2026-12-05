@@ -1,6 +1,5 @@
 package com.example.backlogium.data.repo
 
-import com.example.backlogium.data.local.dao.GameDao
 import com.example.backlogium.data.local.dao.PlayerProfileDao
 import com.example.backlogium.data.local.dao.WishlistDao
 import com.example.backlogium.data.local.entity.WishlistItem
@@ -124,7 +123,6 @@ enum class WishlistRefresh { REFRESHED, SKIPPED_FRESH, NOT_CONFIGURED, FAILED }
 @Singleton
 class WishlistRepository @Inject constructor(
     private val wishlistDao: WishlistDao,
-    private val gameDao: GameDao,
     private val playerProfileDao: PlayerProfileDao,
     private val credentials: CredentialsProvider,
     private val wishlistSource: SteamWishlistDataSource,
@@ -173,29 +171,22 @@ class WishlistRepository @Inject constructor(
      * here has been careful not to do.
      *
      * Ownership is reconciled here, at read time, rather than by deleting rows on purchase.
-     * Steam removes a game from the wishlist when it is bought, but gifts, keys, and family
-     * additions all produce windows where a game is owned and still listed — and a sync that
-     * first reports ownership must be reflected immediately, without waiting for the next
-     * wishlist refresh. One set intersection over data already in Room buys both.
+     * Room observes personal ownership, so purchasing a game removes it from this view without
+     * waiting for the next wishlist refresh. Family-shared access keeps the entry wanted.
      */
     val wishlist: Flow<List<WishlistGame>> = combine(
-        combine(
-            wishlistDao.observeItems(),
-            wishlistDao.observeLatestPrices(),
-            gameDao.observeAppIds(),
-        ) { items, observations, ownedAppIds -> Triple(items, observations, ownedAppIds) },
+        wishlistDao.observeWantedItems(),
+        wishlistDao.observeLatestPrices(),
         storeCountry,
-    ) { (items, observations, ownedAppIds), country ->
-        WishlistJoin(items, observations, ownedAppIds, country.storefrontPolicy())
+    ) { items, observations, country ->
+        val latest = observations.associateBy { it.appId }
+        WishlistJoin(items.map { it to latest[it.appId] }, country.storefrontPolicy())
     }.flatMapLatest { join ->
         exactExpiryTicks(
             nowMillis = time::nowMillis,
             nextExpiryAt = { now -> nextPriceExpiryAt(join, now) },
         ).map { now ->
-            val owned = join.ownedAppIds.toHashSet()
-            val latest = join.observations.associateBy { it.appId }
-            join.items.filterNot { it.appId in owned }
-                .map { item -> item.toDomain(latest[item.appId], now, join.storefrontPolicy) }
+            join.items.map { (item, observation) -> item.toDomain(observation, now, join.storefrontPolicy) }
                 .sortedByDescending { it.price.isLiveDiscount }
         }
     }
@@ -331,8 +322,7 @@ class WishlistRepository @Inject constructor(
      * what separates "the refresh did something (or had nothing to do)" from "every chunk failed".
      */
     private suspend fun refreshPrices(region: String?, storefrontPolicy: String): Boolean {
-        val owned = gameDao.allAppIds().toHashSet()
-        val appIds = wishlistDao.appIds().filterNot { it in owned }
+        val appIds = wishlistDao.wantedAppIds()
         if (appIds.isEmpty()) return true
 
         val batch = priceSource.pricesFor(appIds, region)
@@ -385,9 +375,8 @@ class WishlistRepository @Inject constructor(
     }
 
     private fun nextPriceExpiryAt(join: WishlistJoin, now: Long): Long? {
-        val owned = join.ownedAppIds.toHashSet()
-        return join.observations.asSequence()
-            .filter { it.appId !in owned && it.storefrontPolicy == join.storefrontPolicy }
+        return join.items.asSequence().mapNotNull { it.second }
+            .filter { it.storefrontPolicy == join.storefrontPolicy }
             .mapNotNull {
                 if (it.formatted.isNullOrBlank()) {
                     (it.observedAt + FRESHNESS_WINDOW_MILLIS + 1).takeIf { expiryAt -> expiryAt > now }
@@ -463,9 +452,7 @@ class WishlistRepository @Inject constructor(
     }
 
     private data class WishlistJoin(
-        val items: List<WishlistItem>,
-        val observations: List<WishlistPriceObservation>,
-        val ownedAppIds: List<Long>,
+        val items: List<Pair<WishlistItem, WishlistPriceObservation?>>,
         val storefrontPolicy: String,
     )
 

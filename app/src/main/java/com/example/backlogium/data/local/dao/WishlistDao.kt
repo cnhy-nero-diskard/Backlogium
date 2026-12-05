@@ -8,6 +8,8 @@ import com.example.backlogium.data.local.entity.WishlistItem
 import com.example.backlogium.data.local.entity.WishlistPriceObservation
 import kotlinx.coroutines.flow.Flow
 
+private const val PERSONALLY_OWNED = "SELECT appId FROM games WHERE source = 'STEAM_OWNED'"
+
 @Dao
 interface WishlistDao {
 
@@ -17,13 +19,13 @@ interface WishlistDao {
      * column alone would put every unprioritized entry above the player's actual first choice.
      */
     @Query(
-        "SELECT * FROM wishlist_items " +
+        "SELECT * FROM wishlist_items WHERE appId NOT IN ($PERSONALLY_OWNED) " +
             "ORDER BY CASE WHEN priority = 0 THEN 1 ELSE 0 END, priority ASC, addedAt ASC",
     )
-    fun observeItems(): Flow<List<WishlistItem>>
+    fun observeWantedItems(): Flow<List<WishlistItem>>
 
-    @Query("SELECT appId FROM wishlist_items")
-    suspend fun appIds(): List<Long>
+    @Query("SELECT appId FROM wishlist_items WHERE appId NOT IN ($PERSONALLY_OWNED)")
+    suspend fun wantedAppIds(): List<Long>
 
     /** A one-shot read, for the refresh that has to merge Steam's entries onto what is stored. */
     @Query("SELECT * FROM wishlist_items")
@@ -86,7 +88,7 @@ interface WishlistDao {
             "ELSE latest.observedAt END) " +
             "FROM wishlist_items i LEFT JOIN wishlist_price_observations latest ON latest.id = " +
             "(SELECT MAX(o.id) FROM wishlist_price_observations o WHERE o.appId = i.appId) " +
-            "WHERE i.appId NOT IN (SELECT appId FROM games)",
+            "WHERE i.appId NOT IN ($PERSONALLY_OWNED)",
     )
     suspend fun oldestLatestObservationAt(now: Long, storefrontPolicy: String): Long?
 
