@@ -61,6 +61,15 @@ The system SHALL store a verified UTC deadline with its source, validation times
 - **THEN** only evidence verified for that observation can provide a deadline
 - **AND** a failed refresh keeps the existing dated observation subject to its usual expiry and freshness rules
 
+#### Scenario: A refresh replays the expired discount
+- **WHEN** a price refresh returns the same discount for the same storefront after its verified deadline and the response cannot establish a current offer
+- **THEN** the price keeps its original observation date and retained status
+- **AND** it stays out of current price groups and Deals first priority
+
+#### Scenario: A later offer repeats a previous amount
+- **WHEN** Steam supplies fresh evidence of a current offer at the same amount as an expired observation
+- **THEN** the current offer replaces the retained price and uses its own deadline evidence
+
 #### Scenario: The purchase package includes additional content
 - **WHEN** the store's exact purchase package includes the wishlisted app and additional games or DLC
 - **THEN** the system can show the deadline when the regional package quote and its membership are verified

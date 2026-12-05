@@ -2,12 +2,14 @@
 
 ## Why
 
-Wishlist prices show how much a discount saves, but shoppers need the offer's expiration date to decide when to buy. [Issue #171](https://github.com/cnhy-nero-diskard/Backlogium/issues/171) remains open after `issue171-enhancement-wishlist-price-sort-minor` shipped sorting independently.
+Wishlist shoppers use price and time left to decide when to buy. Effective-price sorting shipped in
+`issue171-enhancement-wishlist-price-sort-minor` and the countdowns merged in [PR #228](https://github.com/cnhy-nero-diskard/Backlogium/pull/228).
+[Issue #171](https://github.com/cnhy-nero-diskard/Backlogium/issues/171) remains open for live source qualification and verification of the first refresh after expiry.
 
 ## What Changes
 
 - Show the local expiration date and time and a countdown for a current discount backed by verified offer-level evidence. Show “Sale end unknown” for current discounts without that evidence.
-- Keep a dated last-seen price after expiry, and remove the old discount from current price groups and Deals first priority.
+- Keep a dated last-seen price after expiry, including when the next refresh replays the expired quote. Only a current offer can return the entry to current price groups and Deals first priority.
 - Persist deadline evidence with its price observation and qualify the production source separately.
 - Detect the anonymous storefront Steam selects by default and expose a manual storefront override and return to Auto at the canonical destination for the active Settings layout.
 
@@ -19,7 +21,7 @@ None.
 
 ### Modified Capabilities
 
-- `wishlist` gains evidence-backed expiration dates and text-based countdown urgency.
+- `wishlist` gains evidence-backed expiration dates, accessible countdowns, and expiry that survives a refresh.
 
 ## Impact
 

@@ -12,7 +12,8 @@
 
 ## 3. Qualify and wire a production source
 
-- [ ] 3.1 Verify the chosen first-party Steam source with a bounded two-storefront sample, a bundle decoy, a no-country request and observations through expiry. Record freshness, coverage and request limits.
+- [ ] 3.1 Complete the bounded first-party source check in two storefronts. Supplement the recorded package, bundle decoy and no-country samples with observations immediately before and after a verified deadline. Record when the sources agree, their cache headers, tested request bounds, and any unpublished limits.
 - [x] 3.2 Ingest verified prices and deadlines on the existing refresh cadence. Verify the production decoder and repository with successful, ambiguous, stale and partial results.
 - [x] 3.3 Use Steam's detected storefront by default and make an explicit country override available at the active Settings destination. Verified detection, override and return to Auto in the four-group layout through Account & sync.
 - [x] 3.4 Batch exact package quotes and membership so larger wishlists and valid multi-content packages can receive deadlines. Verify a second batch, partial batch failure, and live wishlist coverage.
+- [ ] 3.5 Preserve the dated expired observation when a refresh replays its discount. Verify a cache-window replay after StoreBrowse rolls over, a newly confirmed offer at the same amount, a full-price replacement, and storefront isolation with repository and sort regression tests.

@@ -103,3 +103,30 @@ membership batches. Steam listed DREDGE with the Blackstone Key DLC in package 1
 Metal Gear Solid V: The Phantom Pain with Ground Zeroes and DLC in package 132479.
 After installing the batched lookup, a fresh Android wishlist read under Auto stored verified
 deadlines for all 40 current discounts in the sample.
+
+### Follow the same package across expiry
+
+At 11:00 UTC on 2026-12-05, repeat the exact-package probe above and request
+`/api/appdetails?appids=435150,753640&filters=price_overview` on the Steam Store with
+`cc=us`, `cc=ph` and no country. Both exact packages still listed their original apps.
+
+| Exact package | US payable | PH payable | StoreBrowse deadline |
+| --- | ---: | ---: | --- |
+| Divinity: Original Sin 2 (207600) | USD 4499 | PHP 123995 | No active discount after 2026-11-30 18:00 UTC |
+| Outer Wilds (221672) | USD 1249 | PHP 36247 | 2026-12-05 18:00 UTC, still active at probe time |
+
+The Divinity bundle (14169) still advertised its 30% standing bundle rate. The no-country
+appdetails request returned PHP, and StoreBrowse without a country returned zero items.
+StoreBrowse advertised `max-age=120`, package details `max-age=60`, and appdetails
+`max-age=3600`. All sent a contemporaneous `Date` and omitted `Age`. The November and December
+Divinity observations bracket the expiry. A sample close to a subsequent live boundary is still
+needed to measure how quickly the sources agree as their caches turn over.
+
+The repository already projects a verified expired price as retained using the local clock.
+The first refresh can replace it with a newly dated appdetails observation if Steam serves the
+old discount while StoreBrowse has rolled over. Use the last verified observation for that
+app and resolved storefront to recognize this case. Compare currency, amounts and discount and
+check the response's freshness or corroborate the current purchase option. If the response
+replays the old quote and its validity after expiry is unresolved, retain the previous amount
+and date. A fresh regular quote or positive evidence of a current offer permits replacement,
+including a later sale at the same price. Each replacement needs its own deadline evidence.
