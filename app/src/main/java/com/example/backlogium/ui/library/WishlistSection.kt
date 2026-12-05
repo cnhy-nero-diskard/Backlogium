@@ -84,6 +84,8 @@ fun LazyListScope.wishlistSection(
     onSortChange: (WishlistSortMode) -> Unit,
     onOpenStore: (WishlistEntryUi) -> Unit,
     searching: Boolean = false,
+    onToggleBundles: (Long) -> Unit = {},
+    onOpenBundle: (String) -> Unit = {},
 ) {
     if (!state.configured) return
 
@@ -153,23 +155,34 @@ fun LazyListScope.wishlistSection(
         item(key = row.key) {
             when (row) {
                 is WishlistRow.GroupHeading -> WishlistGroupHeading(row.group)
-                is WishlistRow.Games -> if (density.isGrid) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        row.entries.forEach { entry ->
-                            WishlistEntryCell(
-                                entry = entry,
-                                density = density,
-                                onOpenStore = onOpenStore,
-                                modifier = Modifier.weight(1f),
-                            )
+                is WishlistRow.Games -> {
+                    Column {
+                        if (density.isGrid) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                row.entries.forEach { entry ->
+                                    Column(Modifier.weight(1f)) {
+                                        WishlistEntryCell(entry, density, onOpenStore, Modifier.fillMaxWidth())
+                                        WishlistBundleDisclosure(
+                                            entry, state.expandedBundleAppId, onToggleBundles,
+                                            compact = density == GameListDensity.COMPACT_GRID,
+                                        )
+                                    }
+                                }
+                                repeat(density.columns - row.entries.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        } else {
+                            val entry = row.entries.single()
+                            WishlistEntryRow(entry, onOpenStore)
+                            WishlistBundleDisclosure(entry, state.expandedBundleAppId, onToggleBundles)
                         }
-                        repeat(density.columns - row.entries.size) { Spacer(Modifier.weight(1f)) }
+                        val expanded = row.entries.firstOrNull { it.appId == state.expandedBundleAppId }
+                        if (expanded != null && expanded.bundles.isNotEmpty()) {
+                            WishlistBundleDetailsPanel(expanded.bundles, onOpenBundle)
+                        }
                     }
-                } else {
-                    WishlistEntryRow(row.entries.single(), onOpenStore)
                 }
             }
         }

@@ -4,19 +4,21 @@ import com.example.backlogium.data.local.dao.WishlistBundleDao
 import com.example.backlogium.data.local.dao.WishlistDao
 import com.example.backlogium.data.local.entity.CachedWishlistBundle
 import com.example.backlogium.data.local.entity.WishlistBundleDiscovery
+import com.example.backlogium.data.local.entity.WishlistBundleGameOffer
 import com.example.backlogium.data.local.entity.WishlistBundleIdentity
 import com.example.backlogium.data.local.entity.WishlistBundleQuote
 import com.example.backlogium.data.local.entity.WishlistPriceObservation
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.WishlistBundleOffer
 import com.example.backlogium.domain.normalizedPriceCurrency
-import com.example.backlogium.domain.steamStoreCountry
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -68,7 +70,7 @@ class WishlistBundleRepository @Inject constructor(
                     return@withTimeoutOrNull
                 }
                 try {
-                    refreshScope(wanted, scope)
+                    refreshScope(wanted, scope, policy)
                 } finally {
                     inFlightStorefronts.remove(scope)
                 }
@@ -98,7 +100,7 @@ class WishlistBundleRepository @Inject constructor(
         if (retryAt != null) countryBackoff.merge(country, retryAt, ::maxOf)
     }
 
-    private suspend fun refreshScope(wanted: List<Long>, scope: BundleStorefront) {
+    private suspend fun refreshScope(wanted: List<Long>, scope: BundleStorefront, policy: String?) {
         val previous = dao.discoveries(scope.country, scope.currency).associateBy { it.appId }
         val quotes = dao.quotes(scope.country, scope.currency).associateBy { it.quote.bundleId }.toMutableMap()
         val now = time.nowMillis()
@@ -111,19 +113,21 @@ class WishlistBundleRepository @Inject constructor(
         }.sortedWith(compareBy({ previous[it]?.checkedAt ?: Long.MIN_VALUE }, { it }))
         val requestedBundles = mutableMapOf<Long, Boolean>()
         for (appIds in eligible.chunked(BATCH_SIZE)) {
-            refreshBatch(scope, appIds, previous, quotes, requestedBundles)
+            refreshBatch(scope, policy, appIds, previous, quotes, requestedBundles)
             if ((countryBackoff[scope.country] ?: 0) > time.nowMillis()) break
         }
     }
 
     private suspend fun refreshBatch(
         scope: BundleStorefront,
+        policy: String?,
         appIds: List<Long>,
         previous: Map<Long, WishlistBundleDiscovery>,
         quotes: MutableMap<Long, CachedWishlistBundle>,
         requestedBundles: MutableMap<Long, Boolean>,
     ) {
         var candidates = emptyMap<Long, Set<Long>>()
+        var gameOffers = emptyMap<Long, WishlistBundleGameOffer>()
         val newQuotes = mutableMapOf<Long, CachedWishlistBundle>()
         try {
             val apps = source.items(appIds, scope.country, StoreBrowseItemType.APP)
@@ -147,6 +151,15 @@ class WishlistBundleRepository @Inject constructor(
                 })
                 found.keys.forEach { requestedBundles[it] = true }
                 quotes.putAll(newQuotes)
+            }
+            val comparable = candidates.filter { (appId, ids) ->
+                ids.any { id ->
+                    val details = quotes[id]?.quote?.takeIf { it.isFresh(time.nowMillis()) }?.details
+                    details?.price?.minorUnits != null && details.contents.any { it.appId == appId }
+                }
+            }.keys
+            if (comparable.isNotEmpty() && (countryBackoff[scope.country] ?: 0) <= time.nowMillis()) {
+                gameOffers = verifyGamePackages(scope, policy, apps.body, comparable)
             }
         } finally {
             // A later timed-out batch still leaves independently verified observations to publish.
@@ -172,7 +185,7 @@ class WishlistBundleRepository @Inject constructor(
                         retryAt = if (retry) maxOf(now + RETRY_DELAY, countryBackoff[scope.country] ?: 0) else null,
                         bundleIds = available + retained,
                         retainedBundleIds = retained,
-                        gameOffer = before?.gameOffer,
+                        gameOffer = gameOffers[appId],
                     )
                 }
                 dao.saveBatch(
@@ -184,6 +197,43 @@ class WishlistBundleRepository @Inject constructor(
         }
     }
 
+    private suspend fun verifyGamePackages(
+        scope: BundleStorefront,
+        policy: String?,
+        response: JsonObject?,
+        appIds: Set<Long>,
+    ): Map<Long, WishlistBundleGameOffer> {
+        val now = time.nowMillis()
+        val apps = response.exactItems(appIds, StoreBrowseItemType.APP.itemType)
+        val verified = mutableMapOf<Long, WishlistBundleGameOffer>()
+        val matches = wishlistDao.observeLatestPrices().first().mapNotNull { observation ->
+            if (observation.storefrontPolicy != (policy ?: "AUTO")) return@mapNotNull null
+            val item = apps[observation.appId] ?: return@mapNotNull null
+            val price = observation.currentAmount(scope, now) ?: return@mapNotNull null
+            val offer = item.matchingCurrentOffer(price, now) ?: return@mapNotNull null
+            val sale = observation.salePackage(scope, now)?.takeIf { it.packageId == offer.packageId }
+            if (sale != null) {
+                verified[observation.appId] = sale
+                null
+            } else {
+                Triple(observation.appId, price, offer)
+            }
+        }
+        if (matches.isEmpty()) return verified
+        val ids = matches.map { it.third.packageId }.distinct()
+        val fetch = source.items(ids, scope.country, StoreBrowseItemType.PACKAGE)
+        rememberBackoff(scope.country, fetch.retryAt)
+        val packages = fetch.body.exactItems(ids.toSet(), StoreBrowseItemType.PACKAGE.itemType)
+        for ((appId, price, appOffer) in matches) {
+            val item = packages[appOffer.packageId]?.takeIf { it.isAvailable() } ?: continue
+            val offer = item.matchingCurrentOffer(price, fetch.observedAt)
+                ?.takeIf { it.packageId == appOffer.packageId && it.endSeconds == appOffer.endSeconds } ?: continue
+            val appsInPackage = item.verifiedContents()?.map { it.appId }?.takeIf { appId in it } ?: continue
+            price.gameOffer(offer.packageId, appsInPackage)?.let { verified[appId] = it }
+        }
+        return verified
+    }
+
     internal suspend fun invalidateChangedComponents(
         previous: Map<Long, WishlistPriceObservation>,
         observations: List<WishlistPriceObservation>,
@@ -192,15 +242,23 @@ class WishlistBundleRepository @Inject constructor(
             val old = previous[observation.appId] ?: return@mapNotNull null
             val country = observation.country() ?: return@mapNotNull null
             val currency = normalizedPriceCurrency(observation.currency) ?: return@mapNotNull null
-            if (old.country() != country || old.currency != currency ||
+            if (old.country()?.let { it != country } == true || old.currency != currency ||
                 old.finalMinorUnits == null || observation.finalMinorUnits == null ||
                 old.finalMinorUnits == observation.finalMinorUnits ||
                 (observation.finalMinorUnits == 0L && !observation.explicitZero)
             ) return@mapNotNull null
-            BundleStorefront(country, currency) to observation.appId
+            BundleStorefront(country, currency) to old
         }.groupBy({ it.first }, { it.second })
-        for ((scope, apps) in changedByScope) {
-            val changed = apps.toHashSet()
+        for ((scope, olderPrices) in changedByScope) {
+            val proofs = if (olderPrices.any { it.country() == null }) dao.discoveries(scope.country, scope.currency)
+                .associateBy { it.appId } else emptyMap()
+            val changed = olderPrices.filter { old ->
+                old.country() != null || proofs[old.appId]?.let { discovery ->
+                    val priorAmount = old.currentAmount(scope, discovery.checkedAt ?: return@let false)
+                    priorAmount != null && discovery.gameOffer?.matches(priorAmount) == true
+                } == true
+            }.mapTo(mutableSetOf()) { it.appId }
+            if (changed.isEmpty()) continue
             val affected = dao.quotes(scope.country, scope.currency)
                 .filter { row -> row.quote.details?.contents.orEmpty().any { it.appId in changed } }
                 .map { it.quote.bundleId }
@@ -220,19 +278,30 @@ internal class WishlistBundleCache(
     private val byStorefront = quotes.groupBy { it.quote.storefront() }
         .mapValues { (_, rows) -> rows.associateBy { it.quote.bundleId } }
 
-    internal fun offersFor(appId: Long, policy: String?, now: Long, wanted: Set<Long>): List<WishlistBundleOffer> {
+    internal fun offersFor(
+        appId: Long,
+        policy: String?,
+        now: Long,
+        wanted: Set<Long>,
+        game: WishlistPriceObservation?,
+    ): List<WishlistBundleOffer> {
         val discovery = selectedDiscovery(appId, policy) ?: return emptyList()
         val scope = discovery.storefront()
         val currentScope = storefrontChecks[policy]?.let { now < it.recheckAt && it.storefront == scope } == true
+        val gameAmount = game?.takeIf { it.storefrontPolicy == (policy ?: "AUTO") }?.currentAmount(scope, now)
+        val proof = game?.salePackage(scope, now) ?: discovery.gameOffer
         return discovery.bundleIds.mapNotNull { id ->
             val cached = byStorefront[scope]?.get(id) ?: return@mapNotNull null
             val quote = cached.quote
             val details = quote.details?.takeIf { it.contents.any { content -> content.appId == appId } }
                 ?: return@mapNotNull null
+            val current = currentScope && discovery.isFresh(now) && id !in discovery.retainedBundleIds && quote.isFresh(now)
+            val comparison = if (current && gameAmount != null && proof != null) {
+                compareBundleToPackage(appId, details, scope, gameAmount, proof)
+            } else null
             WishlistBundleOffer(
                 id, cached.name, scope.country, scope.currency.ifBlank { null }, quote.observedAt,
-                currentScope && discovery.isFresh(now) && id !in discovery.retainedBundleIds && quote.isFresh(now),
-                details, details.wantedCount(wanted),
+                current, details, details.wantedCount(wanted), comparison,
             )
         }
     }
@@ -266,6 +335,3 @@ private fun WishlistBundleQuote.expiresAt() = minOf(
 )
 
 private fun WishlistBundleQuote.isFresh(now: Long) = now >= observedAt && now < expiresAt()
-
-private fun WishlistPriceObservation.country() =
-    resolvedStorefront ?: saleDeadline?.storefront ?: steamStoreCountry(storefrontPolicy)

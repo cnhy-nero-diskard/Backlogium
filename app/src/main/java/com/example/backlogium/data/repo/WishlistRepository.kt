@@ -201,7 +201,7 @@ class WishlistRepository @Inject constructor(
                     observation,
                     now,
                     join.country.storefrontPolicy(),
-                    join.bundleCache.offersFor(item.appId, join.country, now, join.wanted),
+                    join.bundleCache.offersFor(item.appId, join.country, now, join.wanted, observation),
                 )
             }
                 .sortedByDescending { it.price.isLiveDiscount }

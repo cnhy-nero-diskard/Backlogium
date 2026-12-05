@@ -50,6 +50,9 @@ data class WishlistBundleOffer(
     val current: Boolean,
     val details: WishlistBundleDetails,
     val wantedCount: Int,
+    val comparison: WishlistBundleComparison? = null,
 ) {
     val storeUrl: String get() = "https://store.steampowered.com/bundle/$bundleId/"
 }
+
+data class WishlistBundleComparison(val minorUnitsDifference: Long, val additionalItems: Int)

@@ -2,6 +2,7 @@ package com.example.backlogium.ui.library
 
 import com.example.backlogium.data.repo.HltbMatchState
 import com.example.backlogium.data.repo.WishlistAvailability
+import com.example.backlogium.ui.screenshot.screenshotBundleWishlistState
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -33,6 +34,16 @@ class LibraryWishlistSearchTest {
         val result = wishlistForLibrary(library, wishlist.copy(entries = wishlist.entries + entry(3, "A Portal Story")))
         assertEquals(listOf(3L), result.entries.map { it.appId })
         assertEquals(listOf(2L), library.backlog.map { it.appId })
+    }
+
+    @Test fun bundlesFollowTheirGameWithoutChangingSearchRelevance() {
+        val bundle = screenshotBundleWishlistState(expanded = true).entries.first().bundles
+        val tail = wishlist.entries[2].copy(bundles = bundle)
+        val cache = wishlist.copy(entries = listOf(tail) + wishlist.entries.take(2), expandedBundleAppId = tail.appId)
+        val results = wishlistForLibrary(LibraryUiState(filters = LibraryFilters(query = "portal")), cache)
+        assertEquals(listOf(1L, 2L, tail.appId), results.entries.map { it.appId })
+        assertEquals(tail.appId, results.expandedBundleAppId)
+        assertSame(bundle, results.entries.last().bundles)
     }
 
     @Test fun ownedOnlyPredicatesSuppressWishlistEvenWithNoOwnedGames() {

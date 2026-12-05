@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import com.example.backlogium.ui.library.wishlistSaleEndDateTime
@@ -15,11 +16,35 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+private fun MainScreenshotTestBase.scrollToRetainedBundle() {
+    composeRule.mainClock.autoAdvance = true
+    try {
+        composeRule.onNodeWithContentDescription("Open $BUNDLE_FIXTURE_RETAINED_NAME on Steam")
+            .performScrollTo().assertIsDisplayed()
+    } finally {
+        composeRule.mainClock.autoAdvance = false
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(sdk = [35], qualifiers = NARROW_SCREEN_QUALIFIERS)
 internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
+    @Test
+    fun libraryWishlistBundlesCompactCollapsed() = captureFixture(
+        "alternatives/library/wishlist-bundles-compact/dark/narrow.png",
+        MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_COMPACT,
+        darkTheme = true,
+    )
+
+    @Test
+    fun libraryWishlistBundlesCompactExpanded() = captureFixture(
+        "alternatives/library/wishlist-bundles-compact-expanded/dark/narrow.png",
+        MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_COMPACT_EXPANDED,
+        darkTheme = true,
+    ) { scrollToRetainedBundle() }
+
     @Test
     fun derivedCollectionsNarrowBaseline() {
         captureFixture("alternatives/collections/derived/dark/narrow.png", MainFixtureKind.DERIVED_COLLECTIONS, darkTheme = true)
@@ -169,6 +194,34 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(sdk = [35], qualifiers = STANDARD_SCREEN_QUALIFIERS)
 internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
+    @Test
+    fun libraryWishlistBundlesListCollapsed() = captureFixture(
+        "alternatives/library/wishlist-bundles-list/dark/standard.png",
+        MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST,
+        darkTheme = true,
+    )
+
+    @Test
+    fun libraryWishlistBundlesListExpanded() = captureFixture(
+        "alternatives/library/wishlist-bundles-list-expanded/dark/standard.png",
+        MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST_EXPANDED,
+        darkTheme = true,
+    )
+
+    @Test
+    fun libraryWishlistBundlesGridCollapsed() = captureFixture(
+        "alternatives/library/wishlist-bundles-grid/dark/standard.png",
+        MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID,
+        darkTheme = true,
+    )
+
+    @Test
+    fun libraryWishlistBundlesGridExpanded() = captureFixture(
+        "alternatives/library/wishlist-bundles-grid-expanded/dark/standard.png",
+        MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID_EXPANDED,
+        darkTheme = true,
+    ) { scrollToRetainedBundle() }
+
     @Test
     fun derivedCollectionsStandardBaseline() {
         captureFixture("alternatives/collections/derived/dark/standard.png", MainFixtureKind.DERIVED_COLLECTIONS, darkTheme = true)

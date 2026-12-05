@@ -31,6 +31,6 @@
 
 ## 6. Show bundle details in the wishlist
 
-- [ ] 6.1 Add the disclosure and regional bundle details in list, both grid densities and cached Library search results. Verify independent Steam links, counts, unknown and retained states, no row when no bundles qualify, long names, large fonts, and accessible expand and collapse behavior.
-- [ ] 6.2 Add verified wishlist overlap and public price comparisons. Verify shared access, DLC and edition content, multiple currencies, stale quotes and incomplete evidence, with regression assertions for the game's price sort, search relevance and own sale countdown.
-- [ ] 6.3 Re-record the affected Library screenshots and verify the baselines. Include collapsed and expanded rows, more than one bundle, long titles and empty results in the covered densities.
+- [x] 6.1 Add the disclosure and regional bundle details in list, both grid densities and cached Library search results. Verify independent Steam links, counts, unknown and retained states, no row when no bundles qualify, long names, large fonts, and accessible expand and collapse behavior.
+- [x] 6.2 Add verified wishlist overlap and public price comparisons. Verify shared access, DLC and edition content, multiple currencies, stale quotes and incomplete evidence, with regression assertions for the game's price sort, search relevance and own sale countdown.
+- [x] 6.3 Re-record the affected Library screenshots and verify the baselines. Include collapsed and expanded rows, more than one bundle, long titles and empty results in the covered densities.

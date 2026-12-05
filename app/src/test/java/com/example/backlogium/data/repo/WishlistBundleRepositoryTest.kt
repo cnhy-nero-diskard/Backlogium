@@ -7,6 +7,10 @@ import com.example.backlogium.data.local.entity.WishlistPriceObservation
 import com.example.backlogium.data.remote.dto.WishlistResponse
 import com.example.backlogium.domain.FakeSettingsRepository
 import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.domain.WishlistBundleComparison
+import com.example.backlogium.domain.WishlistSaleDeadline
+import com.example.backlogium.ui.library.WishlistPriceGroup
+import com.example.backlogium.ui.library.groupWishlistByPrice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -278,6 +282,81 @@ class WishlistBundleRepositoryTest {
         assertEquals(null, db.wishlistBundleDao().quotes("US", "USD").single { it.quote.bundleId == 72L }.quote.details)
     }
 
+    @Test fun comparesTheCompleteGamePackageAndUpdatesOverlapWhenSharedAccessBecomesOwnership() = runBlocking {
+        seedFresh("US", listOf(42, 43))
+        db.gameDao().insertSharedGameIfMissing(43, "Borrowed", "", START)
+        val gameOption = """{"packageid":90,"package_group":"default","formatted_final_price":"$20.00","final_price_in_cents":"2000"}"""
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(listOf(app(42, listOf(71, 72), gameOption), app(43, listOf(71)))))
+                "bundleid" -> Reply(items(listOf(
+                    bundle(71, listOf(42, 43, 44), dlc = setOf(44)),
+                    bundle(72, listOf(42, 43)),
+                )))
+                "packageid" -> Reply(items(listOf(packageItem(90, listOf(42, 44), gameOption))))
+                else -> currency()
+            }
+        }
+        val repo = repository()
+        repo.refresh()
+
+        val entries = repo.wishlist.first()
+        assertEquals(listOf(42L, 43L), entries.map { it.appId })
+        val offers = entries.first().bundles
+        assertEquals(WishlistBundleComparison(1000, 1), offers.single { it.bundleId == 71L }.comparison)
+        assertEquals(null, offers.single { it.bundleId == 72L }.comparison)
+        assertEquals(2, offers.first().wantedCount)
+        assertEquals(listOf(90L), client.requests.single { it.kind == "packageid" }.ids)
+        val calls = client.requests.toList()
+
+        db.gameDao().convertSharedToOwned(43, 5, 0, START)
+        val afterPurchase = repo.wishlist.first().single().bundles.first()
+        assertEquals(1, afterPurchase.wantedCount)
+        assertEquals(WishlistBundleComparison(1000, 1), afterPurchase.comparison)
+        assertEquals(calls, client.requests.toList())
+    }
+
+    @Test fun reusesSalePackageProofAndKeepsTheGamesOwnCountdownAndExpiry() = runBlocking {
+        seedFresh("US", listOf(42, 43))
+        val end = START + 3_600_000
+        db.wishlistDao().insertObservations(listOf(
+            WishlistPriceObservation(
+                appId = 43, observedAt = START, currency = "USD", finalMinorUnits = 1000, initialMinorUnits = 2000,
+                discountPercent = 50, formatted = "$10.00", storefrontPolicy = "US", resolvedStorefront = "US",
+                saleDeadline = WishlistSaleDeadline(end, START, "fixture", "US", "sub/90"),
+                verifiedPackageAppIds = listOf(43),
+            ),
+        ))
+        val gameOption = """{"packageid":90,"package_group":"default","formatted_final_price":"$10.00",
+            "final_price_in_cents":"1000","original_price_in_cents":"2000","discount_pct":50,
+            "active_discounts":[{"discount_end_date":${end / 1_000}}]}"""
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(listOf(app(42, emptyList()), app(43, listOf(71), gameOption))))
+                "bundleid" -> Reply(items(listOf(bundle(71, listOf(42, 43)))))
+                "packageid" -> error("the matching sale already verified purchase package 90")
+                else -> currency()
+            }
+        }
+        val repo = repository()
+        repo.refresh()
+        val live = repo.wishlist.first()
+        val current = live.first()
+        assertEquals(43L, current.appId)
+        assertEquals(end, (current.price as WishlistPrice.Observed).saleCountdown?.endsAt)
+        assertEquals(WishlistBundleComparison(2000, 1), current.bundles.single().comparison)
+        assertEquals(listOf(43L, 42L), groupWishlistByPrice(live, false).getValue(WishlistPriceGroup("USD", true)).map { it.appId })
+
+        time.now = end
+        val expired = repo.wishlist.first()
+        assertEquals(listOf(42L, 43L), expired.map { it.appId })
+        assertEquals(null, (expired.last().price as WishlistPrice.Observed).saleCountdown)
+        assertTrue(expired.last().bundles.single().current)
+        assertEquals(null, expired.last().bundles.single().comparison)
+        assertEquals(listOf(43L), groupWishlistByPrice(expired, false).getValue(WishlistPriceGroup("USD", false)).map { it.appId })
+        assertTrue(client.requests.none { it.kind == "packageid" })
+    }
+
     private fun repository(
         storefront: FixtureSaleApi = FixtureSaleApi(),
         membership: FakeWishlistApi = FakeWishlistApi(wishlist = { error("membership is fresh") }),
@@ -368,18 +447,26 @@ class WishlistBundleRepositoryTest {
         const val START = 1_796_472_000_000L
 
         fun items(values: List<String>) = """{"response":{"store_items":[${values.joinToString(",")}]}}"""
-        fun app(id: Long, bundles: List<Long>): String {
-            val options = bundles.joinToString(",") { """{"bundleid":$it}""" }
+        fun app(id: Long, bundles: List<Long>, gameOption: String? = null): String {
+            val options = (listOfNotNull(gameOption) + bundles.map { """{"bundleid":$it}""" }).joinToString(",")
             return """{"id":$id,"appid":$id,"item_type":0,"success":1,"visible":true,"purchase_options":[$options]}"""
         }
 
-        fun bundle(id: Long, apps: List<Long>, name: String = "Bundle $id"): String {
-            val members = apps.joinToString(",") { """{"id":$it,"appid":$it,"item_type":0,"success":1,"type":0}""" }
+        fun bundle(id: Long, apps: List<Long>, name: String = "Bundle $id", dlc: Set<Long> = emptySet()): String {
             return """{"id":$id,"item_type":2,"success":1,"visible":true,"name":"$name",
-                "included_appids":$apps,"included_items":{"included_apps":[$members]},
+                "included_appids":$apps,"included_items":{"included_apps":[${members(apps, dlc)}]},
                 "purchase_options":[{"bundleid":$id,"must_purchase_as_set":false,
                   "formatted_final_price":"30.00","final_price_in_cents":"3000"}]}"""
         }
+
+        private fun members(apps: List<Long>, dlc: Set<Long>) = apps.joinToString(",") {
+            val type = if (it in dlc) 4 else 0
+            """{"id":$it,"appid":$it,"item_type":0,"success":1,"type":$type}"""
+        }
+
+        fun packageItem(id: Long, apps: List<Long>, option: String) =
+            """{"id":$id,"item_type":1,"success":1,"visible":true,"included_appids":$apps,
+               "included_items":{"included_apps":[${members(apps, emptySet())}]},"purchase_options":[$option]}"""
 
         fun currency(code: String = "USD") = Reply("""{"response":{"currency_code":"$code"}}""")
     }
