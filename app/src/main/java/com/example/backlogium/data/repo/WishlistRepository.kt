@@ -335,12 +335,19 @@ class WishlistRepository @Inject constructor(
         val appIds = wishlistDao.appIds().filterNot { it in owned }
         if (appIds.isEmpty()) return true
 
-        val now = time.nowMillis()
         val batch = priceSource.pricesFor(appIds, region)
         if (batch.prices.isEmpty()) return false
+        val now = time.nowMillis()
+        val previous = if (batch.prices.values.any { it is StorePrice.Amount && it.discountPercent > 0 }) {
+            wishlistDao.latestPricesForReplay(storefrontPolicy, batch.storefront).associateBy { it.appId }
+        } else {
+            emptyMap()
+        }
 
-        wishlistDao.insertObservations(
-            batch.prices.map { (appId, price) ->
+        val observations = batch.prices.mapNotNull { (appId, price) ->
+            if (price is StorePrice.Amount && previous[appId]?.replaysExpiredDiscount(price, now) == true) {
+                null
+            } else {
                 when (price) {
                     is StorePrice.Amount -> WishlistPriceObservation(
                         appId = appId,
@@ -363,9 +370,18 @@ class WishlistRepository @Inject constructor(
                         storefrontPolicy = storefrontPolicy,
                     )
                 }
-            },
-        )
-        return true
+            }
+        }
+        if (observations.isNotEmpty()) wishlistDao.insertObservations(observations)
+        return observations.isNotEmpty()
+    }
+
+    private fun WishlistPriceObservation.replaysExpiredDiscount(price: StorePrice.Amount, now: Long): Boolean {
+        val expired = discountDeadline() ?: return false
+        // Appdetails can still serve the previous discount after the exact package has rolled over.
+        return expired.endsAt <= now && price.saleDeadline?.endsAt?.let { it > now } != true &&
+            price.currency == currency && price.finalMinorUnits == finalMinorUnits &&
+            price.initialMinorUnits == initialMinorUnits && price.discountPercent == discountPercent
     }
 
     private fun nextPriceExpiryAt(join: WishlistJoin, now: Long): Long? {

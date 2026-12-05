@@ -62,6 +62,15 @@ interface WishlistDao {
     )
     fun observeLatestPrices(): Flow<List<WishlistPriceObservation>>
 
+    @Query(
+        "SELECT * FROM wishlist_price_observations WHERE id IN " +
+            "(SELECT MAX(o.id) FROM wishlist_price_observations o " +
+            "INNER JOIN wishlist_items i ON i.appId = o.appId " +
+            "WHERE o.sale_storefront = :storefront OR (o.storefrontPolicy = :policy " +
+            "AND (o.sale_storefront IS NULL OR :storefront IS NULL)) GROUP BY o.appId)",
+    )
+    suspend fun latestPricesForReplay(policy: String, storefront: String?): List<WishlistPriceObservation>
+
     /**
      * The oldest usable latest observation across the non-owned wishlist, or null when it holds no
      * entries that will be priced. Missing, expired, or differently scoped observations return 0.

@@ -50,6 +50,7 @@ sealed interface StorePrice {
 data class StorePriceBatch(
     val prices: Map<Long, StorePrice>,
     val unresolved: Set<Long>,
+    val storefront: String? = null,
 )
 
 /**
@@ -83,8 +84,8 @@ class SteamStorePriceDataSource @Inject constructor(
             unresolved += chunk.filterNot(found::containsKey)
         }
 
-        val verified = sales?.verifiedOffers(prices, countryCode, ::readPrices).orEmpty()
-        return StorePriceBatch(prices + verified, unresolved)
+        val verified = sales?.verifiedOffers(prices, countryCode, ::readPrices)
+        return StorePriceBatch(prices + verified?.prices.orEmpty(), unresolved, verified?.storefront ?: countryCode)
     }
 
     private suspend fun readPrices(appIds: List<Long>, countryCode: String?): Map<Long, StorePrice> {

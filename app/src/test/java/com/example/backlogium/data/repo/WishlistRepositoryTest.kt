@@ -24,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
@@ -809,6 +810,77 @@ class WishlistRepositoryTest {
         assertEquals(WishlistRefresh.SKIPPED_FRESH, repository(api = api, priceApi = priceApi).refresh())
         assertEquals(0, api.wishlistCalls)
     }
+
+    @Test fun aCachedDiscountStaysRetainedUntilTheSameAmountHasNewOfferEvidence() = runBlocking {
+        db.wishlistDao().upsertItems(listOf(item(43, priority = 1), item(42, priority = 2)))
+        val expired = expiredDiscount("PH", "PHP")
+        db.wishlistDao().insertObservations(listOf(expired))
+        val browse = FixtureSaleApi(end = NOW / 1_000 + 3_600).apply { regularPrice = true }
+        val repo = repository(
+            api = listedStorefrontWishlist(43, 42),
+            priceApi = FakePriceApi { _, _ ->
+                Response.success(discountedPrice("PHP"), Headers.headersOf("Age", "900", "Cache-Control", "max-age=3600"))
+            },
+            sales = SteamSaleDataSource(browse, clock),
+        )
+
+        repo.refresh()
+
+        val games = repo.wishlist.first()
+        assertEquals(listOf(43L, 42L), games.map { it.appId })
+        val retained = games.last().price as WishlistPrice.Observed
+        assertEquals(expired.observedAt, retained.observedAt)
+        assertEquals(false, retained.current)
+        assertNull(retained.saleCountdown)
+        assertEquals(WishlistPriceGroup("PHP", current = false), groupWishlistByPrice(games, descending = false).keys.first())
+        assertEquals(1, observationCount())
+        assertEquals(emptyList<List<Long>>(), browse.packageRequests)
+
+        browse.regularPrice = false
+        repo.refresh()
+
+        val withNewOffer = repo.wishlist.first()
+        assertEquals(listOf(42L, 43L), withNewOffer.map { it.appId })
+        val current = withNewOffer.first().price as WishlistPrice.Observed
+        assertEquals(NOW, current.observedAt)
+        assertEquals(true, current.current)
+        assertEquals(NOW + 3_600_000, current.saleCountdown?.endsAt)
+        assertEquals(WishlistPriceGroup("PHP", current = true), groupWishlistByPrice(withNewOffer, descending = false).keys.first())
+        assertEquals(2, observationCount())
+    }
+
+    @Test fun autoDoesNotSuppressTheSameAmountInAnotherResolvedStorefront() = runBlocking {
+        db.wishlistDao().upsertItems(listOf(item(42)))
+        db.wishlistDao().insertObservations(listOf(expiredDiscount("EC", "USD")))
+        val browse = FixtureSaleApi(country = "US").apply { regularPrice = true }
+        val repo = repository(
+            api = listedStorefrontWishlist(42),
+            priceApi = FakePriceApi { _, _ -> Response.success(discountedPrice("USD")) },
+            sales = SteamSaleDataSource(browse, clock),
+        )
+
+        repo.refresh()
+
+        val replacement = repo.wishlist.first().single().price as WishlistPrice.Observed
+        assertEquals(NOW, replacement.observedAt)
+        assertEquals(true, replacement.current)
+        assertNull(replacement.saleCountdown)
+        assertEquals(2, observationCount())
+    }
+
+    private fun expiredDiscount(storefront: String, currency: String): WishlistPriceObservation {
+        val observedAt = NOW - 60 * 60 * 1_000
+        return price(appId = 42, at = observedAt, discount = 50).copy(
+            currency = currency,
+            finalMinorUnits = 2000,
+            initialMinorUnits = 4000,
+            saleDeadline = WishlistSaleDeadline(NOW - 5_000, observedAt, "fixture", storefront, "sub/71"),
+        )
+    }
+
+    private fun discountedPrice(currency: String) = pricesJson(
+        """{"42":{"success":true,"data":{"price_overview":{"currency":"$currency","initial":4000,"final":2000,"discount_percent":50,"initial_formatted":"40.00","final_formatted":"20.00"}}}}""",
+    )
 
     @Test fun aLegacyPriceIsRetainedAndReplacedBeforeItCanBeCurrent() = runBlocking {
         db.playerProfileDao().insertIfMissing()

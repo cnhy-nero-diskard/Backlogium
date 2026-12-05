@@ -29,29 +29,36 @@ import kotlin.coroutines.resume
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal data class VerifiedSalePrices(
+    val storefront: String?,
+    val prices: Map<Long, StorePrice.Amount>,
+)
+
 @Singleton
 class SteamSaleDataSource @Inject constructor(
     private val api: SteamSaleApi,
     private val time: TimeProvider,
 ) {
     /** Enrichment is optional and bounded by batch size and time. */
-    suspend fun verifiedOffers(
+    internal suspend fun verifiedOffers(
         prices: Map<Long, StorePrice>,
         overrideCountry: String?,
         regionalPrices: suspend (List<Long>, String) -> Map<Long, StorePrice>,
-    ): Map<Long, StorePrice.Amount> {
+    ): VerifiedSalePrices {
         val candidates = prices.mapNotNull { (appId, price) ->
             (price as? StorePrice.Amount)?.takeIf {
                 it.discountPercent > 0 && it.currency != null &&
                     it.finalMinorUnits != null && it.initialMinorUnits != null
             }?.let { appId to it }
         }
-        if (candidates.isEmpty()) return emptyMap()
+        val override = steamStoreCountry(overrideCountry)
+        if (candidates.isEmpty()) return VerifiedSalePrices(override, emptyMap())
 
+        var storefront = override
         val verified = mutableMapOf<Long, StorePrice.Amount>()
         withTimeoutOrNull(LOOKUP_TIMEOUT) {
-            val override = steamStoreCountry(overrideCountry)
             val country = override ?: detectCountry() ?: return@withTimeoutOrNull
+            storefront = country
             for (batch in candidates.chunked(BATCH_SIZE)) {
                 val apps = storeItems(batch.map { it.first }, country, packages = false)
                 val matches = batch.mapNotNull { (appId, price) ->
@@ -82,7 +89,7 @@ class SteamSaleDataSource @Inject constructor(
                 }
             }
         }
-        return verified
+        return VerifiedSalePrices(storefront, verified)
     }
 
     private suspend fun storeItems(ids: List<Long>, country: String, packages: Boolean): Map<Long, JsonObject> {
