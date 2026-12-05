@@ -20,8 +20,8 @@
 
 ## 4. Verify and decode regional bundles
 
-- [ ] 4.1 Decode app-to-bundle candidates and exact regional bundle items. Use redacted Steam fixtures to verify full-price and discounted parent apps, multiple associations, both bundle types, duplicate IDs, regional membership differences, game and DLC types, restrictions, and malformed or incomplete responses.
-- [ ] 4.2 Decode the public amount, regional currency, price scale, reference and discount basis. Verify the recorded US, PH and JPY examples, unknown and zero amounts, compliance flags, and standing discounts with zero or several temporary component deadlines.
+- [x] 4.1 Decode app-to-bundle candidates and exact regional bundle items. Use redacted Steam fixtures to verify full-price and discounted parent apps, multiple associations, both bundle types, duplicate IDs, regional membership differences, game and DLC types, restrictions, and malformed or incomplete responses.
+- [x] 4.2 Decode the public amount, regional currency, price scale, reference and discount basis. Verify the recorded US, PH and JPY examples, unknown and zero amounts, compliance flags, and standing discounts with zero or several temporary component deadlines.
 
 ## 5. Refresh and retain bundle results alongside prices
 

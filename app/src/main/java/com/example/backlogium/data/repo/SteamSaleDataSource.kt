@@ -241,12 +241,12 @@ private fun offerRequest(ids: List<Long>, country: String, packages: Boolean): S
     }
 }.toString()
 
-private fun JsonObject?.obj(key: String) = this?.get(key) as? JsonObject
-private fun JsonObject?.array(key: String) = this?.get(key) as? JsonArray
-private fun JsonObject?.str(key: String): String? =
+internal fun JsonObject?.obj(key: String) = this?.get(key) as? JsonObject
+internal fun JsonObject?.array(key: String) = this?.get(key) as? JsonArray
+internal fun JsonObject?.str(key: String): String? =
     (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-private fun JsonObject?.num(key: String): Long? =
+internal fun JsonObject?.num(key: String): Long? =
     (this?.get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toLongOrNull()
 
 private suspend fun <T> storefrontRequest(call: suspend () -> T?): T? = try {
