@@ -86,7 +86,7 @@ The system SHALL store a verified UTC deadline with its source, validation times
 - **THEN** sale-date checks are batched and successful checks from an earlier batch remain usable when a later batch fails
 
 ### Requirement: Bundle discovery verifies regional membership
-The system SHALL automatically discover public Steam bundles for wishlisted apps in the selected storefront, regardless of game price. A current bundle listing SHALL have verified identity, regional availability and membership. Bundle lookup work SHALL be bounded, batched and independent of ordinary game price refresh.
+The system SHALL automatically discover public Steam bundles for wishlisted apps in the selected storefront, regardless of game price. A current bundle listing SHALL have verified identity, regional availability and membership. Bundle lookup work SHALL be bounded, batched and independent of ordinary game-price freshness. Bundle eligibility SHALL use bundle-result freshness and transient-failure backoff, not game-price freshness, and each pass SHALL honor its own time budget.
 
 #### Scenario: The game is at full price or has no reported price
 - **WHEN** a wishlisted app with a full-price or unresolved game quote belongs to a verified, available bundle
@@ -203,18 +203,32 @@ A current price SHALL be displayed without an observation-date label.
 - **THEN** no price is claimed for it
 
 ### Requirement: Prices are refreshed on viewing, within a freshness window
-The system SHALL refresh the wishlist and its prices when the section is opened, unless the
-wishlist membership and the retained prices are both newer than a documented freshness window, so
-that repeated navigation does not re-request. Fresh prices alone SHALL NOT suppress a refresh while
-the last membership read did not succeed.
+The system SHALL refresh wishlist membership and game prices when the section is opened, unless the
+last successful membership read and every applicable game-price observation are within their
+documented freshness windows; an entry without a current game-price observation is stale. Repeated
+navigation within those windows does not re-request those data. This freshness gate SHALL apply only
+to membership and game-price requests; bundle discovery SHALL follow its independent eligibility
+rules. Fresh prices alone SHALL NOT suppress a membership refresh while the last membership read did
+not succeed.
 
 #### Scenario: Opening with stale prices
 - **WHEN** the section is opened and the retained prices are older than the freshness window
 - **THEN** prices are refreshed
 
 #### Scenario: Opening with fresh prices
-- **WHEN** the section is opened again shortly after a refresh in which the wishlist was read
-- **THEN** no further request is made and the still-fresh prices are shown as current
+- **WHEN** the last successful membership read and every applicable game-price observation are within their freshness windows
+- **THEN** no further membership or game-price request is made and the still-fresh prices are shown as current
+
+#### Scenario: Fresh game prices do not suppress eligible bundle discovery
+- **WHEN** membership and game prices are fresh, but bundle discovery has unchecked or stale entries ready for refresh, or unresolved entries whose transient-failure backoff has elapsed
+- **THEN** opening the section runs a bounded bundle pass independently, prioritizing unchecked or stale entries
+- **AND** the bundle pass stays within its time budget and does not retry entries whose backoff has not elapsed
+- **AND** entries not reached or still unresolved retain their cached results and remain eligible on a later opening under the same backoff rules
+
+#### Scenario: Fresh bundle results do not suppress stale membership or game-price refresh
+- **WHEN** bundle results for the selected storefront remain fresh, but wishlist membership or game-price evidence is stale
+- **THEN** opening refreshes the stale membership or game-price data without re-requesting the still-fresh bundle results
+- **AND** if the price refresh verifies a component-price change that invalidates a bundle quote, only the affected bundle result becomes eligible for refresh under its own freshness, backoff, and time-budget rules
 
 #### Scenario: A failed membership read is retried
 - **WHEN** the last wishlist read failed but the retained prices were observed successfully
