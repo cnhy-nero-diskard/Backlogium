@@ -1,15 +1,22 @@
 ## ADDED Requirements
 
-### Requirement: Sale deadline lookups use Steam storefront evidence
-By default the wishlist SHALL use the storefront country Steam reports for an anonymous Store request when checking sale deadlines. The player SHALL be able to override the storefront or return to Auto through one canonical Settings control. Account & sync hosts it in the four-group layout. The task-based layout follows the destination defined by app-settings. The app SHALL retain the ordinary price result when storefront detection or exact package verification fails.
+### Requirement: Wishlist offer lookups use Steam storefront evidence
+The wishlist SHALL use one storefront selection for game deadline checks and bundle lookups. Auto SHALL use Steam's reported anonymous country. The player SHALL be able to override the country or return to Auto through the canonical Settings control. Account & sync hosts it in the four-group layout. The task-based layout follows app-settings. The ordinary game price SHALL remain usable when storefront detection or offer verification fails.
 
 #### Scenario: Steam reports an anonymous storefront
 - **WHEN** Auto is selected and Steam reports a valid country in its anonymous Store metadata
-- **THEN** the deadline lookup uses that country and confirms price and deadline for a unique exact package
+- **THEN** bundle lookups use that country, including for a wishlist with no game discounts
+- **AND** any deadline check verifies its unique exact package in that country
+
+#### Scenario: Auto cannot resolve a storefront
+- **WHEN** Steam's anonymous storefront is unknown
+- **THEN** the ordinary game price result remains usable
+- **AND** bundle discovery stays unresolved and any bundle offers shown from the cache retain their original country and date
 
 #### Scenario: The player chooses a storefront
 - **WHEN** the player saves a valid country override or switches back to Auto
-- **THEN** the next wishlist opening refreshes prices under the selected policy
+- **THEN** the next wishlist opening refreshes game prices and bundle data under the selected policy
+- **AND** results known only for a previous country cannot supply the selected storefront's current bundle quote
 
 #### Scenario: Settings layout changes
 - **WHEN** the task-based Settings layout is present
@@ -61,6 +68,15 @@ The system SHALL store a verified UTC deadline with its source, validation times
 - **THEN** only evidence verified for that observation can provide a deadline
 - **AND** a failed refresh keeps the existing dated observation subject to its usual expiry and freshness rules
 
+#### Scenario: A refresh replays the expired discount
+- **WHEN** a price refresh returns the same discount for the same storefront after its verified deadline and the response cannot establish a current offer
+- **THEN** the price keeps its original observation date and retained status
+- **AND** it stays out of current price groups and Deals first priority
+
+#### Scenario: A later offer repeats a previous amount
+- **WHEN** Steam supplies fresh evidence of a current offer at the same amount as an expired observation
+- **THEN** the current offer replaces the retained price and uses its own deadline evidence
+
 #### Scenario: The purchase package includes additional content
 - **WHEN** the store's exact purchase package includes the wishlisted app and additional games or DLC
 - **THEN** the system can show the deadline when the regional package quote and its membership are verified
@@ -68,6 +84,100 @@ The system SHALL store a verified UTC deadline with its source, validation times
 #### Scenario: Many wishlisted games are discounted
 - **WHEN** the discounted entries span multiple request batches
 - **THEN** sale-date checks are batched and successful checks from an earlier batch remain usable when a later batch fails
+
+### Requirement: Bundle discovery verifies regional membership
+The system SHALL automatically discover public Steam bundles for wishlisted apps in the selected storefront, regardless of game price. A current bundle listing SHALL have verified identity, regional availability and membership. Bundle lookup work SHALL be bounded, batched and independent of ordinary game-price freshness. Bundle eligibility SHALL use bundle-result freshness and transient-failure backoff, not game-price freshness, and each pass SHALL honor its own time budget.
+
+#### Scenario: The game is at full price or has no reported price
+- **WHEN** a wishlisted app with a full-price or unresolved game quote belongs to a verified, available bundle
+- **THEN** the bundle is available on that wishlist entry
+
+#### Scenario: A game belongs to multiple bundles
+- **WHEN** Steam reports several available bundles whose regional contents include the wishlisted app
+- **THEN** each distinct bundle appears once under that app
+
+#### Scenario: A bundle contains several wishlisted games
+- **WHEN** multiple wishlisted apps point to the same bundle in the selected storefront
+- **THEN** discovery shares the same bundle identity and the refresh fetches the exact offer once per storefront context
+- **AND** each game's presentation shows the same regional contents and quote
+
+#### Scenario: A bundle changes by region
+- **WHEN** a bundle is restricted or does not include the wishlisted app in the selected storefront
+- **THEN** the bundle does not qualify as an available offer for that app in that storefront
+
+### Requirement: Bundle observations survive incomplete refreshes
+The wishlist SHALL retain the latest verified bundle results with their observation times in their own storefront and currency context. A completed empty result, an unavailable offer and an unresolved fetch SHALL be distinct states. Retained quotes SHALL show their original date and status.
+
+#### Scenario: Discovery succeeds with zero eligible bundles
+- **WHEN** a complete discovery confirms that a wishlisted app has no eligible bundles in the selected storefront
+- **THEN** the entry has no bundle row and earlier associations for that storefront are retired
+
+#### Scenario: Steam confirms an earlier offer is gone
+- **WHEN** a later check confirms that a previously shown bundle was removed, restricted, or no longer contains the parent app
+- **THEN** that offer is no longer counted or presented as available for the parent app in that storefront
+
+#### Scenario: Only part of discovery succeeds
+- **WHEN** a bundle request fails, its response is incomplete, or the device is offline
+- **THEN** successful results still update, and unresolved entries keep usable cached results with their original dates
+- **AND** an unresolved entry without cached evidence is eligible for retry rather than being recorded as an empty result
+- **AND** the wishlist and its game prices remain usable independently
+
+#### Scenario: A cached bundle price is old
+- **WHEN** a bundle quote is outside its freshness window or an observed component price change invalidates it
+- **THEN** its last observed price is presented as retained and excluded from current price comparisons
+
+### Requirement: Bundle pricing discloses its basis
+A shown bundle quote SHALL identify its storefront and public price basis. The wishlist SHALL distinguish Complete the Set, Must Purchase Together and unresolved bundle type. The system SHALL show reference prices and discounts only when their basis is verified.
+
+#### Scenario: Complete the Set pricing depends on ownership
+- **WHEN** Steam supplies a public Complete the Set quote
+- **THEN** the price is identified as public and the entry explains that the player's Steam total depends on personally owned items
+
+#### Scenario: Must Purchase Together has eligibility rules
+- **WHEN** Steam supplies a Must Purchase Together quote
+- **THEN** the price is identified as the public set price and Steam is identified as the place to check personal eligibility
+
+#### Scenario: Purchase evidence is incomplete
+- **WHEN** a public listing and membership are verified but discount, type, or a payable amount is unresolved
+- **THEN** the available verified details and Steam link remain usable, and missing pricing data is presented as unknown or unavailable with no invented price or savings
+
+#### Scenario: Standing and temporary discounts have different scopes
+- **WHEN** an observed bundle has a standing discount, temporary component offers, or both
+- **THEN** any displayed discount identifies its basis, and no bundle sale countdown is inferred from those percentages or component deadlines
+- **AND** only the matching game purchase offer supplies its own countdown and Deals first priority
+
+### Requirement: Bundle comparisons use verified contents and comparable quotes
+Wishlist overlap SHALL count distinct wanted apps whose membership is verified. A price comparison SHALL use current, verified public offers for known contents in the same storefront and currency, with comparable numeric minor units.
+
+#### Scenario: Equivalent game offer with additional content
+- **WHEN** the bundle includes the complete game offer, verified additional content, and both prices are comparable
+- **THEN** the row shows the price difference and describes the extra content as a public offer comparison
+
+#### Scenario: Offers are not comparable
+- **WHEN** the contents differ in unresolved ways or a quote is stale, missing, personalized, from another storefront or currency, or has unverified numeric units
+- **THEN** the row omits the arithmetic comparison and still shows verified contents and public prices where available
+
+### Requirement: Bundle details expand beneath the game
+The wishlist SHALL offer a compact, accessible disclosure for verified bundle results in its list and both grid densities. Expanded details SHALL show each bundle's verified name, price information, typed content count, wishlist overlap and direct Steam bundle link where available. The game card stays the primary entry.
+
+#### Scenario: A bundle contains games and DLC
+- **WHEN** expanded bundle contents include games, editions, DLC, or other content
+- **THEN** the count and labels distinguish standalone titles from other products
+- **AND** DLC indicates its required base game when known
+
+#### Scenario: The player opens bundle details
+- **WHEN** the player expands the row beneath a game
+- **THEN** the bundle details appear with an independent, accessible Steam action for each bundle
+- **AND** the disclosure communicates its expanded state independently of the game's Steam link
+
+#### Scenario: Only retained offers are known
+- **WHEN** the game has usable cached bundle results but no verified current offers
+- **THEN** the row indicates that those offers were previously observed
+
+#### Scenario: The player sorts or searches the wishlist
+- **WHEN** bundle data is present as the player changes the wishlist sort or uses Library search
+- **THEN** game ordering still uses the selected order on game observations or search relevance as applicable
+- **AND** any bundle details shown for a game remain attached to that game
 
 ## MODIFIED Requirements
 
@@ -93,18 +203,32 @@ A current price SHALL be displayed without an observation-date label.
 - **THEN** no price is claimed for it
 
 ### Requirement: Prices are refreshed on viewing, within a freshness window
-The system SHALL refresh the wishlist and its prices when the section is opened, unless the
-wishlist membership and the retained prices are both newer than a documented freshness window, so
-that repeated navigation does not re-request. Fresh prices alone SHALL NOT suppress a refresh while
-the last membership read did not succeed.
+The system SHALL refresh wishlist membership and game prices when the section is opened, unless the
+last successful membership read and every applicable game-price observation are within their
+documented freshness windows; an entry without a current game-price observation is stale. Repeated
+navigation within those windows does not re-request those data. This freshness gate SHALL apply only
+to membership and game-price requests; bundle discovery SHALL follow its independent eligibility
+rules. Fresh prices alone SHALL NOT suppress a membership refresh while the last membership read did
+not succeed.
 
 #### Scenario: Opening with stale prices
 - **WHEN** the section is opened and the retained prices are older than the freshness window
 - **THEN** prices are refreshed
 
 #### Scenario: Opening with fresh prices
-- **WHEN** the section is opened again shortly after a refresh in which the wishlist was read
-- **THEN** no further request is made and the still-fresh prices are shown as current
+- **WHEN** the last successful membership read and every applicable game-price observation are within their freshness windows
+- **THEN** no further membership or game-price request is made and the still-fresh prices are shown as current
+
+#### Scenario: Fresh game prices do not suppress eligible bundle discovery
+- **WHEN** membership and game prices are fresh, but bundle discovery has unchecked or stale entries ready for refresh, or unresolved entries whose transient-failure backoff has elapsed
+- **THEN** opening the section runs a bounded bundle pass independently, prioritizing unchecked or stale entries
+- **AND** the bundle pass stays within its time budget and does not retry entries whose backoff has not elapsed
+- **AND** entries not reached or still unresolved retain their cached results and remain eligible on a later opening under the same backoff rules
+
+#### Scenario: Fresh bundle results do not suppress stale membership or game-price refresh
+- **WHEN** bundle results for the selected storefront remain fresh, but wishlist membership or game-price evidence is stale
+- **THEN** opening refreshes the stale membership or game-price data without re-requesting the still-fresh bundle results
+- **AND** if the price refresh verifies a component-price change that invalidates a bundle quote, only the affected bundle result becomes eligible for refresh under its own freshness, backoff, and time-budget rules
 
 #### Scenario: A failed membership read is retried
 - **WHEN** the last wishlist read failed but the retained prices were observed successfully
@@ -118,3 +242,25 @@ the last membership read did not succeed.
 - **WHEN** prices are requested in several groups and one group fails
 - **THEN** the successful groups are retained and only the failed group's prices remain at their
   previous values
+
+### Requirement: An owned wishlist entry is not presented as wanted
+The system SHALL treat a wishlist entry the player personally owns as no longer wanted, without
+waiting for Steam to remove it from the wishlist. Family-shared access alone SHALL leave the app
+eligible for wishlist presentation, game-price refresh, bundle discovery and wishlist overlap.
+
+#### Scenario: A wishlisted game has been purchased
+- **WHEN** a wishlist entry matches a game in the player's personally owned library
+- **THEN** it is not presented among wanted games or counted in wanted bundle overlap
+
+#### Scenario: Steam has not yet updated
+- **WHEN** the game remains on the Steam wishlist despite being personally owned
+- **THEN** the app's presentation still reflects that it is owned
+
+#### Scenario: Ownership arrives later
+- **WHEN** a sync first reports a wishlisted game as personally owned
+- **THEN** the section and bundle overlap reflect that without needing a wishlist refresh
+
+#### Scenario: A wishlisted game is available through Family Sharing
+- **WHEN** a game on the Steam wishlist is tracked as family-shared and is not personally owned
+- **THEN** its entry can still receive prices and bundles, and it counts as wanted in bundle overlap
+- **AND** Family Sharing does not count as ownership for bundle comparisons or purchase eligibility

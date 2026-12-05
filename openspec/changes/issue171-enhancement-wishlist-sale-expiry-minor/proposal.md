@@ -2,14 +2,16 @@
 
 ## Why
 
-Wishlist prices show how much a discount saves, but shoppers need the offer's expiration date to decide when to buy. [Issue #171](https://github.com/cnhy-nero-diskard/Backlogium/issues/171) remains open after `issue171-enhancement-wishlist-price-sort-minor` shipped sorting independently.
+Wishlist shoppers need to know when a game discount ends and whether a Steam bundle offers a better
+purchase. Finish the verified expiry work in [issue #171](https://github.com/cnhy-nero-diskard/Backlogium/issues/171)
+and bring bundles into the wishlist as requested in [issue #241](https://github.com/cnhy-nero-diskard/Backlogium/issues/241).
 
 ## What Changes
 
-- Show the local expiration date and time and a countdown for a current discount backed by verified offer-level evidence. Show “Sale end unknown” for current discounts without that evidence.
-- Keep a dated last-seen price after expiry, and remove the old discount from current price groups and Deals first priority.
-- Persist deadline evidence with its price observation and qualify the production source separately.
-- Detect the anonymous storefront Steam selects by default and expose a manual storefront override and return to Auto at the canonical destination for the active Settings layout.
+- Use exact game purchase offers for countdowns, date and urgency, with “Sale end unknown” when the deadline is unresolved. Complete the live source check and keep verified expired quotes dated and retained through the next refresh.
+- Discover regional Steam bundles for wishlisted games at any game price. A compact expandable row shows each bundle's contents, wishlist overlap, public price, verified discounts and Steam link.
+- Use the same Auto or country override for sale evidence and bundles. Cache bundle results by identity and storefront so retained quotes keep their original country and date.
+- Keep family-shared games eligible for wishlist prices and bundles until the player personally owns them. Show the basis of public quotes and compare prices only when Steam supplies comparable offers.
 
 ## Capabilities
 
@@ -19,8 +21,15 @@ None.
 
 ### Modified Capabilities
 
-- `wishlist` gains evidence-backed expiration dates and text-based countdown urgency.
+- `wishlist` gains verified sale expiry that survives a refresh and regional bundle discovery, pricing, and presentation.
 
 ## Impact
 
-The expanded wishlist and its Library search results share the same sale display. Existing price observations remain readable after an additive Room migration. Production deadline ingestion requires a qualified source.
+Effective-price sorting shipped in `issue171-enhancement-wishlist-price-sort-minor`, and countdown
+implementation merged in [PR #228](https://github.com/cnhy-nero-diskard/Backlogium/pull/228).
+This change builds on those game offers and the storefront destination in
+`issue234-uipolish3-enhancement-settings-navigation-minor`. Bundle discovery adds public Steam
+StoreBrowse lookups, an additive local cache and a detail row in the Library wishlist.
+
+Ownership-aware totals, a local bundle watchlist and alerts, price history, a Bundle Deals
+view, and purchase optimization are follow-up milestones.
