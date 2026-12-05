@@ -2,7 +2,11 @@
 
 ## Context
 
-The [price sort change](../archive/2026-11-28-issue171-enhancement-wishlist-price-sort-minor/design.md#storebrowse-source-check-record-2026-11-28) captured Steam StoreBrowse end times for packages and bundles. The batched appdetails response is still the source of the wishlist price and does not identify its purchase option or resolved storefront.
+The [price sort change](../archive/2026-11-28-issue171-enhancement-wishlist-price-sort-minor/design.md#storebrowse-source-check-record-2026-11-28)
+captured Steam StoreBrowse end times for packages and bundles. The batched appdetails response
+supplies the wishlist game price. The deadline lookup corroborates it against a regional package.
+Bundles use their own store IDs, purchase options and regional contents. Both features use the
+player's existing storefront selection.
 
 ## Decisions
 
@@ -130,3 +134,156 @@ check the response's freshness or corroborate the current purchase option. If th
 replays the old quote and its validity after expiry is unresolved, retain the previous amount
 and date. A fresh regular quote or positive evidence of a current offer permits replacement,
 including a later sale at the same price. Each replacement needs its own deadline evidence.
+
+### Verify bundle identity and membership in batches
+
+Reuse the StoreBrowse client for app-level bundle discovery and exact-bundle quotes. Resolve
+the country from the existing override or anonymous Steam metadata, including when every
+wishlist game is full price. The countryless game price read can still succeed independently.
+The task-based Settings layout exposes the preference under Library & games. If Auto cannot
+resolve the country, carry forward only dated cache data and preserve its country label.
+
+Read `purchase_options` in batches for all wanted app IDs. An option with a positive
+`bundleid` is a candidate. Deduplicate IDs across the batch and across games, then request the
+exact `bundleid` items with purchase options and included items. Check exact identity
+(`item_type: 2` and matching ID), visibility, successful status, and membership of the
+wishlisted app in the returned regional contents. A package option for the same app can still
+supply the game price or deadline under the existing package checks. Use the verified bundle
+ID for the canonical Steam bundle link.
+
+The public `bundlelist/{appid}` page corroborates discovery in the tested cases. Its embedded
+page state uses the visitor's resolved country, including PH when the request supplied
+`cc=us` in the probe. Treat it as source evidence for this design. The refresh uses batched
+JSON lookups and avoids opening a listing page for every game.
+
+Publish wishlist entries and game prices as they become available. Run bundle enrichment with
+its own coalescing, freshness and retry policy on wishlist open. Use at most the tested
+50 app IDs per discovery request, bound the exact-bundle request size and response body, and
+give each pass a time budget. Keep successful batches when others fail. Use backoff for
+transient failures, honoring any provider retry guidance. On subsequent openings, prioritize
+unchecked or stale entries so a large wishlist can finish across passes. Expanding a row,
+sorting, changing density and typing a search use cached results. The periodic price sampler
+continues to sample game prices. Bundle work can proceed while the live sale-expiry check is pending.
+
+### Keep public bundle observations scoped to their storefront
+
+Store one shareable metadata identity per Steam bundle ID. Associate each wanted app with its
+regional discovery result. Store the latest quote, eligibility and typed included contents
+with the resolved country, verified currency when available, public price context and
+observation time. Scope other provider differences such as realm or localized strings where
+they affect the result. Equal currency codes can represent different countries and contents.
+Publish old in-flight results only to the scope they requested. Join public cache data only
+to the active player's wishlist.
+
+A completed empty result retires earlier associations in that scope. A confirmed removal,
+regional restriction or loss of membership retires the affected offer from the count of
+available bundles. A failed or incomplete request preserves the last successful results and
+their dates for the unresolved items. Use the wishlist's six-hour freshness window as an
+upper bound on current bundle observations. Age out a quote earlier when Steam verifies a
+component price change at a known instant for that quote. Partial or retained data can be
+displayed with its status. The refresh records empty, unavailable and unresolved outcomes
+independently. An additive Room migration brings existing installs up with an empty bundle
+cache and preserves their game price history and storefront selection.
+
+Source-based ownership checks drive wishlist visibility, the set of apps refreshed, and the
+game-price freshness query. A tracked `FAMILY_SHARED` row represents access. A `STEAM_OWNED`
+row is evidence of personal app ownership and hides the corresponding wanted entry. Use
+this distinction when computing wishlist overlap. Package and DLC license eligibility and
+account-specific pricing are determined at Steam checkout. This uses the existing
+`game-sources` classification. [Issue #240](https://github.com/cnhy-nero-diskard/Backlogium/issues/240)
+tracks broader Steam Families discovery.
+
+### Present the quote with its price basis and typed contents
+
+Use Steam's formatted price with a public price label. For Complete the Set, explain that
+Steam adjusts the total for items already owned. For Must Purchase Together, show the
+set price and direct the player to Steam to check personal eligibility. Derive the type from
+verified bundle data. Incomplete offers can still have a verified title, contents and link.
+Distinguish an unavailable quote from zero, and leave unknown prices or discounts explicit.
+
+Use the exact offer's reference basis and percentage when confirmed. The probe found separate
+standing bundle, package promotion and combined fields. Only show a reference and
+corresponding percentage when their basis is established and Steam permits that presentation.
+Valve applies standing bundle discounts to current component package prices. Component
+promotions can change the quote at different times. Countdown and Deals first stay tied to
+the game's purchase offer. [Steamworks bundle rules](https://partner.steamgames.com/doc/store/application/bundles)
+
+Use distinct app IDs with verified types to count games, DLC and other included content.
+Show the parent game for DLC when known, and distinguish package or edition names from
+individual titles. Use the intersection with the wanted wishlist for overlap, including
+wanted titles filtered out of the current Library search.
+
+For price comparisons, use current public offers in the same storefront and confirmed ISO
+currency. Normalize both providers' numeric amounts to a common scale before arithmetic.
+`GetPriceStops` supplies a currency code for a known country. Preserve usable Steam-formatted
+prices when the currency or numeric evidence is unresolved and omit arithmetic in that case.
+To compare a bundle to a base purchase, corroborate the game amount with its exact package
+and membership, including for full-price games. Reuse matching package evidence when the
+countdown lookup has already obtained it. Show the public price difference only when the
+bundle contains the full content of that purchase and the additional content is known.
+
+### Put expansion beneath the game card
+
+Use a separately focusable disclosure with an available count on the game card. In list
+density the details flow underneath that game. In either grid density the open details span
+the row below the tile group, so long bundle names and separate Steam links have space.
+Key the expanded item by app ID to preserve the association during sorting, search and density
+changes. A single expanded game at a time limits extra scrolling. A cached-only row
+identifies its offers as previously observed and shows dates on retained quotes.
+Wishlist-only Library search results use the cached bundle details and retain game relevance
+order. The app-ui contract handles overlap with a personally owned or family-shared result.
+
+### Public bundle source checks on 2026-12-05
+
+The credential-free sample at 11:00–11:04 UTC used
+`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/` with this URL-encoded
+`input_json`, repeated with `country_code: "PH"`.
+
+```json
+{
+  "ids": [
+    {"appid": 1091500}, {"appid": 435150}, {"appid": 373420},
+    {"appid": 753640}, {"appid": 1902490}
+  ],
+  "context": {"language": "english", "country_code": "US", "steam_realm": 1},
+  "data_request": {
+    "include_all_purchase_options": true,
+    "include_best_purchase_option": true,
+    "include_included_items": true
+  }
+}
+```
+
+The purchase options and included bundles matched for those apps. Cyberpunk returned
+bundle 32470, both Divinity games returned 14169, Outer Wilds returned seven distinct
+bundles, and Aperture Desk Job returned a successful item with zero bundle options.
+The sampled bundle-list pages returned the same IDs for the base apps and an empty page for
+Aperture Desk Job. An invalid app ID also returned an empty listing page.
+
+Repeat the request with `bundleid` items for 32470, 14169, 14052 and 72377 to check the exact
+offers. Use `include_related_items` in `included_item_data_request` for component
+relationships, such as Phantom Liberty's parent app 1091500.
+
+| Steam bundle | US public quote | PH public quote | Evidence |
+| --- | ---: | ---: | --- |
+| 32470, Cyberpunk 2077 Ultimate Edition | $33.10 | ₱1,434.37 | Must Purchase Together. One game and one DLC. Steam's PH page showed a reference of ₱3,898.00, a combined 63% discount and a standing 8% bundle rate. |
+| 14169, Divinity Original Sin The Source Saga | $59.48 | ₱1,567.92 | Must Purchase Together. Two typed game IDs despite an aggregate count of three. The base games were full price and the bundle had a 30% standing discount. |
+| 14052, Outer Wilds Soundtrack Edition | $14.83 | ₱441.40 | Complete the Set. A game and a soundtrack. The US and PH store pages agreed on the public totals. |
+| 72377, Starless Expanse Bundle | $28.46 | ₱843.09 | Complete the Set. Two component expiry timestamps for the same bundle quote. |
+
+Exact-bundle probes for Dying Light in US and DE verified both cross-region outcomes.
+Bundle 49425 was restricted in DE. Bundle 87952 still had a German quote but its regional
+contents omitted app 239140, so it would not qualify beneath that wishlisted game.
+
+The 50-app PH discovery request with `include_all_purchase_options` returned 50 successful
+items in 165,409 JSON bytes. StoreBrowse advertised a 120-second HTTP cache. Omitted country
+returned no items. Valve's published Web API reference omits StoreBrowse, and the sample
+establishes only the tested request size, freshness headers and coverage. The optional
+enrichment path tolerates changed or unavailable responses.
+[Valve Web API reference](https://partner.steamgames.com/doc/webapi)
+
+`GetPriceStops/v1/` on the same service with `input_json={"country_code":"PH"}` returned
+PHP. US, JP, CL and DE returned USD, JPY, CLP and EUR. For JP, the exact Divinity bundle
+encoded ¥6,272 as 627200, and appdetails used the same scale for the component game prices.
+This evidence supports the checked cases. Display Steam's strings and verify the scale
+before doing comparisons in additional currencies.

@@ -17,3 +17,20 @@
 - [x] 3.3 Use Steam's detected storefront by default and make an explicit country override available at the active Settings destination. Verified detection, override and return to Auto in the four-group layout through Account & sync.
 - [x] 3.4 Batch exact package quotes and membership so larger wishlists and valid multi-content packages can receive deadlines. Verify a second batch, partial batch failure, and live wishlist coverage.
 - [ ] 3.5 Preserve the dated expired observation when a refresh replays its discount. Verify a cache-window replay after StoreBrowse rolls over, a newly confirmed offer at the same amount, a full-price replacement, and storefront isolation with repository and sort regression tests.
+
+## 4. Verify and decode regional bundles
+
+- [ ] 4.1 Decode app-to-bundle candidates and exact regional bundle items. Use redacted Steam fixtures to verify full-price and discounted parent apps, multiple associations, both bundle types, duplicate IDs, regional membership differences, game and DLC types, restrictions, and malformed or incomplete responses.
+- [ ] 4.2 Decode the public amount, regional currency, price scale, reference and discount basis. Verify the recorded US, PH and JPY examples, unknown and zero amounts, compliance flags, and standing discounts with zero or several temporary component deadlines.
+
+## 5. Refresh and retain bundle results alongside prices
+
+- [ ] 5.1 Reconcile personal ownership consistently in wishlist display, game pricing, freshness and bundle discovery. Verify a shared-only game remains wanted and an ownership upgrade removes it and updates overlap without a new wishlist read.
+- [ ] 5.2 Add the bundle identity and regional observation cache with an additive Room migration. Verify old price history survives, multiple entries share one bundle identity, country and currency scopes stay isolated, and retained results survive a restart.
+- [ ] 5.3 Add bounded automatic discovery and batch quotes through the existing storefront selection. Verify deduplication, resolved and unresolved Auto, switching storefronts during a request, distinct empty and failed results, removal, backoff, time and response limits, and partial batches with independent game refresh and sampling.
+
+## 6. Show bundle details in the wishlist
+
+- [ ] 6.1 Add the disclosure and regional bundle details in list, both grid densities and cached Library search results. Verify independent Steam links, counts, unknown and retained states, no row when no bundles qualify, long names, large fonts, and accessible expand and collapse behavior.
+- [ ] 6.2 Add verified wishlist overlap and public price comparisons. Verify shared access, DLC and edition content, multiple currencies, stale quotes and incomplete evidence, with regression assertions for the game's price sort, search relevance and own sale countdown.
+- [ ] 6.3 Re-record the affected Library screenshots and verify the baselines. Include collapsed and expanded rows, more than one bundle, long titles and empty results in the covered densities.
