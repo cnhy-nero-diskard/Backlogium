@@ -8,14 +8,18 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.ui.screenshot.BUNDLE_FIXTURE_GAME
 import com.example.backlogium.ui.screenshot.BUNDLE_FIXTURE_LONG_NAME
@@ -25,6 +29,7 @@ import com.example.backlogium.ui.screenshot.screenshotBundleWishlistState
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,18 +54,40 @@ class WishlistBundleUiTest {
         for (density in GameListDensity.entries) {
             compose.runOnIdle { library.value = library.value.copy(density = density) }
             val disclosure = compose.onNodeWithContentDescription(description)
+            val game = compose.onNodeWithContentDescription("Open $BUNDLE_FIXTURE_GAME on Steam")
             disclosure.performScrollTo()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
-                .performClick()
+            val cardBounds = game.getUnclippedBoundsInRoot()
+            val buttonBounds = disclosure.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Bundle control must be inside the $density card",
+                buttonBounds.top >= cardBounds.top && buttonBounds.bottom <= cardBounds.bottom &&
+                    buttonBounds.left >= cardBounds.left && buttonBounds.right <= cardBounds.right,
+            )
+            assertTrue(
+                "Bundle control needs a 48 dp touch target",
+                buttonBounds.bottom - buttonBounds.top >= 48.dp &&
+                    buttonBounds.right - buttonBounds.left >= 48.dp,
+            )
+            disclosure.performTouchInput { click() }
             disclosure.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
-            compose.onNodeWithText("2 on your wishlist").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Mountain art book · DLC for Celeste").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Public price unavailable · PH · Currency unverified")
-                .performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Previously observed", substring = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("2 wishlisted").performScrollTo().assertIsDisplayed()
+            val dlc = compose.onNodeWithText("Mountain art book · DLC for Celeste")
+            dlc.assertDoesNotExist()
+            val contents = compose.onNodeWithContentDescription("Contents of $BUNDLE_FIXTURE_LONG_NAME")
+            contents.performScrollTo()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+                .performClick()
+            dlc.performScrollTo().assertIsDisplayed()
+            contents.performScrollTo()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+                .performClick()
+            dlc.assertDoesNotExist()
+            compose.onNodeWithText("Price unavailable").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Seen ", substring = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithContentDescription("Open $BUNDLE_FIXTURE_LONG_NAME on Steam").performScrollTo().performClick()
             compose.onNodeWithContentDescription("Open $BUNDLE_FIXTURE_RETAINED_NAME on Steam").performScrollTo().performClick()
-            compose.onNodeWithContentDescription("Open $BUNDLE_FIXTURE_GAME on Steam").performScrollTo().performClick()
+            game.performScrollTo().performTouchInput { click() }
             disclosure.performScrollTo().performClick()
             disclosure.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
             compose.onNodeWithText(BUNDLE_FIXTURE_LONG_NAME).assertDoesNotExist()
@@ -96,7 +123,7 @@ class WishlistBundleUiTest {
                 "width overflow ${headline.didOverflowWidth}, height overflow ${headline.didOverflowHeight})",
             headline.hasVisualOverflow,
         )
-        compose.onNodeWithText("2 on your wishlist").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("2 wishlisted").performScrollTo().assertIsDisplayed()
 
         compose.runOnIdle { library.value = library.value.copy(filters = LibraryFilters(query = "Tunic")) }
         compose.onNodeWithText(BUNDLE_FIXTURE_LONG_NAME).assertDoesNotExist()

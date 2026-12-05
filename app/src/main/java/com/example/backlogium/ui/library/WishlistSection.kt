@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -163,24 +164,19 @@ fun LazyListScope.wishlistSection(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 row.entries.forEach { entry ->
-                                    Column(Modifier.weight(1f)) {
-                                        WishlistEntryCell(entry, density, onOpenStore, Modifier.fillMaxWidth())
-                                        WishlistBundleDisclosure(
-                                            entry, state.expandedBundleAppId, onToggleBundles,
-                                            compact = density == GameListDensity.COMPACT_GRID,
-                                        )
-                                    }
+                                    WishlistEntryCell(
+                                        entry, density, onOpenStore, state.expandedBundleAppId, onToggleBundles,
+                                        Modifier.weight(1f),
+                                    )
                                 }
                                 repeat(density.columns - row.entries.size) { Spacer(Modifier.weight(1f)) }
                             }
                         } else {
-                            val entry = row.entries.single()
-                            WishlistEntryRow(entry, onOpenStore)
-                            WishlistBundleDisclosure(entry, state.expandedBundleAppId, onToggleBundles)
+                            WishlistEntryRow(row.entries.single(), onOpenStore, state.expandedBundleAppId, onToggleBundles)
                         }
                         val expanded = row.entries.firstOrNull { it.appId == state.expandedBundleAppId }
                         if (expanded != null && expanded.bundles.isNotEmpty()) {
-                            WishlistBundleDetailsPanel(expanded.bundles, onOpenBundle)
+                            key(expanded.appId) { WishlistBundleDetailsPanel(expanded.bundles, onOpenBundle) }
                         }
                     }
                 }
@@ -318,6 +314,8 @@ private fun WishlistSectionHeader(
 private fun WishlistEntryRow(
     entry: WishlistEntryUi,
     onOpenStore: (WishlistEntryUi) -> Unit,
+    expandedBundleAppId: Long?,
+    onToggleBundles: (Long) -> Unit,
 ) {
     Card(
         onClick = { onOpenStore(entry) },
@@ -343,6 +341,7 @@ private fun WishlistEntryRow(
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
+                WishlistBundleDisclosure(entry, expandedBundleAppId, onToggleBundles)
                 Icon(
                     imageVector = TablerIcons.ExternalLink,
                     contentDescription = null,
@@ -364,6 +363,8 @@ private fun WishlistEntryCell(
     entry: WishlistEntryUi,
     density: GameListDensity,
     onOpenStore: (WishlistEntryUi) -> Unit,
+    expandedBundleAppId: Long?,
+    onToggleBundles: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val compact = density == GameListDensity.COMPACT_GRID
@@ -427,6 +428,15 @@ private fun WishlistEntryCell(
                     )
                 }
                 WishlistSaleFooter(entry.price, compact = compact)
+            }
+            if (entry.bundles.isNotEmpty()) {
+                Box(Modifier.matchParentSize()) {
+                    WishlistBundleDisclosure(
+                        entry, expandedBundleAppId, onToggleBundles,
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        onArtwork = true,
+                    )
+                }
             }
         }
     }

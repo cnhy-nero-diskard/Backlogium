@@ -520,21 +520,23 @@
         <item quantity="one">%d past bundle</item>
         <item quantity="other">%d past bundles</item>
     </plurals>
+    <string name="wishlist_bundle_count">%d</string>
     <string name="wishlist_bundle_disclosure">%1$s for %2$s</string>
     <string name="wishlist_bundle_expanded">Expanded</string>
     <string name="wishlist_bundle_collapsed">Collapsed</string>
     <string name="wishlist_bundle_currency_scope">%1$s · %2$s</string>
     <string name="wishlist_bundle_unknown_currency">%1$s · Currency unverified</string>
-    <string name="wishlist_bundle_price_unknown">Public price unavailable · %1$s</string>
-    <string name="wishlist_bundle_public_price">Public price · %1$s · %2$s</string>
-    <string name="wishlist_bundle_public_set_price">Public set price · %1$s · %2$s</string>
-    <string name="wishlist_bundle_previously_observed">Previously observed · %1$s</string>
-    <string name="wishlist_bundle_complete_the_set">Complete the Set · Steam adjusts your total for items you own.</string>
-    <string name="wishlist_bundle_purchase_together">Must Purchase Together · Check your eligibility on Steam.</string>
-    <string name="wishlist_bundle_unknown_type">Purchase type unknown</string>
-    <string name="wishlist_bundle_standing_reference">%1$d%% standing bundle discount from %2$s</string>
-    <string name="wishlist_bundle_combined_reference">%1$d%% combined discount from %2$s</string>
-    <string name="wishlist_bundle_standing_discount">%d%% standing bundle discount</string>
+    <string name="wishlist_bundle_price_unknown">Price unavailable</string>
+    <string name="wishlist_bundle_public_price">Public price · %1$s</string>
+    <string name="wishlist_bundle_public_set_price">Public set price · %1$s</string>
+    <string name="wishlist_bundle_previously_observed">Seen %1$s</string>
+    <string name="wishlist_bundle_complete_the_set">Complete the Set · Price depends on ownership</string>
+    <string name="wishlist_bundle_purchase_together">Must Purchase Together · Eligibility on Steam</string>
+    <string name="wishlist_bundle_unknown_type">Bundle type unknown</string>
+    <string name="wishlist_bundle_standing_reference">%1$d%% bundle discount · %2$s reference</string>
+    <string name="wishlist_bundle_combined_reference">%1$d%% combined discount · %2$s reference</string>
+    <string name="wishlist_bundle_standing_discount">%d%% bundle discount</string>
+    <string name="wishlist_bundle_contents_for">Contents of %1$s</string>
     <plurals name="wishlist_bundle_games">
         <item quantity="one">%d game</item>
         <item quantity="other">%d games</item>
@@ -547,7 +549,7 @@
         <item quantity="one">%d other item</item>
         <item quantity="other">%d other items</item>
     </plurals>
-    <string name="wishlist_bundle_overlap">%d on your wishlist</string>
+    <string name="wishlist_bundle_overlap">%d wishlisted</string>
     <string name="wishlist_bundle_app">Steam app %d</string>
     <string name="wishlist_bundle_content">%1$s · %2$s</string>
     <string name="wishlist_bundle_game">Game</string>
@@ -556,15 +558,15 @@
     <string name="wishlist_bundle_soundtrack">Soundtrack</string>
     <string name="wishlist_bundle_other">Other content</string>
     <string name="wishlist_bundle_unknown_content">Content type unknown</string>
-    <string name="wishlist_bundle_open">Open bundle on Steam</string>
+    <string name="wishlist_bundle_open">Steam</string>
     <string name="wishlist_bundle_open_named">Open %1$s on Steam</string>
-    <string name="wishlist_bundle_equal_price">Same public price</string>
-    <string name="wishlist_bundle_price_more">Public bundle costs %1$s more</string>
-    <string name="wishlist_bundle_price_less">Public bundle costs %1$s less</string>
+    <string name="wishlist_bundle_equal_price">Same as game price</string>
+    <string name="wishlist_bundle_price_more">%1$s above game price</string>
+    <string name="wishlist_bundle_price_less">%1$s below game price</string>
     <string name="wishlist_bundle_content_comparison">%1$s · %2$s</string>
     <plurals name="wishlist_bundle_extra">
-        <item quantity="one">%d additional item</item>
-        <item quantity="other">%d additional items</item>
+        <item quantity="one">%d extra item</item>
+        <item quantity="other">%d extra items</item>
     </plurals>
     <string name="library_change_sort_order">Change sort order</string>
     <string name="library_sorted_direction">Sorted %1$s; tap for %2$s</string>

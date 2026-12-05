@@ -592,7 +592,7 @@ internal fun screenshotBundleWishlistState(expanded: Boolean): WishlistUiState {
         wantedCount = 1,
     )
     return base.copy(
-        entries = listOf(celeste.copy(bundles = listOf(regional, retained)), tunic, base.entries[2]),
+        entries = listOf(celeste.copy(bundles = listOf(regional, retained))) + base.entries.drop(1),
         sortMode = WishlistSortMode.DEALS_FIRST,
         expandedBundleAppId = celeste.appId.takeIf { expanded },
     )
