@@ -283,6 +283,7 @@ internal class WishlistBundleCache(
         policy: String?,
         now: Long,
         wanted: Set<Long>,
+        owned: Set<Long>,
         game: WishlistPriceObservation?,
     ): List<WishlistBundleOffer> {
         val discovery = selectedDiscovery(appId, policy) ?: return emptyList()
@@ -299,11 +300,19 @@ internal class WishlistBundleCache(
             val comparison = if (current && gameAmount != null && proof != null) {
                 compareBundleToPackage(appId, details, scope, gameAmount, proof)
             } else null
+            val included = details.contents.map { it.appId }
             WishlistBundleOffer(
                 id, cached.name, scope.country, scope.currency.ifBlank { null }, quote.observedAt,
-                current, details, details.wantedCount(wanted), comparison,
+                current, details,
+                wishlistedAppIds = included.intersect(wanted),
+                ownedAppIds = included.intersect(owned),
+                comparison = comparison,
             )
-        }
+        }.sortedWith(
+            compareBy<WishlistBundleOffer> { it.details.price?.minorUnits == null }
+                .thenBy { it.details.price?.minorUnits }
+                .thenBy { it.bundleId },
+        )
     }
 
     internal fun nextChangeAt(wanted: Set<Long>, policy: String?, now: Long): Long? = sequence {

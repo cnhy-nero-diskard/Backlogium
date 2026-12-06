@@ -560,6 +560,7 @@ internal fun screenshotBundleWishlistState(expanded: Boolean): WishlistUiState {
     val tunic = base.entries[1]
     val game = WishlistBundleContent(celeste.appId, celeste.name, WishlistBundleContent.Type.GAME)
     val other = WishlistBundleContent(tunic.appId, tunic.name, WishlistBundleContent.Type.GAME)
+    val owned = WishlistBundleContent(3003, "A Short Hike", WishlistBundleContent.Type.GAME)
     val dlc = WishlistBundleContent(3001, "Mountain art book", WishlistBundleContent.Type.DLC, game.appId)
     val music = WishlistBundleContent(3002, "Celeste soundtrack", WishlistBundleContent.Type.SOUNDTRACK, game.appId)
     val regional = WishlistBundleOffer(
@@ -570,14 +571,15 @@ internal fun screenshotBundleWishlistState(expanded: Boolean): WishlistUiState {
         observedAt = FIXED_SCREEN_TIME_MILLIS,
         current = true,
         details = WishlistBundleDetails(
-            WishlistBundleType.MUST_PURCHASE_TOGETHER, listOf(game, other, dlc),
-            WishlistBundlePrice("$23.99", 2399, 20, WishlistBundlePrice.Reference(
-                "$29.99", 20, WishlistBundlePrice.Reference.Basis.STANDING,
+            WishlistBundleType.MUST_PURCHASE_TOGETHER, listOf(game, other, owned, dlc),
+            WishlistBundlePrice("$23.99", 2399, 10, WishlistBundlePrice.Reference(
+                "$29.99", 20, WishlistBundlePrice.Reference.Basis.COMBINED,
             )),
             componentPriceChangeAt = null,
         ),
-        wantedCount = 2,
-        comparison = WishlistBundleComparison(400, 2),
+        wishlistedAppIds = setOf(game.appId, other.appId),
+        ownedAppIds = setOf(owned.appId, dlc.appId),
+        comparison = WishlistBundleComparison(400, 3),
     )
     val retained = WishlistBundleOffer(
         bundleId = 90002,
@@ -589,7 +591,7 @@ internal fun screenshotBundleWishlistState(expanded: Boolean): WishlistUiState {
         details = WishlistBundleDetails(
             WishlistBundleType.COMPLETE_THE_SET, listOf(game, music), price = null, componentPriceChangeAt = null,
         ),
-        wantedCount = 1,
+        wishlistedAppIds = setOf(game.appId),
     )
     return base.copy(
         entries = listOf(celeste.copy(bundles = listOf(regional, retained))) + base.entries.drop(1),

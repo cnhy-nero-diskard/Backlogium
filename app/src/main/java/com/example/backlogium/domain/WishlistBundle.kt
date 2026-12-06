@@ -12,9 +12,13 @@ data class WishlistBundleContent(
     val type: Type,
     val parentAppId: Long? = null,
 ) {
+    val storeUrl: String get() = steamStoreAppUrl(appId)
+
     @Serializable
     enum class Type { GAME, DLC, SOUNDTRACK, OTHER, UNKNOWN }
 }
+
+internal fun steamStoreAppUrl(appId: Long): String = "https://store.steampowered.com/app/$appId"
 
 @Serializable
 data class WishlistBundlePrice(
@@ -36,10 +40,7 @@ data class WishlistBundleDetails(
     val contents: List<WishlistBundleContent>,
     val price: WishlistBundlePrice?,
     val componentPriceChangeAt: Long?,
-) {
-    internal fun wantedCount(wantedAppIds: Set<Long>): Int =
-        contents.map { it.appId }.toSet().count { it in wantedAppIds }
-}
+)
 
 data class WishlistBundleOffer(
     val bundleId: Long,
@@ -49,7 +50,8 @@ data class WishlistBundleOffer(
     val observedAt: Long,
     val current: Boolean,
     val details: WishlistBundleDetails,
-    val wantedCount: Int,
+    val wishlistedAppIds: Set<Long> = emptySet(),
+    val ownedAppIds: Set<Long> = emptySet(),
     val comparison: WishlistBundleComparison? = null,
 ) {
     val storeUrl: String get() = "https://store.steampowered.com/bundle/$bundleId/"

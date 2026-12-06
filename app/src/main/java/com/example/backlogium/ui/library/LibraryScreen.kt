@@ -472,7 +472,7 @@ internal fun LibraryContent(
                         onSortChange = actions.onSetWishlistSort,
                         onOpenStore = { actions.onOpenStore(it.storeUrl) },
                         onToggleBundles = actions.onToggleWishlistBundles,
-                        onOpenBundle = actions.onOpenStore,
+                        onOpenStoreUrl = actions.onOpenStore,
                         searching = filters.query.isNotBlank(),
                     )
                 }
@@ -588,7 +588,7 @@ internal fun LibraryContent(
                     onSortChange = actions.onSetWishlistSort,
                     onOpenStore = { actions.onOpenStore(it.storeUrl) },
                     onToggleBundles = actions.onToggleWishlistBundles,
-                    onOpenBundle = actions.onOpenStore,
+                    onOpenStoreUrl = actions.onOpenStore,
                     searching = filters.query.isNotBlank(),
                 )
             }

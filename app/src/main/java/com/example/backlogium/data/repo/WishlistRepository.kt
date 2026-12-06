@@ -12,6 +12,7 @@ import com.example.backlogium.domain.countdownAt
 import com.example.backlogium.domain.exactExpiryTicks
 import com.example.backlogium.domain.nextCountdownChangeAt
 import com.example.backlogium.domain.normalizedPriceCurrency
+import com.example.backlogium.domain.steamStoreAppUrl
 import com.example.backlogium.domain.steamStoreCountry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -175,17 +176,19 @@ class WishlistRepository @Inject constructor(
      * here has been careful not to do.
      *
      * Ownership is reconciled here, at read time, rather than by deleting rows on purchase.
-     * Room observes personal ownership, so purchasing a game removes it from this view without
-     * waiting for the next wishlist refresh. Family-shared access keeps the entry wanted.
+     * Room observes personal ownership, so a purchase updates the wishlist and bundle contents
+     * without waiting for the next wishlist refresh. Family-shared access keeps an entry wanted.
      */
     val wishlist: Flow<List<WishlistGame>> = combine(
-        wishlistDao.observeWantedItems(),
+        wishlistDao.observeItems(),
         wishlistDao.observeLatestPrices(),
         storeCountry,
         bundles?.cache ?: flowOf(WishlistBundleCache()),
-    ) { items, observations, country, bundleCache ->
+        wishlistDao.observePersonallyOwnedAppIds().map { it.toSet() }.distinctUntilChanged(),
+    ) { items, observations, country, bundleCache, owned ->
         val latest = observations.associateBy { it.appId }
-        WishlistJoin(items.map { it to latest[it.appId] }, country, bundleCache)
+        val wanted = items.filterNot { it.appId in owned }
+        WishlistJoin(wanted.map { it to latest[it.appId] }, country, bundleCache, owned)
     }.flatMapLatest { join ->
         exactExpiryTicks(
             nowMillis = time::nowMillis,
@@ -201,7 +204,7 @@ class WishlistRepository @Inject constructor(
                     observation,
                     now,
                     join.country.storefrontPolicy(),
-                    join.bundleCache.offersFor(item.appId, join.country, now, join.wanted, observation),
+                    join.bundleCache.offersFor(item.appId, join.country, now, join.wanted, join.owned, observation),
                 )
             }
                 .sortedByDescending { it.price.isLiveDiscount }
@@ -487,6 +490,7 @@ class WishlistRepository @Inject constructor(
         val items: List<Pair<WishlistItem, WishlistPriceObservation?>>,
         val country: String?,
         val bundleCache: WishlistBundleCache,
+        val owned: Set<Long>,
     ) {
         val wanted = items.mapTo(mutableSetOf()) { it.first.appId }
     }
@@ -510,7 +514,7 @@ class WishlistRepository @Inject constructor(
          * app is installed and claims the link, and to a browser when it is not — where a custom
          * scheme would simply fail to resolve for anyone without Steam installed.
          */
-        fun storeUrlFor(appId: Long) = "https://store.steampowered.com/app/$appId"
+        fun storeUrlFor(appId: Long) = steamStoreAppUrl(appId)
     }
 
     private fun String?.storefrontPolicy() = this ?: AUTO_STOREFRONT_POLICY

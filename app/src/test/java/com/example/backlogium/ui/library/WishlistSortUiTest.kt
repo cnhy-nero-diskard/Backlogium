@@ -239,7 +239,11 @@ class WishlistSortUiTest {
             compose.onNodeWithText("Wishlisted", ignoreCase = true).assertDoesNotExist()
             compose.onNodeWithText("Seen ${UiFormat.date(NOW)}").assertDoesNotExist()
             val layouts = mutableListOf<TextLayoutResult>()
-            val endLabel = "Ends ${wishlistSaleEndDateTime(endsAt)}"
+            val endLabel = if (density == GameListDensity.COMPACT_GRID) {
+                wishlistSaleEndDateTime(endsAt, compact = true)
+            } else {
+                "Ends ${wishlistSaleEndDateTime(endsAt)}"
+            }
             compose.onNodeWithText(endLabel, useUnmergedTree = true)
                 .assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }

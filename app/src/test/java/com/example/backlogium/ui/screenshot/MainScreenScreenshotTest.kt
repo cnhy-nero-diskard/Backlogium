@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -16,11 +17,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private fun MainScreenshotTestBase.scrollToRetainedBundle() {
+private fun MainScreenshotTestBase.scrollToBundleControl(description: String) {
     composeRule.mainClock.autoAdvance = true
     try {
-        composeRule.onNodeWithContentDescription("Open $BUNDLE_FIXTURE_RETAINED_NAME on Steam")
-            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(description).performScrollTo().assertIsDisplayed()
     } finally {
         composeRule.mainClock.autoAdvance = false
     }
@@ -43,7 +43,7 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
         "alternatives/library/wishlist-bundles-compact-expanded/dark/narrow.png",
         MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_COMPACT_EXPANDED,
         darkTheme = true,
-    ) { scrollToRetainedBundle() }
+    ) { scrollToBundleControl("Contents of $BUNDLE_FIXTURE_LONG_NAME") }
 
     @Test
     fun derivedCollectionsNarrowBaseline() {
@@ -96,10 +96,11 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
             composeRule.onNodeWithText("1d 12h left").assertIsDisplayed()
             composeRule.onNodeWithText("Sale end unknown").assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
-            composeRule.onNodeWithText("Ends ${wishlistSaleEndDateTime(WISHLIST_FIXTURE_SALE_END)}", useUnmergedTree = true)
+            composeRule.onNodeWithText(wishlistSaleEndDateTime(WISHLIST_FIXTURE_SALE_END, compact = true), useUnmergedTree = true)
                 .assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertFalse(layouts.single().hasVisualOverflow)
+            val deadline = layouts.single()
+            assertFalse("Sale deadline overflows ${deadline.size} in ${deadline.lineCount} lines", deadline.hasVisualOverflow)
             layouts.clear()
             composeRule.onNodeWithText("Previous price · Jan 14, 2026", useUnmergedTree = true)
                 .assertIsDisplayed()
@@ -209,6 +210,23 @@ internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
     )
 
     @Test
+    fun libraryWishlistBundleContentsLight() = captureFixture(
+        "alternatives/library/wishlist-bundle-contents/light/standard.png",
+        MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST_EXPANDED,
+        darkTheme = false,
+    ) {
+        composeRule.mainClock.autoAdvance = true
+        try {
+            composeRule.onNodeWithContentDescription("Contents of $BUNDLE_FIXTURE_LONG_NAME")
+                .performScrollTo().performClick()
+            composeRule.onNodeWithContentDescription("Open Mountain art book on Steam").assertIsDisplayed()
+            composeRule.onNodeWithText("DLC for Celeste").assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = false
+        }
+    }
+
+    @Test
     fun libraryWishlistBundlesGridCollapsed() = captureFixture(
         "alternatives/library/wishlist-bundles-grid/dark/standard.png",
         MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID,
@@ -220,7 +238,7 @@ internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
         "alternatives/library/wishlist-bundles-grid-expanded/dark/standard.png",
         MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID_EXPANDED,
         darkTheme = true,
-    ) { scrollToRetainedBundle() }
+    ) { scrollToBundleControl("Open $BUNDLE_FIXTURE_RETAINED_NAME on Steam") }
 
     @Test
     fun derivedCollectionsStandardBaseline() {

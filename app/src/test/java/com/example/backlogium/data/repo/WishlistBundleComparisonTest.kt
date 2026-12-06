@@ -59,7 +59,7 @@ class WishlistBundleComparisonTest {
         listOf(WishlistBundleDiscovery(42, "JP", "JPY", NOW, null, listOf(71), gameOffer = proof)),
         listOf(CachedWishlistBundle(quote, "Bundle")),
         mapOf("JP" to BundleStorefrontCheck(scope, NOW + 100)),
-    ).offersFor(42, "JP", NOW, setOf(42), game).single()
+    ).offersFor(42, "JP", NOW, setOf(42), emptySet(), game).single()
 
     private companion object {
         const val NOW = 1_796_472_000_000L

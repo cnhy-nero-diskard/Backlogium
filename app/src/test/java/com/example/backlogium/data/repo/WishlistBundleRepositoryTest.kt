@@ -2,6 +2,7 @@ package com.example.backlogium.data.repo
 
 import androidx.room.Room
 import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.local.entity.WishlistItem
 import com.example.backlogium.data.local.entity.WishlistPriceObservation
 import com.example.backlogium.data.remote.dto.WishlistResponse
@@ -36,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import retrofit2.Response
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Collections
@@ -74,7 +76,7 @@ class WishlistBundleRepositoryTest {
         assertEquals(listOf(listOf(71L), listOf(72L)), client.requests.filter { it.kind == "bundleid" }.map { it.ids })
         val games = repo.wishlist.first()
         assertEquals(51, games.count { it.bundles.single().current })
-        assertEquals(51, games.first().bundles.single().wantedCount)
+        assertEquals(ids.toSet(), games.first().bundles.single().wishlistedAppIds)
         val last = db.wishlistBundleDao().discoveries("US", "USD").single { it.appId == 51L }
         assertNotNull(last.retryAt)
         assertEquals(listOf(71L), last.bundleIds)
@@ -282,16 +284,18 @@ class WishlistBundleRepositoryTest {
         assertEquals(null, db.wishlistBundleDao().quotes("US", "USD").single { it.quote.bundleId == 72L }.quote.details)
     }
 
-    @Test fun comparesTheCompleteGamePackageAndUpdatesOverlapWhenSharedAccessBecomesOwnership() = runBlocking {
+    @Test fun sortsBundlePricesAndShowsExactOwnershipEvenForContentOutsideTheWishlist() = runBlocking {
         seedFresh("US", listOf(42, 43))
         db.gameDao().insertSharedGameIfMissing(43, "Borrowed", "", START)
+        db.gameDao().upsert(Game(44, "Owned DLC", "", 0, 0, 0))
         val gameOption = """{"packageid":90,"package_group":"default","formatted_final_price":"$20.00","final_price_in_cents":"2000"}"""
         client.handler = { request ->
             when (request.kind) {
-                "appid" -> Reply(items(listOf(app(42, listOf(71, 72), gameOption), app(43, listOf(71)))))
+                "appid" -> Reply(items(listOf(app(42, listOf(71, 73, 72), gameOption), app(43, listOf(71)))))
                 "bundleid" -> Reply(items(listOf(
                     bundle(71, listOf(42, 43, 44), dlc = setOf(44)),
-                    bundle(72, listOf(42, 43)),
+                    bundle(73, listOf(42), amount = null),
+                    bundle(72, listOf(42, 43), amount = 500),
                 )))
                 "packageid" -> Reply(items(listOf(packageItem(90, listOf(42, 44), gameOption))))
                 else -> currency()
@@ -303,15 +307,18 @@ class WishlistBundleRepositoryTest {
         val entries = repo.wishlist.first()
         assertEquals(listOf(42L, 43L), entries.map { it.appId })
         val offers = entries.first().bundles
+        assertEquals(listOf(72L, 71L, 73L), offers.map { it.bundleId })
         assertEquals(WishlistBundleComparison(1000, 1), offers.single { it.bundleId == 71L }.comparison)
-        assertEquals(null, offers.single { it.bundleId == 72L }.comparison)
-        assertEquals(2, offers.first().wantedCount)
+        assertEquals(null, offers.first().comparison)
+        assertEquals(setOf(42L, 43L), offers[1].wishlistedAppIds)
+        assertEquals(setOf(44L), offers[1].ownedAppIds)
         assertEquals(listOf(90L), client.requests.single { it.kind == "packageid" }.ids)
         val calls = client.requests.toList()
 
         db.gameDao().convertSharedToOwned(43, 5, 0, START)
-        val afterPurchase = repo.wishlist.first().single().bundles.first()
-        assertEquals(1, afterPurchase.wantedCount)
+        val afterPurchase = repo.wishlist.first().single().bundles.single { it.bundleId == 71L }
+        assertEquals(setOf(42L), afterPurchase.wishlistedAppIds)
+        assertEquals(setOf(43L, 44L), afterPurchase.ownedAppIds)
         assertEquals(WishlistBundleComparison(1000, 1), afterPurchase.comparison)
         assertEquals(calls, client.requests.toList())
     }
@@ -452,11 +459,20 @@ class WishlistBundleRepositoryTest {
             return """{"id":$id,"appid":$id,"item_type":0,"success":1,"visible":true,"purchase_options":[$options]}"""
         }
 
-        fun bundle(id: Long, apps: List<Long>, name: String = "Bundle $id", dlc: Set<Long> = emptySet()): String {
+        fun bundle(
+            id: Long,
+            apps: List<Long>,
+            name: String = "Bundle $id",
+            dlc: Set<Long> = emptySet(),
+            amount: Int? = 3000,
+        ): String {
+            val price = amount?.let {
+                val formatted = BigDecimal.valueOf(it.toLong(), 2).toPlainString()
+                """, "formatted_final_price":"$formatted", "final_price_in_cents":"$it""""
+            }.orEmpty()
             return """{"id":$id,"item_type":2,"success":1,"visible":true,"name":"$name",
                 "included_appids":$apps,"included_items":{"included_apps":[${members(apps, dlc)}]},
-                "purchase_options":[{"bundleid":$id,"must_purchase_as_set":false,
-                  "formatted_final_price":"30.00","final_price_in_cents":"3000"}]}"""
+                "purchase_options":[{"bundleid":$id,"must_purchase_as_set":false$price}]}"""
         }
 
         private fun members(apps: List<Long>, dlc: Set<Long>) = apps.joinToString(",") {

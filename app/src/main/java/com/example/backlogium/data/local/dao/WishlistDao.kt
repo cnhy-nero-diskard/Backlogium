@@ -19,10 +19,12 @@ interface WishlistDao {
      * column alone would put every unprioritized entry above the player's actual first choice.
      */
     @Query(
-        "SELECT * FROM wishlist_items WHERE appId NOT IN ($PERSONALLY_OWNED) " +
-            "ORDER BY CASE WHEN priority = 0 THEN 1 ELSE 0 END, priority ASC, addedAt ASC",
+        "SELECT * FROM wishlist_items ORDER BY CASE WHEN priority = 0 THEN 1 ELSE 0 END, priority ASC, addedAt ASC",
     )
-    fun observeWantedItems(): Flow<List<WishlistItem>>
+    fun observeItems(): Flow<List<WishlistItem>>
+
+    @Query(PERSONALLY_OWNED)
+    fun observePersonallyOwnedAppIds(): Flow<List<Long>>
 
     @Query("SELECT appId FROM wishlist_items WHERE appId NOT IN ($PERSONALLY_OWNED)")
     suspend fun wantedAppIds(): List<Long>
