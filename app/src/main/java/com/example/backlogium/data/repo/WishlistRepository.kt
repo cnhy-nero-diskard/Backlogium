@@ -381,7 +381,7 @@ class WishlistRepository @Inject constructor(
                 ?: (price as? StorePrice.Amount)?.saleDeadline?.storefront
             if (price is StorePrice.Amount &&
                 previous[appId]?.replaysExpiredDiscount(
-                    price, resolvedStorefront ?: batch.detectedStorefront, now,
+                    price, resolvedStorefront, now,
                 ) == true
             ) {
                 null

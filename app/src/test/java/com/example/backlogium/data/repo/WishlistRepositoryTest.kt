@@ -952,6 +952,48 @@ class WishlistRepositoryTest {
         assertEquals(2, observationCount())
     }
 
+    @Test fun autoKeepsAnAnonymousQuoteWhenTheDetectedCountryPriceContradictsAnExpiredQuote() = runBlocking {
+        db.wishlistDao().upsertItems(listOf(item(42)))
+        db.wishlistDao().insertObservations(
+            listOf(
+                expiredDiscount("US", "USD").copy(
+                    formatted = "USD 20.00",
+                    listFormatted = "USD 40.00",
+                    resolvedStorefront = "US",
+                ),
+            ),
+        )
+        val prices = FakePriceApi { ids, country ->
+            when (country) {
+                null -> Response.success(discountedPrice("USD"))
+                "us" -> Response.success(fullStorefrontPrices(ids, "USD"))
+                else -> error("Unexpected storefront: $country")
+            }
+        }
+        val detected = FixtureSaleApi(country = "US")
+        val repo = repository(
+            api = listedStorefrontWishlist(42),
+            priceApi = prices,
+            sales = SteamSaleDataSource(detected, clock),
+        )
+
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+
+        val latest = db.wishlistDao().observeLatestPrices().first().single()
+        assertEquals(NOW, latest.observedAt)
+        assertEquals("USD", latest.currency)
+        assertEquals(2_000L, latest.finalMinorUnits)
+        assertEquals("AUTO", latest.storefrontPolicy)
+        assertNull(latest.resolvedStorefront)
+        val displayed = repo.wishlist.first().single().price as WishlistPrice.Observed
+        assertEquals(NOW, displayed.observedAt)
+        assertEquals(true, displayed.current)
+        assertEquals(50, displayed.discountPercent)
+        assertEquals(listOf(null, "us"), prices.requests.map { it.second })
+        assertEquals(emptyList<List<Long>>(), detected.packageRequests)
+        assertEquals(2, observationCount())
+    }
+
     @Test fun replayedExpiredDiscountAfterStorefrontSwitchDisplaysItsOriginalObservation() = runBlocking {
         val settings = FakeSettingsRepository().apply { setWishlistStoreCountry("PH") }
         val expiredAt = NOW - 60 * 60 * 1_000
