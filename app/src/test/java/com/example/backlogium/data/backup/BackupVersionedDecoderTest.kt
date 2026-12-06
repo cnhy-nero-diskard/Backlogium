@@ -46,7 +46,8 @@ class BackupVersionedDecoderTest {
         val snapshot = File(dir, "987654321.json")
         try {
             snapshot.writeText(omitted)
-            assertEquals(legacy, SnapshotStore(context, json).read(snapshot.name))
+            val retained = SnapshotStore(context).snapshots().single { it.source == snapshot }
+            assertEquals(ParsedBackup.Valid(legacy), parseStagedBackup(json, retained.source))
         } finally { snapshot.delete() }
     }
 

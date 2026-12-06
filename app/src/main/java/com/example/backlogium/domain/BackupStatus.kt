@@ -21,4 +21,7 @@ data class BackupStatus(
     val entries: List<BackupEntry> = emptyList(),
     val lastVerifiedAt: Long? = null,
     val attempt: BackupAttempt? = null,
+    val migration: BackupMigration = BackupMigration.Idle,
 )
+
+enum class BackupMigration { Idle, Pending, Copying, NeedsAttention }

@@ -398,7 +398,7 @@ class BackupRepositoryRecoveryPreflightTest {
             json = json,
             exportMapper = exportMapper,
             mergeEngine = mergeEngine,
-            snapshotStore = SnapshotStore(context, json),
+            snapshotStore = SnapshotStore(context),
             settings = settingsDataStore,
             credentials = ConfiguredCredentials,
             time = FixedTime,
@@ -406,7 +406,7 @@ class BackupRepositoryRecoveryPreflightTest {
             derivedStateWrites = DerivedStateWriteCoordinator(),
             liveStatusRepository = liveStatus,
             syncCoordinator = SteamSyncCoordinator(),
-            portable = PortableBackupStore(context, json),
+            portable = PortableBackupStore(context, json, SnapshotStore(context)),
         )
     }
 

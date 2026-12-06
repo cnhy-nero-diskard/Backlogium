@@ -10,3 +10,7 @@ import android.net.Uri
 interface BackupExportGateway {
     suspend fun exportTo(uri: Uri)
 }
+
+fun interface ScheduledBackupGateway {
+    suspend fun afterSuccessfulSync(steamId: String, isAccountActive: suspend () -> Boolean)
+}

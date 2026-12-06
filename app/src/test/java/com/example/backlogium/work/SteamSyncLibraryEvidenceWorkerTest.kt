@@ -8,6 +8,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.example.backlogium.data.backup.RoomDatabaseTransactionScope
+import com.example.backlogium.data.backup.ScheduledBackupGateway
 import com.example.backlogium.data.credentials.AccountChangeMarkerStore
 import com.example.backlogium.data.diagnostics.PresenceDecisionRecorder
 import com.example.backlogium.data.diagnostics.SyncRunRecorder
@@ -49,9 +50,12 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +82,7 @@ class SteamSyncLibraryEvidenceWorkerTest {
             CredentialsState.Configured("fixture-key", ACCOUNT).takeIf { configured }
     }
     private val sync = SteamSyncCoordinator()
+    private var scheduledBackup = ScheduledBackupGateway { _, _ -> }
     private val admissionWakes = mutableListOf<Pair<String, Long>>()
     private val scheduledAdmissionIdentities = mutableSetOf<Pair<String, Long>>()
     private var failAdmissionWake = false
@@ -466,6 +471,35 @@ class SteamSyncLibraryEvidenceWorkerTest {
         assertTrue(db.sessionDao().creditedMinutesByGame().isEmpty())
     }
 
+    @Test
+    fun backupRunsAfterFinalizationOutsideTheSyncBarrierEvenForAResumedPeriodicPoll() = runTest {
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("CREATE TRIGGER fixture_interruption BEFORE UPDATE ON library_poll_commits " +
+            "BEGIN SELECT RAISE(ABORT, 'fixture interruption after raw commit'); END")
+        val scheduled = worker(SteamSyncWorker.TRIGGER_PERIODIC)
+        assertEquals(Result.retry(), scheduled.doWork())
+        val receipt = checkNotNull(commits.unfinalized(scheduled.id.toString(), ACCOUNT))
+        sql.execSQL("DROP TRIGGER fixture_interruption")
+
+        ownedGames = { error("Resuming a committed poll must not fetch the library") }
+        var called = false
+        scheduledBackup = ScheduledBackupGateway { account, isActive ->
+            assertEquals(ACCOUNT, account)
+            assertTrue(isActive())
+            withContext(Dispatchers.IO) {
+                withTimeout(3_000) {
+                    sync.withLock { assertTrue(commits.get(receipt.operationId, ACCOUNT)!!.finalized) }
+                }
+            }
+            called = true
+            throw IOException("Fixture provider failure")
+        }
+        val result = output(worker(SteamSyncWorker.TRIGGER_PERIODIC, scheduled.id))
+        assertTrue(called)
+        assertEquals(receipt.operationId, result.getString(SteamSyncWorker.KEY_POLL_OPERATION))
+        assertEquals(SteamSyncWorker.POLL_COMMITTED, result.getString(SteamSyncWorker.KEY_POLL_RESULT))
+    }
+
     @Test fun ownedAlertSurvivesProducerInterruptionBeforeAnyNotificationEnqueue() = runTest {
         val platform = com.example.backlogium.data.notifications.ProgressAlertPlatform(context)
         platform.registerChannels()
@@ -514,7 +548,7 @@ class SteamSyncLibraryEvidenceWorkerTest {
                 SteamSyncWorker(
                     appContext, workerParameters, api, settings, credentials, db, games, hidden, sessions, profile,
                     differ, updater, achievementRepository(),
-                    { error("Backup snapshot is outside the poll fixture") },
+                    { scheduledBackup },
                     GenreEnrichmentScheduler(context), ReviewEnrichmentScheduler(context),
                     PresenceServiceStarter(context, testSettings, PresenceDecisionRecorder(db.diagnosticsDao(), time),
                         ActivityVisibilityTracker(context)),

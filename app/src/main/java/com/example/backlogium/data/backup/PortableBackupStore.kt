@@ -5,10 +5,12 @@ import android.net.Uri
 import android.system.ErrnoException
 import android.system.OsConstants
 import android.util.AtomicFile
+import androidx.core.net.toUri
 import com.example.backlogium.domain.BackupAttempt
 import com.example.backlogium.domain.BackupEntry
 import com.example.backlogium.domain.BackupFolder
 import com.example.backlogium.domain.BackupFolderAccess
+import com.example.backlogium.domain.BackupMigration
 import com.example.backlogium.domain.BackupStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -25,6 +27,8 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,63 +36,67 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Singleton
-class PortableBackupStore @Inject constructor(@ApplicationContext context: Context, private val json: Json) {
+class PortableBackupStore @Inject constructor(
+    @ApplicationContext context: Context,
+    private val json: Json,
+    private val snapshots: SnapshotStore,
+) {
     private val documents = SafBackupDocuments(context.contentResolver)
     private val index = AtomicFile(File(context.noBackupFilesDir, "portable-backups.json"))
     private val cache = context.cacheDir
     private val mutex = Mutex()
+    private val mutableStatus = MutableStateFlow(BackupStatus())
+    val status = mutableStatus.asStateFlow()
 
-    suspend fun folder(): BackupFolder = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            val current = readIndex().selection ?: return@withLock BackupFolder()
-            documents.inspect(Uri.parse(current.uri), current.name)
-        }
+    suspend fun folder(): BackupFolder = locked {
+        val current = readIndex().selection ?: return@locked BackupFolder()
+        documents.inspect(current.uri.toUri(), current.name)
     }
 
-    suspend fun selectFolder(uri: Uri?, flags: Int): BackupFolderAccess? = withContext(Dispatchers.IO) {
-        if (uri == null) return@withContext null
-        mutex.withLock {
-            if (!documents.isSharedTree(uri)) return@withLock BackupFolderAccess.Unsupported
-            if (flags and SafBackupDocuments.READ_WRITE != SafBackupDocuments.READ_WRITE) {
-                return@withLock BackupFolderAccess.PermissionLost
+    suspend fun selectFolder(uri: Uri?, flags: Int): BackupFolderAccess? = locked {
+        if (uri == null) return@locked null
+        if (!documents.isSharedTree(uri)) return@locked BackupFolderAccess.Unsupported
+        if (flags and SafBackupDocuments.READ_WRITE != SafBackupDocuments.READ_WRITE) {
+            return@locked BackupFolderAccess.PermissionLost
+        }
+        val index = readIndex()
+        val previous = index.selection?.uri?.toUri()
+        val previousFlags = documents.persistedFlags(uri)
+        var saved = false
+        try {
+            documents.persist(uri)
+            val candidate = documents.inspect(uri)
+            if (candidate.access != BackupFolderAccess.Ready) return@locked candidate.access
+            if (!documents.probe(uri)) return@locked BackupFolderAccess.Unsupported
+            writeIndex(index.copy(selection = FolderSelection(uri.toString(), requireNotNull(candidate.name))))
+            saved = true
+            if (previous != null && previous != uri) {
+                documents.release(previous, documents.persistedFlags(previous))
             }
-            val index = readIndex()
-            val previous = index.selection?.let { Uri.parse(it.uri) }
-            val previousFlags = documents.persistedFlags(uri)
-            var saved = false
-            try {
-                documents.persist(uri)
-                val candidate = documents.inspect(uri)
-                if (candidate.access != BackupFolderAccess.Ready) return@withLock candidate.access
-                if (!documents.probe(uri)) return@withLock BackupFolderAccess.Unsupported
-                writeIndex(index.copy(selection = FolderSelection(uri.toString(), requireNotNull(candidate.name))))
-                saved = true
-                if (previous != null && previous != uri) {
-                    documents.release(previous, documents.persistedFlags(previous))
-                }
-                BackupFolderAccess.Ready
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: SecurityException) {
-                BackupFolderAccess.PermissionLost
-            } catch (_: UnsupportedOperationException) {
-                BackupFolderAccess.Unsupported
-            } catch (_: Exception) {
-                BackupFolderAccess.Unavailable
-            } finally {
-                if (!saved) {
-                    documents.release(uri, documents.persistedFlags(uri) and previousFlags.inv())
-                }
+            BackupFolderAccess.Ready
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: SecurityException) {
+            BackupFolderAccess.PermissionLost
+        } catch (_: UnsupportedOperationException) {
+            BackupFolderAccess.Unsupported
+        } catch (_: Exception) {
+            BackupFolderAccess.Unavailable
+        } finally {
+            if (!saved) {
+                documents.release(uri, documents.persistedFlags(uri) and previousFlags.inv())
             }
         }
     }
 
-    internal suspend fun refresh(): BackupStatus = locked {
-        val selection = readIndex().selection ?: return@locked BackupStatus()
-        val tree = Uri.parse(selection.uri)
-        var folder = documents.inspect(tree, selection.name)
+    internal suspend fun refresh(): BackupStatus = locked { refreshLocked() }
+
+    private suspend fun refreshLocked(): BackupStatus {
+        val selection = readIndex().selection
+        val tree = selection?.uri?.toUri()
+        var folder = if (tree == null) BackupFolder() else documents.inspect(tree, selection.name)
         var entries = emptyList<BackupEntry>()
-        if (folder.access == BackupFolderAccess.Ready) {
+        if (tree != null && folder.access == BackupFolderAccess.Ready) {
             try {
                 recoverPending(tree)?.let { prune(tree, it) { true } }
                 entries = available(tree).map { it.entry() }
@@ -100,8 +108,71 @@ class PortableBackupStore @Inject constructor(@ApplicationContext context: Conte
                 folder = folder.copy(access = BackupFolderAccess.Unavailable)
             }
         }
-        val state = destination(tree)
-        BackupStatus(folder, entries, state.lastVerifiedAt, state.attempt)
+        val state = tree?.let(::destination)
+        val privateSnapshots = snapshots.snapshots()
+        val legacyEntries = privateSnapshots.mapNotNull { snapshot ->
+            snapshot.entry.takeIf { parseStagedBackup(json, snapshot.source) is ParsedBackup.Valid }
+        }
+        val migration = when {
+            privateSnapshots.isEmpty() -> BackupMigration.Idle
+            state?.migrationNeedsAttention == true -> BackupMigration.NeedsAttention
+            else -> BackupMigration.Pending
+        }
+        return BackupStatus(
+            folder, (entries + legacyEntries).sortedByDescending { it.writtenAtMillis },
+            state?.lastVerifiedAt, state?.attempt, migration,
+        ).also { mutableStatus.value = it }
+    }
+
+    internal suspend fun migrateLegacy() = locked {
+        val current = refreshLocked()
+        val sources = snapshots.snapshots()
+        if (current.folder.access != BackupFolderAccess.Ready || sources.isEmpty()) return@locked
+        val tree = checkNotNull(readIndex().selection).uri.toUri()
+        updateDestination(tree) { it.copy(migrationNeedsAttention = true) }
+        mutableStatus.value = current.copy(migration = BackupMigration.Copying)
+        try {
+            for (source in sources) {
+                coroutineContext.ensureActive()
+                if (documents.inspect(tree).access != BackupFolderAccess.Ready) break
+                try {
+                    recoverPending(tree)
+                    migrateOne(tree, source)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // An unreadable source or unverified copy stays in private storage for retry.
+                }
+            }
+            updateDestination(tree) { it.copy(migrationNeedsAttention = snapshots.snapshots().isNotEmpty()) }
+        } finally {
+            mutableStatus.value = mutableStatus.value.copy(migration = BackupMigration.NeedsAttention)
+        }
+        refreshLocked()
+        Unit
+    }
+
+    private suspend fun migrateOne(tree: Uri, source: PrivateSnapshot) {
+        val stage = File.createTempFile("backup-write-", ".json", cache)
+        try {
+            copyBoundedBackup(source.source.inputStream(), stage)
+            if (parseStagedBackup(json, stage) !is ParsedBackup.Valid) return
+            val fingerprint = backupFingerprint(stage.inputStream())
+            val writtenAt = source.entry.writtenAtMillis
+            val copy = available(tree).firstOrNull {
+                it.writtenAtMillis == writtenAt && it.fingerprint == fingerprint && matches(it)
+            } ?: publish(tree, stage, writtenAt, retention = null) {
+                documents.inspect(tree).access == BackupFolderAccess.Ready
+            }
+            coroutineContext.ensureActive()
+            if (copy != null && documents.inspect(tree).access == BackupFolderAccess.Ready &&
+                matches(copy) && backupFingerprint(source.source.inputStream()) == fingerprint
+            ) {
+                source.source.delete()
+            }
+        } finally {
+            stage.delete()
+        }
     }
 
     internal suspend fun writeScheduled(
@@ -114,21 +185,29 @@ class PortableBackupStore @Inject constructor(@ApplicationContext context: Conte
     ) = locked {
         if (!enabled || !isAccountActive()) return@locked
         val selection = readIndex().selection ?: return@locked
-        val tree = Uri.parse(selection.uri)
-        if (documents.inspect(tree, selection.name).access != BackupFolderAccess.Ready) return@locked
+        val tree = selection.uri.toUri()
+        if (documents.inspect(tree, selection.name).access != BackupFolderAccess.Ready) {
+            refreshLocked()
+            return@locked
+        }
         try {
             recoverPending(tree)?.let { prune(tree, it, isAccountActive) }
             val recentBackup = available(tree).any {
                 now - it.writtenAtMillis < intervalMillis && matches(it)
             }
-            if (recentBackup || !isAccountActive()) return@locked
+            if (recentBackup || !isAccountActive()) {
+                refreshLocked()
+                return@locked
+            }
             val backup = build()
             if (!isAccountActive()) return@locked
             val stage = File.createTempFile("backup-write-", ".json", cache)
             try {
                 writeBoundedBackup(json, backup, stage)
                 val count = retention.coerceAtLeast(1)
-                if (publish(tree, stage, now, count, isAccountActive)) prune(tree, count, isAccountActive)
+                if (publish(tree, stage, now, count, isAccountActive) != null) {
+                    prune(tree, count, isAccountActive)
+                }
             } finally {
                 stage.delete()
             }
@@ -137,6 +216,8 @@ class PortableBackupStore @Inject constructor(@ApplicationContext context: Conte
         } catch (failure: Exception) {
             recordFailure(tree, failure)
         }
+        refreshLocked()
+        Unit
     }
 
     private suspend fun publish(
@@ -145,9 +226,9 @@ class PortableBackupStore @Inject constructor(@ApplicationContext context: Conte
         writtenAt: Long,
         retention: Int?,
         stillAdmitted: suspend () -> Boolean,
-    ): Boolean {
+    ): PublishedBackup? {
         if (parseStagedBackup(json, stage) !is ParsedBackup.Valid) throw InvalidBackupException()
-        if (!stillAdmitted()) return false
+        if (!stillAdmitted()) return null
         val id = UUID.randomUUID().toString()
         val newAttempt = PendingBackup(id, writtenAt, backupFingerprint(stage.inputStream()), retention)
         updateDestination(tree) {
@@ -165,15 +246,16 @@ class PortableBackupStore @Inject constructor(@ApplicationContext context: Conte
         coroutineContext.ensureActive()
         if (!stillAdmitted()) {
             recoverPending(tree)
-            return false
+            return null
         }
+        check(documents.list(tree).none { it.name == pending.finalName }) { "The backup name already exists" }
         updateDestination(tree) { it.copy(pending = pending.copy(publishing = true)) }
         val published = documents.rename(tree, document, pending.finalName)
         val metadata = documents.metadata(published)
         val verified = verifyPublication(pending, metadata)
             ?: throw IOException("The published backup could not be verified")
         recordPublication(tree, pending, verified)
-        return true
+        return verified
     }
 
     /** Reconcile an interrupted rename by its unique name and the journaled fingerprint. */
@@ -247,7 +329,7 @@ class PortableBackupStore @Inject constructor(@ApplicationContext context: Conte
             coroutineContext.ensureActive()
             if (!stillAdmitted()) return
             val deleted = try {
-                val uri = Uri.parse(file.uri)
+                val uri = file.uri.toUri()
                 matches(file) && documents.delete(uri)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -273,7 +355,7 @@ class PortableBackupStore @Inject constructor(@ApplicationContext context: Conte
     }
 
     private fun matches(file: PublishedBackup): Boolean = try {
-        backupFingerprint(documents.read(Uri.parse(file.uri))) == file.fingerprint
+        backupFingerprint(documents.read(file.uri.toUri())) == file.fingerprint
     } catch (_: StreamLimitExceededException) {
         false
     } catch (_: FileNotFoundException) {
@@ -341,6 +423,7 @@ private data class DestinationBackups(
     val pending: PendingBackup? = null,
     val lastVerifiedAt: Long? = null,
     val attempt: BackupAttempt? = null,
+    val migrationNeedsAttention: Boolean = false,
 )
 
 @Serializable

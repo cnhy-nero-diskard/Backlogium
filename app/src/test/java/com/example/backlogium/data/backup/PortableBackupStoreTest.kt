@@ -5,7 +5,10 @@ import android.provider.DocumentsContract
 import com.example.backlogium.domain.BackupAttempt
 import com.example.backlogium.domain.BackupFolder
 import com.example.backlogium.domain.BackupFolderAccess
+import com.example.backlogium.domain.BackupMigration
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -30,7 +33,7 @@ class PortableBackupStoreTest {
     fun setUp() {
         File(context.noBackupFilesDir, "portable-backups.json").delete()
         provider = BackupTestDocumentsProvider(context)
-        store = PortableBackupStore(context, json)
+        store = reopenedStore()
     }
 
     @Test
@@ -46,7 +49,7 @@ class PortableBackupStoreTest {
         provider.canRename = false
         assertEquals(BackupFolderAccess.Unsupported, store.selectFolder(replacement, SafBackupDocuments.READ_WRITE))
         assertEquals(0, provider.file("replacement").list().orEmpty().size)
-        assertEquals(BackupFolder(BackupFolderAccess.Ready, "backups"), PortableBackupStore(context, json).folder())
+        assertEquals(BackupFolder(BackupFolderAccess.Ready, "backups"), reopenedStore().folder())
         assertEquals(listOf(tree), context.contentResolver.persistedUriPermissions.map { it.uri })
     }
 
@@ -98,8 +101,9 @@ class PortableBackupStoreTest {
         val first = files().single()
         provider.truncatePending = true
         save(2_000)
-        store = PortableBackupStore(context, json)
-        assertEquals(BackupAttempt.StorageFailure, store.refresh().attempt)
+        store = reopenedStore()
+        store.refresh()
+        assertEquals(BackupAttempt.StorageFailure, store.status.value.attempt)
         assertEquals(1_000L, store.refresh().lastVerifiedAt)
         assertEquals(setOf(first), files())
 
@@ -128,7 +132,7 @@ class PortableBackupStoreTest {
         provider.beforeRename = { throw ProcessStopped() }
         expectProcessStopped { save(1_000) }
         assertTrue(files().single().endsWith(".pending"))
-        store = PortableBackupStore(context, json)
+        store = reopenedStore()
         assertEquals(BackupAttempt.Interrupted, store.refresh().attempt)
         assertEquals(emptySet<String>(), files())
 
@@ -137,7 +141,7 @@ class PortableBackupStoreTest {
         expectProcessStopped { save(2_000) }
         val final = files().single()
         assertTrue(final.endsWith(".json"))
-        store = PortableBackupStore(context, json)
+        store = reopenedStore()
         assertEquals(final, store.refresh().entries.single().fileName)
         assertEquals(2_000L, store.refresh().lastVerifiedAt)
         assertEquals(BackupAttempt.Saved, store.refresh().attempt)
@@ -187,6 +191,109 @@ class PortableBackupStoreTest {
         assertEquals(BackupAttempt.InvalidBackup, store.refresh().attempt)
         assertEquals(emptySet<String>(), files())
     }
+
+    @Test
+    fun migrationPreservesSupportedLegacyBytesAndTimestampsFromBothDirectories() = runTest {
+        val implicitV1 = json.encodeToString(backup()).replace("\"formatVersion\":1,", "").encodeToByteArray()
+        val explicitV2 = json.encodeToString(backup().copy(formatVersion = 2)).encodeToByteArray()
+        val first = legacyFile(context.filesDir, 1_000, implicitV1)
+        val second = legacyFile(context.noBackupFilesDir, 1_000, explicitV2)
+        val invalid = legacyFile(context.noBackupFilesDir, 2_000, "invalid JSON".encodeToByteArray())
+        assertEquals(BackupMigration.Pending, store.refresh().migration)
+        assertTrue(store.status.value.entries.all { it.isPrivate })
+
+        authorize()
+        store.migrateLegacy()
+        store.migrateLegacy()
+
+        assertTrue(!first.exists() && !second.exists())
+        assertEquals("invalid JSON", invalid.readText())
+        val status = store.status.value
+        assertEquals(BackupMigration.NeedsAttention, status.migration)
+        assertEquals(listOf(1_000L, 1_000L), status.entries.map { it.writtenAtMillis })
+        assertTrue(status.entries.none { it.isPrivate })
+        val copies = files().map { provider.file("backups/$it").readText() }.toSet()
+        assertEquals(setOf(implicitV1.decodeToString(), explicitV2.decodeToString()), copies)
+    }
+
+    @Test
+    fun migrationInterruptionOrLostGrantKeepsSourcesAndRetryReusesPublishedBytes() = runTest {
+        val first = legacyFile(context.filesDir, 1_000, json.encodeToString(backup()).encodeToByteArray())
+        authorize()
+        provider.afterRename = { throw ProcessStopped() }
+        expectProcessStopped { store.migrateLegacy() }
+        assertTrue(first.isFile)
+        val published = files().single()
+
+        provider.afterRename = null
+        store = reopenedStore()
+        store.migrateLegacy()
+        assertTrue(!first.exists())
+        assertEquals(setOf(published), files())
+
+        val next = legacyFile(context.noBackupFilesDir, 2_000, json.encodeToString(backup()).encodeToByteArray())
+        provider.afterRename = {
+            context.contentResolver.releasePersistableUriPermission(tree, SafBackupDocuments.READ_WRITE)
+        }
+        store.migrateLegacy()
+        assertTrue(next.isFile)
+        assertEquals(BackupFolderAccess.PermissionLost, store.status.value.folder.access)
+        provider.afterRename = null
+        authorize()
+        store.migrateLegacy()
+        assertTrue(!next.exists())
+        assertEquals(2, files().size)
+    }
+
+    @Test
+    fun scheduledWritesRespectToggleExactIntervalAndNewDestination() = runTest {
+        authorize()
+        store.writeScheduled(false, 1_000, 1_000, 5, { true }) { error("Disabled backup must not build an export") }
+        assertTrue(files().isEmpty())
+        save(1_000, retention = 5)
+        store.writeScheduled(true, 1_999, 1_000, 5, { true }) { error("Backup is not due yet") }
+        assertEquals(1, files().size)
+        save(2_000, retention = 5)
+        assertEquals(2_000L, store.status.value.lastVerifiedAt)
+        assertEquals(2, files().size)
+        authorize("replacement")
+        save(2_001)
+        assertEquals(2_001L, store.status.value.lastVerifiedAt)
+        assertEquals(1, files("replacement").size)
+        assertEquals(2, files().size)
+    }
+
+    @Test
+    fun inFlightAttemptDoesNotSwitchFoldersOrPublishAfterLosingAccountAdmission() = runTest {
+        authorize()
+        val exporting = CompletableDeferred<Unit>()
+        val finishExport = CompletableDeferred<Unit>()
+        var accountActive = true
+        val write = async {
+            store.writeScheduled(true, 1_000, 1_000, 5, { accountActive }) {
+                exporting.complete(Unit)
+                finishExport.await()
+                backup()
+            }
+        }
+        exporting.await()
+        val replace = async { authorize("replacement") }
+        accountActive = false
+        finishExport.complete(Unit)
+        write.await()
+        replace.await()
+        assertTrue(files().isEmpty())
+        assertTrue(files("replacement").isEmpty())
+        assertEquals("replacement", store.refresh().folder.name)
+    }
+
+    private fun reopenedStore() = PortableBackupStore(context, json, SnapshotStore(context))
+
+    private fun legacyFile(root: File, writtenAt: Long, bytes: ByteArray): File =
+        root.resolve("backup_snapshots/$writtenAt.json").apply {
+            check(parentFile!!.isDirectory || parentFile!!.mkdir())
+            writeBytes(bytes)
+        }
 
     private suspend fun authorize(folder: String = "backups") {
         assertEquals(BackupFolderAccess.Ready, store.selectFolder(BackupTestDocumentsProvider.tree(folder), SafBackupDocuments.READ_WRITE))

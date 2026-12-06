@@ -69,11 +69,20 @@ class BackupRepository @Inject constructor(
     private val liveStatusRepository: LiveStatusRepository,
     private val syncCoordinator: SteamSyncCoordinator,
     private val portable: PortableBackupStore,
-) : BackupExportGateway {
+) : BackupExportGateway, ScheduledBackupGateway {
+    val backupStatus = portable.status
+
     suspend fun backupFolder() = portable.folder()
 
-    suspend fun selectBackupFolder(uri: Uri?, grantFlags: Int): BackupFolderAccess? =
-        portable.selectFolder(uri, grantFlags)
+    suspend fun selectBackupFolder(uri: Uri?, grantFlags: Int): BackupFolderAccess? {
+        val result = portable.selectFolder(uri, grantFlags)
+        if (result == BackupFolderAccess.Ready) portable.migrateLegacy()
+        return result
+    }
+
+    suspend fun refreshBackups() = portable.refresh()
+
+    suspend fun migrateLegacyBackups() = portable.migrateLegacy()
 
     /** Export to a user-chosen SAF destination. Independent of the auto-snapshot toggle. */
     @OptIn(ExperimentalSerializationApi::class)
@@ -122,8 +131,9 @@ class BackupRepository @Inject constructor(
 
     /** Read and validate a retained automatic snapshot by its [SnapshotMeta.fileName]. */
     fun parseSnapshot(fileName: String): ParsedBackup {
-        val file = snapshotStore.read(fileName) ?: return ParsedBackup.InvalidFormat
-        return file.toParsedResult()
+        val source = snapshotStore.snapshots().firstOrNull { it.entry.fileName == fileName }
+            ?: return ParsedBackup.InvalidFormat
+        return parseStagedBackup(json, source.source)
     }
 
     private fun BackupFile.toParsedResult(): ParsedBackup =
@@ -177,25 +187,34 @@ class BackupRepository @Inject constructor(
     }
 
     /** Retained automatic snapshots, most recent first. */
-    fun listSnapshots(): List<SnapshotMeta> = snapshotStore.list()
+    fun listSnapshots(): List<SnapshotMeta> = snapshotStore.snapshots().map {
+        SnapshotMeta(it.entry.fileName, it.entry.writtenAtMillis)
+    }
 
     /** Delete one retained automatic snapshot and report whether a file was actually removed. */
-    fun deleteSnapshot(fileName: String): Boolean = snapshotStore.delete(fileName)
+    fun deleteSnapshot(fileName: String): Boolean =
+        snapshotStore.snapshots().firstOrNull { it.entry.fileName == fileName }?.source?.delete() == true
 
     /**
      * Write an automatic snapshot if enabled and due (design.md decision 4). Hooked into
      * [com.example.backlogium.work.SteamSyncWorker]'s success path, not a separate scheduler —
      * the throttle/retention checks are cheap guards at the point of writing.
      */
-    suspend fun writeAutoSnapshotIfDue() {
+    override suspend fun afterSuccessfulSync(steamId: String, isAccountActive: suspend () -> Boolean) {
         val config = settings.autoSnapshotSettingsFlow.first()
-        if (!config.enabled) return
-        val now = time.nowMillis()
-        val newest = snapshotStore.newestWrittenAtMillis()
-        val intervalMillis = config.intervalHours * 3_600_000L
-        if (newest != null && now - newest < intervalMillis) return
-        snapshotStore.write(exportMapper.buildExport(), now)
-        snapshotStore.enforceRetention(config.retentionCount)
+        portable.writeScheduled(
+            enabled = config.enabled,
+            now = time.nowMillis(),
+            intervalMillis = config.intervalHours * 3_600_000L,
+            retention = config.retentionCount,
+            isAccountActive = isAccountActive,
+        ) {
+            exportMapper.buildExport().also { backup ->
+                check(backup.identity.steamId64 == steamId || !isAccountActive()) {
+                    "The exported backup did not match the sync account"
+                }
+            }
+        }
     }
 
     companion object {

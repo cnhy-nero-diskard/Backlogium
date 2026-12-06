@@ -8,9 +8,9 @@
 
 ## 2. Upgrade and automatic backups
 
-- [ ] 2.1 Migrate valid snapshots from both private directories after folder authorization. Verify bytes and timestamps for supported legacy backups, preserve originals on failure or lost permission, and test repeat attempts, differing files with the same timestamp, corrupt sources, and interruption before source retirement.
-- [ ] 2.2 Move the automatic backup hook to the successful library sync path outside the sync barrier, including a resumed committed poll. Test the toggle, exact interval boundary, due checks for the active folder, failure outcomes independent of sync, and account or destination changes while work is in flight.
-- [ ] 2.3 Wire repository observations for the backup list, migration progress, and last verified time and attempt status. Verify that a failed attempt stays visible across recreation, retains the prior verified date, and leaves the next eligible sync able to retry.
+- [x] 2.1 Migrate valid snapshots from both private directories after folder authorization. Verify bytes and timestamps for supported legacy backups, preserve originals on failure or lost permission, and test repeat attempts, differing files with the same timestamp, corrupt sources, and interruption before source retirement.
+- [x] 2.2 Move the automatic backup hook to the successful library sync path outside the sync barrier, including a resumed committed poll. Test the toggle, exact interval boundary, due checks for the active folder, failure outcomes independent of sync, and account or destination changes while work is in flight.
+- [x] 2.3 Wire repository observations for the backup list, migration progress, and last verified time and attempt status. Verify that a failed attempt stays visible across recreation, retains the prior verified date, and leaves the next eligible sync able to retry.
 
 ## 3. Restore and share stored backups
 
