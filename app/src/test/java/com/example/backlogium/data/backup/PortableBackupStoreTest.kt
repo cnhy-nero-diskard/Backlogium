@@ -300,6 +300,36 @@ class PortableBackupStoreTest {
     }
 
     @Test
+    fun migrationCanBeRetriedAfterProviderReturnsWithoutRestartingAndDoesNotPrune() = runTest {
+        authorize()
+        save(500)
+        val legacyBytes = json.encodeToString(backup()).encodeToByteArray()
+        val source = legacyFile(context.noBackupFilesDir, 1_000, legacyBytes)
+
+        provider.available = false
+        store = reopenedStore()
+        store.migrateLegacy()
+        assertTrue(source.isFile)
+        assertEquals(BackupMigration.Pending, store.status.value.migration)
+
+        provider.available = true
+        val refreshed = store.refresh()
+        assertEquals(BackupFolderAccess.Ready, refreshed.folder.access)
+        assertEquals(BackupMigration.Pending, refreshed.migration)
+        assertTrue(source.isFile)
+
+        store.migrateLegacy()
+
+        assertTrue(!source.exists())
+        assertEquals(BackupMigration.Idle, store.status.value.migration)
+        assertEquals(listOf(1_000L, 500L), store.status.value.entries.map { it.writtenAtMillis })
+        assertTrue(store.status.value.entries.none { it.isPrivate })
+        assertEquals(2, files().size)
+        val migrated = store.status.value.entries.single { it.writtenAtMillis == 1_000L }
+        assertArrayEquals(legacyBytes, provider.file("backups/${migrated.fileName}").readBytes())
+    }
+
+    @Test
     fun scheduledWritesRespectToggleExactIntervalAndNewDestination() = runTest {
         authorize()
         store.writeScheduled(false, 1_000, 1_000, 5, { true }) { error("Disabled backup must not build an export") }

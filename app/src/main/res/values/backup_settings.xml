@@ -17,7 +17,7 @@
     <string name="settings_backup_invalid_export">The last backup couldn’t be verified. Backlogium will retry after a successful Steam sync.</string>
     <string name="settings_backup_storage_failure">The last backup couldn’t be saved. Check the folder or choose another one.</string>
     <string name="settings_backup_retention_incomplete">Backup saved. Some older backups couldn’t be removed. Check folder access.</string>
-    <string name="settings_backup_migration_pending">Choose a backup folder to move your private snapshots to shared storage.</string>
+    <string name="settings_backup_migration_pending">Private snapshots are waiting to be moved to shared storage.</string>
     <string name="settings_backup_migrating">Copying private snapshots to the backup folder…</string>
     <string name="settings_backup_migration_failed">Some private snapshots couldn’t be copied. They’re still on this device.</string>
     <string name="settings_backup_retry_migration">Retry copying snapshots</string>

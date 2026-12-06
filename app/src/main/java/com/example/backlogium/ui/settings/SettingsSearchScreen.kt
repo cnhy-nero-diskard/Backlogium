@@ -111,7 +111,7 @@ internal enum class SettingsControl(val section: SettingsSection, @StringRes val
         CLOUD_RANGE_CHANGE_DATES -> state.cloudEndpoint.isNotBlank() && !state.cloudPresenceRefilingApplied &&
             state.cloudHistoricalRangeControls.operation?.state in setOf("ACQUIRING", "COMPLETE")
         BACKUP_MIGRATION -> state.backups.folder.access == BackupFolderAccess.Ready &&
-            state.backups.migration == BackupMigration.NeedsAttention
+            state.backups.migration in setOf(BackupMigration.Pending, BackupMigration.NeedsAttention)
         SNAPSHOTS -> state.backups.entries.isNotEmpty()
         SHARE_BACKUP -> state.backups.entries.isNotEmpty() && !state.backupBusy
         BACKUP_FOLDER -> !state.backupBusy

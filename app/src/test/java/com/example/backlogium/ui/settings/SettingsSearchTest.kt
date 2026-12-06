@@ -48,6 +48,25 @@ class SettingsSearchTest {
             SettingsControl.BACKUP_MIGRATION,
             searchSettings(resources, "migrate private", authorized, false).single().control,
         )
+        val pendingMigration = configured.copy(
+            backups = BackupStatus(
+                folder = BackupFolder(BackupFolderAccess.Ready, "backups"),
+                migration = BackupMigration.Pending,
+            ),
+            autoSnapshotEnabled = false,
+        )
+        assertEquals(
+            SettingsControl.BACKUP_MIGRATION,
+            searchSettings(resources, "migrate private", pendingMigration, false).single().control,
+        )
+        assertTrue(
+            searchSettings(
+                resources,
+                "migrate private",
+                pendingMigration.copy(backups = pendingMigration.backups.copy(folder = BackupFolder(BackupFolderAccess.Unavailable))),
+                false,
+            ).isEmpty(),
+        )
         for (query in listOf("private-destination", "private-backup-filename.json")) {
             assertTrue(searchSettings(resources, query, authorized, true).isEmpty())
         }

@@ -203,7 +203,7 @@ private fun BackupFolderControls(state: SettingsUiState, actions: SettingsAction
     }
     val migrationMessage = when (status.migration) {
         BackupMigration.Idle -> null
-        BackupMigration.Pending -> if (access == BackupFolderAccess.Ready) null else R.string.settings_backup_migration_pending
+        BackupMigration.Pending -> R.string.settings_backup_migration_pending
         BackupMigration.Copying -> R.string.settings_backup_migrating
         BackupMigration.NeedsAttention -> R.string.settings_backup_migration_failed
     }
