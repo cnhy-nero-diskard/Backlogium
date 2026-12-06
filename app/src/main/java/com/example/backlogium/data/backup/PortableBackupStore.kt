@@ -16,6 +16,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -91,6 +92,35 @@ class PortableBackupStore @Inject constructor(
 
     internal suspend fun refresh(): BackupStatus = locked { refreshLocked() }
 
+    internal suspend fun <T> readEntry(
+        entry: BackupEntry,
+        read: suspend (InputStream, fingerprint: String?) -> T,
+    ): T? = locked {
+        if (entry.isPrivate) {
+            val snapshot = snapshots.snapshots().firstOrNull { it.entry == entry } ?: return@locked null
+            return@locked snapshot.source.inputStream().use { read(it, null) }
+        }
+        val tree = readIndex().selection?.uri?.toUri() ?: return@locked null
+        if (documents.inspect(tree).access != BackupFolderAccess.Ready) return@locked null
+        val file = available(tree).firstOrNull { it.entry() == entry } ?: return@locked null
+        documents.read(file.uri.toUri()).use { read(it, file.fingerprint) }
+    }
+
+    internal suspend fun deleteEntry(entry: BackupEntry): Boolean = locked {
+        val removed = if (entry.isPrivate) {
+            snapshots.snapshots().firstOrNull { it.entry == entry }?.source?.delete() == true
+        } else {
+            val tree = readIndex().selection?.uri?.toUri() ?: return@locked false
+            if (documents.inspect(tree).access != BackupFolderAccess.Ready) return@locked false
+            val file = available(tree).firstOrNull { it.entry() == entry } ?: return@locked false
+            val deleted = matches(file) && documents.delete(file.uri.toUri())
+            if (deleted) updateDestination(tree) { it.copy(verified = it.verified - file) }
+            deleted
+        }
+        refreshLocked()
+        removed
+    }
+
     private suspend fun refreshLocked(): BackupStatus {
         val selection = readIndex().selection
         val tree = selection?.uri?.toUri()
@@ -155,7 +185,7 @@ class PortableBackupStore @Inject constructor(
     private suspend fun migrateOne(tree: Uri, source: PrivateSnapshot) {
         val stage = File.createTempFile("backup-write-", ".json", cache)
         try {
-            copyBoundedBackup(source.source.inputStream(), stage)
+            source.source.inputStream().use { copyBoundedBackup(it, stage) }
             if (parseStagedBackup(json, stage) !is ParsedBackup.Valid) return
             val fingerprint = backupFingerprint(stage.inputStream())
             val writtenAt = source.entry.writtenAtMillis

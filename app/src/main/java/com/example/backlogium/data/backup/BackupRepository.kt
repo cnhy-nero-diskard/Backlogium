@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import com.example.backlogium.data.local.SettingsDataStore
 import com.example.backlogium.data.repo.CredentialsProvider
 import com.example.backlogium.data.repo.LiveStatusRepository
+import com.example.backlogium.domain.BackupEntry
 import com.example.backlogium.domain.BackupFolderAccess
 import com.example.backlogium.domain.DerivedStateWriteCoordinator
 import com.example.backlogium.work.SteamSyncCoordinator
@@ -14,8 +15,12 @@ import com.example.backlogium.work.SyncScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.InputStream
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToStream
 import javax.inject.Inject
@@ -70,6 +75,7 @@ class BackupRepository @Inject constructor(
     private val syncCoordinator: SteamSyncCoordinator,
     private val portable: PortableBackupStore,
 ) : BackupExportGateway, ScheduledBackupGateway {
+    private val shareCache = BackupShareCache(context)
     val backupStatus = portable.status
 
     suspend fun backupFolder() = portable.folder()
@@ -82,7 +88,10 @@ class BackupRepository @Inject constructor(
 
     suspend fun refreshBackups() = portable.refresh()
 
-    suspend fun migrateLegacyBackups() = portable.migrateLegacy()
+    suspend fun migrateLegacyBackups() {
+        withContext(Dispatchers.IO) { shareCache.cleanExpired(time.nowMillis()) }
+        portable.migrateLegacy()
+    }
 
     /** Export to a user-chosen SAF destination. Independent of the auto-snapshot toggle. */
     @OptIn(ExperimentalSerializationApi::class)
@@ -103,44 +112,60 @@ class BackupRepository @Inject constructor(
      * and typed decode. Neither pass materializes the entire JSON as a string or object tree, and
      * the temporary copy is removed even when either pass fails.
      */
-    suspend fun parseFrom(uri: Uri): ParsedBackup {
+    suspend fun parseFrom(uri: Uri): ParsedBackup = withContext(Dispatchers.IO) {
         val reportedSize = context.contentResolver.querySize(uri)
         if (reportedSize != null && reportedSize > MAX_IMPORT_BYTES) {
-            return ParsedBackup.TooLarge(MAX_IMPORT_BYTES, reportedSize)
+            return@withContext ParsedBackup.TooLarge(MAX_IMPORT_BYTES, reportedSize)
         }
-        val stream = context.contentResolver.openInputStream(uri) ?: return ParsedBackup.InvalidFormat
+        val stream = context.contentResolver.openInputStream(uri) ?: return@withContext ParsedBackup.InvalidFormat
+        stream.use { parseStream(it) }
+    }
+
+    private suspend fun parseStream(stream: InputStream): ParsedBackup {
         val temporary = File.createTempFile("backup-import-", ".json", context.cacheDir)
         try {
-            val failure = runCatching {
-                stream.use { raw ->
-                    BoundedInputStream(raw, MAX_IMPORT_BYTES).use { bounded ->
-                        temporary.outputStream().use { bounded.copyTo(it) }
-                    }
-                }
-            }.exceptionOrNull()
-            if (failure is StreamLimitExceededException) {
-                return ParsedBackup.TooLarge(MAX_IMPORT_BYTES, failure.bytesReadAtLeast)
-            }
-            if (failure != null) return ParsedBackup.InvalidFormat
-            val file = BackupVersionedDecoder.decode(json, temporary) ?: return ParsedBackup.InvalidFormat
-            return file.toParsedResult()
+            copyBoundedBackup(stream, temporary)
+            return parseStagedBackup(json, temporary)
+        } catch (failure: StreamLimitExceededException) {
+            return ParsedBackup.TooLarge(MAX_IMPORT_BYTES, failure.bytesReadAtLeast)
+        } catch (_: IOException) {
+            return ParsedBackup.InvalidFormat
         } finally {
             temporary.delete()
         }
     }
 
-    /** Read and validate a retained automatic snapshot by its [SnapshotMeta.fileName]. */
-    fun parseSnapshot(fileName: String): ParsedBackup {
-        val source = snapshotStore.snapshots().firstOrNull { it.entry.fileName == fileName }
-            ?: return ParsedBackup.InvalidFormat
-        return parseStagedBackup(json, source.source)
+    /** Restore shares the manual import preflight and never merges during inspection. */
+    suspend fun parseStoredBackup(entry: BackupEntry): ParsedBackup = try {
+        portable.readEntry(entry) { input, _ -> parseStream(input) } ?: ParsedBackup.InvalidFormat
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        ParsedBackup.InvalidFormat
     }
 
-    private fun BackupFile.toParsedResult(): ParsedBackup =
-        when (val result = BackupValidator.validate(this)) {
-            is BackupValidationResult.Valid -> ParsedBackup.Valid(result.file)
-            is BackupValidationResult.Invalid -> ParsedBackup.Invalid(result.problems)
+    suspend fun parseSnapshot(fileName: String): ParsedBackup {
+        val entry = snapshotStore.snapshots().firstOrNull { it.entry.fileName == fileName }?.entry
+            ?: return ParsedBackup.InvalidFormat
+        return parseStoredBackup(entry)
+    }
+
+    /** Prepare an independent copy so later retention or lost folder access cannot break delivery. */
+    suspend fun prepareShare(entry: BackupEntry): Uri? = withContext(Dispatchers.IO) {
+        try {
+            shareCache.prepare(entry.fileName, time.nowMillis()) { target ->
+                portable.readEntry(entry) { input, fingerprint ->
+                    copyBoundedBackup(input, target)
+                    (fingerprint == null || backupFingerprint(target.inputStream()) == fingerprint) &&
+                        parseStagedBackup(json, target) is ParsedBackup.Valid
+                } == true
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
+    }
 
     /** The signed-in account's SteamID64, or null while unconfigured. */
     suspend fun currentSteamId(): String? = credentials.currentCredentials()?.steamId
@@ -192,8 +217,12 @@ class BackupRepository @Inject constructor(
     }
 
     /** Delete one retained automatic snapshot and report whether a file was actually removed. */
-    fun deleteSnapshot(fileName: String): Boolean =
-        snapshotStore.snapshots().firstOrNull { it.entry.fileName == fileName }?.source?.delete() == true
+    suspend fun deleteSnapshot(fileName: String): Boolean {
+        val entry = snapshotStore.snapshots().firstOrNull { it.entry.fileName == fileName }?.entry ?: return false
+        return deleteStoredBackup(entry)
+    }
+
+    suspend fun deleteStoredBackup(entry: BackupEntry): Boolean = portable.deleteEntry(entry)
 
     /**
      * Write an automatic snapshot if enabled and due (design.md decision 4). Hooked into
@@ -275,7 +304,7 @@ internal class BoundedInputStream(
 }
 
 internal fun android.content.ContentResolver.querySize(uri: Uri): Long? =
-    query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+    query(uri, arrayOf(OpenableColumns.SIZE), null, null)?.use { cursor ->
         val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
         if (sizeIndex >= 0 && cursor.moveToFirst() && !cursor.isNull(sizeIndex)) {
             cursor.getLong(sizeIndex)

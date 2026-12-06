@@ -5,13 +5,22 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToStream
 
-internal fun copyBoundedBackup(source: InputStream, target: File) {
-    BoundedInputStream(source, BackupRepository.MAX_IMPORT_BYTES).use { input ->
-        target.outputStream().use { input.copyTo(it) }
+internal suspend fun copyBoundedBackup(source: InputStream, target: File) {
+    val input = BoundedInputStream(source, BackupRepository.MAX_IMPORT_BYTES)
+    target.outputStream().use { output ->
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            coroutineContext.ensureActive()
+            val count = input.read(buffer)
+            if (count == -1) break
+            output.write(buffer, 0, count)
+        }
     }
 }
 

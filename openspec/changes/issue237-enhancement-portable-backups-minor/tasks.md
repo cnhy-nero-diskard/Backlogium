@@ -14,9 +14,9 @@
 
 ## 3. Restore and share stored backups
 
-- [ ] 3.1 Route stored backup restore through the existing bounded import, validation, and merge path. Verify valid, corrupt, oversized, and missing inputs from both shared and private storage, including cancellation and explicit confirmation for a different Steam account.
+- [x] 3.1 Route stored backup restore through the existing bounded import, validation, and merge path. Verify valid, corrupt, oversized, and missing inputs from both shared and private storage, including cancellation and explicit confirmation for a different Steam account.
 - [ ] 3.2 Add the shared `FileProvider` handoff using a dedicated cache directory. Test byte equality with the selected file, opening the delayed read URI as a receiving app with temporary read access, exclusion of other files and write access, and cache cleanup that allows in-progress transfers to read.
-- [ ] 3.3 Test sharing for an older row and the latest available backup. Verify that invalid, altered, or disappeared files produce an error before handoff, cancellation preserves the originals, and sharing uses the existing credential-free backup bytes.
+- [x] 3.3 Test sharing for an older row and the latest available backup. Verify that invalid, altered, or disappeared files produce an error before handoff, cancellation preserves the originals, and sharing uses the existing credential-free backup bytes.
 
 ## 4. Settings integration and visuals
 
