@@ -216,7 +216,7 @@ class WishlistBundleRepository @Inject constructor(
                 verified[observation.appId] = sale
                 null
             } else {
-                Triple(observation.appId, price, offer)
+                Triple(observation, price, offer)
             }
         }
         if (matches.isEmpty()) return verified
@@ -224,12 +224,15 @@ class WishlistBundleRepository @Inject constructor(
         val fetch = source.items(ids, scope.country, StoreBrowseItemType.PACKAGE)
         rememberBackoff(scope.country, fetch.retryAt)
         val packages = fetch.body.exactItems(ids.toSet(), StoreBrowseItemType.PACKAGE.itemType)
-        for ((appId, price, appOffer) in matches) {
+        for ((observation, price, appOffer) in matches) {
+            val appId = observation.appId
             val item = packages[appOffer.packageId]?.takeIf { it.isAvailable() } ?: continue
             val offer = item.matchingCurrentOffer(price, fetch.observedAt)
                 ?.takeIf { it.packageId == appOffer.packageId && it.endSeconds == appOffer.endSeconds } ?: continue
             val appsInPackage = item.verifiedContents()?.map { it.appId }?.takeIf { appId in it } ?: continue
-            price.gameOffer(offer.packageId, appsInPackage)?.let { verified[appId] = it }
+            price.gameOffer(
+                observation, offer.packageId, appsInPackage, offer.endSeconds?.times(1_000),
+            )?.let { verified[appId] = it }
         }
         return verified
     }
@@ -254,8 +257,9 @@ class WishlistBundleRepository @Inject constructor(
                 .associateBy { it.appId } else emptyMap()
             val changed = olderPrices.filter { old ->
                 old.country() != null || proofs[old.appId]?.let { discovery ->
-                    val priorAmount = old.currentAmount(scope, discovery.checkedAt ?: return@let false)
-                    priorAmount != null && discovery.gameOffer?.matches(priorAmount) == true
+                    val checkedAt = discovery.checkedAt ?: return@let false
+                    val priorAmount = old.currentAmount(scope, checkedAt)
+                    priorAmount != null && discovery.gameOffer?.matches(old, priorAmount, checkedAt) == true
                 } == true
             }.mapTo(mutableSetOf()) { it.appId }
             if (changed.isEmpty()) continue
@@ -290,7 +294,10 @@ internal class WishlistBundleCache(
         val scope = discovery.storefront()
         val currentScope = storefrontChecks[policy]?.let { now < it.recheckAt && it.storefront == scope } == true
         val gameAmount = game?.takeIf { it.storefrontPolicy == (policy ?: "AUTO") }?.currentAmount(scope, now)
-        val proof = game?.salePackage(scope, now) ?: discovery.gameOffer
+        val proof = if (game != null && gameAmount != null) {
+            (game.salePackage(scope, now) ?: discovery.gameOffer)
+                ?.takeIf { it.matches(game, gameAmount, now) }
+        } else null
         return discovery.bundleIds.mapNotNull { id ->
             val cached = byStorefront[scope]?.get(id) ?: return@mapNotNull null
             val quote = cached.quote

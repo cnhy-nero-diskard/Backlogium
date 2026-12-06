@@ -30,7 +30,7 @@ internal fun WishlistPriceObservation.salePackage(storefront: BundleStorefront, 
     val deadline = saleDeadline?.takeIf { it.storefront == storefront.country && it.endsAt > now } ?: return null
     val id = deadline.offerId.takeIf { it.startsWith("sub/") }?.substringAfter('/')?.toLongOrNull() ?: return null
     val members = verifiedPackageAppIds?.takeIf { appId in it } ?: return null
-    return currentAmount(storefront, now)?.gameOffer(id, members)
+    return currentAmount(storefront, now)?.gameOffer(this, id, members, deadline.endsAt)
 }
 
 internal fun JsonObject.matchingCurrentOffer(price: StorePrice.Amount, now: Long): PurchaseOffer? =
@@ -43,15 +43,33 @@ internal fun JsonObject.matchingCurrentOffer(price: StorePrice.Amount, now: Long
         }
     }
 
-internal fun StorePrice.Amount.gameOffer(packageId: Long, members: List<Long>): WishlistBundleGameOffer? {
+internal fun StorePrice.Amount.gameOffer(
+    observation: WishlistPriceObservation,
+    packageId: Long,
+    members: List<Long>,
+    offerEndsAt: Long?,
+): WishlistBundleGameOffer? {
+    if (observation.id <= 0) return null
     val payable = finalMinorUnits ?: return null
     val regular = initialMinorUnits ?: return null
-    return WishlistBundleGameOffer(packageId, members, payable, regular, discountPercent)
+    return WishlistBundleGameOffer(
+        packageId, members, payable, regular, discountPercent,
+        observation.id, observation.observedAt, offerEndsAt,
+    )
 }
 
 internal fun WishlistBundleGameOffer.matches(price: StorePrice.Amount): Boolean =
     finalMinorUnits == price.finalMinorUnits && initialMinorUnits == price.initialMinorUnits &&
         discountPercent == price.discountPercent
+
+internal fun WishlistBundleGameOffer.matches(
+    observation: WishlistPriceObservation,
+    price: StorePrice.Amount,
+    now: Long,
+): Boolean = observation.id > 0 && priceObservationId == observation.id &&
+    priceObservedAt == observation.observedAt && offerEndsAt?.let { it > now } != false &&
+    (price.saleDeadline?.let { it.offerId == "sub/$packageId" && it.endsAt == offerEndsAt } ?: true) &&
+    matches(price)
 
 internal fun compareBundleToPackage(
     appId: Long,

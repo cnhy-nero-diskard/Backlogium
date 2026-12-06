@@ -67,4 +67,7 @@ data class WishlistBundleGameOffer(
     val finalMinorUnits: Long,
     val initialMinorUnits: Long,
     val discountPercent: Int,
+    val priceObservationId: Long? = null,
+    val priceObservedAt: Long? = null,
+    val offerEndsAt: Long? = null,
 )
