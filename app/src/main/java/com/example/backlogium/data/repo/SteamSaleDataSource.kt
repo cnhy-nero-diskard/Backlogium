@@ -71,18 +71,24 @@ class SteamSaleDataSource @Inject constructor(
         withTimeoutOrNull(LOOKUP_TIMEOUT) {
             val country = override ?: detectCountry() ?: return@withTimeoutOrNull
             storefront = country
-            if (override == null) {
-                // Ordinary Auto quotes need their own matching regional observation before they
-                // can carry a country into package comparison.
-                for (batch in ordinary.chunked(BATCH_SIZE)) {
-                    val confirmedPrices = regionalPrices(batch.map { it.first }, country.lowercase(Locale.ROOT))
-                    batch.filter { (appId, price) -> price.agreesWith(confirmedPrices[appId]) }
-                        .forEach { (appId, _) -> corroboratedStorefronts[appId] = country }
-                }
-            }
             for (batch in candidates.chunked(BATCH_SIZE)) {
-                val apps = storeItems(batch.map { it.first }, country, StoreBrowseItemType.APP)
-                val matches = batch.mapNotNull { (appId, price) ->
+                // Check discounted Auto quotes even when StoreBrowse has already removed their
+                // matching sale option; this is also the evidence needed to suppress stale replays.
+                val confirmedPrices = if (override == null) {
+                    regionalPrices(batch.map { it.first }, country.lowercase(Locale.ROOT))
+                } else {
+                    prices
+                }
+                val regionalMatches = batch.filter { (appId, price) ->
+                    price.agreesWith(confirmedPrices[appId])
+                }
+                if (override == null) {
+                    regionalMatches.forEach { (appId, _) -> corroboratedStorefronts[appId] = country }
+                }
+                if (regionalMatches.isEmpty()) continue
+
+                val apps = storeItems(regionalMatches.map { it.first }, country, StoreBrowseItemType.APP)
+                val matches = regionalMatches.mapNotNull { (appId, price) ->
                     val item = apps[appId]?.takeIf { it.num("appid") == appId } ?: return@mapNotNull null
                     val offer = item.matchingOffers(price).singleOrNull()
                         ?.takeIf { it.endSeconds != null } ?: return@mapNotNull null
@@ -90,26 +96,20 @@ class SteamSaleDataSource @Inject constructor(
                 }
                 if (matches.isEmpty()) continue
 
-                // Auto's initial appdetails lookup has no country. Confirm its price and currency
-                // against that same app in Steam's detected storefront before attaching a quote.
-                val confirmedPrices = if (override == null) {
-                    regionalPrices(matches.map { it.first }, country.lowercase(Locale.ROOT))
-                } else {
-                    prices
-                }
-                val regionalMatches = matches.filter { (appId, price, _) ->
-                    price.agreesWith(confirmedPrices[appId])
-                }
-                if (regionalMatches.isEmpty()) continue
-                if (override == null) {
-                    regionalMatches.forEach { (appId, _, _) -> corroboratedStorefronts[appId] = country }
-                }
-
-                val packages = storeItems(regionalMatches.map { it.third.packageId }.distinct(), country, StoreBrowseItemType.PACKAGE)
-                for ((appId, price, offer) in regionalMatches) {
+                val packages = storeItems(matches.map { it.third.packageId }.distinct(), country, StoreBrowseItemType.PACKAGE)
+                for ((appId, price, offer) in matches) {
                     val item = packages[offer.packageId] ?: continue
                     val quote = verifiedQuote(appId, price, offer, country, item) ?: continue
                     verified[appId] = quote
+                }
+            }
+            if (override == null) {
+                // Ordinary Auto quotes need their own matching regional observation before they
+                // can carry a country into package comparison. Discounted replay checks run first.
+                for (batch in ordinary.chunked(BATCH_SIZE)) {
+                    val confirmedPrices = regionalPrices(batch.map { it.first }, country.lowercase(Locale.ROOT))
+                    batch.filter { (appId, price) -> price.agreesWith(confirmedPrices[appId]) }
+                        .forEach { (appId, _) -> corroboratedStorefronts[appId] = country }
                 }
             }
         }

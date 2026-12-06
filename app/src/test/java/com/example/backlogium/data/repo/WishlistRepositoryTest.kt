@@ -933,6 +933,50 @@ class WishlistRepositoryTest {
         assertEquals(2, observationCount())
     }
 
+    @Test fun autoCorroboratesAnExpiredDiscountAfterStoreBrowseRollsOverToRegularPrice() = runBlocking {
+        db.wishlistDao().upsertItems(listOf(item(43, priority = 1), item(42, priority = 2)))
+        val expired = expiredDiscount("PH", "PHP").copy(
+            formatted = "₱20.00",
+            listFormatted = "₱40.00",
+            storefrontPolicy = "AUTO",
+            resolvedStorefront = "PH",
+        )
+        val regular = price(43, NOW - 5_000, formatted = "₱40.00").copy(
+            currency = "PHP",
+            finalMinorUnits = 4_000,
+            initialMinorUnits = 4_000,
+            resolvedStorefront = "PH",
+        )
+        db.wishlistDao().insertObservations(listOf(expired, regular))
+        val prices = FakePriceApi { _, _ -> Response.success(discountedPrice("PHP")) }
+        val browse = FixtureSaleApi().apply { regularPrice = true }
+        val repo = repository(
+            api = listedStorefrontWishlist(43, 42),
+            priceApi = prices,
+            sales = SteamSaleDataSource(browse, clock),
+        )
+
+        repo.refresh()
+
+        val games = repo.wishlist.first()
+        val retained = games.single { it.appId == 42L }.price as WishlistPrice.Observed
+        assertEquals(expired.observedAt, retained.observedAt)
+        assertEquals(false, retained.current)
+        assertEquals(false, retained.isLiveDiscount)
+        assertEquals(listOf(null, "ph"), prices.requests.map { it.second })
+        assertEquals("42", prices.requests.last().first)
+        assertEquals(listOf(listOf(42L)), browse.appRequests)
+        assertEquals(emptyList<List<Long>>(), browse.packageRequests)
+        assertEquals(2, observationCount())
+
+        val groups = groupWishlistByPrice(games, descending = false)
+        assertEquals(
+            listOf(WishlistPriceGroup("PHP", current = true), WishlistPriceGroup("PHP", current = false)),
+            groups.keys.toList(),
+        )
+        assertEquals(listOf(43L, 42L), groups.values.flatten().map { it.appId })
+    }
+
     @Test fun autoDoesNotSuppressTheSameAmountInAnotherResolvedStorefront() = runBlocking {
         db.wishlistDao().upsertItems(listOf(item(42)))
         db.wishlistDao().insertObservations(listOf(expiredDiscount("EC", "USD")))
