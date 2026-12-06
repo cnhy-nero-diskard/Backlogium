@@ -40,7 +40,7 @@ internal class SafBackupDocuments(private val resolver: ContentResolver) {
             if (persistedFlags(tree) != READ_WRITE) {
                 BackupFolderAccess.PermissionLost
             } else {
-                val document = query(root(tree)).firstOrNull()
+                val document = metadata(root(tree))
                 when {
                     document == null -> BackupFolderAccess.Missing
                     document.mimeType != Document.MIME_TYPE_DIR ||
@@ -70,7 +70,7 @@ internal class SafBackupDocuments(private val resolver: ContentResolver) {
         try {
             val flags = Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_RENAME or
                 Document.FLAG_SUPPORTS_DELETE
-            if (query(document).firstOrNull()?.supports(flags) != true) return false
+            if (metadata(document)?.supports(flags) != true) return false
             write(document).use { it.write(1) }
             if (!read(document).use { it.read() == 1 && it.read() == -1 }) return false
             document = rename(tree, document, "$name.check")
@@ -100,6 +100,13 @@ internal class SafBackupDocuments(private val resolver: ContentResolver) {
 
     fun delete(document: Uri): Boolean = DocumentsContract.deleteDocument(resolver, document)
 
+    fun metadata(document: Uri): SafDocument? = query(document, document).firstOrNull()
+
+    fun list(tree: Uri): List<SafDocument> = query(
+        DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)),
+        tree,
+    )
+
     private fun root(tree: Uri): Uri =
         DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
 
@@ -108,24 +115,35 @@ internal class SafBackupDocuments(private val resolver: ContentResolver) {
         return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getDocumentId(document))
     }
 
-    private fun query(uri: Uri): List<SafDocument> = resolver.query(
+    private fun query(uri: Uri, tree: Uri): List<SafDocument> = resolver.query(
         uri,
-        arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_FLAGS),
+        arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_FLAGS),
         null, null,
     )?.use { cursor ->
+        if (cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING)) {
+            throw IOException("The backup provider has not finished loading")
+        }
         buildList {
             while (cursor.moveToNext()) {
-                add(SafDocument(cursor.getString(0), cursor.getString(1), cursor.getInt(2)))
+                add(
+                    SafDocument(
+                        DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0)),
+                        cursor.getString(1),
+                        cursor.getString(2),
+                        cursor.getInt(3),
+                    ),
+                )
             }
         }
     } ?: throw IOException("The backup provider is unavailable")
 
-    private data class SafDocument(val name: String, val mimeType: String, val flags: Int) {
+    data class SafDocument(val uri: Uri, val name: String, val mimeType: String, val flags: Int) {
         fun supports(required: Int): Boolean = flags and required == required
     }
 
     companion object {
         const val READ_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        const val JSON_MIME = "application/json"
         private const val BINARY_MIME = "application/octet-stream"
     }
 }

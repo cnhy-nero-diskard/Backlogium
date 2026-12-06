@@ -19,6 +19,11 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
     var canCreate = true
     var canRename = true
     var available = true
+    var truncatePending = false
+    var outOfSpace = false
+    var refuseDelete: String? = null
+    var beforeRename: (() -> Unit)? = null
+    var afterRename: (() -> Unit)? = null
 
     init {
         storage.resolve("backups").mkdir()
@@ -58,18 +63,27 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
 
     override fun renameDocument(documentId: String, displayName: String): String {
         if (!canRename) throw UnsupportedOperationException()
+        beforeRename?.invoke()
         val original = file(documentId)
         val target = original.resolveSibling(displayName)
         check(original.renameTo(target))
+        afterRename?.invoke()
         return id(target)
     }
 
     override fun deleteDocument(documentId: String) {
+        if (documentId == refuseDelete) throw UnsupportedOperationException()
         if (!file(documentId).delete()) throw FileNotFoundException()
     }
 
-    override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(file(documentId), ParcelFileDescriptor.parseMode(mode))
+    override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
+        val file = file(documentId)
+        if (file.name.startsWith("Backlogium-pending-")) {
+            if ('w' in mode && outOfSpace) throw FileNotFoundException("No space left on device")
+            if (mode == "r" && truncatePending) file.writeText("{")
+        }
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
+    }
 
     fun file(documentId: String): File = storage.resolve(documentId)
 

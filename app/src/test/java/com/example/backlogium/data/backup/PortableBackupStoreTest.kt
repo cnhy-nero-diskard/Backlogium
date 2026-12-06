@@ -2,13 +2,16 @@ package com.example.backlogium.data.backup
 
 import android.content.Intent
 import android.provider.DocumentsContract
+import com.example.backlogium.domain.BackupAttempt
 import com.example.backlogium.domain.BackupFolder
 import com.example.backlogium.domain.BackupFolderAccess
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,4 +75,151 @@ class PortableBackupStoreTest {
         assertEquals(BackupFolderAccess.Unsupported, store.selectFolder(appSpecific, SafBackupDocuments.READ_WRITE))
         assertEquals(BackupFolder(), store.folder())
     }
+
+    @Test
+    fun publishedBackupUsesTheRenamedUriAndContainsExactlyTheStagedJson() = runTest {
+        authorize()
+        save(1_000)
+
+        val status = store.refresh()
+        val entry = status.entries.single()
+        assertEquals(BackupAttempt.Saved, status.attempt)
+        assertEquals(1_000L, status.lastVerifiedAt)
+        assertEquals(1_000L, entry.writtenAtMillis)
+        assertTrue(entry.fileName.startsWith("Backlogium-backup-19700101T000001.000Z-"))
+        assertEquals(setOf(entry.fileName), files())
+        assertArrayEquals(json.encodeToString(backup()).encodeToByteArray(), provider.file("backups/${entry.fileName}").readBytes())
+    }
+
+    @Test
+    fun failedWritesNeverPublishOrPruneAndThePriorVerifiedTimeSurvivesRestart() = runTest {
+        authorize()
+        save(1_000)
+        val first = files().single()
+        provider.truncatePending = true
+        save(2_000)
+        store = PortableBackupStore(context, json)
+        assertEquals(BackupAttempt.StorageFailure, store.refresh().attempt)
+        assertEquals(1_000L, store.refresh().lastVerifiedAt)
+        assertEquals(setOf(first), files())
+
+        provider.truncatePending = false
+        provider.outOfSpace = true
+        save(3_000)
+        assertEquals(BackupAttempt.OutOfSpace, store.refresh().attempt)
+        assertEquals(setOf(first), files())
+
+        provider.outOfSpace = false
+        provider.canRename = false
+        save(4_000)
+        assertEquals(BackupAttempt.StorageFailure, store.refresh().attempt)
+        assertEquals(setOf(first), files())
+
+        provider.canRename = true
+        save(5_000)
+        assertEquals(BackupAttempt.Saved, store.refresh().attempt)
+        assertEquals(5_000L, store.refresh().lastVerifiedAt)
+        assertTrue(first !in files())
+    }
+
+    @Test
+    fun interruptedRenameReconcilesTheVerifiedFinalAndDiscardsAnUnpublishedPendingFile() = runTest {
+        authorize()
+        provider.beforeRename = { throw ProcessStopped() }
+        expectProcessStopped { save(1_000) }
+        assertTrue(files().single().endsWith(".pending"))
+        store = PortableBackupStore(context, json)
+        assertEquals(BackupAttempt.Interrupted, store.refresh().attempt)
+        assertEquals(emptySet<String>(), files())
+
+        provider.beforeRename = null
+        provider.afterRename = { throw ProcessStopped() }
+        expectProcessStopped { save(2_000) }
+        val final = files().single()
+        assertTrue(final.endsWith(".json"))
+        store = PortableBackupStore(context, json)
+        assertEquals(final, store.refresh().entries.single().fileName)
+        assertEquals(2_000L, store.refresh().lastVerifiedAt)
+        assertEquals(BackupAttempt.Saved, store.refresh().attempt)
+        provider.afterRename = null
+        save(2_000)
+        assertEquals(setOf(final), files())
+    }
+
+    @Test
+    fun retentionOnlyPrunesVerifiedFilesOwnedByThisInstallInThisFolder() = runTest {
+        authorize()
+        save(1_000, retention = 10)
+        val altered = files().single()
+        provider.file("backups/$altered").writeText("Replaced externally")
+        val previousInstall = "Backlogium-backup-19700101T000000.000Z-previous.json"
+        provider.file("backups/$previousInstall").writeText(json.encodeToString(backup()))
+        provider.file("backups/notes.txt").writeText("Keep me")
+        save(2_000, retention = 10)
+        val own = store.refresh().entries.first().fileName
+        authorize("replacement")
+        save(3_000)
+        val other = files("replacement")
+        authorize()
+        save(4_000)
+
+        assertEquals(setOf(altered, previousInstall, "notes.txt", store.refresh().entries.first().fileName), files())
+        assertTrue(own !in files())
+        assertEquals(other, files("replacement"))
+    }
+
+    @Test
+    fun aProviderRefusingDeletionReportsIncompleteRetentionAlongsideTheNewBackup() = runTest {
+        authorize()
+        save(1_000)
+        provider.refuseDelete = "backups/${files().single()}"
+        save(2_000)
+        val status = store.refresh()
+        assertEquals(2_000L, status.lastVerifiedAt)
+        assertEquals(BackupAttempt.RetentionIncomplete, status.attempt)
+        assertEquals(2, status.entries.size)
+    }
+
+    @Test
+    fun invalidPayloadIsRejectedBeforeAnySharedDocumentIsCreated() = runTest {
+        authorize()
+        store.writeScheduled(true, 1_000, 1_000, 1, { true }) { backup().copy(formatVersion = 99) }
+        assertEquals(BackupAttempt.InvalidBackup, store.refresh().attempt)
+        assertEquals(emptySet<String>(), files())
+    }
+
+    private suspend fun authorize(folder: String = "backups") {
+        assertEquals(BackupFolderAccess.Ready, store.selectFolder(BackupTestDocumentsProvider.tree(folder), SafBackupDocuments.READ_WRITE))
+    }
+
+    private suspend fun save(at: Long, retention: Int = 1) {
+        store.writeScheduled(true, at, 1_000, retention, { true }) { backup() }
+    }
+
+    private fun files(folder: String = "backups") = provider.file(folder).list().orEmpty().toSet()
+
+    private suspend fun expectProcessStopped(block: suspend () -> Unit) {
+        try {
+            block()
+            error("Expected provider to interrupt the write")
+        } catch (_: ProcessStopped) {
+            // A new store instance below reloads the journal.
+        }
+    }
+
+    private class ProcessStopped : Error()
 }
+
+internal fun backup() = BackupFile(
+    exportedAt = "2026-12-06T00:00:00Z",
+    identity = BackupIdentity("76561198000000000"),
+    ruleConfig = BackupRuleConfig(1, 100, 30, "ANY_GAME", 2, 5, 10, 20, 40, 80),
+    games = emptyList(),
+    achievements = emptyList(),
+    sessions = emptyList(),
+    dailyProgress = emptyList(),
+    hltbData = emptyList(),
+    librarySortPrefs = BackupLibrarySortPrefs("NAME", "PLAYTIME"),
+    playerProfile = BackupPlayerProfile(0, 1, 0, 0, false),
+    computed = BackupComputed(emptyList(), emptyList()),
+)
