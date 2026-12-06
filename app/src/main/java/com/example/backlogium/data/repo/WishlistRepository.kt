@@ -365,15 +365,19 @@ class WishlistRepository @Inject constructor(
         val batch = priceSource.pricesFor(appIds, region)
         if (batch.prices.isEmpty()) return false
         val now = time.nowMillis()
-        val resolvedStorefront = batch.storefront ?: bundles?.resolvedCountry(region)
+        val storefronts = batch.prices.mapNotNull { (appId, price) ->
+            batch.storefrontsByAppId[appId] ?: (price as? StorePrice.Amount)?.saleDeadline?.storefront
+        }.toSet()
         val previous = if (bundles != null || batch.prices.values.any { it is StorePrice.Amount && it.discountPercent > 0 }) {
-            wishlistDao.latestPricesForReplay(storefrontPolicy, resolvedStorefront).associateBy { it.appId }
-        } else {
-            emptyMap()
-        }
+            storefronts.flatMap { wishlistDao.latestPricesForReplay(it) }.associateBy { it.appId }
+        } else emptyMap()
 
         val observations = batch.prices.mapNotNull { (appId, price) ->
-            if (price is StorePrice.Amount && previous[appId]?.replaysExpiredDiscount(price, now) == true) {
+            val resolvedStorefront = batch.storefrontsByAppId[appId]
+                ?: (price as? StorePrice.Amount)?.saleDeadline?.storefront
+            if (price is StorePrice.Amount &&
+                previous[appId]?.replaysExpiredDiscount(price, resolvedStorefront, now) == true
+            ) {
                 null
             } else {
                 when (price) {
@@ -410,7 +414,12 @@ class WishlistRepository @Inject constructor(
         return observations.isNotEmpty()
     }
 
-    private fun WishlistPriceObservation.replaysExpiredDiscount(price: StorePrice.Amount, now: Long): Boolean {
+    private fun WishlistPriceObservation.replaysExpiredDiscount(
+        price: StorePrice.Amount,
+        storefront: String?,
+        now: Long,
+    ): Boolean {
+        if (storefront == null || country() != storefront) return false
         val expired = discountDeadline() ?: return false
         // Appdetails can still serve the previous discount after the exact package has rolled over.
         return expired.endsAt <= now && price.saleDeadline?.endsAt?.let { it > now } != true &&
@@ -514,8 +523,7 @@ class WishlistRepository @Inject constructor(
     private fun selectedStorefront(country: String?) = bundles?.resolvedCountry(country) ?: country
 
     private fun WishlistPriceObservation.matchesStorefront(storefront: String?) =
-        storefront == null || resolvedStorefront == null && saleDeadline?.storefront == null ||
-            (resolvedStorefront ?: saleDeadline?.storefront) == storefront
+        storefront == null || country() == storefront
 
     companion object {
         private const val AUTO_STOREFRONT_POLICY = "AUTO"

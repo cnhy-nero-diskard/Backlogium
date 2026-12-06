@@ -31,8 +31,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 internal data class VerifiedSalePrices(
-    val storefront: String?,
+    /** Detected/enrichment country, not a claim about every anonymous appdetails result. */
+    val detectedStorefront: String?,
     val prices: Map<Long, StorePrice.Amount>,
+    /** Anonymous appdetails results whose amounts matched a request for [detectedStorefront]. */
+    val corroboratedStorefronts: Map<Long, String> = emptyMap(),
 )
 
 @Singleton
@@ -57,6 +60,7 @@ class SteamSaleDataSource @Inject constructor(
 
         var storefront = override
         val verified = mutableMapOf<Long, StorePrice.Amount>()
+        val corroboratedStorefronts = mutableMapOf<Long, String>()
         withTimeoutOrNull(LOOKUP_TIMEOUT) {
             val country = override ?: detectCountry() ?: return@withTimeoutOrNull
             storefront = country
@@ -81,6 +85,9 @@ class SteamSaleDataSource @Inject constructor(
                     price.agreesWith(confirmedPrices[appId])
                 }
                 if (regionalMatches.isEmpty()) continue
+                if (override == null) {
+                    regionalMatches.forEach { (appId, _, _) -> corroboratedStorefronts[appId] = country }
+                }
 
                 val packages = storeItems(regionalMatches.map { it.third.packageId }.distinct(), country, StoreBrowseItemType.PACKAGE)
                 for ((appId, price, offer) in regionalMatches) {
@@ -90,7 +97,7 @@ class SteamSaleDataSource @Inject constructor(
                 }
             }
         }
-        return VerifiedSalePrices(storefront, verified)
+        return VerifiedSalePrices(storefront, verified, corroboratedStorefronts)
     }
 
     private suspend fun storeItems(ids: List<Long>, country: String, kind: StoreBrowseItemType): Map<Long, JsonObject> {

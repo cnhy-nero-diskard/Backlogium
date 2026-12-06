@@ -30,6 +30,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -364,21 +365,86 @@ class WishlistBundleRepositoryTest {
         assertTrue(client.requests.none { it.kind == "packageid" })
     }
 
+    @Test fun autoPriceNeedsPerQuoteCountryEvidence_notDetectedOrCachedSameCurrencyCountry() = runBlocking {
+        val observedAt = time.now - 60 * 60_000
+        db.wishlistDao().upsertItems(listOf(WishlistItem(42, "Wanted 42", "", 42, 0, time.now)))
+        db.wishlistDao().insertObservations(listOf(
+            WishlistPriceObservation(
+                appId = 42, observedAt = observedAt, currency = "USD", finalMinorUnits = 2000,
+                initialMinorUnits = 4000, discountPercent = 50, formatted = "USD 20.00",
+                listFormatted = "USD 40.00", storefrontPolicy = "AUTO", resolvedStorefront = "US",
+                saleDeadline = WishlistSaleDeadline(time.now - 1, observedAt, "fixture", "US", "sub/71"),
+            ),
+        ))
+
+        client.oneBundle("USD")
+        val bundles = bundleRepository(FixtureSaleApi(country = "US"))
+        bundles.refresh(null)
+        assertEquals("US", bundles.resolvedCountry(null))
+
+        var anonymousLookups = 0
+        val prices = FakePriceApi { ids, country ->
+            when (country) {
+                null -> if (anonymousLookups++ < 2) {
+                    Response.success(appPrices(ids, final = 2000, initial = 4000, discount = 50))
+                } else {
+                    Response.success(appPrices(ids, final = 3000))
+                }
+                "ca" -> Response.success(appPrices(ids, final = 3000)) // Same USD currency, different quote.
+                else -> error("Unexpected country request: $country")
+            }
+        }
+        val detected = FixtureSaleApi(country = "CA")
+        val repo = repository(
+            membership = listed(42),
+            prices = prices,
+            bundles = bundles,
+            priceSales = SteamSaleDataSource(detected, time),
+        )
+
+        repo.refresh(force = true) // CA is detected, but its same-currency quote does not corroborate.
+        val firstAutoQuote = db.wishlistDao().observeLatestPrices().first().single()
+        assertNull(firstAutoQuote.resolvedStorefront)
+        assertEquals("USD", firstAutoQuote.currency)
+        assertEquals(emptyList<List<Long>>(), detected.packageRequests)
+
+        time.now += 100
+        detected.country = "ZZ" // No valid detected country; the old US bundle check is still cached.
+        repo.refresh(force = true) // The identical anonymous sale must not replay the old US discount.
+        val secondAutoQuote = db.wishlistDao().observeLatestPrices().first().single()
+        assertEquals(time.now, secondAutoQuote.observedAt)
+        assertNull(secondAutoQuote.resolvedStorefront)
+
+        time.now += 100
+        repo.refresh(force = true) // A changed regular price must not invalidate the cached US bundle.
+        val changedAutoQuote = db.wishlistDao().observeLatestPrices().first().single()
+        assertEquals(time.now, changedAutoQuote.observedAt)
+        assertNull(changedAutoQuote.resolvedStorefront)
+        assertNull(db.wishlistBundleDao().quotes("US", "USD").single().quote.invalidatedAt)
+        assertEquals(false, (repo.wishlist.first().single().price as WishlistPrice.Observed).current)
+        assertNull(repo.wishlist.first().single().bundles.single().comparison)
+    }
+
     private fun repository(
         storefront: FixtureSaleApi = FixtureSaleApi(),
         membership: FakeWishlistApi = FakeWishlistApi(wishlist = { error("membership is fresh") }),
         prices: FakePriceApi = FakePriceApi { _, _ -> error("game pricing is fresh") },
+        bundles: WishlistBundleRepository? = null,
+        priceSales: SteamSaleDataSource? = null,
     ): WishlistRepository {
-        val bundles = WishlistBundleRepository(
-            db.wishlistBundleDao(), db.wishlistDao(),
-            SteamBundleDataSource(client.http, SteamSaleDataSource(storefront, time), time),
-            time,
-        )
+        val bundleRepository = bundles ?: bundleRepository(storefront)
         return WishlistRepository(
             db.wishlistDao(), db.playerProfileDao(), FakeCredentials("test-steam-id"),
-            SteamWishlistDataSource(membership), SteamStorePriceDataSource(prices), time, settings, bundles,
+            SteamWishlistDataSource(membership), SteamStorePriceDataSource(prices, priceSales),
+            time, settings, bundleRepository,
         )
     }
+
+    private fun bundleRepository(storefront: FixtureSaleApi) = WishlistBundleRepository(
+        db.wishlistBundleDao(), db.wishlistDao(),
+        SteamBundleDataSource(client.http, SteamSaleDataSource(storefront, time), time),
+        time,
+    )
 
     private suspend fun seedFresh(country: String?, ids: List<Long>) {
         settings.setWishlistStoreCountry(country.orEmpty())
@@ -402,6 +468,13 @@ class WishlistBundleRepositoryTest {
     private fun gamePrice(app: Long, currency: String, payable: Int = 2000): JsonObject = Json.decodeFromString(
         """{"$app":{"success":true,"data":{"price_overview":{"currency":"$currency","initial":$payable,
           "final":$payable,"discount_percent":0,"final_formatted":"20.00"}}}}""",
+    )
+
+    private fun appPrices(ids: String, final: Int, initial: Int = final, discount: Int = 0) = Json.decodeFromString<JsonObject>(
+        ids.split(',').joinToString(",", "{", "}") { id ->
+            """"$id":{"success":true,"data":{"price_overview":{"currency":"USD","initial":$initial,"final":$final,
+                "discount_percent":$discount,"initial_formatted":"USD $initial","final_formatted":"USD $final"}}}"""
+        },
     )
 
     private data class Request(val country: String, val kind: String, val ids: List<Long>)

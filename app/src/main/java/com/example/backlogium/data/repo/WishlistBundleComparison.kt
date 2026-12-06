@@ -16,7 +16,7 @@ internal fun WishlistPriceObservation.country() =
 internal fun WishlistPriceObservation.currentAmount(storefront: BundleStorefront, now: Long): StorePrice.Amount? {
     val country = country()
     val currency = normalizedPriceCurrency(currency) ?: return null
-    if (country != null && country != storefront.country || currency != storefront.currency) return null
+    if (country != storefront.country || currency != storefront.currency) return null
     if (now - observedAt !in 0L..WishlistRepository.FRESHNESS_WINDOW_MILLIS) return null
     if (saleDeadline?.endsAt?.let { it <= now } == true) return null
     val display = formatted?.takeIf(String::isNotBlank) ?: return null

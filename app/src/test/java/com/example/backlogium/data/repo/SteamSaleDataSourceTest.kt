@@ -33,12 +33,14 @@ import java.util.concurrent.TimeUnit
 class SteamSaleDataSourceTest {
     @Test fun autoConfirmsTheRegionalPriceAndAcceptsExtraContentInTheExactPackage() = runBlocking {
         val api = FixtureSaleApi()
-        val result = source(api).verifiedOffers(mapOf(42L to price), null) { ids, country ->
+        val verified = source(api).verifiedOffers(mapOf(42L to price), null) { ids, country ->
             assertEquals(listOf(42L), ids)
             assertEquals("ph", country)
             mapOf(42L to price)
-        }.prices.getValue(42L)
+        }
+        val result = verified.prices.getValue(42L)
 
+        assertEquals(mapOf(42L to "PH"), verified.corroboratedStorefronts)
         assertEquals("PH", result.saleDeadline?.storefront)
         assertEquals("sub/71", result.saleDeadline?.offerId)
         assertEquals((SALE_NOW_SECONDS + 3_600) * 1_000, result.saleDeadline?.endsAt)
@@ -64,8 +66,9 @@ class SteamSaleDataSourceTest {
             mapOf(42L to price.copy(currency = "USD"))
         }
 
-        assertEquals("PH", result.storefront)
+        assertEquals("PH", result.detectedStorefront)
         assertEquals(emptySet<Long>(), result.prices.keys)
+        assertEquals(emptyMap<Long, String>(), result.corroboratedStorefronts)
         assertEquals(emptyList<List<Long>>(), api.packageRequests)
     }
 
@@ -188,11 +191,11 @@ private const val SALE_STOREFRONT =
 internal class FixtureSaleApi(
     private val age: String = "0",
     private val membersOf: (Long) -> List<Long> = { listOf(it - 29, 9000L) },
-    private val end: Long = SALE_NOW_SECONDS + 3_600,
-    private val packageEnd: Long = end,
+    var end: Long = SALE_NOW_SECONDS + 3_600,
+    var packageEnd: Long = end,
     private val ambiguous: Boolean = false,
     private val failAppBatch: Int? = null,
-    private val country: String = "PH",
+    var country: String = "PH",
 ) : SteamSaleApi {
     var regularPrice = false
     var countryRequests = 0

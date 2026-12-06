@@ -43,6 +43,7 @@ class SteamStorePriceDataSourceTest {
             batch.prices[292030L],
         )
         assertTrue(batch.unresolved.isEmpty())
+        assertEquals(mapOf(292030L to "PH"), batch.storefrontsByAppId)
     }
 
     @Test fun discountedApp_carriesTheStruckThroughListPrice() = runBlocking {
@@ -183,9 +184,10 @@ class SteamStorePriceDataSourceTest {
     @Test fun anUnknownRegion_isOmittedRatherThanDefaulted() = runBlocking {
         val api = FakeStoreApi(bodyPerRequest = listOf(JsonObject(emptyMap())))
 
-        SteamStorePriceDataSource(api).pricesFor(listOf(440), null)
+        val batch = SteamStorePriceDataSource(api).pricesFor(listOf(440), null)
 
         assertEquals(listOf<String?>(null), api.requestedCountryCodes)
+        assertTrue(batch.storefrontsByAppId.isEmpty())
     }
 
     private fun priceEntry(overview: String) =

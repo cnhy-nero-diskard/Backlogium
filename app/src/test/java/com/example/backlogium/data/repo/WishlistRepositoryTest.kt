@@ -282,6 +282,7 @@ class WishlistRepositoryTest {
         assertEquals(listOf(null, "ph"), priceCountries)
         val stored = db.wishlistDao().observeLatestPrices().first().single()
         assertEquals("₱20.00", stored.formatted)
+        assertEquals("PH", stored.resolvedStorefront)
         assertEquals("PH", stored.saleDeadline?.storefront)
         assertEquals("sub/71", stored.saleDeadline?.offerId)
         assertEquals(time.nowMillis(), stored.saleDeadline?.verifiedAt)
@@ -842,7 +843,7 @@ class WishlistRepositoryTest {
         db.wishlistDao().upsertItems(listOf(item(43, priority = 1), item(42, priority = 2)))
         val expired = expiredDiscount("PH", "PHP")
         db.wishlistDao().insertObservations(listOf(expired))
-        val browse = FixtureSaleApi(end = NOW / 1_000 + 3_600).apply { regularPrice = true }
+        val browse = FixtureSaleApi(end = NOW / 1_000 - 3_600)
         val repo = repository(
             api = listedStorefrontWishlist(43, 42),
             priceApi = FakePriceApi { _, _ ->
@@ -861,9 +862,10 @@ class WishlistRepositoryTest {
         assertNull(retained.saleCountdown)
         assertEquals(WishlistPriceGroup("PHP", current = false), groupWishlistByPrice(games, descending = false).keys.first())
         assertEquals(1, observationCount())
-        assertEquals(emptyList<List<Long>>(), browse.packageRequests)
+        assertEquals(listOf(listOf(71L)), browse.packageRequests)
 
-        browse.regularPrice = false
+        browse.end = NOW / 1_000 + 3_600
+        browse.packageEnd = NOW / 1_000 + 3_600
         repo.refresh()
 
         val withNewOffer = repo.wishlist.first()

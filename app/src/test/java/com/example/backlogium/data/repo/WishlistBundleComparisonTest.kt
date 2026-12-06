@@ -40,6 +40,7 @@ class WishlistBundleComparisonTest {
         assertEquals(WishlistBundleComparison(-728, 1), offer().comparison)
         assertNull(offer(game.copy(currency = "USD")).comparison)
         assertNull(offer(game.copy(resolvedStorefront = "US")).comparison)
+        assertNull(offer(game.copy(resolvedStorefront = null, storefrontPolicy = "AUTO")).comparison)
         assertNull(offer(game.copy(finalMinorUnits = 700001), proof = packageProof.copy(finalMinorUnits = 700001)).comparison)
     }
 

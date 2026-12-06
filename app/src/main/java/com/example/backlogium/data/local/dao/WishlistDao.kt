@@ -85,10 +85,11 @@ interface WishlistDao {
         "SELECT * FROM wishlist_price_observations WHERE id IN " +
             "(SELECT MAX(o.id) FROM wishlist_price_observations o " +
             "INNER JOIN wishlist_items i ON i.appId = o.appId " +
-            "WHERE COALESCE(o.resolvedStorefront, o.sale_storefront) = :storefront OR (o.storefrontPolicy = :policy " +
-            "AND (COALESCE(o.resolvedStorefront, o.sale_storefront) IS NULL OR :storefront IS NULL)) GROUP BY o.appId)",
+            "WHERE COALESCE(o.resolvedStorefront, o.sale_storefront, " +
+            "CASE WHEN o.storefrontPolicy IS NOT NULL AND o.storefrontPolicy != 'AUTO' " +
+            "THEN o.storefrontPolicy END) = :storefront GROUP BY o.appId)",
     )
-    suspend fun latestPricesForReplay(policy: String, storefront: String?): List<WishlistPriceObservation>
+    suspend fun latestPricesForReplay(storefront: String): List<WishlistPriceObservation>
 
     /**
      * The oldest usable latest observation across the non-owned wishlist, or null when it holds no

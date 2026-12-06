@@ -244,8 +244,9 @@ class WishlistBundleRepository @Inject constructor(
         val changedByScope = observations.mapNotNull { observation ->
             val old = previous[observation.appId] ?: return@mapNotNull null
             val country = observation.country() ?: return@mapNotNull null
+            if (old.country() != country) return@mapNotNull null
             val currency = normalizedPriceCurrency(observation.currency) ?: return@mapNotNull null
-            if (old.country()?.let { it != country } == true || old.currency != currency ||
+            if (old.currency != currency ||
                 old.finalMinorUnits == null || observation.finalMinorUnits == null ||
                 old.finalMinorUnits == observation.finalMinorUnits ||
                 (observation.finalMinorUnits == 0L && !observation.explicitZero)
@@ -253,15 +254,7 @@ class WishlistBundleRepository @Inject constructor(
             BundleStorefront(country, currency) to old
         }.groupBy({ it.first }, { it.second })
         for ((scope, olderPrices) in changedByScope) {
-            val proofs = if (olderPrices.any { it.country() == null }) dao.discoveries(scope.country, scope.currency)
-                .associateBy { it.appId } else emptyMap()
-            val changed = olderPrices.filter { old ->
-                old.country() != null || proofs[old.appId]?.let { discovery ->
-                    val checkedAt = discovery.checkedAt ?: return@let false
-                    val priorAmount = old.currentAmount(scope, checkedAt)
-                    priorAmount != null && discovery.gameOffer?.matches(old, priorAmount, checkedAt) == true
-                } == true
-            }.mapTo(mutableSetOf()) { it.appId }
+            val changed = olderPrices.mapTo(mutableSetOf()) { it.appId }
             if (changed.isEmpty()) continue
             val affected = dao.quotes(scope.country, scope.currency)
                 .filter { row -> row.quote.details?.contents.orEmpty().any { it.appId in changed } }
