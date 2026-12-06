@@ -304,13 +304,15 @@ class WishlistRepository @Inject constructor(
         if (availabilityState.value == WishlistAvailability.UNKNOWN) {
             availabilityState.value = WishlistAvailability.AVAILABLE
         }
-        val oldestPriceObservation = wishlistDao.oldestLatestObservationAt(
-            now = now,
-            storefrontPolicy = storeCountry.first().storefrontPolicy(),
-        )
-        // NULL means there are no non-owned entries to price, not that pricing is stale.
-        return oldestPriceObservation == null || oldestPriceObservation != 0L &&
-            now - oldestPriceObservation <= FRESHNESS_WINDOW_MILLIS
+        val country = storeCountry.first()
+        val policy = country.storefrontPolicy()
+        val storefront = selectedStorefront(country)
+        val selected = wishlistDao.observeLatestPricesForDisplay(policy, storefront)
+            .first()
+            .associateBy { it.appId }
+        return wishlistDao.wantedAppIds().all { appId ->
+            selected[appId]?.isCurrentFor(now, policy, storefront) == true
+        }
     }
 
     /**
@@ -491,13 +493,10 @@ class WishlistRepository @Inject constructor(
         this == null -> WishlistPrice.NeverObserved
         formatted.isNullOrBlank() -> WishlistPrice.Unavailable(
             observedAt = observedAt,
-            current = this.storefrontPolicy == storefrontPolicy &&
-                matchesStorefront(storefront) &&
-                now < observedAt + FRESHNESS_WINDOW_MILLIS + 1,
+            current = isCurrentFor(now, storefrontPolicy, storefront),
         )
         else -> {
-            val current = this.storefrontPolicy == storefrontPolicy && matchesStorefront(storefront) &&
-                now < currentPriceEndsAt()
+            val current = isCurrentFor(now, storefrontPolicy, storefront)
             WishlistPrice.Observed(
                 formatted = formatted,
                 listFormatted = listFormatted?.takeIf { it.isNotBlank() },
@@ -526,7 +525,18 @@ class WishlistRepository @Inject constructor(
 
     private fun selectedStorefront(country: String?) = bundles?.resolvedCountry(country) ?: country
 
-    // Anonymous Auto quotes stay current for display; country() still gates regional comparisons.
+    private fun WishlistPriceObservation.isCurrentFor(
+        now: Long,
+        storefrontPolicy: String,
+        storefront: String?,
+    ): Boolean = this.storefrontPolicy == storefrontPolicy && matchesStorefront(storefront) &&
+        now < if (formatted.isNullOrBlank()) {
+            observedAt + FRESHNESS_WINDOW_MILLIS + 1
+        } else {
+            currentPriceEndsAt()
+        }
+
+    // With no selected storefront Auto remains unasserted; once known, regional claims must match.
     private fun WishlistPriceObservation.matchesStorefront(storefront: String?) =
         storefront == null || country() == storefront ||
             (storefrontPolicy == AUTO_STOREFRONT_POLICY && country() == null)

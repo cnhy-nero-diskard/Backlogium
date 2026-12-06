@@ -9,6 +9,17 @@ import com.example.backlogium.data.local.entity.WishlistPriceObservation
 import kotlinx.coroutines.flow.Flow
 
 private const val PERSONALLY_OWNED = "SELECT appId FROM games WHERE source = 'STEAM_OWNED'"
+private const val CANDIDATE_STOREFRONT =
+    "COALESCE(candidate.resolvedStorefront, candidate.sale_storefront, " +
+        "CASE WHEN candidate.storefrontPolicy IS NOT NULL AND candidate.storefrontPolicy != 'AUTO' " +
+        "THEN candidate.storefrontPolicy END)"
+private const val SELECTED_PRICE_OBSERVATION_ID =
+    "(SELECT candidate.id FROM wishlist_price_observations candidate " +
+        "WHERE candidate.appId = o.appId ORDER BY CASE " +
+        "WHEN candidate.storefrontPolicy = :policy AND (:storefront IS NULL OR $CANDIDATE_STOREFRONT = :storefront OR " +
+        "(:policy = 'AUTO' AND $CANDIDATE_STOREFRONT IS NULL)) THEN 0 " +
+        "WHEN $CANDIDATE_STOREFRONT = :storefront THEN 1 " +
+        "WHEN candidate.storefrontPolicy = :policy THEN 2 ELSE 3 END, candidate.id DESC LIMIT 1)"
 
 @Dao
 interface WishlistDao {
@@ -66,15 +77,10 @@ interface WishlistDao {
     )
     fun observeLatestPrices(): Flow<List<WishlistPriceObservation>>
 
-    /** Prefer the active policy/storefront, with a global latest row only as a retained fallback. */
+    /** The newest compatible observation wins, including ordinary Auto quotes without regional proof. */
     @Query(
-        "SELECT * FROM wishlist_price_observations o WHERE o.id = COALESCE(" +
-            "(SELECT MAX(matching.id) FROM wishlist_price_observations matching " +
-            "WHERE matching.appId = o.appId AND " +
-            "(COALESCE(matching.resolvedStorefront, matching.sale_storefront) = :storefront OR " +
-            "(matching.storefrontPolicy = :policy AND " +
-            "(COALESCE(matching.resolvedStorefront, matching.sale_storefront) IS NULL OR :storefront IS NULL)))), " +
-            "(SELECT MAX(latest.id) FROM wishlist_price_observations latest WHERE latest.appId = o.appId))",
+        "SELECT * FROM wishlist_price_observations WHERE id IN " +
+            "(SELECT $SELECTED_PRICE_OBSERVATION_ID FROM (SELECT DISTINCT appId FROM wishlist_price_observations) o)",
     )
     fun observeLatestPricesForDisplay(
         policy: String,
@@ -90,25 +96,6 @@ interface WishlistDao {
             "THEN o.storefrontPolicy END) = :storefront GROUP BY o.appId)",
     )
     suspend fun latestPricesForReplay(storefront: String): List<WishlistPriceObservation>
-
-    /**
-     * The oldest usable latest observation across the non-owned wishlist, or null when it holds no
-     * entries that will be priced. Missing, expired, or differently scoped observations return 0.
-     *
-     * Only each app's latest inserted observation participates: an expired historical row cannot
-     * invalidate a newer quote. An entry never observed counts as 0. The ownership filter matches
-     * `WishlistRepository.refreshPrices()`.
-     */
-    @Query(
-        "SELECT MIN(CASE " +
-            "WHEN latest.id IS NULL OR latest.storefrontPolicy IS NOT :storefrontPolicy THEN 0 " +
-            "WHEN latest.discountPercent > 0 AND latest.sale_endsAt <= :now THEN 0 " +
-            "ELSE latest.observedAt END) " +
-            "FROM wishlist_items i LEFT JOIN wishlist_price_observations latest ON latest.id = " +
-            "(SELECT MAX(o.id) FROM wishlist_price_observations o WHERE o.appId = i.appId) " +
-            "WHERE i.appId NOT IN ($PERSONALLY_OWNED)",
-    )
-    suspend fun oldestLatestObservationAt(now: Long, storefrontPolicy: String): Long?
 
     @Query("DELETE FROM wishlist_price_observations")
     suspend fun deleteAllObservations()

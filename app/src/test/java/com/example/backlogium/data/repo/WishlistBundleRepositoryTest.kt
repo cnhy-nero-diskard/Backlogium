@@ -507,6 +507,109 @@ class WishlistBundleRepositoryTest {
         assertNull(repo.wishlist.first().single().bundles.single().comparison)
     }
 
+    @Test fun autoStorefrontChangeRefreshesAFreshQuoteFromThePreviousCountry() = runBlocking {
+        settings.setWishlistStoreCountry("")
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateLastSuccessfulWishlistReadAt(time.now)
+        db.wishlistDao().upsertItems(listOf(WishlistItem(42, "Wanted 42", "", 42, 0, time.now)))
+        db.wishlistDao().insertObservations(
+            listOf(
+                WishlistPriceObservation(
+                    appId = 42, observedAt = time.now, currency = "PHP", finalMinorUnits = 2_000,
+                    initialMinorUnits = 2_000, discountPercent = 0, formatted = "PHP 20.00",
+                    storefrontPolicy = "AUTO", resolvedStorefront = "PH",
+                ),
+            ),
+        )
+        val detected = FixtureSaleApi(country = "US")
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(listOf(app(42, emptyList()))))
+                else -> currency("USD")
+            }
+        }
+        val bundles = bundleRepository(detected)
+        bundles.refresh(null)
+        var priceRequests = 0
+        val repo = repository(
+            storefront = detected,
+            membership = listed(42),
+            prices = FakePriceApi { _, country ->
+                priceRequests++
+                assertNull(country)
+                Response.success(gamePrice(42, "USD"))
+            },
+            bundles = bundles,
+        )
+
+        assertEquals("US", bundles.resolvedCountry(null))
+        val before = repo.wishlist.first().single().price as WishlistPrice.Observed
+        assertEquals("PHP 20.00", before.formatted)
+        assertFalse(before.current)
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+
+        val refreshed = repo.wishlist.first().single().price as WishlistPrice.Observed
+        assertEquals("20.00", refreshed.formatted)
+        assertEquals(time.now, refreshed.observedAt)
+        assertTrue(refreshed.current)
+        assertEquals(1, priceRequests)
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+        assertEquals(1, priceRequests)
+    }
+
+    @Test fun packageProofUsesTheSameAutoStorefrontObservationAsDisplay() = runBlocking {
+        settings.setWishlistStoreCountry("")
+        db.playerProfileDao().insertIfMissing()
+        db.playerProfileDao().updateLastSuccessfulWishlistReadAt(time.now)
+        db.wishlistDao().upsertItems(listOf(WishlistItem(42, "Wanted 42", "", 42, 0, time.now)))
+        val end = time.now + 60 * 60_000
+        db.wishlistDao().insertObservations(
+            listOf(
+                WishlistPriceObservation(
+                    appId = 42, observedAt = time.now - 1_000, currency = "USD", finalMinorUnits = 1_000,
+                    initialMinorUnits = 2_000, discountPercent = 50, formatted = "USD 10.00",
+                    storefrontPolicy = "AUTO", resolvedStorefront = "US",
+                    saleDeadline = WishlistSaleDeadline(end, time.now - 1_000, "fixture", "US", "sub/90"),
+                ),
+                WishlistPriceObservation(
+                    appId = 42, observedAt = time.now - 500, currency = "PHP", finalMinorUnits = 500,
+                    initialMinorUnits = 1_000, discountPercent = 50, formatted = "PHP 5.00",
+                    storefrontPolicy = "AUTO", resolvedStorefront = "PH",
+                    saleDeadline = WishlistSaleDeadline(end, time.now - 500, "fixture", "PH", "sub/91"),
+                ),
+            ),
+        )
+        val gameOption = """{"packageid":90,"package_group":"default","formatted_final_price":"$10.00",
+            "final_price_in_cents":"1000","original_price_in_cents":"2000","discount_pct":50,
+            "active_discounts":[{"discount_end_date":${end / 1_000}}]}"""
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(listOf(app(42, listOf(71), gameOption))))
+                "bundleid" -> Reply(items(listOf(bundle(71, listOf(42, 43)))))
+                "packageid" -> Reply(items(listOf(packageItem(90, listOf(42), gameOption))))
+                else -> currency("USD")
+            }
+        }
+        val detected = FixtureSaleApi(country = "US")
+        val bundles = bundleRepository(detected)
+
+        bundles.refresh(null)
+
+        assertEquals(listOf(90L), client.requests.single { it.kind == "packageid" }.ids)
+        val repo = repository(
+            storefront = detected,
+            prices = FakePriceApi { _, _ -> error("the selected US observation is already fresh") },
+            bundles = bundles,
+        )
+        assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
+        val game = repo.wishlist.first().single()
+        val displayed = game.price as WishlistPrice.Observed
+        assertEquals("USD 10.00", displayed.formatted)
+        assertEquals(time.now - 1_000, displayed.observedAt)
+        assertTrue(displayed.current)
+        assertEquals(WishlistBundleComparison(2_000, 1), game.bundles.single().comparison)
+    }
+
     private fun repository(
         storefront: FixtureSaleApi = FixtureSaleApi(),
         membership: FakeWishlistApi = FakeWishlistApi(wishlist = { error("membership is fresh") }),

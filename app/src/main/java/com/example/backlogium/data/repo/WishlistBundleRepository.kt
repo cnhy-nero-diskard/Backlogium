@@ -206,19 +206,21 @@ class WishlistBundleRepository @Inject constructor(
         val now = time.nowMillis()
         val apps = response.exactItems(appIds, StoreBrowseItemType.APP.itemType)
         val verified = mutableMapOf<Long, WishlistBundleGameOffer>()
-        val matches = wishlistDao.observeLatestPrices().first().mapNotNull { observation ->
-            if (observation.storefrontPolicy != (policy ?: "AUTO")) return@mapNotNull null
-            val item = apps[observation.appId] ?: return@mapNotNull null
-            val price = observation.currentAmount(scope, now) ?: return@mapNotNull null
-            val offer = item.matchingCurrentOffer(price, now) ?: return@mapNotNull null
-            val sale = observation.salePackage(scope, now)?.takeIf { it.packageId == offer.packageId }
-            if (sale != null) {
-                verified[observation.appId] = sale
-                null
-            } else {
-                Triple(observation, price, offer)
+        val matches = wishlistDao.observeLatestPricesForDisplay(policy ?: "AUTO", scope.country)
+            .first()
+            .mapNotNull { observation ->
+                if (observation.storefrontPolicy != (policy ?: "AUTO")) return@mapNotNull null
+                val item = apps[observation.appId] ?: return@mapNotNull null
+                val price = observation.currentAmount(scope, now) ?: return@mapNotNull null
+                val offer = item.matchingCurrentOffer(price, now) ?: return@mapNotNull null
+                val sale = observation.salePackage(scope, now)?.takeIf { it.packageId == offer.packageId }
+                if (sale != null) {
+                    verified[observation.appId] = sale
+                    null
+                } else {
+                    Triple(observation, price, offer)
+                }
             }
-        }
         if (matches.isEmpty()) return verified
         val ids = matches.map { it.third.packageId }.distinct()
         val fetch = source.items(ids, scope.country, StoreBrowseItemType.PACKAGE)
