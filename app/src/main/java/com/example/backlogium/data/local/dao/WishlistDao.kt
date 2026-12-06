@@ -66,6 +66,21 @@ interface WishlistDao {
     )
     fun observeLatestPrices(): Flow<List<WishlistPriceObservation>>
 
+    /** Prefer the active policy/storefront, with a global latest row only as a retained fallback. */
+    @Query(
+        "SELECT * FROM wishlist_price_observations o WHERE o.id = COALESCE(" +
+            "(SELECT MAX(matching.id) FROM wishlist_price_observations matching " +
+            "WHERE matching.appId = o.appId AND " +
+            "(COALESCE(matching.resolvedStorefront, matching.sale_storefront) = :storefront OR " +
+            "(matching.storefrontPolicy = :policy AND " +
+            "(COALESCE(matching.resolvedStorefront, matching.sale_storefront) IS NULL OR :storefront IS NULL)))), " +
+            "(SELECT MAX(latest.id) FROM wishlist_price_observations latest WHERE latest.appId = o.appId))",
+    )
+    fun observeLatestPricesForDisplay(
+        policy: String,
+        storefront: String?,
+    ): Flow<List<WishlistPriceObservation>>
+
     @Query(
         "SELECT * FROM wishlist_price_observations WHERE id IN " +
             "(SELECT MAX(o.id) FROM wishlist_price_observations o " +

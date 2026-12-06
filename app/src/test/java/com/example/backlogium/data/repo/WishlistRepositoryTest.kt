@@ -738,15 +738,18 @@ class WishlistRepositoryTest {
             .single { it.appId == 44L }.storefrontPolicy)
         assertEquals(WishlistRefresh.SKIPPED_FRESH, repo.refresh())
 
-        // A second policy change never rewrites history, and a failed/partial PH pass keeps the
-        // mismatched US quote retained until a later successful replacement.
+        // A second policy change never rewrites history. The matching PH observations stay
+        // displayed while newer US rows remain in history until a successful PH replacement.
         repo.setStoreCountry("PH")
         assertEquals(
-            WishlistPrice.Unavailable(NOW, current = false),
+            WishlistPrice.Observed(
+                "P2,099.00", null, 0, NOW - 5_000, current = true,
+                finalMinorUnits = 209900, currency = "PHP",
+            ),
             repo.wishlist.first().single { it.appId == 43L }.price,
         )
         assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
-        assertEquals(false, (repo.wishlist.first().single { it.appId == 44L }.price as WishlistPrice.Observed).current)
+        assertEquals(true, (repo.wishlist.first().single { it.appId == 44L }.price as WishlistPrice.Observed).current)
         assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
         assertEquals(listOf("US", "US", "PH", "PH"), countries)
         assertEquals("PH", db.wishlistDao().observeLatestPrices().first()
@@ -890,6 +893,54 @@ class WishlistRepositoryTest {
         assertEquals(true, replacement.current)
         assertNull(replacement.saleCountdown)
         assertEquals(2, observationCount())
+    }
+
+    @Test fun replayedExpiredDiscountAfterStorefrontSwitchDisplaysItsOriginalObservation() = runBlocking {
+        val settings = FakeSettingsRepository().apply { setWishlistStoreCountry("PH") }
+        val expiredAt = NOW - 60 * 60 * 1_000
+        val retainedPh = price(42, expiredAt, formatted = "₱20.00", listFormatted = "₱40.00", discount = 50).copy(
+            currency = "PHP",
+            finalMinorUnits = 2_000,
+            initialMinorUnits = 4_000,
+            storefrontPolicy = "PH",
+            resolvedStorefront = "PH",
+            saleDeadline = WishlistSaleDeadline(NOW - 5_000, expiredAt, "fixture", "PH", "sub/71"),
+        )
+        val regularPh = price(43, NOW - 5_000, formatted = "₱40.00").copy(
+            currency = "PHP",
+            finalMinorUnits = 4_000,
+            initialMinorUnits = 4_000,
+            storefrontPolicy = "PH",
+            resolvedStorefront = "PH",
+        )
+        db.wishlistDao().upsertItems(listOf(item(42, priority = 2), item(43, priority = 1)))
+        db.wishlistDao().insertObservations(listOf(retainedPh, regularPh))
+        val repo = repository(
+            api = FakeWishlistApi(wishlist = { wishlistJson(NOT_READABLE) }),
+            priceApi = FakePriceApi { ids, country ->
+                if (country == "US") Response.success(fullStorefrontPrices(ids, "USD"))
+                else Response.success(discountedPrice("PHP"))
+            },
+            settings = settings,
+        )
+
+        repo.setStoreCountry("US")
+        repo.refresh()
+        assertEquals("USD 40.00", (repo.wishlist.first().first { it.appId == 42L }.price as WishlistPrice.Observed).formatted)
+
+        repo.setStoreCountry("PH")
+        repo.refresh() // Steam replays the expired PH discount; the append is suppressed.
+
+        val games = repo.wishlist.first()
+        val retained = games.single { it.appId == 42L }.price as WishlistPrice.Observed
+        assertEquals("₱20.00", retained.formatted)
+        assertEquals(expiredAt, retained.observedAt)
+        assertEquals(false, retained.current)
+        assertEquals(false, retained.isLiveDiscount)
+        assertEquals(listOf(43L, 42L), games.map { it.appId })
+        assertEquals(4, observationCount())
+        assertEquals("US", db.wishlistDao().observeLatestPrices().first()
+            .single { it.appId == 42L }.storefrontPolicy)
     }
 
     private fun expiredDiscount(storefront: String, currency: String): WishlistPriceObservation {
