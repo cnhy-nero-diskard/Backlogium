@@ -55,8 +55,15 @@ class SteamSaleDataSource @Inject constructor(
                     it.finalMinorUnits != null && it.initialMinorUnits != null
             }?.let { appId to it }
         }
+        val ordinary = prices.mapNotNull { (appId, price) ->
+            (price as? StorePrice.Amount)?.takeIf {
+                it.discountPercent == 0 && it.currency != null &&
+                    it.finalMinorUnits != null && it.initialMinorUnits == it.finalMinorUnits &&
+                    (it.finalMinorUnits > 0 || it.explicitZero)
+            }?.let { appId to it }
+        }
         val override = steamStoreCountry(overrideCountry)
-        if (candidates.isEmpty()) return VerifiedSalePrices(override, emptyMap())
+        if (candidates.isEmpty() && ordinary.isEmpty()) return VerifiedSalePrices(override, emptyMap())
 
         var storefront = override
         val verified = mutableMapOf<Long, StorePrice.Amount>()
@@ -64,6 +71,15 @@ class SteamSaleDataSource @Inject constructor(
         withTimeoutOrNull(LOOKUP_TIMEOUT) {
             val country = override ?: detectCountry() ?: return@withTimeoutOrNull
             storefront = country
+            if (override == null) {
+                // Ordinary Auto quotes need their own matching regional observation before they
+                // can carry a country into package comparison.
+                for (batch in ordinary.chunked(BATCH_SIZE)) {
+                    val confirmedPrices = regionalPrices(batch.map { it.first }, country.lowercase(Locale.ROOT))
+                    batch.filter { (appId, price) -> price.agreesWith(confirmedPrices[appId]) }
+                        .forEach { (appId, _) -> corroboratedStorefronts[appId] = country }
+                }
+            }
             for (batch in candidates.chunked(BATCH_SIZE)) {
                 val apps = storeItems(batch.map { it.first }, country, StoreBrowseItemType.APP)
                 val matches = batch.mapNotNull { (appId, price) ->

@@ -165,6 +165,7 @@ class WishlistBundleRepositoryTest {
                         45L to amount("PHP", 2000, 4000, 50),
                     ))
                     "ph" -> response(requested, mapOf(
+                        42L to amount("USD", 3000, 3000, 0), // Does not corroborate the anonymous full-price quote.
                         44L to amount("USD", 3000, 3000, 0), // Does not corroborate the anonymous discount.
                         45L to amount("PHP", 2000, 4000, 50), // Replayed expired same-storefront offer.
                     ))
@@ -200,6 +201,63 @@ class WishlistBundleRepositoryTest {
         assertEquals("PH", fullPriceBundle.country)
         assertTrue(fullPriceBundle.current)
         assertNull(fullPriceBundle.comparison)
+        assertNull(games.getValue(44).bundles.single().comparison)
+    }
+
+    @Test fun autoFullPriceComparisonRequiresRegionalAgreementAndVerifiedPackageMembership() = runBlocking {
+        val ids = listOf(42L, 43L, 44L)
+        settings.setWishlistStoreCountry("")
+        val option = { packageId: Long ->
+            """{"packageid":$packageId,"package_group":"default","formatted_final_price":"₱20.00","final_price_in_cents":"2000"}"""
+        }
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(request.ids.map { app(it, listOf(71), option(it + 900)) }))
+                "bundleid" -> Reply(items(listOf(bundle(71, listOf(42, 43, 44, 99), amount = 3000))))
+                "packageid" -> Reply(items(request.ids.map { packageItem(it, listOf(it - 900), option(it)) }))
+                else -> currency("PHP")
+            }
+        }
+        val prices = FakePriceApi { requested, country ->
+            val entries = requested.split(',').mapNotNull { id ->
+                val appId = id.toLong()
+                val response = when (country) {
+                    null -> gamePrice(appId, "PHP")
+                    "ph" -> when (appId) {
+                        42L -> gamePrice(appId, "PHP")
+                        43L -> gamePrice(appId, "PHP", payable = 3000)
+                        else -> null // No regional observation for app 44.
+                    }
+                    else -> error("Unexpected storefront: $country")
+                }
+                response?.get(id)?.let { id to it }
+            }.toMap()
+            Response.success(JsonObject(entries))
+        }
+        val detected = FixtureSaleApi(country = "PH")
+        val repo = repository(
+            storefront = detected,
+            membership = listed(*ids.toLongArray()),
+            prices = prices,
+            priceSales = SteamSaleDataSource(detected, time),
+        )
+
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+
+        val observations = db.wishlistDao().observeLatestPrices().first().associateBy { it.appId }
+        assertEquals("PH", observations.getValue(42).resolvedStorefront)
+        assertNull(observations.getValue(43).resolvedStorefront)
+        assertNull(observations.getValue(44).resolvedStorefront)
+        assertEquals(listOf(942L), client.requests.single { it.kind == "packageid" }.ids)
+        assertNotNull(db.wishlistBundleDao().discoveries("PH", "PHP").single { it.appId == 42L }.gameOffer)
+        val games = repo.wishlist.first().associateBy { it.appId }
+        val confirmed = games.getValue(42).bundles.single()
+        assertTrue(confirmed.current)
+        assertEquals("PHP", confirmed.currency)
+        assertEquals(3000L, confirmed.details.price?.minorUnits)
+        assertEquals(listOf(42L, 43L, 44L, 99L), confirmed.details.contents.map { it.appId })
+        assertEquals(WishlistBundleComparison(1000, 3), confirmed.comparison)
+        assertNull(games.getValue(43).bundles.single().comparison)
         assertNull(games.getValue(44).bundles.single().comparison)
     }
 

@@ -250,7 +250,7 @@ class WishlistRepository @Inject constructor(
         if (!force && isFresh()) return WishlistRefresh.SKIPPED_FRESH
 
         // Auto keeps the app-level price request anonymous. The sale source resolves the
-        // storefront only when it has a discounted offer to verify.
+        // storefront only when a usable quote can be corroborated regionally.
         val region = storeCountry.first()
         val listed = when (val fetch = wishlistSource.wishlistFor(steamId)) {
             is WishlistFetch.Entries -> {
