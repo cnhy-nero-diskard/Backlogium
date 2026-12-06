@@ -51,8 +51,8 @@ sealed interface WishlistPrice {
 
     /**
      * A price Steam gave, with when it was observed. [current] is false once the observation is
-     * outside [WishlistRepository.FRESHNESS_WINDOW_MILLIS], has expired, or belongs to another
-     * storefront policy, at which point it is presented as retained rather than as today's.
+     * outside [WishlistRepository.FRESHNESS_WINDOW_MILLIS], has expired, or is verified to belong
+     * to another storefront, at which point it is presented as retained rather than as today's.
      */
     data class Observed(
         val formatted: String,
@@ -78,7 +78,7 @@ sealed interface WishlistPrice {
     /**
      * Steam answered, and this app has no price. Free-to-play, unreleased, and not-sold-in-region
      * all arrive this way and the response does not distinguish them. [current] is false when the
-     * answer has aged or belongs to another storefront policy.
+     * answer has aged or is verified to belong to another storefront.
      */
     data class Unavailable(val observedAt: Long, val current: Boolean = true) : WishlistPrice
 
@@ -369,14 +369,18 @@ class WishlistRepository @Inject constructor(
             batch.storefrontsByAppId[appId] ?: (price as? StorePrice.Amount)?.saleDeadline?.storefront
         }.toSet()
         val previous = if (bundles != null || batch.prices.values.any { it is StorePrice.Amount && it.discountPercent > 0 }) {
-            storefronts.flatMap { wishlistDao.latestPricesForReplay(it) }.associateBy { it.appId }
+            (storefronts + listOfNotNull(batch.detectedStorefront))
+                .flatMap { wishlistDao.latestPricesForReplay(it) }
+                .associateBy { it.appId }
         } else emptyMap()
 
         val observations = batch.prices.mapNotNull { (appId, price) ->
             val resolvedStorefront = batch.storefrontsByAppId[appId]
                 ?: (price as? StorePrice.Amount)?.saleDeadline?.storefront
             if (price is StorePrice.Amount &&
-                previous[appId]?.replaysExpiredDiscount(price, resolvedStorefront, now) == true
+                previous[appId]?.replaysExpiredDiscount(
+                    price, resolvedStorefront ?: batch.detectedStorefront, now,
+                ) == true
             ) {
                 null
             } else {
@@ -522,8 +526,10 @@ class WishlistRepository @Inject constructor(
 
     private fun selectedStorefront(country: String?) = bundles?.resolvedCountry(country) ?: country
 
+    // Anonymous Auto quotes stay current for display; country() still gates regional comparisons.
     private fun WishlistPriceObservation.matchesStorefront(storefront: String?) =
-        storefront == null || country() == storefront
+        storefront == null || country() == storefront ||
+            (storefrontPolicy == AUTO_STOREFRONT_POLICY && country() == null)
 
     companion object {
         private const val AUTO_STOREFRONT_POLICY = "AUTO"

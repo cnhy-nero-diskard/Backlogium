@@ -121,6 +121,88 @@ class WishlistBundleRepositoryTest {
         assertEquals(1, unknownCountry.countryRequests)
     }
 
+    @Test fun autoKeepsAnonymousPricesCurrentWithoutRegionalArithmeticOrExpiredOfferReplay() = runBlocking {
+        val ids = listOf(42L, 43L, 44L, 45L)
+        settings.setWishlistStoreCountry("")
+        db.wishlistDao().upsertItems(ids.map { WishlistItem(it, "Wanted $it", "", it.toInt(), 0, time.now) })
+        val expiredAt = time.now - 60 * 60_000
+        db.wishlistDao().insertObservations(listOf(
+            WishlistPriceObservation(
+                appId = 45, observedAt = expiredAt, currency = "PHP", finalMinorUnits = 2000,
+                initialMinorUnits = 4000, discountPercent = 50, formatted = "PHP 20.00",
+                listFormatted = "PHP 40.00", storefrontPolicy = "AUTO", resolvedStorefront = "PH",
+                saleDeadline = WishlistSaleDeadline(time.now - 1, expiredAt, "fixture", "PH", "sub/74"),
+            ),
+        ))
+        client.handler = { request ->
+            when (request.kind) {
+                "appid" -> Reply(items(request.ids.map { id ->
+                    app(id, if (id == 42L || id == 44L || id == 45L) listOf(71) else emptyList())
+                }))
+                "bundleid" -> Reply(items(listOf(bundle(71, listOf(42, 44, 45)))))
+                else -> currency("USD")
+            }
+        }
+
+        fun amount(currency: String, final: Int, initial: Int, discount: Int): String {
+            fun formatted(value: Int) = "$currency ${value / 100}.${(value % 100).toString().padStart(2, '0')}"
+            return """{"success":true,"data":{"price_overview":{"currency":"$currency","initial":$initial,
+                "final":$final,"discount_percent":$discount,"initial_formatted":"${formatted(initial)}",
+                "final_formatted":"${formatted(final)}"}}}"""
+        }
+        fun response(ids: String, entries: Map<Long, String>) = Json.decodeFromString<JsonObject>(
+            ids.split(',').joinToString(",", "{", "}") { id -> """"$id":${entries.getValue(id.toLong())}""" },
+        )
+
+        val detected = FixtureSaleApi(country = "PH")
+        val prices = FakePriceApi { requested, country ->
+            Response.success(
+                when (country) {
+                    null -> response(requested, mapOf(
+                        42L to amount("USD", 4000, 4000, 0),
+                        43L to """{"success":true,"data":[]}""",
+                        44L to amount("USD", 2000, 4000, 50),
+                        45L to amount("PHP", 2000, 4000, 50),
+                    ))
+                    "ph" -> response(requested, mapOf(
+                        44L to amount("USD", 3000, 3000, 0), // Does not corroborate the anonymous discount.
+                        45L to amount("PHP", 2000, 4000, 50), // Replayed expired same-storefront offer.
+                    ))
+                    else -> error("Unexpected storefront: $country")
+                },
+            )
+        }
+        val repo = repository(
+            storefront = detected,
+            membership = listed(*ids.toLongArray()),
+            prices = prices,
+            priceSales = SteamSaleDataSource(detected, time),
+        )
+
+        assertEquals(WishlistRefresh.REFRESHED, repo.refresh())
+
+        val games = repo.wishlist.first().associateBy { it.appId }
+        val fullPrice = games.getValue(42).price as WishlistPrice.Observed
+        assertTrue(fullPrice.current)
+        assertEquals("USD", fullPrice.currency)
+        val unavailable = games.getValue(43).price as WishlistPrice.Unavailable
+        assertTrue(unavailable.current)
+        val unmatchedDiscount = games.getValue(44).price as WishlistPrice.Observed
+        assertTrue(unmatchedDiscount.current)
+        assertTrue(unmatchedDiscount.isLiveDiscount)
+        assertNull(unmatchedDiscount.saleCountdown)
+        assertEquals(expiredAt, (games.getValue(45).price as WishlistPrice.Observed).observedAt)
+        assertFalse((games.getValue(45).price as WishlistPrice.Observed).current)
+
+        val latest = db.wishlistDao().observeLatestPrices().first().associateBy { it.appId }
+        listOf(42L, 43L, 44L).forEach { assertNull(latest.getValue(it).resolvedStorefront) }
+        val fullPriceBundle = games.getValue(42).bundles.single()
+        assertEquals("PH", fullPriceBundle.country)
+        assertTrue(fullPriceBundle.current)
+        assertNull(fullPriceBundle.comparison)
+        assertNull(games.getValue(44).bundles.single().comparison)
+    }
+
     @Test fun requestsFromThePreviousStorefrontRemainScopedWhenSelectionChanges() = runBlocking {
         seedFresh("US", listOf(42))
         val requested = CompletableDeferred<Unit>()
@@ -421,7 +503,7 @@ class WishlistBundleRepositoryTest {
         assertEquals(time.now, changedAutoQuote.observedAt)
         assertNull(changedAutoQuote.resolvedStorefront)
         assertNull(db.wishlistBundleDao().quotes("US", "USD").single().quote.invalidatedAt)
-        assertEquals(false, (repo.wishlist.first().single().price as WishlistPrice.Observed).current)
+        assertEquals(true, (repo.wishlist.first().single().price as WishlistPrice.Observed).current)
         assertNull(repo.wishlist.first().single().bundles.single().comparison)
     }
 
