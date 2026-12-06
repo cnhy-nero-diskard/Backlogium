@@ -102,7 +102,11 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         composeRule.onNodeWithText("Backlogium backups").assertIsDisplayed()
         composeRule.onNodeWithText("Share latest").assertIsDisplayed()
         composeRule.onNodeWithText("Shared backup", substring = true).assertExists()
-        composeRule.onRoot().captureRoboImage("settings-pages/backups-authorized/dark/$viewport.png")
+        // Linux and macOS native text rasterizers differ slightly on this localized timestamp.
+        composeRule.onRoot().captureWithPixelDiffThreshold(
+            "settings-pages/backups-authorized/dark/$viewport.png",
+            BACKUP_TIMESTAMP_DIFF_THRESHOLD,
+        )
     }
 
     @Test
@@ -492,3 +496,5 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
     )
 
 }
+
+private const val BACKUP_TIMESTAMP_DIFF_THRESHOLD = 0.001f
