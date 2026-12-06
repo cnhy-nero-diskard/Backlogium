@@ -9,7 +9,7 @@ and bring bundles into the wishlist as requested in [issue #241](https://github.
 ## What Changes
 
 - Use exact game purchase offers for countdowns, date and urgency, with “Sale end unknown” when the deadline is unresolved. Complete the live source check and keep verified expired quotes dated and retained through the next refresh.
-- Discover regional Steam bundles for wishlisted games at any game price. A compact expandable row shows each bundle's contents, wishlist overlap, public price, verified discounts and Steam link.
+- Discover regional Steam bundles for wishlisted games at any game price. Show bundles from lowest to highest verified price, with discounts beside the amount. Expanded contents identify owned and wishlisted titles and link each title to Steam.
 - Use the same Auto or country override for sale evidence and bundles. Cache bundle results by identity and storefront so retained quotes keep their original country and date.
 - Keep family-shared games eligible for wishlist prices and bundles until the player personally owns them. Show the basis of public quotes and compare prices only when Steam supplies comparable offers.
 

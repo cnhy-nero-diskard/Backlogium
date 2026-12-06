@@ -188,7 +188,7 @@ cache and preserves their game price history and storefront selection.
 Source-based ownership checks drive wishlist visibility, the set of apps refreshed, and the
 game-price freshness query. A tracked `FAMILY_SHARED` row represents access. A `STEAM_OWNED`
 row is evidence of personal app ownership and hides the corresponding wanted entry. Use
-this distinction when computing wishlist overlap. Package and DLC license eligibility and
+this distinction when rendering ownership and wishlist status in bundle contents. Package and DLC license eligibility and
 account-specific pricing are determined at Steam checkout. This uses the existing
 `game-sources` classification. [Issue #240](https://github.com/cnhy-nero-diskard/Backlogium/issues/240)
 tracks broader Steam Families discovery.
@@ -210,8 +210,9 @@ the game's purchase offer. [Steamworks bundle rules](https://partner.steamgames.
 
 Use distinct app IDs with verified types to count games, DLC and other included content.
 Show the parent game for DLC when known, and distinguish package or edition names from
-individual titles. Use the intersection with the wanted wishlist for overlap, including
-wanted titles filtered out of the current Library search.
+individual titles. Highlight the icon of each owned or wishlisted title, including wanted titles
+filtered out of the current Library search. Strike through game and DLC names when the exact app ID
+is present in the personally owned library.
 
 For price comparisons, use current public offers in the same storefront and confirmed ISO
 currency. Normalize both providers' numeric amounts to a common scale before arithmetic.
@@ -227,8 +228,12 @@ bundle contains the full content of that purchase and the additional content is 
 Use a separately focusable disclosure with an available count on the game card. In list
 density the details flow underneath that game. In either grid density the open details span
 the row below the tile group, so long bundle names and separate Steam links have space.
+Order the bundle cards by verified amount within the selected storefront, with unranked quotes
+at the end. The price uses a differently colored game-price capsule.
+The price details action discloses the quote's storefront and basis.
 Key the expanded item by app ID to preserve the association during sorting, search and density
-changes. A single expanded game at a time limits extra scrolling. A cached-only row
+changes. Panels expand and collapse from the top. Opening another game's details closes the previous
+panel as the selected one opens. A cached-only row
 identifies its offers as previously observed and shows dates on retained quotes.
 Wishlist-only Library search results use the cached bundle details and retain game relevance
 order. The app-ui contract handles overlap with a personally owned or family-shared result.
