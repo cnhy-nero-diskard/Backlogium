@@ -2,6 +2,7 @@ package com.example.backlogium.data.backup
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import androidx.room.Room
 import androidx.work.Configuration
@@ -204,9 +205,13 @@ class BackupRepositoryRecoveryPreflightTest {
         val latest = publish(backup().copy(exportedAt = "2026-12-06T02:00:00Z"), 2_000)
         assertEquals(listOf(latest, old), repository.backupStatus.value.entries)
 
-        for (entry in listOf(old, latest)) {
+        for ((entry, displayName) in listOf(
+            old to "Backlogium-backup-1970-01-01_00-00-01_UTC.json",
+            latest to "Backlogium-backup-1970-01-01_00-00-02_UTC.json",
+        )) {
             val original = provider.file("backups/${entry.fileName}")
             val uri = checkNotNull(repository.prepareShare(entry))
+            assertEquals(displayName, shareDisplayName(uri))
             val action = backupShareChooser(uri).getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
             assertEquals(Intent.ACTION_SEND, action.action)
             val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
@@ -229,6 +234,7 @@ class BackupRepositoryRecoveryPreflightTest {
     fun shareCacheUsesAnExactReadGrantAndKeepsDelayedReadersWorkingThroughCleanup() = runBlocking {
         val (entry, source) = legacyBackup(backup())
         val uri = checkNotNull(repository.prepareShare(entry))
+        assertEquals("Backlogium-backup-1970-01-01_00-00-01_UTC.json", shareDisplayName(uri))
         val chooser = backupShareChooser(uri)
         val action = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         assertEquals("application/json", action.type)
@@ -251,6 +257,12 @@ class BackupRepositoryRecoveryPreflightTest {
         assertFalse(directory.exists())
         assertTrue(source.isFile)
     }
+
+    private fun shareDisplayName(uri: Uri): String =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null)?.use {
+            check(it.moveToFirst())
+            it.getString(0)
+        } ?: error("Missing share display name")
 
     private fun legacyBackup(file: BackupFile): Pair<BackupEntry, File> {
         val source = File(context.noBackupFilesDir, "backup_snapshots/1000.json")

@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.backlogium.BuildConfig
 import com.example.backlogium.R
+import com.example.backlogium.data.backup.backupFileName
 import com.example.backlogium.data.backup.backupShareChooser
 import com.example.backlogium.data.repo.CloudRoutinePolicy
 import com.example.backlogium.data.repo.HistoryImportReadiness
@@ -182,7 +183,7 @@ internal fun SettingsGraphScreen(
                 onAutoSnapshotEnabledChanged = viewModel::onAutoSnapshotEnabledChanged,
                 onSnapshotRetentionCountChanged = viewModel::onSnapshotRetentionCountChanged,
                 onSnapshotIntervalHoursChanged = viewModel::onSnapshotIntervalHoursChanged,
-                onExportBackup = { exportLauncher.launch("backlogium-backup-${System.currentTimeMillis()}.json") },
+                onExportBackup = { exportLauncher.launch(backupFileName(System.currentTimeMillis())) },
                 onImportBackup = { importLauncher.launch(arrayOf("application/json")) },
                 onChooseBackupFolder = {
                     backupFolderLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
@@ -515,7 +516,7 @@ internal fun SettingsDetailScreen(
                                 onResume = actions.onResumeHistoryImport,
                             )
                         }
-                        SettingsSection.DATA_BACKUP -> DataBackupCard(state, actions)
+                        SettingsSection.DATA_BACKUP -> BackupSettingsContent(state, actions)
                         SettingsSection.DIAGNOSTICS -> SettingsPreferenceRow(stringResource(R.string.settings_diagnostics_title), TablerIcons.Tool, { requestExit("diagnostics") }, stringResource(R.string.settings_diagnostics_description))
                         SettingsSection.ADVANCED_RULES -> AdvancedCard(state, actions)
                         SettingsSection.DESKTOP -> Unit

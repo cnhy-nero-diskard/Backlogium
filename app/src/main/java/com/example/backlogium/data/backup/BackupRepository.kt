@@ -160,7 +160,7 @@ class BackupRepository @Inject constructor(
     /** Prepare an independent copy so later retention or lost folder access cannot break delivery. */
     suspend fun prepareShare(entry: BackupEntry): Uri? = withContext(Dispatchers.IO) {
         try {
-            shareCache.prepare(entry.fileName, time.nowMillis()) { target ->
+            shareCache.prepare(backupFileName(entry.writtenAtMillis), time.nowMillis()) { target ->
                 portable.readEntry(entry) { input, fingerprint ->
                     copyBoundedBackup(input, target)
                     (fingerprint == null || backupFingerprint(target.inputStream()) == fingerprint) &&

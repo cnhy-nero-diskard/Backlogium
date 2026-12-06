@@ -73,7 +73,7 @@ internal enum class SettingsControl(val section: SettingsSection, @StringRes val
     BACKUP_FOLDER(SettingsSection.DATA_BACKUP, R.string.settings_backup_folder, R.string.settings_find_backup_folder),
     BACKUP_MIGRATION(SettingsSection.DATA_BACKUP, R.string.settings_backup_retry_migration, R.string.settings_find_backup_migration),
     RETENTION(SettingsSection.DATA_BACKUP, R.string.settings_backup_keep, R.string.settings_find_retention),
-    INTERVAL(SettingsSection.DATA_BACKUP, R.string.settings_backup_interval),
+    INTERVAL(SettingsSection.DATA_BACKUP, R.string.settings_backup_interval, R.string.settings_find_backup_interval),
     SNAPSHOTS(SettingsSection.DATA_BACKUP, R.string.settings_backup_snapshots, R.string.settings_find_restore),
     SHARE_BACKUP(SettingsSection.DATA_BACKUP, R.string.settings_backup_share, R.string.settings_find_backup_share),
     EXPORT_BACKUP(SettingsSection.DATA_BACKUP, R.string.settings_export_backup),
