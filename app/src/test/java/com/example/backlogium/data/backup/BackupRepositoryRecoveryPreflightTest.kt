@@ -406,6 +406,7 @@ class BackupRepositoryRecoveryPreflightTest {
             derivedStateWrites = DerivedStateWriteCoordinator(),
             liveStatusRepository = liveStatus,
             syncCoordinator = SteamSyncCoordinator(),
+            portable = PortableBackupStore(context, json),
         )
     }
 

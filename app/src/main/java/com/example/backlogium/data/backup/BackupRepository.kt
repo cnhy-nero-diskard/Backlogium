@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import com.example.backlogium.data.local.SettingsDataStore
 import com.example.backlogium.data.repo.CredentialsProvider
 import com.example.backlogium.data.repo.LiveStatusRepository
+import com.example.backlogium.domain.BackupFolderAccess
 import com.example.backlogium.domain.DerivedStateWriteCoordinator
 import com.example.backlogium.work.SteamSyncCoordinator
 import com.example.backlogium.domain.TimeProvider
@@ -67,7 +68,13 @@ class BackupRepository @Inject constructor(
     private val derivedStateWrites: DerivedStateWriteCoordinator,
     private val liveStatusRepository: LiveStatusRepository,
     private val syncCoordinator: SteamSyncCoordinator,
+    private val portable: PortableBackupStore,
 ) : BackupExportGateway {
+    suspend fun backupFolder() = portable.folder()
+
+    suspend fun selectBackupFolder(uri: Uri?, grantFlags: Int): BackupFolderAccess? =
+        portable.selectFolder(uri, grantFlags)
+
     /** Export to a user-chosen SAF destination. Independent of the auto-snapshot toggle. */
     @OptIn(ExperimentalSerializationApi::class)
     override suspend fun exportTo(uri: Uri) {

@@ -2,7 +2,7 @@
 
 ## 1. Shared destination and file publication
 
-- [ ] 1.1 Add SAF folder selection and persisted read/write access through the backup repository. Verify that a usable folder survives process recreation and that cancellation, revoked access, a missing folder, an unavailable provider, and an unsupported provider yield the expected state.
+- [x] 1.1 Add SAF folder selection and persisted read/write access through the backup repository. Verify that a usable folder survives process recreation and that cancellation, revoked access, a missing folder, an unavailable provider, and an unsupported provider yield the expected state.
 - [ ] 1.2 Stage and validate bounded JSON, write a pending document, verify its bytes, and publish a readable JSON file. Test partial writes, insufficient space, failed rename, a changed URI after rename, and recovery after interruption before and after publication.
 - [ ] 1.3 Store verified document ownership and backup outcomes per destination. Test that only owned, verified files are pruned after a successful scheduled write, that unrelated files and files from another install or folder survive, and that refusal to delete is reported as incomplete retention.
 
