@@ -2,10 +2,14 @@ package com.example.backlogium.ui.settings
 
 import android.content.res.Configuration
 import com.example.backlogium.R
-import com.example.backlogium.data.backup.SnapshotMeta
 import com.example.backlogium.data.local.entity.CloudHistoricalOperation
 import com.example.backlogium.data.updates.AppUpdateState
 import com.example.backlogium.data.updates.AvailableUpdate
+import com.example.backlogium.domain.BackupEntry
+import com.example.backlogium.domain.BackupFolder
+import com.example.backlogium.domain.BackupFolderAccess
+import com.example.backlogium.domain.BackupMigration
+import com.example.backlogium.domain.BackupStatus
 import com.example.backlogium.domain.CloudPresenceHistoricalRangeResolution
 import com.example.backlogium.domain.CloudPresenceHistoricalSelection
 import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
@@ -22,6 +26,32 @@ class SettingsSearchTest {
     private val configured = SettingsUiState(loading = false, configured = true, wishlistStoreCountry = "DE",
         steamId = "private-account", apiKeyMasked = "private-key", cloudEndpoint = "private-reader",
         cloudTokenMasked = "private-token")
+
+    private val savedBackups = BackupStatus(
+        folder = BackupFolder(BackupFolderAccess.Ready, "/Documents/private-destination"),
+        entries = listOf(BackupEntry("id", "private-backup-filename.json", 1L)),
+        migration = BackupMigration.NeedsAttention,
+    )
+
+    @Test fun backupControlsFollowAvailabilityAndOnlyIndexPublicText() {
+        assertEquals(
+            SettingsControl.BACKUP_FOLDER,
+            searchSettings(resources, "backup destination", configured, false).single().control,
+        )
+        assertTrue(searchSettings(resources, "quick share", configured, true).isEmpty())
+        val authorized = configured.copy(backups = savedBackups, autoSnapshotEnabled = false)
+        assertEquals(
+            SettingsControl.SHARE_BACKUP,
+            searchSettings(resources, "quick share", authorized, false).single().control,
+        )
+        assertEquals(
+            SettingsControl.BACKUP_MIGRATION,
+            searchSettings(resources, "migrate private", authorized, false).single().control,
+        )
+        for (query in listOf("private-destination", "private-backup-filename.json")) {
+            assertTrue(searchSettings(resources, query, authorized, true).isEmpty())
+        }
+    }
 
     @Test fun storefrontAndBuildGatedResultsUseOnlyAvailableRoutes() {
         val result = searchSettings(resources, "country", configured, false).single()
@@ -95,9 +125,12 @@ class SettingsSearchTest {
             case(SettingsControl.DATASET),
             case(SettingsControl.CONTRIBUTE),
             case(SettingsControl.AUTO_SNAPSHOT),
+            case(SettingsControl.BACKUP_FOLDER),
+            case(SettingsControl.BACKUP_MIGRATION, configured.copy(backups = savedBackups)),
             case(SettingsControl.RETENTION),
             case(SettingsControl.INTERVAL),
-            case(SettingsControl.SNAPSHOTS, configured.copy(snapshots = listOf(SnapshotMeta("snapshot.bak", 1L)))),
+            case(SettingsControl.SNAPSHOTS, configured.copy(backups = savedBackups)),
+            case(SettingsControl.SHARE_BACKUP, configured.copy(backups = savedBackups)),
             case(SettingsControl.EXPORT_BACKUP),
             case(SettingsControl.IMPORT_BACKUP),
             case(SettingsControl.CHECK_UPDATE),

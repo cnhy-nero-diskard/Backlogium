@@ -1,0 +1,36 @@
+<resources>
+    <string name="settings_backup_folder">Backup folder</string>
+    <string name="settings_backup_choose_folder">Choose backup folder</string>
+    <string name="settings_backup_change_folder">Change backup folder</string>
+    <string name="settings_backup_reconnect_folder">Reconnect backup folder</string>
+    <string name="settings_backup_choose_prompt">Choose a folder to keep backups if you reinstall Backlogium.</string>
+    <string name="settings_backup_paused">Automatic backups are paused. Choose a backup folder to resume.</string>
+    <string name="settings_backup_paused_access">Automatic backups are paused.</string>
+    <string name="settings_backup_folder_permission">Backlogium needs read and write access to the backup folder.</string>
+    <string name="settings_backup_folder_missing">The backup folder couldn’t be found. Choose a folder to resume.</string>
+    <string name="settings_backup_folder_unavailable">The backup folder is unavailable. Reconnect it or choose another folder.</string>
+    <string name="settings_backup_folder_unsupported">Choose a shared folder that allows Backlogium to create, rename, and delete files.</string>
+    <string name="settings_backup_last_verified">Last verified on %1$s</string>
+    <string name="settings_backup_interrupted">The last backup was interrupted. Backlogium will retry after a successful Steam sync.</string>
+    <string name="settings_backup_out_of_space">The backup couldn’t be saved. Free space in the backup folder or choose another folder.</string>
+    <string name="settings_backup_invalid_export">The last backup couldn’t be verified. Backlogium will retry after a successful Steam sync.</string>
+    <string name="settings_backup_storage_failure">The last backup couldn’t be saved. Check the folder or choose another one.</string>
+    <string name="settings_backup_retention_incomplete">Backup saved. Some older backups couldn’t be removed. Check folder access.</string>
+    <string name="settings_backup_migration_pending">Choose a backup folder to move your private snapshots to shared storage.</string>
+    <string name="settings_backup_migrating">Copying private snapshots to the backup folder…</string>
+    <string name="settings_backup_migration_failed">Some private snapshots couldn’t be copied. They’re still on this device.</string>
+    <string name="settings_backup_retry_migration">Retry copying snapshots</string>
+    <string name="settings_backup_empty">No saved backups yet.</string>
+    <string name="settings_backup_private">Private snapshot</string>
+    <string name="settings_backup_shared">Shared backup</string>
+    <string name="settings_backup_share">Share backup</string>
+    <string name="settings_backup_share_latest">Share latest backup</string>
+    <string name="settings_backup_share_disclosure">This file contains personal data from your Steam library and play history.</string>
+    <string name="settings_backup_share_unavailable">This backup couldn’t be verified for sharing. Check folder access or select another backup.</string>
+    <string name="settings_backup_share_row">Share backup from %1$s</string>
+    <string name="settings_backup_restore_row">Restore backup from %1$s</string>
+    <string name="settings_backup_delete_row">Delete backup from %1$s</string>
+    <string name="settings_find_backup_folder">choose change reconnect folder location destination shared storage portable backups</string>
+    <string name="settings_find_backup_share">send saved backup transfer quick share</string>
+    <string name="settings_find_backup_migration">move private snapshots migrate retry copy</string>
+</resources>

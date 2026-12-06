@@ -20,10 +20,10 @@
 
 ## 4. Settings integration and visuals
 
-- [ ] 4.1 Add folder selection and replacement, last verified backup, failure and migration states, and recovery actions to Backups & snapshots. Verify picker cancellation, an enabled schedule with no grant, folder reauthorization, and status updates from background work after returning to the page.
-- [ ] 4.2 Add latest and per-row share actions with disclosure, preserve per-row restore and confirmed deletion, and keep manual export and import accessible. Verify actions and accessible error states for empty, legacy, and shared lists with automation on, paused, or off.
-- [ ] 4.3 Register localized public labels and synonyms on the existing Settings route and control inventory. Extend Settings search and navigation tests to verify available results, back navigation, and privacy of folder paths and backup filenames.
-- [ ] 4.4 Record and verify the affected Settings Roborazzi baselines, including an unconfigured or paused state and an authorized folder with saved backups.
+- [x] 4.1 Add folder selection and replacement, last verified backup, failure and migration states, and recovery actions to Backups & snapshots. Verify picker cancellation, an enabled schedule with no grant, folder reauthorization, and status updates from background work after returning to the page.
+- [x] 4.2 Add latest and per-row share actions with disclosure, preserve per-row restore and confirmed deletion, and keep manual export and import accessible. Verify actions and accessible error states for empty, legacy, and shared lists with automation on, paused, or off.
+- [x] 4.3 Register localized public labels and synonyms on the existing Settings route and control inventory. Extend Settings search and navigation tests to verify available results, back navigation, and privacy of folder paths and backup filenames.
+- [x] 4.4 Record and verify the affected Settings Roborazzi baselines, including an unconfigured or paused state and an authorized folder with saved backups.
 
 ## 5. End-to-end device verification
 

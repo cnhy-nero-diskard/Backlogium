@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import com.example.backlogium.data.local.SettingsDataStore
 import com.example.backlogium.data.repo.CredentialsProvider
 import com.example.backlogium.data.repo.LiveStatusRepository
+import com.example.backlogium.di.ApplicationScope
 import com.example.backlogium.domain.BackupEntry
 import com.example.backlogium.domain.BackupFolderAccess
 import com.example.backlogium.domain.DerivedStateWriteCoordinator
@@ -17,14 +18,17 @@ import java.io.InputStream
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToStream
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 /**
  * What an import resolved in the recovery domain, for the shared import-result summary channel
@@ -61,11 +65,10 @@ sealed interface ParsedBackup {
  */
 @Singleton
 class BackupRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val json: Json,
     private val exportMapper: BackupExportMapper,
     private val mergeEngine: BackupMergeEngine,
-    private val snapshotStore: SnapshotStore,
     private val settings: SettingsDataStore,
     private val credentials: CredentialsProvider,
     private val time: TimeProvider,
@@ -74,23 +77,33 @@ class BackupRepository @Inject constructor(
     private val liveStatusRepository: LiveStatusRepository,
     private val syncCoordinator: SteamSyncCoordinator,
     private val portable: PortableBackupStore,
+    @param:ApplicationScope private val applicationScope: CoroutineScope,
 ) : BackupExportGateway, ScheduledBackupGateway {
     private val shareCache = BackupShareCache(context)
     val backupStatus = portable.status
 
-    suspend fun backupFolder() = portable.folder()
-
     suspend fun selectBackupFolder(uri: Uri?, grantFlags: Int): BackupFolderAccess? {
         val result = portable.selectFolder(uri, grantFlags)
-        if (result == BackupFolderAccess.Ready) portable.migrateLegacy()
+        if (result == BackupFolderAccess.Ready) {
+            portable.refresh()
+            resumeLegacyBackupMigration()
+        }
         return result
     }
 
     suspend fun refreshBackups() = portable.refresh()
 
-    suspend fun migrateLegacyBackups() {
-        withContext(Dispatchers.IO) { shareCache.cleanExpired(time.nowMillis()) }
-        portable.migrateLegacy()
+    fun resumeLegacyBackupMigration() {
+        applicationScope.launch {
+            try {
+                withContext(Dispatchers.IO) { shareCache.cleanExpired(time.nowMillis()) }
+                portable.migrateLegacy()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Timber.w("Backup migration could not be resumed")
+            }
+        }
     }
 
     /** Export to a user-chosen SAF destination. Independent of the auto-snapshot toggle. */
@@ -142,12 +155,6 @@ class BackupRepository @Inject constructor(
         throw cancelled
     } catch (_: Exception) {
         ParsedBackup.InvalidFormat
-    }
-
-    suspend fun parseSnapshot(fileName: String): ParsedBackup {
-        val entry = snapshotStore.snapshots().firstOrNull { it.entry.fileName == fileName }?.entry
-            ?: return ParsedBackup.InvalidFormat
-        return parseStoredBackup(entry)
     }
 
     /** Prepare an independent copy so later retention or lost folder access cannot break delivery. */
@@ -209,17 +216,6 @@ class BackupRepository @Inject constructor(
             importedObservations = summary.importedObservations,
             importedContributions = summary.importedContributions,
         )
-    }
-
-    /** Retained automatic snapshots, most recent first. */
-    fun listSnapshots(): List<SnapshotMeta> = snapshotStore.snapshots().map {
-        SnapshotMeta(it.entry.fileName, it.entry.writtenAtMillis)
-    }
-
-    /** Delete one retained automatic snapshot and report whether a file was actually removed. */
-    suspend fun deleteSnapshot(fileName: String): Boolean {
-        val entry = snapshotStore.snapshots().firstOrNull { it.entry.fileName == fileName }?.entry ?: return false
-        return deleteStoredBackup(entry)
     }
 
     suspend fun deleteStoredBackup(entry: BackupEntry): Boolean = portable.deleteEntry(entry)

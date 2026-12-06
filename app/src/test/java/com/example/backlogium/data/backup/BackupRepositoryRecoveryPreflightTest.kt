@@ -262,7 +262,7 @@ class BackupRepositoryRecoveryPreflightTest {
     private suspend fun authorize() {
         assertEquals(
             BackupFolderAccess.Ready,
-            repository.selectBackupFolder(BackupTestDocumentsProvider.tree(), SafBackupDocuments.READ_WRITE),
+            portable.selectFolder(BackupTestDocumentsProvider.tree(), SafBackupDocuments.READ_WRITE),
         )
     }
 
@@ -511,7 +511,6 @@ class BackupRepositoryRecoveryPreflightTest {
             json = json,
             exportMapper = exportMapper,
             mergeEngine = mergeEngine,
-            snapshotStore = snapshots,
             settings = settingsDataStore,
             credentials = ConfiguredCredentials,
             time = FixedTime,
@@ -520,6 +519,7 @@ class BackupRepositoryRecoveryPreflightTest {
             liveStatusRepository = liveStatus,
             syncCoordinator = SteamSyncCoordinator(),
             portable = portable,
+            applicationScope = appScope,
         )
     }
 

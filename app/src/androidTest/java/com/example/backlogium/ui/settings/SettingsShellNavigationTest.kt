@@ -53,7 +53,7 @@ class SettingsShellNavigationTest {
         compose.onNodeWithTag("settings-back").assertHasClickAction()
             .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        for (operation in listOf("Export backup", "Import backup")) {
+        for (operation in listOf("Choose backup folder", "Export backup", "Import backup")) {
             compose.onNodeWithText(operation).performScrollTo().performClick()
             compose.waitUntil(10_000) {
                 automation.rootInActiveWindow?.packageName?.toString()?.endsWith("documentsui") == true
@@ -61,6 +61,7 @@ class SettingsShellNavigationTest {
             deviceBack()
             compose.onNodeWithTag("settings-detail-title").assertTextEquals("Backups & snapshots")
         }
+        compose.onNodeWithText("Choose backup folder").assertExists()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithTag("settings-detail-title").assertTextEquals("Backups & snapshots")
         compose.onNodeWithTag("settings-back").performClick()

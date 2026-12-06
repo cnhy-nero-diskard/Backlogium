@@ -30,6 +30,10 @@ import com.example.backlogium.data.agent.PairedDesktop
 import com.example.backlogium.data.local.entity.CloudHistoricalOperation
 import com.example.backlogium.data.local.entity.CloudHistoricalStates
 import com.example.backlogium.data.repo.CloudPresenceRangeMetadata
+import com.example.backlogium.domain.BackupEntry
+import com.example.backlogium.domain.BackupFolder
+import com.example.backlogium.domain.BackupFolderAccess
+import com.example.backlogium.domain.BackupStatus
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,6 +54,27 @@ class SettingsSearchControlNavigationTest {
         assertEquals(SettingsControl.ALERT_DAILY_QUOTA.name, navController.currentBackStackEntry?.arguments?.getString("setting"))
         compose.onNode(hasContentDescription("Daily quota") and hasStateDescription("Search match"))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun backupFolderAndShareSearchHighlightTheirControlsAndReturnToTheSearchQuery() {
+        val backups = BackupStatus(
+            folder = BackupFolder(BackupFolderAccess.Ready, "Private destination"),
+            entries = listOf(BackupEntry("local-backup", "private-filename.json", 1L)),
+        )
+        showSearchHost(paired = false, backups = backups)
+        val search = compose.onNode(hasSetTextAction())
+        search.performTextInput("backup destination")
+        compose.onNodeWithText("Backup folder").performClick()
+        compose.onNode(hasText("Change backup folder") and hasStateDescription("Search match")).assertIsDisplayed()
+        compose.onNodeWithTag("settings-back").performClick()
+        search.assertTextContains("backup destination").performTextReplacement("quick share")
+        compose.onNodeWithText("Share backup").performClick()
+        compose.onNode(hasContentDescription("Share latest backup") and hasStateDescription("Search match"))
+            .assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithTag("settings-back").performClick()
+        search.assertTextContains("quick share").performTextReplacement("private-filename.json")
+        compose.onNodeWithText("No matching settings").assertIsDisplayed()
     }
 
     @Test
@@ -263,13 +288,16 @@ class SettingsSearchControlNavigationTest {
         installationCount: Int = 2,
         cloudHistoryState: SettingsUiState? = null,
         cloudConnectionState: SettingsUiState? = null,
+        backups: BackupStatus? = null,
         actions: SettingsActions = noopActions(),
         onDiscover: () -> Unit = {},
         onVerifyAddress: (String) -> Unit = {},
         onRefresh: () -> Unit = {},
         onUnpair: () -> Unit = {},
     ) {
-        val state = cloudConnectionState ?: cloudHistoryState ?: SettingsUiState(loading = false, configured = true)
+        val state = cloudConnectionState ?: cloudHistoryState ?: SettingsUiState(
+            loading = false, configured = true, backups = backups ?: BackupStatus(),
+        )
         val desktop = desktopFixture(paired, installationCount)
         compose.setContent {
             BacklogiumTheme {
@@ -296,6 +324,7 @@ class SettingsSearchControlNavigationTest {
                                 val groups = buildList {
                                     add(SettingsGroup.NOTIFICATIONS)
                                     add(SettingsGroup.DESKTOP)
+                                    if (backups != null) add(SettingsGroup.BACKUPS)
                                     if (cloudConnectionState != null) add(SettingsGroup.CLOUD_CONNECTION)
                                     if (cloudHistoryState != null) add(SettingsGroup.CLOUD_HISTORY)
                                 }

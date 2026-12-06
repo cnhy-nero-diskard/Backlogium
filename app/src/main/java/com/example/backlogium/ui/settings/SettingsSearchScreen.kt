@@ -25,6 +25,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.BuildConfig
 import com.example.backlogium.R
+import com.example.backlogium.domain.BackupFolderAccess
+import com.example.backlogium.domain.BackupMigration
 import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
 
 internal enum class SettingsControl(val section: SettingsSection, @StringRes val label: Int, @StringRes val synonyms: Int? = null) {
@@ -68,9 +70,12 @@ internal enum class SettingsControl(val section: SettingsSection, @StringRes val
     DATASET(SettingsSection.COMPLETION_TIMES, R.string.settings_completion_check),
     CONTRIBUTE(SettingsSection.COMPLETION_TIMES, R.string.settings_completion_export),
     AUTO_SNAPSHOT(SettingsSection.DATA_BACKUP, R.string.settings_backup_automatic_title),
+    BACKUP_FOLDER(SettingsSection.DATA_BACKUP, R.string.settings_backup_folder, R.string.settings_find_backup_folder),
+    BACKUP_MIGRATION(SettingsSection.DATA_BACKUP, R.string.settings_backup_retry_migration, R.string.settings_find_backup_migration),
     RETENTION(SettingsSection.DATA_BACKUP, R.string.settings_backup_keep, R.string.settings_find_retention),
     INTERVAL(SettingsSection.DATA_BACKUP, R.string.settings_backup_interval),
     SNAPSHOTS(SettingsSection.DATA_BACKUP, R.string.settings_backup_snapshots, R.string.settings_find_restore),
+    SHARE_BACKUP(SettingsSection.DATA_BACKUP, R.string.settings_backup_share, R.string.settings_find_backup_share),
     EXPORT_BACKUP(SettingsSection.DATA_BACKUP, R.string.settings_export_backup),
     IMPORT_BACKUP(SettingsSection.DATA_BACKUP, R.string.settings_import_backup),
     CHECK_UPDATE(SettingsSection.UPDATES, R.string.settings_update_check),
@@ -105,7 +110,11 @@ internal enum class SettingsControl(val section: SettingsSection, @StringRes val
             )
         CLOUD_RANGE_CHANGE_DATES -> state.cloudEndpoint.isNotBlank() && !state.cloudPresenceRefilingApplied &&
             state.cloudHistoricalRangeControls.operation?.state in setOf("ACQUIRING", "COMPLETE")
-        SNAPSHOTS -> state.snapshots.isNotEmpty()
+        BACKUP_MIGRATION -> state.backups.folder.access == BackupFolderAccess.Ready &&
+            state.backups.migration == BackupMigration.NeedsAttention
+        SNAPSHOTS -> state.backups.entries.isNotEmpty()
+        SHARE_BACKUP -> state.backups.entries.isNotEmpty() && !state.backupBusy
+        BACKUP_FOLDER -> !state.backupBusy
         REVIEW_UPDATE -> state.appUpdateState.available != null
         else -> true
     }

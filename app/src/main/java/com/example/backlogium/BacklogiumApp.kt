@@ -186,15 +186,7 @@ class BacklogiumApp : Application(), Configuration.Provider, ImageLoaderFactory 
         if (!BuildConfig.DEBUG) {
             updateScheduler.ensurePeriodicUpdateCheck()
         }
-        scope.launch {
-            try {
-                backupRepository.get().migrateLegacyBackups()
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                Timber.w("Backup migration could not be resumed")
-            }
-        }
+        backupRepository.get().resumeLegacyBackupMigration()
         scope.launch {
             val ready = runCatching { accountChangeCoordinator.resumeIfPending() }
                 .onFailure { Timber.e(it, "Account-change recovery failed; sync remains unscheduled") }

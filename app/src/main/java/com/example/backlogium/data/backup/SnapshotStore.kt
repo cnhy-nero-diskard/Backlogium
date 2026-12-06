@@ -7,8 +7,6 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class SnapshotMeta(val fileName: String, val writtenAtMillis: Long)
-
 /** Pre-upgrade snapshots in both of the app's private storage locations. */
 @Singleton
 class SnapshotStore @Inject constructor(@ApplicationContext context: Context) {
