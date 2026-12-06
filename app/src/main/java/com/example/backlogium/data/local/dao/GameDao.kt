@@ -99,11 +99,7 @@ interface GameDao {
     @Query("SELECT appId FROM games")
     suspend fun allAppIds(): List<Long>
 
-    /**
-     * The same ids as a stream, for the wishlist's ownership reconciliation. Observed rather than
-     * read once so a game first reported as owned by a sync stops being presented as wanted
-     * without waiting for a wishlist refresh.
-     */
+    /** The same ids as a stream for consumers of the tracked library. */
     @Query("SELECT appId FROM games")
     fun observeAppIds(): Flow<List<Long>>
 

@@ -1,6 +1,7 @@
 package com.example.backlogium.ui.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -84,6 +88,8 @@ fun LazyListScope.wishlistSection(
     onSortChange: (WishlistSortMode) -> Unit,
     onOpenStore: (WishlistEntryUi) -> Unit,
     searching: Boolean = false,
+    onToggleBundles: (Long) -> Unit = {},
+    onOpenStoreUrl: (String) -> Unit = {},
 ) {
     if (!state.configured) return
 
@@ -153,23 +159,36 @@ fun LazyListScope.wishlistSection(
         item(key = row.key) {
             when (row) {
                 is WishlistRow.GroupHeading -> WishlistGroupHeading(row.group)
-                is WishlistRow.Games -> if (density.isGrid) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        row.entries.forEach { entry ->
-                            WishlistEntryCell(
-                                entry = entry,
-                                density = density,
-                                onOpenStore = onOpenStore,
-                                modifier = Modifier.weight(1f),
-                            )
+                is WishlistRow.Games -> {
+                    Column {
+                        if (density.isGrid) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                row.entries.forEach { entry ->
+                                    WishlistEntryCell(
+                                        entry, density, onOpenStore, state.expandedBundleAppId, onToggleBundles,
+                                        Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(density.columns - row.entries.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        } else {
+                            WishlistEntryRow(row.entries.single(), onOpenStore, state.expandedBundleAppId, onToggleBundles)
                         }
-                        repeat(density.columns - row.entries.size) { Spacer(Modifier.weight(1f)) }
+                        row.entries.forEach { entry ->
+                            if (entry.bundles.isNotEmpty()) {
+                                key(entry.appId) {
+                                    WishlistBundleDetailsPanel(
+                                        entry = entry,
+                                        expanded = entry.appId == state.expandedBundleAppId,
+                                        onOpenStore = onOpenStoreUrl,
+                                    )
+                                }
+                            }
+                        }
                     }
-                } else {
-                    WishlistEntryRow(row.entries.single(), onOpenStore)
                 }
             }
         }
@@ -297,48 +316,41 @@ private fun WishlistSectionHeader(
     }
 }
 
-/**
- * One wanted game as a list row. The whole row is the store link, so the link is offered whatever
- * the price state turns out to be.
- */
+/** The game and its bundle disclosure are separate touch and focus targets in the same card. */
 @Composable
 private fun WishlistEntryRow(
     entry: WishlistEntryUi,
     onOpenStore: (WishlistEntryUi) -> Unit,
+    expandedBundleAppId: Long?,
+    onToggleBundles: (Long) -> Unit,
 ) {
-    Card(
-        onClick = { onOpenStore(entry) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .semantics { contentDescription = "Open ${entry.name} on Steam" },
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            GameHeaderBackdrop(
-                headerUrl = entry.artworkUrl,
-                fallbackUrls = SteamIconMapper.listBackgroundFallbackUrls(entry.appId),
-                modifier = Modifier.matchParentSize(),
-            )
-            Row(
-                modifier = Modifier.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = entry.name, style = MaterialTheme.typography.bodyLarge)
-                    WishlistPrice(
-                        price = entry.price,
-                        modifier = Modifier.padding(top = 6.dp),
+    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(Modifier.fillMaxWidth().wishlistGameLink(entry, onOpenStore)) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                GameHeaderBackdrop(
+                    headerUrl = entry.artworkUrl,
+                    fallbackUrls = SteamIconMapper.listBackgroundFallbackUrls(entry.appId),
+                    modifier = Modifier.matchParentSize(),
+                )
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = entry.name, style = MaterialTheme.typography.bodyLarge)
+                        WishlistPrice(price = entry.price, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    Icon(
+                        imageVector = TablerIcons.ExternalLink,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-                Icon(
-                    imageVector = TablerIcons.ExternalLink,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
             }
+            WishlistSaleFooter(entry.price, inline = true)
         }
-        WishlistSaleFooter(entry.price, inline = true)
+        WishlistBundleDisclosure(entry, expandedBundleAppId, onToggleBundles)
     }
 }
 
@@ -351,6 +363,8 @@ private fun WishlistEntryCell(
     entry: WishlistEntryUi,
     density: GameListDensity,
     onOpenStore: (WishlistEntryUi) -> Unit,
+    expandedBundleAppId: Long?,
+    onToggleBundles: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val compact = density == GameListDensity.COMPACT_GRID
@@ -358,10 +372,7 @@ private fun WishlistEntryCell(
     val tileShape = RoundedCornerShape(18.dp)
     val heroShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
     Card(
-        onClick = { onOpenStore(entry) },
-        modifier = modifier
-            .padding(vertical = 4.dp)
-            .semantics { contentDescription = "Open ${entry.name} on Steam" },
+        modifier = modifier.padding(vertical = 4.dp),
         shape = tileShape,
         elevation = CardDefaults.cardElevation(defaultElevation = if (compact) 1.dp else 2.dp),
     ) {
@@ -371,62 +382,61 @@ private fun WishlistEntryCell(
                     .heightIn(min = maxWidth / tileRatio)
                     .height(IntrinsicSize.Min),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .height(24.dp)
-                        .clip(heroShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    GameHeroCapsule(
-                        heroCapsuleUrl = SteamIconMapper.heroCapsuleUrl(entry.appId),
-                        fallbackUrls = SteamIconMapper.gridArtworkFallbackUrls(entry.appId),
-                        modifier = Modifier.matchParentSize(),
-                        shape = heroShape,
-                    )
-                }
-
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 9.dp),
-                    horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start,
+                    modifier = Modifier.weight(1f).fillMaxWidth().wishlistGameLink(entry, onOpenStore),
                 ) {
-                    Text(
-                        text = entry.name,
-                        style = if (compact) {
-                            MaterialTheme.typography.labelLarge
-                        } else {
-                            MaterialTheme.typography.titleSmall
-                        },
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = if (compact) TextAlign.Center else TextAlign.Start,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    WishlistPrice(
-                        price = entry.price,
-                        compact = compact,
-                        modifier = Modifier.padding(top = if (compact) 4.dp else 5.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .height(24.dp)
+                            .clip(heroShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        GameHeroCapsule(
+                            heroCapsuleUrl = SteamIconMapper.heroCapsuleUrl(entry.appId),
+                            fallbackUrls = SteamIconMapper.gridArtworkFallbackUrls(entry.appId),
+                            modifier = Modifier.matchParentSize(),
+                            shape = heroShape,
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 9.dp),
+                        horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start,
+                    ) {
+                        Text(
+                            text = entry.name,
+                            style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = if (compact) TextAlign.Center else TextAlign.Start,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        WishlistPrice(
+                            price = entry.price,
+                            compact = compact,
+                            modifier = Modifier.padding(top = if (compact) 4.dp else 5.dp),
+                        )
+                    }
+                    WishlistSaleFooter(entry.price, compact = compact)
                 }
-                WishlistSaleFooter(entry.price, compact = compact)
+                WishlistBundleDisclosure(entry, expandedBundleAppId, onToggleBundles, compact = compact)
             }
         }
     }
 }
 
-/**
- * The price, in whichever of its four states it is in.
- *
- * **The capsule means money.** Only an actual amount is enclosed and tinted; the two states that
- * carry no amount stay plain, quiet text. Wrapping "No price available" in the same pill would
- * give an absence the exact visual weight of a price, which is what the spec forbids in the same
- * breath as rendering it as a zero or a dash.
- */
+@Composable
+private fun Modifier.wishlistGameLink(entry: WishlistEntryUi, onOpenStore: (WishlistEntryUi) -> Unit): Modifier {
+    val label = stringResource(R.string.wishlist_open_on_steam, entry.name)
+    return clickable(role = Role.Button) { onOpenStore(entry) }.semantics { contentDescription = label }
+}
+
+/** Show observed amounts in a capsule and unavailable prices in plain text. */
 @Composable
 private fun WishlistPrice(
     price: WishlistPriceUi,
@@ -451,20 +461,24 @@ private fun WishlistPrice(
             modifier = modifier,
         )
 
-        WishlistPriceUi.Unavailable -> AbsentPrice("No price available", modifier)
+        WishlistPriceUi.Unavailable -> AbsentPrice("No price available", modifier, compact)
         is WishlistPriceUi.RetainedUnavailable -> AbsentPrice(
             stringResource(R.string.wishlist_previous_unavailable, UiFormat.date(price.observedAt)),
-            modifier,
+            modifier, compact,
         )
-        WishlistPriceUi.NeverObserved -> AbsentPrice("Price not checked yet", modifier)
+        WishlistPriceUi.NeverObserved -> AbsentPrice("Price not checked yet", modifier, compact)
     }
 }
 
 // Keep AM/PM with the time on narrow cards, regardless of the locale data's space character.
 private val saleDayPeriodSpace = Regex("[ \u00a0\u202f](?=[AP]M$)")
 
-internal fun wishlistSaleEndDateTime(endsAt: Long): String =
+internal fun wishlistSaleEndDateTime(endsAt: Long, compact: Boolean = false): String = if (compact) {
+    val time = UiFormat.timeOfDay(endsAt).replace(saleDayPeriodSpace, "\u202f")
+    "${UiFormat.date(endsAt)}\n$time"
+} else {
     UiFormat.dateTime(endsAt).replace(saleDayPeriodSpace, "\u202f")
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -481,37 +495,33 @@ private fun WishlistSaleFooter(
         WishlistSaleCountdown.Urgency.IMMINENT -> colors.saleDeadlineUrgent
         else -> colors.onSurfaceVariant
     }
-    val deadlineLabel = if (countdown == null) {
-        stringResource(R.string.wishlist_sale_end_unknown)
-    } else {
-        stringResource(R.string.wishlist_sale_ends_at, wishlistSaleEndDateTime(countdown.endsAt))
+    val deadlineLabel = when {
+        countdown == null -> stringResource(R.string.wishlist_sale_end_unknown)
+        compact -> wishlistSaleEndDateTime(countdown.endsAt, compact = true)
+        else -> stringResource(R.string.wishlist_sale_ends_at, wishlistSaleEndDateTime(countdown.endsAt))
     }
     val style = MaterialTheme.typography.labelSmall
     val textAlign = if (compact) TextAlign.Center else TextAlign.Start
-
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.surfaceVariant)
-            .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = 6.dp),
-        horizontalArrangement = when {
-            inline -> Arrangement.SpaceBetween
-            compact -> Arrangement.Center
-            else -> Arrangement.Start
-        },
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        maxItemsInEachRow = if (inline) Int.MAX_VALUE else 1,
-    ) {
-        Text(deadlineLabel, style = style, color = color, textAlign = textAlign)
+    val footer = Modifier.fillMaxWidth().background(colors.surfaceVariant)
+        .padding(horizontal = if (compact) 4.dp else 12.dp, vertical = 6.dp)
+    val labelModifier = if (inline) Modifier else Modifier.fillMaxWidth()
+    val labels: @Composable () -> Unit = {
         if (countdown != null) {
             Text(
                 text = saleTimeLeft(countdown.minutesLeft),
+                modifier = labelModifier,
                 style = style,
                 color = color,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = textAlign,
             )
         }
+        Text(deadlineLabel, labelModifier, style = style, color = color, textAlign = textAlign)
+    }
+    if (inline) {
+        FlowRow(footer, Arrangement.SpaceBetween, Arrangement.spacedBy(2.dp)) { labels() }
+    } else {
+        Column(footer, verticalArrangement = Arrangement.spacedBy(2.dp)) { labels() }
     }
 }
 
@@ -529,56 +539,53 @@ private fun saleTimeLeft(minutes: Long): String {
 }
 
 @Composable
-private fun AbsentPrice(text: String, modifier: Modifier = Modifier) {
+private fun AbsentPrice(text: String, modifier: Modifier, compact: Boolean) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = if (compact) TextAlign.Center else TextAlign.Start,
         modifier = modifier,
     )
 }
 
-/**
- * A price, enclosed so it reads as a figure rather than as another line of the row's prose.
- *
- * A discount takes the tertiary fill, so a sale is visible from across the list without the app
- * having to shout. At the two roomier densities it also carries its percentage inside the capsule
- * and the struck-through list price outside it — context for the amount, not a second amount.
- *
- * At three columns both of those go and the fill carries the signal alone. That is a real
- * reduction: a reader who cannot separate the two fills loses the discount at this density, where
- * at every other one it is spelled out. It is the same bargain the compact grid already makes with
- * playtime and achievements — the densest tier trades detail for count — and the price itself,
- * which is what the sale actually amounts to, never leaves the tile.
- */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PriceCapsule(
+internal fun PriceCapsule(
     formatted: String,
     listFormatted: String?,
     discountPercent: Int,
     previousPrice: String? = null,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
+    bundle: Boolean = false,
+    discountLabel: String? = null,
 ) {
     val discounted = discountPercent > 0
-    // Spoken even where the percentage is not drawn, so the compact tile's fill is not the only
-    // way the discount exists.
-    val spoken = if (discounted) "$formatted, $discountPercent% off" else formatted
-    val container = if (discounted) {
-        MaterialTheme.colorScheme.tertiary
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
+    // The compact grid exposes the percentage through the spoken price label.
+    val spoken = if (discounted) "$formatted, ${discountLabel ?: "$discountPercent% off"}" else formatted
+    val colors = MaterialTheme.colorScheme
+    val container = when {
+        previousPrice != null -> colors.surfaceVariant
+        bundle -> colors.primaryContainer
+        discounted -> colors.tertiary
+        else -> colors.secondaryContainer
     }
-    val onContainer = if (discounted) {
-        MaterialTheme.colorScheme.onTertiary
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
+    val onContainer = when {
+        previousPrice != null -> colors.onSurfaceVariant
+        bundle -> colors.onPrimaryContainer
+        discounted -> colors.onTertiary
+        else -> colors.onSecondaryContainer
     }
 
-    Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
+        val prices: @Composable RowScope.() -> Unit = {
             Row(
                 modifier = Modifier
+                    .align(Alignment.CenterVertically)
                     .clip(RoundedCornerShape(6.dp))
                     .background(container)
                     .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -587,7 +594,7 @@ private fun PriceCapsule(
             ) {
                 if (discounted && !compact) {
                     Text(
-                        text = "-$discountPercent%",
+                        text = discountLabel ?: "-$discountPercent%",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = onContainer,
@@ -601,19 +608,16 @@ private fun PriceCapsule(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = onContainer,
-                    maxLines = if (compact) Int.MAX_VALUE else 1,
-                    softWrap = compact,
+                    maxLines = if (compact || bundle) Int.MAX_VALUE else 1,
+                    softWrap = compact || bundle,
                 )
             }
-            // The struck-through list price is context for the amount, not a second amount, so
-            // it is the first thing to go where three columns leave no room: the capsule still
-            // carries both the discount and what the game actually costs.
             if (discounted && listFormatted != null && !compact) {
-                Spacer(Modifier.width(6.dp))
                 Text(
                     text = listFormatted,
+                    modifier = Modifier.align(Alignment.CenterVertically),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                     textDecoration = TextDecoration.LineThrough,
                     maxLines = 1,
                     softWrap = false,
@@ -621,11 +625,19 @@ private fun PriceCapsule(
                 )
             }
         }
+        if (bundle) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                prices()
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), content = prices)
+        }
         if (previousPrice != null) {
             Text(
                 text = previousPrice,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.onSurfaceVariant,
+                textAlign = if (compact) TextAlign.Center else TextAlign.Start,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }

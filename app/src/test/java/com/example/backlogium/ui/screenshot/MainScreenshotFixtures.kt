@@ -94,6 +94,12 @@ import com.example.backlogium.ui.library.WishlistPriceGroup
 import com.example.backlogium.ui.library.WishlistPriceUi
 import com.example.backlogium.ui.library.WishlistSortMode
 import com.example.backlogium.ui.library.WishlistUiState
+import com.example.backlogium.domain.WishlistBundleComparison
+import com.example.backlogium.domain.WishlistBundleContent
+import com.example.backlogium.domain.WishlistBundleDetails
+import com.example.backlogium.domain.WishlistBundleOffer
+import com.example.backlogium.domain.WishlistBundlePrice
+import com.example.backlogium.domain.WishlistBundleType
 import com.example.backlogium.ui.settings.SettingsOverviewScreen
 import com.example.backlogium.ui.settings.WishlistStoreCountryCard
 import com.example.backlogium.ui.settings.SettingsUiState
@@ -115,6 +121,12 @@ internal enum class MainFixtureKind {
     LIBRARY_SELECTION,
     LIBRARY_WISHLIST_PRICE_SORT,
     LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
+    LIBRARY_WISHLIST_BUNDLES_LIST,
+    LIBRARY_WISHLIST_BUNDLES_LIST_EXPANDED,
+    LIBRARY_WISHLIST_BUNDLES_GRID,
+    LIBRARY_WISHLIST_BUNDLES_GRID_EXPANDED,
+    LIBRARY_WISHLIST_BUNDLES_COMPACT,
+    LIBRARY_WISHLIST_BUNDLES_COMPACT_EXPANDED,
     HISTORY_POPULATED,
     HISTORY_EMPTY,
     HISTORY_ALLOCATION_SINGLE,
@@ -231,6 +243,29 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                 ),
                 wishlistState = screenshotPriceSortedWishlistState(),
             )
+            MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST,
+            MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST_EXPANDED,
+            MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID,
+            MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID_EXPANDED,
+            MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_COMPACT,
+            MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_COMPACT_EXPANDED -> {
+                val density = when (fixture.kind) {
+                    MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID,
+                    MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID_EXPANDED -> GameListDensity.GRID
+                    MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_COMPACT,
+                    MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_COMPACT_EXPANDED -> GameListDensity.COMPACT_GRID
+                    else -> GameListDensity.LIST
+                }
+                val expanded = fixture.kind in setOf(
+                    MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST_EXPANDED,
+                    MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID_EXPANDED,
+                    MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_COMPACT_EXPANDED,
+                )
+                LibraryContent(
+                    state = populatedLibraryState().copy(matchCenterCount = 0, density = density),
+                    wishlistState = screenshotBundleWishlistState(expanded),
+                )
+            }
             MainFixtureKind.HISTORY_POPULATED -> HistoryContent(populatedHistoryState())
             MainFixtureKind.HISTORY_EMPTY -> HistoryContent(
                 HistoryUiState(
@@ -512,6 +547,56 @@ private fun screenshotPriceSortedWishlistState(): WishlistUiState {
                 storeUrl = "https://store.steampowered.com/app/440/",
             ),
         ),
+    )
+}
+
+internal const val BUNDLE_FIXTURE_GAME = "Celeste"
+internal const val BUNDLE_FIXTURE_LONG_NAME = "Celeste and Tunic · Mountain and Woodland Adventures Edition"
+internal const val BUNDLE_FIXTURE_RETAINED_NAME = "Celeste · Soundtrack Set"
+
+internal fun screenshotBundleWishlistState(expanded: Boolean): WishlistUiState {
+    val base = screenshotPriceSortedWishlistState()
+    val celeste = base.entries.first().copy(name = BUNDLE_FIXTURE_GAME)
+    val tunic = base.entries[1]
+    val game = WishlistBundleContent(celeste.appId, celeste.name, WishlistBundleContent.Type.GAME)
+    val other = WishlistBundleContent(tunic.appId, tunic.name, WishlistBundleContent.Type.GAME)
+    val owned = WishlistBundleContent(3003, "A Short Hike", WishlistBundleContent.Type.GAME)
+    val dlc = WishlistBundleContent(3001, "Mountain art book", WishlistBundleContent.Type.DLC, game.appId)
+    val music = WishlistBundleContent(3002, "Celeste soundtrack", WishlistBundleContent.Type.SOUNDTRACK, game.appId)
+    val regional = WishlistBundleOffer(
+        bundleId = 90001,
+        name = BUNDLE_FIXTURE_LONG_NAME,
+        country = "US",
+        currency = "USD",
+        observedAt = FIXED_SCREEN_TIME_MILLIS,
+        current = true,
+        details = WishlistBundleDetails(
+            WishlistBundleType.MUST_PURCHASE_TOGETHER, listOf(game, other, owned, dlc),
+            WishlistBundlePrice("$23.99", 2399, 10, WishlistBundlePrice.Reference(
+                "$29.99", 20, WishlistBundlePrice.Reference.Basis.COMBINED,
+            )),
+            componentPriceChangeAt = null,
+        ),
+        wishlistedAppIds = setOf(game.appId, other.appId),
+        ownedAppIds = setOf(owned.appId, dlc.appId),
+        comparison = WishlistBundleComparison(400, 3),
+    )
+    val retained = WishlistBundleOffer(
+        bundleId = 90002,
+        name = BUNDLE_FIXTURE_RETAINED_NAME,
+        country = "PH",
+        currency = null,
+        observedAt = FIXED_SCREEN_TIME_MILLIS - 86_400_000L,
+        current = false,
+        details = WishlistBundleDetails(
+            WishlistBundleType.COMPLETE_THE_SET, listOf(game, music), price = null, componentPriceChangeAt = null,
+        ),
+        wishlistedAppIds = setOf(game.appId),
+    )
+    return base.copy(
+        entries = listOf(celeste.copy(bundles = listOf(regional, retained))) + base.entries.drop(1),
+        sortMode = WishlistSortMode.DEALS_FIRST,
+        expandedBundleAppId = celeste.appId.takeIf { expanded },
     )
 }
 

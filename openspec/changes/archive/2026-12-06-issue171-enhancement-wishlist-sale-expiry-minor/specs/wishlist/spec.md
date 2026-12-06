@@ -127,7 +127,7 @@ The wishlist SHALL retain the latest verified bundle results with their observat
 - **THEN** its last observed price is presented as retained and excluded from current price comparisons
 
 ### Requirement: Bundle pricing discloses its basis
-A shown bundle quote SHALL identify its storefront and public price basis. The wishlist SHALL distinguish Complete the Set, Must Purchase Together and unresolved bundle type. The system SHALL show reference prices and discounts only when their basis is verified.
+A shown bundle quote SHALL provide its storefront and public price basis in the on-demand pricing details. The wishlist SHALL distinguish Complete the Set, Must Purchase Together and unresolved bundle type. The system SHALL show reference prices and discounts only when their basis is verified.
 
 #### Scenario: Complete the Set pricing depends on ownership
 - **WHEN** Steam supplies a public Complete the Set quote
@@ -147,7 +147,7 @@ A shown bundle quote SHALL identify its storefront and public price basis. The w
 - **AND** only the matching game purchase offer supplies its own countdown and Deals first priority
 
 ### Requirement: Bundle comparisons use verified contents and comparable quotes
-Wishlist overlap SHALL count distinct wanted apps whose membership is verified. A price comparison SHALL use current, verified public offers for known contents in the same storefront and currency, with comparable numeric minor units.
+A price comparison SHALL use current, verified public offers for known contents in the same storefront and currency, with comparable numeric minor units.
 
 #### Scenario: Equivalent game offer with additional content
 - **WHEN** the bundle includes the complete game offer, verified additional content, and both prices are comparable
@@ -158,17 +158,34 @@ Wishlist overlap SHALL count distinct wanted apps whose membership is verified. 
 - **THEN** the row omits the arithmetic comparison and still shows verified contents and public prices where available
 
 ### Requirement: Bundle details expand beneath the game
-The wishlist SHALL offer a compact, accessible disclosure for verified bundle results in its list and both grid densities. Expanded details SHALL show each bundle's verified name, price information, typed content count, wishlist overlap and direct Steam bundle link where available. The game card stays the primary entry.
+The wishlist SHALL offer a compact, accessible disclosure for verified bundle results in its list and both grid densities. Expanded details SHALL show each bundle's verified name, price information, typed content count and direct Steam bundle link where available. The game card stays the primary entry.
 
 #### Scenario: A bundle contains games and DLC
 - **WHEN** expanded bundle contents include games, editions, DLC, or other content
 - **THEN** the count and labels distinguish standalone titles from other products
 - **AND** DLC indicates its required base game when known
+- **AND** each included title links to its Steam store page using its verified app ID
+
+#### Scenario: A bundle includes owned or wishlisted titles
+- **WHEN** the user expands the contents of a bundle
+- **THEN** the icon for each owned or wishlisted title is highlighted and its status is available to accessibility services
+- **AND** games and DLC whose exact app IDs are confirmed as personally owned have their names struck through
+
+#### Scenario: A game has several bundle prices
+- **WHEN** the player expands offers for a game
+- **THEN** prices with verified numeric amounts in the bundle storefront are ordered from lowest to highest
+- **AND** offers without a comparable amount follow the priced offers
+- **AND** any verified discount appears beside the bundle price in the same layout as a game price with a distinct bundle color
 
 #### Scenario: The player opens bundle details
 - **WHEN** the player expands the row beneath a game
 - **THEN** the bundle details appear with an independent, accessible Steam action for each bundle
 - **AND** the disclosure communicates its expanded state independently of the game's Steam link
+
+#### Scenario: The player toggles or switches bundle details
+- **WHEN** the player opens or closes bundle details with system animations enabled
+- **THEN** the panel expands or collapses from its top edge
+- **AND** opening another game's details collapses the previous panel as the selected panel expands
 
 #### Scenario: Only retained offers are known
 - **WHEN** the game has usable cached bundle results but no verified current offers
@@ -246,11 +263,11 @@ not succeed.
 ### Requirement: An owned wishlist entry is not presented as wanted
 The system SHALL treat a wishlist entry the player personally owns as no longer wanted, without
 waiting for Steam to remove it from the wishlist. Family-shared access alone SHALL leave the app
-eligible for wishlist presentation, game-price refresh, bundle discovery and wishlist overlap.
+eligible for wishlist presentation, game-price refresh, bundle discovery and the wishlisted status in bundle contents.
 
 #### Scenario: A wishlisted game has been purchased
 - **WHEN** a wishlist entry matches a game in the player's personally owned library
-- **THEN** it is not presented among wanted games or counted in wanted bundle overlap
+- **THEN** the wishlist omits it from wanted games and identifies it as owned in bundle contents
 
 #### Scenario: Steam has not yet updated
 - **WHEN** the game remains on the Steam wishlist despite being personally owned
@@ -258,9 +275,9 @@ eligible for wishlist presentation, game-price refresh, bundle discovery and wis
 
 #### Scenario: Ownership arrives later
 - **WHEN** a sync first reports a wishlisted game as personally owned
-- **THEN** the section and bundle overlap reflect that without needing a wishlist refresh
+- **THEN** the section and bundle contents show its ownership without needing a wishlist refresh
 
 #### Scenario: A wishlisted game is available through Family Sharing
 - **WHEN** a game on the Steam wishlist is tracked as family-shared and is not personally owned
-- **THEN** its entry can still receive prices and bundles, and it counts as wanted in bundle overlap
+- **THEN** its entry can still receive prices and bundles, and its icon is marked as wishlisted in bundle contents
 - **AND** Family Sharing does not count as ownership for bundle comparisons or purchase eligibility

@@ -512,6 +512,66 @@
     <string name="wishlist_sale_hours_left">%1$dh left</string>
     <string name="wishlist_sale_minutes_left">%1$dm left</string>
     <string name="wishlist_sale_under_minute_left">&lt;1m left</string>
+    <plurals name="wishlist_bundles_count">
+        <item quantity="one">%d bundle</item>
+        <item quantity="other">%d bundles</item>
+    </plurals>
+    <plurals name="wishlist_bundles_previous_count">
+        <item quantity="one">%d past bundle</item>
+        <item quantity="other">%d past bundles</item>
+    </plurals>
+    <string name="wishlist_bundle_disclosure">%1$s for %2$s</string>
+    <string name="wishlist_bundle_expanded">Expanded</string>
+    <string name="wishlist_bundle_collapsed">Collapsed</string>
+    <string name="wishlist_bundle_currency_scope">%1$s · %2$s</string>
+    <string name="wishlist_bundle_unknown_currency">%1$s · Currency unverified</string>
+    <string name="wishlist_bundle_price_unknown">No price</string>
+    <string name="wishlist_bundle_price_details">Price details</string>
+    <string name="wishlist_bundle_price_details_for">Price details for %1$s</string>
+    <string name="wishlist_bundle_close">Close</string>
+    <string name="wishlist_bundle_public_price">Public price · %1$s</string>
+    <string name="wishlist_bundle_public_set_price">Public set price · %1$s</string>
+    <string name="wishlist_bundle_complete_the_set">Complete the Set. Steam adjusts the total for items you own.</string>
+    <string name="wishlist_bundle_purchase_together">Must Purchase Together. Check your eligibility on Steam.</string>
+    <string name="wishlist_bundle_unknown_type">Bundle type unknown</string>
+    <string name="wishlist_bundle_standing_badge">−%d%% bundle</string>
+    <string name="wishlist_bundle_combined_badge">−%d%% total</string>
+    <string name="wishlist_bundle_standing_reference">%1$d%% bundle discount from %2$s</string>
+    <string name="wishlist_bundle_combined_reference">%1$d%% off %2$s with all discounts</string>
+    <string name="wishlist_bundle_standing_discount">%d%% bundle discount</string>
+    <string name="wishlist_bundle_contents_for">Contents of %1$s</string>
+    <plurals name="wishlist_bundle_games">
+        <item quantity="one">%d game</item>
+        <item quantity="other">%d games</item>
+    </plurals>
+    <plurals name="wishlist_bundle_dlcs">
+        <item quantity="one">%d DLC</item>
+        <item quantity="other">%d DLCs</item>
+    </plurals>
+    <plurals name="wishlist_bundle_soundtracks">
+        <item quantity="one">%d soundtrack</item>
+        <item quantity="other">%d soundtracks</item>
+    </plurals>
+    <plurals name="wishlist_bundle_other_items">
+        <item quantity="one">%d other item</item>
+        <item quantity="other">%d other items</item>
+    </plurals>
+    <string name="wishlist_bundle_owned">Owned</string>
+    <string name="wishlist_bundle_wishlisted">Wishlisted</string>
+    <string name="wishlist_bundle_app">Steam app %d</string>
+    <string name="wishlist_bundle_game">Game</string>
+    <string name="wishlist_bundle_dlc">DLC</string>
+    <string name="wishlist_bundle_dlc_requires">DLC for %1$s</string>
+    <string name="wishlist_bundle_soundtrack">Soundtrack</string>
+    <string name="wishlist_open_on_steam">Open %1$s on Steam</string>
+    <string name="wishlist_bundle_equal_price">Same as game</string>
+    <string name="wishlist_bundle_price_more">%1$s more vs. game</string>
+    <string name="wishlist_bundle_price_less">%1$s less vs. game</string>
+    <string name="wishlist_bundle_content_comparison">%1$s · %2$s</string>
+    <plurals name="wishlist_bundle_extra">
+        <item quantity="one">+%d item</item>
+        <item quantity="other">+%d items</item>
+    </plurals>
     <string name="library_change_sort_order">Change sort order</string>
     <string name="library_sorted_direction">Sorted %1$s; tap for %2$s</string>
     <string name="library_sort_playtime">Playtime</string>

@@ -92,6 +92,12 @@ internal abstract class MainScreenshotTestBase {
                 MainFixtureKind.LIBRARY_SELECTION,
                 MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT,
                 MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
+                MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST,
+                MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST_EXPANDED,
+                MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID,
+                MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_GRID_EXPANDED,
+                MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_COMPACT,
+                MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_COMPACT_EXPANDED,
             )
         ) {
             root.captureLibraryGradientScreenshot(path)

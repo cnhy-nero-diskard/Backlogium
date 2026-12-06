@@ -10,6 +10,7 @@ import com.example.backlogium.data.repo.WishlistAvailability
 import com.example.backlogium.data.repo.WishlistGame
 import com.example.backlogium.data.repo.WishlistPrice
 import com.example.backlogium.data.repo.WishlistRepository
+import com.example.backlogium.domain.WishlistBundleOffer
 import com.example.backlogium.domain.WishlistSaleCountdown
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -17,7 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -62,6 +65,7 @@ data class WishlistEntryUi(
     val price: WishlistPriceUi,
     val storeUrl: String,
     val priceGroup: WishlistPriceGroup? = null,
+    val bundles: List<WishlistBundleOffer> = emptyList(),
 )
 
 enum class WishlistSortMode(@get:StringRes internal val labelRes: Int) {
@@ -78,6 +82,7 @@ data class WishlistUiState(
     val entries: List<WishlistEntryUi> = emptyList(),
     val availability: WishlistAvailability = WishlistAvailability.UNKNOWN,
     val sortMode: WishlistSortMode = WishlistSortMode.DEALS_FIRST,
+    val expandedBundleAppId: Long? = null,
 ) {
     /** True only once a read has established there is genuinely nothing wishlisted. */
     val isEmpty: Boolean
@@ -108,8 +113,11 @@ class WishlistViewModel internal constructor(
     @Inject constructor(repository: WishlistRepository, credentials: CredentialsRepository) :
         this(repository, credentials.credentialsStateFlow)
 
-    private val expanded = MutableStateFlow(false)
+    private data class Expansion(val section: Boolean = false, val appId: Long? = null)
+
+    private val expanded = MutableStateFlow(Expansion())
     private val refreshing = MutableStateFlow(false)
+    private val refreshingStorefronts = mutableSetOf<String?>()
     private val sortMode = MutableStateFlow(WishlistSortMode.DEALS_FIRST)
 
     private val sortedEntries = combine(repository.wishlist, sortMode) { games, mode ->
@@ -128,14 +136,15 @@ class WishlistViewModel internal constructor(
         repository.availability,
         expanded,
         refreshing,
-    ) { credentialsState, (mode, entries), availability, isExpanded, isRefreshing ->
+    ) { credentialsState, (mode, entries), availability, expansion, isRefreshing ->
         WishlistUiState(
             configured = credentialsState is CredentialsState.Configured,
-            expanded = isExpanded,
+            expanded = expansion.section,
             refreshing = isRefreshing,
             entries = entries,
             availability = availability,
             sortMode = mode,
+            expandedBundleAppId = expansion.appId,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WishlistUiState())
 
@@ -145,18 +154,24 @@ class WishlistViewModel internal constructor(
 
     /** Opening the section is the refresh trigger; closing it is not, and cancels nothing. */
     fun setExpanded(value: Boolean) {
-        expanded.value = value
+        expanded.update { it.copy(section = value) }
         if (value) refresh()
     }
 
+    fun toggleBundles(appId: Long) {
+        expanded.update { it.copy(appId = appId.takeUnless { id -> id == it.appId }) }
+    }
+
     private fun refresh() {
-        if (refreshing.value) return
         viewModelScope.launch {
+            val country = repository.storeCountry.first()
+            if (!refreshingStorefronts.add(country)) return@launch
             refreshing.value = true
             try {
                 repository.refresh()
             } finally {
-                refreshing.value = false
+                refreshingStorefronts.remove(country)
+                refreshing.value = refreshingStorefronts.isNotEmpty()
             }
         }
     }
@@ -174,6 +189,7 @@ internal fun WishlistGame.toUi(priceGroup: WishlistPriceGroup? = null) = Wishlis
     price = price.toUi(),
     storeUrl = storeUrl,
     priceGroup = priceGroup,
+    bundles = bundles,
 )
 
 internal fun WishlistPrice.toUi(): WishlistPriceUi = when (this) {

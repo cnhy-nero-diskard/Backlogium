@@ -69,4 +69,6 @@ data class WishlistPriceObservation(
     /** Selected storefront policy (`AUTO` or a country code); null on observations predating it. */
     val storefrontPolicy: String? = null,
     @Embedded(prefix = "sale_") val saleDeadline: WishlistSaleDeadline? = null,
+    val resolvedStorefront: String? = null,
+    val verifiedPackageAppIds: List<Long>? = null,
 )

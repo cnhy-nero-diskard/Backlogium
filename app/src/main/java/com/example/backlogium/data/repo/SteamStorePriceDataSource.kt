@@ -28,6 +28,7 @@ sealed interface StorePrice {
         val formatted: String,
         val listFormatted: String?,
         val saleDeadline: WishlistSaleDeadline? = null,
+        val verifiedPackageAppIds: List<Long>? = null,
     ) : StorePrice {
         val explicitZero: Boolean get() = finalMinorUnits == 0L
     }
@@ -50,6 +51,10 @@ sealed interface StorePrice {
 data class StorePriceBatch(
     val prices: Map<Long, StorePrice>,
     val unresolved: Set<Long>,
+    /** Country evidence belongs to an individual result; anonymous unmatched quotes stay unscoped. */
+    val storefrontsByAppId: Map<Long, String> = emptyMap(),
+    /** Detected only for enrichment/replay checks; this is not provenance for any individual quote. */
+    val detectedStorefront: String? = null,
 )
 
 /**
@@ -83,8 +88,12 @@ class SteamStorePriceDataSource @Inject constructor(
             unresolved += chunk.filterNot(found::containsKey)
         }
 
-        val verified = sales?.verifiedOffers(prices, countryCode, ::readPrices).orEmpty()
-        return StorePriceBatch(prices + verified, unresolved)
+        val verified = sales?.verifiedOffers(prices, countryCode, ::readPrices)
+        val storefronts = countryCode?.let { country -> prices.keys.associateWith { country } }
+            ?: verified?.corroboratedStorefronts.orEmpty()
+        return StorePriceBatch(
+            prices + verified?.prices.orEmpty(), unresolved, storefronts, verified?.detectedStorefront,
+        )
     }
 
     private suspend fun readPrices(appIds: List<Long>, countryCode: String?): Map<Long, StorePrice> {

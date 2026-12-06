@@ -33,12 +33,14 @@ import java.util.concurrent.TimeUnit
 class SteamSaleDataSourceTest {
     @Test fun autoConfirmsTheRegionalPriceAndAcceptsExtraContentInTheExactPackage() = runBlocking {
         val api = FixtureSaleApi()
-        val result = source(api).verifiedOffers(mapOf(42L to price), null) { ids, country ->
+        val verified = source(api).verifiedOffers(mapOf(42L to price), null) { ids, country ->
             assertEquals(listOf(42L), ids)
             assertEquals("ph", country)
             mapOf(42L to price)
-        }.getValue(42L)
+        }
+        val result = verified.prices.getValue(42L)
 
+        assertEquals(mapOf(42L to "PH"), verified.corroboratedStorefronts)
         assertEquals("PH", result.saleDeadline?.storefront)
         assertEquals("sub/71", result.saleDeadline?.offerId)
         assertEquals((SALE_NOW_SECONDS + 3_600) * 1_000, result.saleDeadline?.endsAt)
@@ -53,7 +55,7 @@ class SteamSaleDataSourceTest {
             error("The app price was already requested in the configured storefront")
         }
 
-        assertEquals(setOf(42L), result.keys)
+        assertEquals(setOf(42L), result.prices.keys)
         assertEquals(0, api.countryRequests)
         assertEquals(listOf(listOf(71L)), api.packageRequests)
     }
@@ -64,7 +66,9 @@ class SteamSaleDataSourceTest {
             mapOf(42L to price.copy(currency = "USD"))
         }
 
-        assertEquals(emptySet<Long>(), result.keys)
+        assertEquals("PH", result.detectedStorefront)
+        assertEquals(emptySet<Long>(), result.prices.keys)
+        assertEquals(emptyMap<Long, String>(), result.corroboratedStorefronts)
         assertEquals(emptyList<List<Long>>(), api.packageRequests)
     }
 
@@ -169,7 +173,7 @@ class SteamSaleDataSourceTest {
     }
 
     private suspend fun verified(api: FixtureSaleApi, prices: Map<Long, StorePrice>) =
-        source(api).verifiedOffers(prices, "PH") { _, _ -> error("Unexpected regional lookup") }
+        source(api).verifiedOffers(prices, "PH") { _, _ -> error("Unexpected regional lookup") }.prices
 
     private fun source(api: FixtureSaleApi) = SteamSaleDataSource(api, object : TimeProvider {
         override fun nowMillis() = SALE_NOW_SECONDS * 1_000
@@ -187,11 +191,13 @@ private const val SALE_STOREFRONT =
 internal class FixtureSaleApi(
     private val age: String = "0",
     private val membersOf: (Long) -> List<Long> = { listOf(it - 29, 9000L) },
-    private val end: Long = SALE_NOW_SECONDS + 3_600,
-    private val packageEnd: Long = end,
+    var end: Long = SALE_NOW_SECONDS + 3_600,
+    var packageEnd: Long = end,
     private val ambiguous: Boolean = false,
     private val failAppBatch: Int? = null,
+    var country: String = "PH",
 ) : SteamSaleApi {
+    var regularPrice = false
     var countryRequests = 0
         private set
     val appRequests = mutableListOf<List<Long>>()
@@ -199,12 +205,12 @@ internal class FixtureSaleApi(
 
     override fun storefront(): Call<ResponseBody> {
         countryRequests++
-        return FixtureResponseCall(Response.success(SALE_STOREFRONT.toResponseBody()))
+        return FixtureResponseCall(Response.success(SALE_STOREFRONT.replace("PH", country).toResponseBody()))
     }
 
     override suspend fun offers(input: String): Response<JsonObject> {
         val request = Json.decodeFromString<JsonObject>(input)
-        check((request["context"] as JsonObject)["country_code"] == JsonPrimitive("PH"))
+        check((request["context"] as JsonObject)["country_code"] == JsonPrimitive(country))
         val ids = (request["ids"] as JsonArray).map { it as JsonObject }
         val packages = ids.first().containsKey("packageid")
         val key = if (packages) "packageid" else "appid"
@@ -237,7 +243,11 @@ internal class FixtureSaleApi(
         )
     }
 
-    private fun offer(packageId: Long, end: Long) = """
+    private fun offer(packageId: Long, end: Long) = if (regularPrice) """
+        {"packageid":$packageId,"package_group":"default","discount_pct":0,
+         "formatted_final_price":"₱40.00","final_price_in_cents":"4000","original_price_in_cents":"4000",
+         "active_discounts":[]}
+    """.trimIndent() else """
         {"packageid":$packageId,"package_group":"default","included_game_count":2,
          "formatted_final_price":"₱20.00","formatted_original_price":"₱40.00",
          "final_price_in_cents":"2000","original_price_in_cents":"4000","discount_pct":50,

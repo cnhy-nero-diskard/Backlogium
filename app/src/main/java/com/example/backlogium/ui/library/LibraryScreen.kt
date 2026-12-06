@@ -283,6 +283,7 @@ fun LibraryScreen(
                 onConfirmPickerManualLink = viewModel::confirmPickerManualLink,
                 onEnterSelectionMode = viewModel::enterSelectionMode,
                 onSetWishlistExpanded = wishlistViewModel::setExpanded,
+                onToggleWishlistBundles = wishlistViewModel::toggleBundles,
                 onSetWishlistSort = wishlistViewModel::setSortMode,
                 onOpenStore = { uriHandler.openUri(it) },
                 onAddToCollection = collectionPickerViewModel::open,
@@ -326,6 +327,7 @@ internal data class LibraryContentActions(
     val onConfirmPickerManualLink: (Long) -> Unit = {},
     val onEnterSelectionMode: () -> Unit = {},
     val onSetWishlistExpanded: (Boolean) -> Unit = {},
+    val onToggleWishlistBundles: (Long) -> Unit = {},
     val onSetWishlistSort: (WishlistSortMode) -> Unit = {},
     val onOpenStore: (String) -> Unit = {},
     val onAddToCollection: (Long, String) -> Unit = { _, _ -> },
@@ -469,6 +471,8 @@ internal fun LibraryContent(
                         onToggle = actions.onSetWishlistExpanded,
                         onSortChange = actions.onSetWishlistSort,
                         onOpenStore = { actions.onOpenStore(it.storeUrl) },
+                        onToggleBundles = actions.onToggleWishlistBundles,
+                        onOpenStoreUrl = actions.onOpenStore,
                         searching = filters.query.isNotBlank(),
                     )
                 }
@@ -583,6 +587,8 @@ internal fun LibraryContent(
                     onToggle = actions.onSetWishlistExpanded,
                     onSortChange = actions.onSetWishlistSort,
                     onOpenStore = { actions.onOpenStore(it.storeUrl) },
+                    onToggleBundles = actions.onToggleWishlistBundles,
+                    onOpenStoreUrl = actions.onOpenStore,
                     searching = filters.query.isNotBlank(),
                 )
             }

@@ -1,0 +1,7 @@
+{"response":{"store_items":[
+  {"item_type": 0, "id": 1091500, "success": 1, "visible": true, "name": "Cyberpunk 2077", "appid": 1091500, "type": 0, "purchase_options": [{"packageid": 367653, "discount_pct": 70}, {"bundleid": 32470, "discount_pct": 60}]},
+  {"item_type": 0, "id": 435150, "success": 1, "visible": true, "name": "Divinity: Original Sin 2 - Definitive Edition", "appid": 435150, "type": 0, "purchase_options": [{"packageid": 207600}, {"packageid": 207167}, {"packageid": 207168}, {"bundleid": 14169}]},
+  {"item_type": 0, "id": 373420, "success": 1, "visible": true, "name": "Divinity: Original Sin - Enhanced Edition", "appid": 373420, "type": 0, "purchase_options": [{"packageid": 68744}, {"packageid": 81845}, {"packageid": 207168}, {"bundleid": 14169}]},
+  {"item_type": 0, "id": 753640, "success": 1, "visible": true, "name": "Outer Wilds", "appid": 753640, "type": 0, "purchase_options": [{"packageid": 221672, "discount_pct": 50}, {"bundleid": 14052, "discount_pct": 53}, {"bundleid": 22795, "discount_pct": 50}, {"bundleid": 72377, "discount_pct": 44}, {"bundleid": 42065, "discount_pct": 60}, {"bundleid": 54236, "discount_pct": 38}, {"bundleid": 90155, "discount_pct": 16}, {"bundleid": 70688, "discount_pct": 10}]},
+  {"item_type": 0, "id": 1902490, "success": 1, "visible": true, "name": "Aperture Desk Job", "appid": 1902490, "type": 0}
+]}}
