@@ -65,7 +65,9 @@ internal class SafBackupDocuments(private val resolver: ContentResolver) {
     /** Test child operations before replacing a working selection. */
     fun probe(tree: Uri): Boolean {
         val name = "Backlogium-access-${UUID.randomUUID()}"
-        var document = create(tree, "$name.pending")
+        val pendingName = "$name.pending"
+        val finalName = "$name.json"
+        var document = create(tree, pendingName)
         var deleted = false
         try {
             val flags = Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_RENAME or
@@ -73,11 +75,19 @@ internal class SafBackupDocuments(private val resolver: ContentResolver) {
             if (metadata(document)?.supports(flags) != true) return false
             write(document).use { it.write(1) }
             if (!read(document).use { it.read() == 1 && it.read() == -1 }) return false
-            document = rename(tree, document, "$name.check")
+            document = rename(tree, document, finalName)
+            val published = metadata(document)
+            if (published?.let { it.name == finalName && it.mimeType == JSON_MIME } != true) return false
+            if (!read(document).use { it.read() == 1 && it.read() == -1 }) return false
             deleted = delete(document)
             return deleted
         } finally {
-            if (!deleted) runCatching { delete(document) }
+            if (!deleted) {
+                val renamed = runCatching {
+                    list(tree).filter { it.name == pendingName || it.name == finalName }.map { it.uri }
+                }.getOrDefault(emptyList())
+                (renamed + document).distinct().forEach { runCatching { delete(it) } }
+            }
         }
     }
 

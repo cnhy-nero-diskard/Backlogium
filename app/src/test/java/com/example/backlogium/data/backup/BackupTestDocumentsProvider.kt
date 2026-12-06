@@ -18,12 +18,14 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
     private val storage = File(context.cacheDir, "backup-test-documents").apply { mkdir() }
     var canCreate = true
     var canRename = true
+    var preserveMimeOnRename = false
     var available = true
     var truncatePending = false
     var outOfSpace = false
     var refuseDelete: String? = null
     var beforeRename: (() -> Unit)? = null
     var afterRename: (() -> Unit)? = null
+    private val declaredMimeTypes = mutableMapOf<String, String>()
 
     init {
         storage.resolve("backups").mkdir()
@@ -58,7 +60,7 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
         check(canCreate)
         val file = file(parentDocumentId).resolve(displayName)
         check(file.createNewFile())
-        return id(file)
+        return id(file).also { declaredMimeTypes[it] = mimeType }
     }
 
     override fun renameDocument(documentId: String, displayName: String): String {
@@ -66,7 +68,10 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
         beforeRename?.invoke()
         val original = file(documentId)
         val target = original.resolveSibling(displayName)
+        val mimeType = declaredMimeTypes[documentId]
         check(original.renameTo(target))
+        declaredMimeTypes.remove(documentId)
+        if (preserveMimeOnRename && mimeType != null) declaredMimeTypes[id(target)] = mimeType
         afterRename?.invoke()
         return id(target)
     }
@@ -74,6 +79,7 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
     override fun deleteDocument(documentId: String) {
         if (documentId == refuseDelete) throw UnsupportedOperationException()
         if (!file(documentId).delete()) throw FileNotFoundException()
+        declaredMimeTypes.remove(documentId)
     }
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
@@ -99,7 +105,7 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
                 Document.COLUMN_DOCUMENT_ID -> id(file)
                 Document.COLUMN_DISPLAY_NAME -> file.name
                 Document.COLUMN_SIZE -> file.length()
-                Document.COLUMN_MIME_TYPE -> when {
+                Document.COLUMN_MIME_TYPE -> declaredMimeTypes[id(file)] ?: when {
                     file.isDirectory -> Document.MIME_TYPE_DIR
                     file.extension == "json" -> "application/json"
                     else -> "application/octet-stream"

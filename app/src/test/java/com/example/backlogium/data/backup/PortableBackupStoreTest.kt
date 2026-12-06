@@ -54,6 +54,22 @@ class PortableBackupStoreTest {
     }
 
     @Test
+    fun selectionRejectsMimePreservedAcrossRenameWithoutReplacingTheWorkingFolder() = runTest {
+        authorize()
+        save(1_000)
+        val previousFiles = files()
+        val replacement = BackupTestDocumentsProvider.tree("replacement")
+        provider.preserveMimeOnRename = true
+
+        assertEquals(BackupFolderAccess.Unsupported, store.selectFolder(replacement, SafBackupDocuments.READ_WRITE))
+
+        assertEquals(BackupFolder(BackupFolderAccess.Ready, "backups"), store.folder())
+        assertEquals(previousFiles, files())
+        assertTrue(files("replacement").isEmpty())
+        assertEquals(listOf(tree), context.contentResolver.persistedUriPermissions.map { it.uri })
+    }
+
+    @Test
     fun existingFolderReportsRevokedMissingUnavailableAndUnsupportedAccess() = runTest {
         assertEquals(BackupFolder(), store.folder())
         assertEquals(BackupFolderAccess.Ready, store.selectFolder(tree, SafBackupDocuments.READ_WRITE))
@@ -124,6 +140,44 @@ class PortableBackupStoreTest {
         assertEquals(BackupAttempt.Saved, store.refresh().attempt)
         assertEquals(5_000L, store.refresh().lastVerifiedAt)
         assertTrue(first !in files())
+    }
+
+    @Test
+    fun failedFinalPublicationIsRemovedOnlyWhenItsJournaledBytesStillMatch() = runTest {
+        authorize()
+        save(1_000)
+        val previous = files().single()
+        provider.preserveMimeOnRename = true
+
+        save(2_000)
+        save(3_000)
+
+        assertEquals(setOf(previous), files())
+        assertEquals(1_000L, store.refresh().lastVerifiedAt)
+
+        provider.preserveMimeOnRename = false
+        save(4_000)
+        assertEquals(4_000L, store.refresh().lastVerifiedAt)
+        assertEquals(1, files().size)
+    }
+
+    @Test
+    fun recoveryPreservesModifiedFinalAndDoesNotPublishOverUnresolvedJournal() = runTest {
+        authorize()
+        provider.afterRename = {
+            provider.file("backups").listFiles().orEmpty().single().writeText("modified")
+            throw ProcessStopped()
+        }
+        expectProcessStopped { save(1_000) }
+        provider.afterRename = null
+        val modified = files().single()
+
+        store = reopenedStore()
+        assertEquals(BackupFolderAccess.Unavailable, store.refresh().folder.access)
+        save(2_000)
+
+        assertEquals(setOf(modified), files())
+        assertEquals("modified", provider.file("backups/$modified").readText())
     }
 
     @Test

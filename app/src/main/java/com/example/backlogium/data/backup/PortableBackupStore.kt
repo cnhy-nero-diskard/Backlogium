@@ -293,11 +293,19 @@ class PortableBackupStore @Inject constructor(
         val pending = destination(tree).pending ?: return null
         val children = documents.list(tree)
         if (pending.publishing) {
-            val final = children.singleOrNull { it.name == pending.finalName }
+            val finals = children.filter { it.name == pending.finalName }
+            if (finals.size > 1) throw IOException("The failed backup publication is ambiguous")
+            val final = finals.singleOrNull()
             val verified = verifyPublication(pending, final)
             if (verified != null) {
                 recordPublication(tree, pending, verified)
                 return pending.retention
+            }
+            if (final != null) {
+                val hasJournaledBytes = backupFingerprint(documents.read(final.uri)) == pending.fingerprint
+                if (!hasJournaledBytes || !documents.delete(final.uri)) {
+                    throw IOException("The failed backup publication was preserved")
+                }
             }
         }
         val partial = children.singleOrNull { child ->
