@@ -17,3 +17,13 @@ The test advanced the disposable guest clock to make each interval due and reque
 ## Temporary share access
 
 After the disclosure, the Sharesheet delivered the saved file to a test receiving app with a separate UID. The receiver opened the content URI after 2.5 seconds and read exactly the original bytes. Android denied write access and read access to a different URI. Host tests also checked that the provider excludes other cache paths and that cache cleanup preserves an already-open read.
+
+## Restore after data clear and reinstall
+
+The source emulator separately cleared app data and uninstalled and reinstalled the app. In each case the original file stayed selectable under Documents, and Import backup restored it. The player reauthorized the same folder and a new periodic run wrote a backup with retention set to one. The new installation recognized its own new file and preserved every prior file byte for byte.
+
+## Restore on a second device
+
+The test Sharesheet target transferred the selected file through a local relay to the receiver emulator. Import backup restored all 10 game IDs, names, goal flags and backfill totals, and all 31 closed session keys and minute totals. The original document stayed in the source folder and matched the received file.
+
+The separate account-mismatch exercise confirmed that canceling leaves the receiving history empty. Selecting Import anyway restored the fixture history under the configured Steam account.

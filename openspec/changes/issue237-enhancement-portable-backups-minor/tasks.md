@@ -28,5 +28,5 @@
 ## 5. End-to-end device verification
 
 - [x] 5.1 On a launcher-verified, explicitly targeted test emulator, authorize a real local SAF folder and verify that a due periodic Steam sync writes a readable backup with the UI closed, after process restart, and after reboot.
-- [ ] 5.2 With disposable app data and test backups, separately clear app data and uninstall/reinstall. In each case verify that the shared file is still selectable and restorable through Import backup, then reauthorize the folder and verify that newly scheduled writes preserve the prior install's files.
-- [ ] 5.3 Transfer a saved backup between two test devices using Quick Share or another compatible Sharesheet target. Verify the receiver restores supported library and history fields through the existing validation flow and that the source file's contents and location are preserved.
+- [x] 5.2 With disposable app data and test backups, separately clear app data and uninstall/reinstall. In each case verify that the shared file is still selectable and restorable through Import backup, then reauthorize the folder and verify that newly scheduled writes preserve the prior install's files.
+- [x] 5.3 Transfer a saved backup between two test devices using Quick Share or another compatible Sharesheet target. Verify the receiver restores supported library and history fields through the existing validation flow and that the source file's contents and location are preserved.
