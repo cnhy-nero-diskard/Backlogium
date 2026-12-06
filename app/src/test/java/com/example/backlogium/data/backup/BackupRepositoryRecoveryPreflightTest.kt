@@ -1,5 +1,9 @@
 package com.example.backlogium.data.backup
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
 import androidx.room.Room
 import androidx.work.Configuration
 import androidx.work.testing.SynchronousExecutor
@@ -19,14 +23,19 @@ import com.example.backlogium.data.repo.PlaySessionEndPublisher
 import com.example.backlogium.data.repo.PresenceObserver
 import com.example.backlogium.data.repo.SettingsRepository
 import com.example.backlogium.domain.DerivedStateWriteCoordinator
+import com.example.backlogium.domain.BackupEntry
+import com.example.backlogium.domain.BackupFolderAccess
 import com.example.backlogium.domain.FakeSettingsRepository
 import com.example.backlogium.domain.GamificationUpdater
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.work.SteamSyncCoordinator
 import com.example.backlogium.work.SyncScheduler
+import java.io.File
+import java.io.RandomAccessFile
 import java.lang.reflect.Proxy
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +43,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -51,13 +62,17 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 class BackupRepositoryRecoveryPreflightTest {
 
+    private val context = RuntimeEnvironment.getApplication()
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private lateinit var database: BacklogiumDatabase
     private lateinit var appScope: CoroutineScope
     private lateinit var repository: BackupRepository
+    private lateinit var portable: PortableBackupStore
+    private lateinit var snapshots: SnapshotStore
 
     @Before
     fun setUp() = runBlocking {
-        val context = RuntimeEnvironment.getApplication()
+        context.contentResolver.acquireContentProviderClient("${context.packageName}.backup-share")?.close()
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
             Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
@@ -67,6 +82,8 @@ class BackupRepositoryRecoveryPreflightTest {
             .allowMainThreadQueries()
             .build()
         seedReceivingState()
+        snapshots = SnapshotStore(context)
+        portable = PortableBackupStore(context, json, snapshots)
         repository = realBackupRepository(context)
     }
 
@@ -136,14 +153,16 @@ class BackupRepositoryRecoveryPreflightTest {
                 ),
             )
         }
+        val source = legacyBackup(foreignFile)
+        val restored = (repository.parseStoredBackup(source.first) as ParsedBackup.Valid).file
         val before = snapshot()
 
-        assertTrue(repository.isMismatched(foreignFile))
+        assertTrue(repository.isMismatched(restored))
         // SettingsViewModel holds this valid file for explicit confirmation; only the subsequent
         // onConfirmMismatchImport path invokes importBackup. No receiving write precedes consent.
         assertEquals(before, snapshot())
 
-        val summary = repository.importBackup(foreignFile)
+        val summary = repository.importBackup(restored)
 
         assertTrue(summary.recoveryWarnings.any {
             it.account == FOREIGN_ACCOUNT && it.detail.contains("kept inactive")
@@ -155,6 +174,113 @@ class BackupRepositoryRecoveryPreflightTest {
         assertEquals("the permitted imported session remains preserved", 60,
             database.sessionDao().creditedMinutesByGame().single { it.appId == IMPORTED_APP }.minutes)
         assertEquals(60, database.dailyProgressDao().getByDate("2026-07-17")!!.minutesPlayed)
+    }
+
+    @Test
+    fun storedRestoreUsesTheBoundedImportPreflightForPrivateAndSharedFiles() = runBlocking {
+        val payload = observationBackup(highWater = 605L)
+        val before = snapshot()
+        val provider = BackupTestDocumentsProvider(context)
+        authorize()
+        val legacy = legacyBackup(payload)
+        val shared = publish(payload, 2_000)
+
+        for ((entry, stored) in listOf(legacy, shared to provider.file("backups/${shared.fileName}"))) {
+            assertEquals(ParsedBackup.Valid(payload), repository.parseStoredBackup(entry))
+            stored.writeText("{broken")
+            assertEquals(ParsedBackup.InvalidFormat, repository.parseStoredBackup(entry))
+            RandomAccessFile(stored, "rw").use { it.setLength(BackupRepository.MAX_IMPORT_BYTES + 1) }
+            assertTrue(repository.parseStoredBackup(entry) is ParsedBackup.TooLarge)
+            assertTrue(stored.delete())
+            assertEquals(ParsedBackup.InvalidFormat, repository.parseStoredBackup(entry))
+        }
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    fun sharesOlderAndLatestEntriesAndRejectsChangedMissingOrInvalidBytes() = runBlocking {
+        val provider = BackupTestDocumentsProvider(context)
+        authorize()
+        val old = publish(backup(), 1_000)
+        val latest = publish(backup().copy(exportedAt = "2026-12-06T02:00:00Z"), 2_000)
+        assertEquals(listOf(latest, old), repository.backupStatus.value.entries)
+
+        for ((entry, displayName) in listOf(
+            old to "Backlogium-backup-1970-01-01_00-00-01_UTC.json",
+            latest to "Backlogium-backup-1970-01-01_00-00-02_UTC.json",
+        )) {
+            val original = provider.file("backups/${entry.fileName}")
+            val uri = checkNotNull(repository.prepareShare(entry))
+            assertEquals(displayName, shareDisplayName(uri))
+            val action = backupShareChooser(uri).getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+            assertEquals(Intent.ACTION_SEND, action.action)
+            val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            assertArrayEquals(original.readBytes(), bytes)
+            assertFalse(bytes.decodeToString().contains("fixture-key"))
+            assertTrue(original.isFile)
+        }
+        val file = provider.file("backups/${old.fileName}")
+        file.writeText(json.encodeToString(backup().copy(exportedAt = "2026-12-06T03:00:00Z")))
+        assertNull(repository.prepareShare(old))
+        assertTrue(file.delete())
+        assertNull(repository.prepareShare(old))
+        val (legacy, source) = legacyBackup(backup())
+        source.writeText("Invalid JSON")
+        assertNull(repository.prepareShare(legacy))
+        assertEquals("Invalid JSON", source.readText())
+    }
+
+    @Test
+    fun shareCacheUsesAnExactReadGrantAndKeepsDelayedReadersWorkingThroughCleanup() = runBlocking {
+        val (entry, source) = legacyBackup(backup())
+        val uri = checkNotNull(repository.prepareShare(entry))
+        assertEquals("Backlogium-backup-1970-01-01_00-00-01_UTC.json", shareDisplayName(uri))
+        val chooser = backupShareChooser(uri)
+        val action = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        assertEquals("application/json", action.type)
+        assertEquals(uri, action.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+        assertEquals(uri, action.clipData!!.getItemAt(0).uri)
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, action.flags)
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, chooser.flags)
+
+        val authority = "${context.packageName}.backup-share"
+        assertTrue(runCatching { FileProvider.getUriForFile(context, authority, source) }.isFailure)
+        val directory = File(context.cacheDir, "backup-share").listFiles()!!.single()
+        val cache = BackupShareCache(context)
+        val day = TimeUnit.DAYS.toMillis(1)
+        val created = directory.lastModified()
+        cache.cleanExpired(created + day - 1)
+        context.contentResolver.openInputStream(uri)!!.use { delayedReader ->
+            cache.cleanExpired(created + day)
+            assertArrayEquals(source.readBytes(), delayedReader.readBytes())
+        }
+        assertFalse(directory.exists())
+        assertTrue(source.isFile)
+    }
+
+    private fun shareDisplayName(uri: Uri): String =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null)?.use {
+            check(it.moveToFirst())
+            it.getString(0)
+        } ?: error("Missing share display name")
+
+    private fun legacyBackup(file: BackupFile): Pair<BackupEntry, File> {
+        val source = File(context.noBackupFilesDir, "backup_snapshots/1000.json")
+        source.parentFile!!.mkdirs()
+        writeBoundedBackup(json, file, source)
+        return snapshots.snapshots().single { it.source == source }.entry to source
+    }
+
+    private suspend fun authorize() {
+        assertEquals(
+            BackupFolderAccess.Ready,
+            portable.selectFolder(BackupTestDocumentsProvider.tree(), SafBackupDocuments.READ_WRITE),
+        )
+    }
+
+    private suspend fun publish(file: BackupFile, at: Long): BackupEntry {
+        portable.writeScheduled(true, at, 1_000, 7, { true }) { file }
+        return repository.backupStatus.value.entries.first()
     }
 
     private suspend fun seedReceivingState() {
@@ -328,7 +454,6 @@ class BackupRepositoryRecoveryPreflightTest {
     }
 
     private fun realBackupRepository(context: android.content.Context): BackupRepository {
-        val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
         val settingsDataStore = SettingsDataStore(context)
         val credentialsProvider = ConfiguredCredentials
         val settingsRepository: SettingsRepository = FakeSettingsRepository()
@@ -398,7 +523,6 @@ class BackupRepositoryRecoveryPreflightTest {
             json = json,
             exportMapper = exportMapper,
             mergeEngine = mergeEngine,
-            snapshotStore = SnapshotStore(context, json),
             settings = settingsDataStore,
             credentials = ConfiguredCredentials,
             time = FixedTime,
@@ -406,6 +530,8 @@ class BackupRepositoryRecoveryPreflightTest {
             derivedStateWrites = DerivedStateWriteCoordinator(),
             liveStatusRepository = liveStatus,
             syncCoordinator = SteamSyncCoordinator(),
+            portable = portable,
+            applicationScope = appScope,
         )
     }
 

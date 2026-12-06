@@ -1,5 +1,8 @@
 package com.example.backlogium.ui.settings
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -66,7 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.backlogium.BuildConfig
 import com.example.backlogium.R
-import com.example.backlogium.data.backup.SnapshotMeta
+import com.example.backlogium.data.backup.backupFileName
+import com.example.backlogium.data.backup.backupShareChooser
 import com.example.backlogium.data.repo.CloudRoutinePolicy
 import com.example.backlogium.data.repo.HistoryImportReadiness
 import com.example.backlogium.data.repo.RemovedSharedGame
@@ -74,6 +78,7 @@ import com.example.backlogium.data.repo.SteamLibraryStats
 import com.example.backlogium.data.steamassets.SteamAssetDownloadMode
 import com.example.backlogium.data.updates.AppUpdateState
 import com.example.backlogium.data.updates.ReleaseNotesContract
+import com.example.backlogium.domain.BackupEntry
 import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
 import com.example.backlogium.domain.steamStoreCountry
 import com.example.backlogium.gamification.QuestMode
@@ -119,6 +124,14 @@ internal fun SettingsGraphScreen(
         val importLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),
         ) { uri -> uri?.let(viewModel::onImportBackupPicked) }
+        val backupFolderLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                val data = result.data
+                data?.data?.let { viewModel.onBackupFolderPicked(it, data.flags) }
+            }
+        }
         val contributionExportLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/json"),
         ) { uri ->
@@ -137,8 +150,17 @@ internal fun SettingsGraphScreen(
             onToastMessage = { message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() },
             onContributionExportRequest = contributionExportLauncher::launch,
         )
+        LaunchedEffect(viewModel, context) {
+            viewModel.backupShareRequests.collect { uri ->
+                try {
+                    context.startActivity(backupShareChooser(uri))
+                } catch (_: ActivityNotFoundException) {
+                    viewModel.onBackupShareUnavailable()
+                }
+            }
+        }
 
-        val actions = remember(viewModel, exportLauncher, importLauncher) {
+        val actions = remember(viewModel, exportLauncher, importLauncher, backupFolderLauncher) {
             SettingsActions(
                 onSyncNow = viewModel::syncNow,
                 onWishlistStoreCountryChanged = viewModel::onWishlistStoreCountryChanged,
@@ -161,8 +183,19 @@ internal fun SettingsGraphScreen(
                 onAutoSnapshotEnabledChanged = viewModel::onAutoSnapshotEnabledChanged,
                 onSnapshotRetentionCountChanged = viewModel::onSnapshotRetentionCountChanged,
                 onSnapshotIntervalHoursChanged = viewModel::onSnapshotIntervalHoursChanged,
-                onExportBackup = { exportLauncher.launch("backlogium-backup-${System.currentTimeMillis()}.json") },
+                onExportBackup = { exportLauncher.launch(backupFileName(System.currentTimeMillis())) },
                 onImportBackup = { importLauncher.launch(arrayOf("application/json")) },
+                onChooseBackupFolder = {
+                    backupFolderLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                        addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+                        )
+                    })
+                },
+                onRefreshBackups = viewModel::refreshBackups,
+                onRetryBackupMigration = viewModel::onRetryBackupMigration,
+                onShareBackup = viewModel::onShareBackup,
                 onRestoreSnapshot = viewModel::onRestoreSnapshot,
                 onDeleteSnapshot = viewModel::onDeleteSnapshot,
                 onConfirmMismatchImport = viewModel::onConfirmMismatchImport,
@@ -256,8 +289,12 @@ data class SettingsActions(
     val onSnapshotIntervalHoursChanged: (Int) -> Unit,
     val onExportBackup: () -> Unit,
     val onImportBackup: () -> Unit,
-    val onRestoreSnapshot: (SnapshotMeta) -> Unit,
-    val onDeleteSnapshot: (SnapshotMeta) -> Unit,
+    val onRestoreSnapshot: (BackupEntry) -> Unit,
+    val onDeleteSnapshot: (BackupEntry) -> Unit,
+    val onChooseBackupFolder: () -> Unit = {},
+    val onRefreshBackups: () -> Unit = {},
+    val onRetryBackupMigration: () -> Unit = {},
+    val onShareBackup: (BackupEntry) -> Unit = {},
     val onConfirmMismatchImport: () -> Unit,
     val onDismissMismatchImport: () -> Unit,
     val onDismissBackupMessage: () -> Unit,
@@ -479,7 +516,7 @@ internal fun SettingsDetailScreen(
                                 onResume = actions.onResumeHistoryImport,
                             )
                         }
-                        SettingsSection.DATA_BACKUP -> DataBackupCard(state, actions)
+                        SettingsSection.DATA_BACKUP -> BackupSettingsContent(state, actions)
                         SettingsSection.DIAGNOSTICS -> SettingsPreferenceRow(stringResource(R.string.settings_diagnostics_title), TablerIcons.Tool, { requestExit("diagnostics") }, stringResource(R.string.settings_diagnostics_description))
                         SettingsSection.ADVANCED_RULES -> AdvancedCard(state, actions)
                         SettingsSection.DESKTOP -> Unit

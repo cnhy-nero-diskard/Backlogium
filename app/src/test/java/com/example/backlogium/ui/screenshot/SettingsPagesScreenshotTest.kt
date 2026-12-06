@@ -13,6 +13,9 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,8 +35,15 @@ import com.example.backlogium.data.agent.InstalledReport
 import com.example.backlogium.data.agent.PairedDesktop
 import com.example.backlogium.data.repo.CloudPresenceRangeMetadata
 import com.example.backlogium.data.repo.SteamLibraryStats
+import com.example.backlogium.domain.BackupAttempt
+import com.example.backlogium.domain.BackupEntry
+import com.example.backlogium.domain.BackupFolder
+import com.example.backlogium.domain.BackupFolderAccess
+import com.example.backlogium.domain.BackupMigration
+import com.example.backlogium.domain.BackupStatus
 import com.example.backlogium.ui.settings.*
 import com.example.backlogium.ui.theme.BacklogiumTheme
+import com.example.backlogium.ui.util.UiFormat
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -67,6 +77,114 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
 
     @Test
     fun darkPages() = capturePages(true)
+
+    @Test
+    fun authorizedBackupsShowTheVerifiedDateAndSavedFile() {
+        val latest = BackupEntry("sample", "Backlogium-backup-20261206T120000.000Z-sample.json", 1_796_558_400_000L)
+        val older = BackupEntry("legacy", "1796472000000.json", 1_796_472_000_000L, isPrivate = true)
+        val state = SettingsUiState(
+            loading = false,
+            backups = BackupStatus(
+                folder = BackupFolder(BackupFolderAccess.Ready, "Backlogium backups"),
+                entries = listOf(latest, older),
+                lastVerifiedAt = latest.writtenAtMillis,
+                attempt = BackupAttempt.Saved,
+            ),
+        )
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    SettingsDetailScreen(SettingsGroup.BACKUPS, state, noopActions())
+                }
+            }
+        }
+        composeRule.onNodeWithText("Backlogium backups").assertIsDisplayed()
+        composeRule.onNodeWithText("Share latest").assertIsDisplayed()
+        composeRule.onNodeWithText("Shared backup", substring = true).assertExists()
+        // Linux and macOS native text rasterizers differ slightly on this localized timestamp.
+        composeRule.onRoot().captureWithPixelDiffThreshold(
+            "settings-pages/backups-authorized/dark/$viewport.png",
+            BACKUP_TIMESTAMP_DIFF_THRESHOLD,
+        )
+    }
+
+    @Test
+    fun backupActionsFollowTheSelectedRowAndStayAvailableWhenAutomationIsPausedOrOff() {
+        val older = BackupEntry("legacy", "1796472000000.json", 1_796_472_000_000L, isPrivate = true)
+        val latest = BackupEntry("latest", "latest-backup.json", 1_796_558_400_000L)
+        var state by mutableStateOf(SettingsUiState(loading = false))
+        val shared = mutableListOf<BackupEntry>()
+        val restored = mutableListOf<BackupEntry>()
+        val deleted = mutableListOf<BackupEntry>()
+        var chooseCalls = 0
+        val actions = noopActions().copy(
+            onChooseBackupFolder = { chooseCalls++ },
+            onShareBackup = { shared += it },
+            onRestoreSnapshot = { restored += it },
+            onDeleteSnapshot = { deleted += it },
+        )
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    SettingsDetailScreen(SettingsGroup.BACKUPS, state, actions)
+                }
+            }
+        }
+        composeRule.onNodeWithText("Automatic backups are paused until you choose a folder.").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Share latest backup").assertDoesNotExist()
+        composeRule.onNodeWithText("Choose backup folder").performClick()
+        assertEquals(1, chooseCalls)
+
+        composeRule.runOnIdle {
+            state = state.copy(backups = BackupStatus(
+                BackupFolder(BackupFolderAccess.PermissionLost, "Backlogium backups"),
+                entries = listOf(older), migration = BackupMigration.NeedsAttention,
+            ))
+        }
+        composeRule.onNodeWithText("Reconnect backup folder").performScrollTo().performClick()
+        assertEquals(2, chooseCalls)
+        composeRule.onNodeWithText("Private snapshot", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Share latest backup").assertIsEnabled()
+
+        composeRule.runOnIdle {
+            state = state.copy(autoSnapshotEnabled = false, backups = BackupStatus(
+                BackupFolder(BackupFolderAccess.Ready, "Backlogium backups"),
+                entries = listOf(latest, older), lastVerifiedAt = latest.writtenAtMillis,
+                attempt = BackupAttempt.RetentionIncomplete, migration = BackupMigration.NeedsAttention,
+            ))
+        }
+        composeRule.onNodeWithText("Backup saved. Some older backups couldn’t be removed. Check folder access.")
+            .performScrollTo().assertIsDisplayed()
+        val date = UiFormat.dateTime(older.writtenAtMillis)
+        val share = composeRule.onNodeWithContentDescription("Share backup from $date")
+        share.performScrollTo().performClick()
+        composeRule.onNodeWithText("Backlogium-backup-2026-12-05_12-00-00_UTC.json").assertIsDisplayed()
+        composeRule.onNodeWithText("This file contains personal data from your Steam library and play history.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertTrue(shared.isEmpty())
+        share.performScrollTo().performClick()
+        val confirmShare = composeRule.onNode(hasText("Share backup") and hasClickAction() and hasAnyAncestor(isDialog()))
+        confirmShare.performClick()
+        composeRule.onNodeWithContentDescription("Share latest backup").performScrollTo().performClick()
+        composeRule.onNodeWithText("Backlogium-backup-2026-12-06_12-00-00_UTC.json").assertIsDisplayed()
+        confirmShare.performClick()
+        assertEquals(listOf(older, latest), shared)
+
+        val menu = composeRule.onNodeWithContentDescription("More actions for backup from $date")
+        menu.performScrollTo().performClick()
+        composeRule.onNodeWithText("Restore").performClick()
+        assertEquals(listOf(older), restored)
+        menu.performScrollTo().performClick()
+        composeRule.onNodeWithText("Delete").performClick()
+        assertTrue(deleted.isEmpty())
+        composeRule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(listOf(older), deleted)
+        composeRule.onNodeWithText("Export backup").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithText("Import backup").performScrollTo().assertIsEnabled()
+    }
 
     @Test
     fun libraryShowsTheConnectedSteamProfileBeforeAndAfterSync() {
@@ -378,3 +496,5 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
     )
 
 }
+
+private const val BACKUP_TIMESTAMP_DIFF_THRESHOLD = 0.001f

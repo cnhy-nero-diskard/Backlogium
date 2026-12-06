@@ -73,10 +73,17 @@ class HiddenGamesBackupRoundTripTest {
         val file = exportMapper(source).buildExport()
         assertEquals(rows.map { BackupGamePreference(it.appId, it.isFavorite, BackupArtwork(it.artworkVariant)) }, file.gamePreferences)
         assertTrue(BackupValidator.validate(file) is BackupValidationResult.Valid)
-        val snapshots = SnapshotStore(RuntimeEnvironment.getApplication(), kotlinx.serialization.json.Json { ignoreUnknownKeys = true })
-        snapshots.write(file, 9_876_543_210L)
-        try { assertEquals(file, snapshots.read("9876543210.json")) }
-        finally { snapshots.delete("9876543210.json") }
+        val context = RuntimeEnvironment.getApplication()
+        val snapshot = java.io.File(context.noBackupFilesDir, "backup_snapshots/9876543210.json")
+        snapshot.parentFile!!.mkdirs()
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        try {
+            writeBoundedBackup(json, file, snapshot)
+            val retained = SnapshotStore(context).snapshots().single { it.source == snapshot }
+            assertEquals(ParsedBackup.Valid(file), parseStagedBackup(json, retained.source))
+        } finally {
+            snapshot.delete()
+        }
         restored.gamePreferenceDao().upsert(GamePreference(TOOL, false, "HERO_CAPSULE"))
         mergeEngine(restored).merge(file, RuleConfig())
         assertEquals(rows, restored.gamePreferenceDao().getAll())

@@ -11,7 +11,6 @@ import com.example.backlogium.data.backup.BackupFile
 import com.example.backlogium.data.backup.BackupRepository
 import com.example.backlogium.data.backup.BackupValidationProblem
 import com.example.backlogium.data.backup.ParsedBackup
-import com.example.backlogium.data.backup.SnapshotMeta
 import com.example.backlogium.data.local.entity.CloudHistoricalOperation
 import com.example.backlogium.data.credentials.maskApiKey
 import com.example.backlogium.data.hltb.HltbContributionExporter
@@ -51,6 +50,9 @@ import com.example.backlogium.data.repo.WishlistRepository
 import com.example.backlogium.data.updates.AppUpdateRepository
 import com.example.backlogium.data.updates.AppUpdateState
 import com.example.backlogium.data.updates.UpdateCheckResult
+import com.example.backlogium.domain.BackupEntry
+import com.example.backlogium.domain.BackupFolderAccess
+import com.example.backlogium.domain.BackupStatus
 import com.example.backlogium.domain.CloudPresencePlaytimeRefilingUseCase
 import com.example.backlogium.domain.CloudPresenceRefilingOperation
 import com.example.backlogium.domain.CloudPresenceRefilingResult
@@ -289,8 +291,7 @@ data class SettingsUiState(
     val autoSnapshotEnabled: Boolean = true,
     val snapshotRetentionCount: Int = 7,
     val snapshotIntervalHours: Int = 24,
-    /** Retained automatic snapshots, most recent first. */
-    val snapshots: List<SnapshotMeta> = emptyList(),
+    val backups: BackupStatus = BackupStatus(),
     /** True while an export/import/restore is in flight. */
     val backupBusy: Boolean = false,
     /** One-shot status text (export/import success, or a rejected-file reason). */
@@ -384,7 +385,8 @@ class SettingsViewModel @Inject constructor(
     private val backupBusy = MutableStateFlow(false)
     private val backupMessage = MutableStateFlow<SettingsText?>(null)
     private val pendingMismatchImport = MutableStateFlow<BackupFile?>(null)
-    private val snapshots = MutableStateFlow<List<SnapshotMeta>>(emptyList())
+    private val _backupShareRequests = MutableSharedFlow<Uri>(extraBufferCapacity = 1)
+    val backupShareRequests = _backupShareRequests.asSharedFlow()
     private val updateCheckInProgress = MutableStateFlow(false)
     private val updateCheckMessage = MutableStateFlow<SettingsText?>(null)
     private val updateCheckSeverity = MutableStateFlow<SettingsResultSeverity?>(null)
@@ -419,7 +421,7 @@ class SettingsViewModel @Inject constructor(
     val contributionExportRequests: SharedFlow<String> = _contributionExportRequests.asSharedFlow()
 
     init {
-        refreshSnapshots()
+        refreshBackups()
         viewModelScope.launch { cloudPresence.refreshConfiguration() }
         viewModelScope.launch {
             cloudPresence.currentHistoricalOperation()?.let { operation ->
@@ -557,9 +559,9 @@ class SettingsViewModel @Inject constructor(
         backupBusy,
         backupMessage,
         pendingMismatchImport,
-        snapshots,
-    ) { busy, message, mismatch, list ->
-        BackupLocal(busy, message, mismatch, list)
+        backupRepository.backupStatus,
+    ) { busy, message, mismatch, status ->
+        BackupLocal(busy, message, mismatch, status)
     }
 
     private val localState = combine(ruleLocalState, backupLocalState) { rule, backup ->
@@ -612,7 +614,7 @@ class SettingsViewModel @Inject constructor(
                 isImportingHistory = local.rule.importing,
                 backupBusy = local.backup.busy,
                 backupMessage = local.backup.message,
-                snapshots = local.backup.snapshots,
+                backups = local.backup.status,
                 mismatchImportPending = local.backup.pendingMismatch != null,
                 mismatchImportSteamId = local.backup.pendingMismatch?.identity?.steamId64 ?: "",
             )
@@ -1569,6 +1571,31 @@ class SettingsViewModel @Inject constructor(
         settings.setSnapshotIntervalHours(hours)
     }
 
+    fun onBackupFolderPicked(uri: Uri, flags: Int) = runBackupOp {
+        val result = backupRepository.selectBackupFolder(uri, flags)
+        if (result != null && result != BackupFolderAccess.Ready) {
+            backupMessage.value = SettingsText(backupFolderError(result))
+        }
+    }
+
+    fun onRetryBackupMigration() {
+        backupRepository.resumeLegacyBackupMigration()
+    }
+
+    fun onShareBackup(backup: BackupEntry) = runBackupOp {
+        val uri = backupRepository.prepareShare(backup)
+        if (uri != null) {
+            _backupShareRequests.emit(uri)
+        } else {
+            onBackupShareUnavailable()
+            backupRepository.refreshBackups()
+        }
+    }
+
+    fun onBackupShareUnavailable() {
+        backupMessage.value = SettingsText(R.string.settings_backup_share_unavailable)
+    }
+
     /** Export a backup to a user-chosen SAF destination. Always available. */
     fun onExportBackup(destination: Uri) = runBackupOp {
         backupRepository.exportTo(destination)
@@ -1577,19 +1604,17 @@ class SettingsViewModel @Inject constructor(
 
     /** A file was picked via SAF's OpenDocument — validate, then import or warn on mismatch. */
     fun onImportBackupPicked(source: Uri) = runBackupOp {
-        when (val parsed = backupRepository.parseFrom(source)) {
-            ParsedBackup.InvalidFormat ->
-                backupMessage.value = SettingsText(R.string.settings_backup_invalid_file)
-            is ParsedBackup.Invalid -> backupMessage.value = parsed.problems.describeRejection()
-            is ParsedBackup.TooLarge -> backupMessage.value = parsed.describeTooLarge()
-            is ParsedBackup.Valid -> proceedOrWarn(parsed.file)
-        }
+        importParsedBackup(backupRepository.parseFrom(source), R.string.settings_backup_invalid_file)
     }
 
     /** Restore a listed automatic snapshot through the same merge path as a manual import. */
-    fun onRestoreSnapshot(snapshot: SnapshotMeta) = runBackupOp {
-        when (val parsed = backupRepository.parseSnapshot(snapshot.fileName)) {
-            ParsedBackup.InvalidFormat -> backupMessage.value = SettingsText(R.string.settings_backup_snapshot_unreadable)
+    fun onRestoreSnapshot(backup: BackupEntry) = runBackupOp {
+        importParsedBackup(backupRepository.parseStoredBackup(backup), R.string.settings_backup_snapshot_unreadable)
+    }
+
+    private suspend fun importParsedBackup(parsed: ParsedBackup, @StringRes invalidMessage: Int) {
+        when (parsed) {
+            ParsedBackup.InvalidFormat -> backupMessage.value = SettingsText(invalidMessage)
             is ParsedBackup.Invalid -> backupMessage.value = parsed.problems.describeRejection()
             is ParsedBackup.TooLarge -> backupMessage.value = parsed.describeTooLarge()
             is ParsedBackup.Valid -> proceedOrWarn(parsed.file)
@@ -1602,7 +1627,6 @@ class SettingsViewModel @Inject constructor(
         } else {
             val summary = backupRepository.importBackup(file)
             backupMessage.value = summary.toSettingsMessage()
-            refreshSnapshots()
             _hapticIntents.tryEmit(HapticIntent.Confirm)
         }
     }
@@ -1614,7 +1638,6 @@ class SettingsViewModel @Inject constructor(
         runBackupOp {
             val summary = backupRepository.importBackup(file)
             backupMessage.value = summary.toSettingsMessage()
-            refreshSnapshots()
             _hapticIntents.tryEmit(HapticIntent.Confirm)
         }
     }
@@ -1632,14 +1655,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** Delete one retained automatic snapshot after the user confirms the action in the UI. */
-    fun onDeleteSnapshot(snapshot: SnapshotMeta) = runBackupOp {
-        if (backupRepository.deleteSnapshot(snapshot.fileName)) {
+    fun onDeleteSnapshot(backup: BackupEntry) = runBackupOp {
+        if (backupRepository.deleteStoredBackup(backup)) {
             backupMessage.value = SettingsText(R.string.settings_backup_snapshot_deleted)
             _hapticIntents.tryEmit(HapticIntent.Confirm)
         } else {
             backupMessage.value = SettingsText(R.string.settings_backup_snapshot_unavailable)
         }
-        refreshSnapshots()
     }
 
     fun onDismissMismatchImport() {
@@ -1668,8 +1690,16 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private fun refreshSnapshots() {
-        snapshots.value = backupRepository.listSnapshots()
+    fun refreshBackups() {
+        viewModelScope.launch {
+            try {
+                backupRepository.refreshBackups()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                backupMessage.value = SettingsText(R.string.settings_backup_operation_failed)
+            }
+        }
     }
 
     // Serialize export/import/restore behind one in-flight flag, mirroring runHistoryOp.
@@ -1706,7 +1736,7 @@ class SettingsViewModel @Inject constructor(
         val busy: Boolean,
         val message: SettingsText?,
         val pendingMismatch: BackupFile?,
-        val snapshots: List<SnapshotMeta>,
+        val status: BackupStatus,
     )
 
     private data class Local(val rule: RuleLocal, val backup: BackupLocal)

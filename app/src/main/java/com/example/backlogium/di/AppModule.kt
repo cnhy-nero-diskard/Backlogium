@@ -3,6 +3,7 @@ package com.example.backlogium.di
 import com.example.backlogium.data.credentials.CloudCredentialsStore
 import com.example.backlogium.data.credentials.EncryptedCredentialStore
 import com.example.backlogium.data.backup.BackupExportGateway
+import com.example.backlogium.data.backup.ScheduledBackupGateway
 import com.example.backlogium.data.backup.BackupRepository
 import com.example.backlogium.data.backup.DatabaseTransactionScope
 import com.example.backlogium.data.backup.RoomDatabaseTransactionScope
@@ -188,6 +189,9 @@ abstract class AppModule {
     @Binds
     @Singleton
     abstract fun bindBackupExportGateway(impl: BackupRepository): BackupExportGateway
+
+    @Binds
+    abstract fun bindScheduledBackupGateway(impl: BackupRepository): ScheduledBackupGateway
 
     @Binds
     @Singleton

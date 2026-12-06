@@ -233,10 +233,9 @@
     <string name="settings_continue">Continue</string>
     <string name="settings_cancel">Cancel</string>
     <string name="settings_backup_automatic_title">Automatic snapshots</string>
-    <string name="settings_backup_schedule">Every %1$d hours after a sync, keeping the %2$d most recent snapshots.</string>
     <string name="settings_backup_keep">Snapshots to keep</string>
-    <string name="settings_backup_interval">Interval between snapshots (hours)</string>
-    <string name="settings_backup_snapshots">Snapshots</string>
+    <string name="settings_backup_interval">Minimum interval</string>
+    <string name="settings_backup_snapshots">Saved backups</string>
     <string name="settings_restore">Restore</string>
     <string name="settings_delete">Delete</string>
     <string name="settings_export_backup">Export backup</string>
@@ -351,7 +350,7 @@
     <string name="settings_completion_contribution_save_failed">Couldn\u0027t save the contribution file.</string>
     <string name="settings_backup_exported">Backup exported.</string>
     <string name="settings_backup_invalid_file">That file isn\u0027t a valid Backlogium backup.</string>
-    <string name="settings_backup_snapshot_unreadable">That snapshot could not be read.</string>
+    <string name="settings_backup_snapshot_unreadable">This backup couldn’t be read. Check folder access or choose another backup.</string>
     <string name="settings_backup_imported">Backup imported.</string>
     <string name="settings_backup_imported_recovery_conflict">Backup imported with %1$d recovery conflict(s). %2$s</string>
     <string name="settings_backup_imported_recovery_warning">Backup imported with %1$d recovery warning(s). %2$s</string>

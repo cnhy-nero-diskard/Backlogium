@@ -27,12 +27,17 @@ internal const val FIXED_SCREEN_TIME_MILLIS = 1_768_464_000_000L
 /** NATIVE gradient blending varies by a few pixels across the macOS and Linux screenshot hosts. */
 @OptIn(ExperimentalRoborazziApi::class)
 internal fun SemanticsNodeInteraction.captureLibraryGradientScreenshot(path: String) {
+    captureWithPixelDiffThreshold(path, LIBRARY_GRADIENT_DIFF_THRESHOLD)
+}
+
+@OptIn(ExperimentalRoborazziApi::class)
+internal fun SemanticsNodeInteraction.captureWithPixelDiffThreshold(path: String, threshold: Float) {
     val options = provideRoborazziContext().options
     captureRoboImage(
         path,
         options.copy(
             compareOptions = options.compareOptions.copy(
-                resultValidator = ThresholdValidator(LIBRARY_GRADIENT_DIFF_THRESHOLD),
+                resultValidator = ThresholdValidator(threshold),
             ),
         ),
     )

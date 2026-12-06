@@ -14,7 +14,7 @@ import com.example.backlogium.data.repo.LiveStatus
 import com.example.backlogium.data.repo.LiveStatusRepository
 import com.example.backlogium.data.repo.NowPlaying
 import com.example.backlogium.data.repo.SettingsRepository
-import com.example.backlogium.data.backup.SnapshotStore
+import com.example.backlogium.data.backup.BackupRepository
 import com.example.backlogium.data.diagnostics.DiagnosticHistoryMigration
 import com.example.backlogium.data.repo.AccountChangeCoordinator
 import com.example.backlogium.data.local.dao.PlayerProfileDao
@@ -127,7 +127,7 @@ class BacklogiumApp : Application(), Configuration.Provider, ImageLoaderFactory 
     lateinit var setupRecovery: dagger.Lazy<com.example.backlogium.work.setup.SetupCoordinator>
 
     @Inject
-    lateinit var snapshotStore: SnapshotStore
+    lateinit var backupRepository: dagger.Lazy<BackupRepository>
 
     @Inject
     lateinit var diagnosticHistoryMigration: DiagnosticHistoryMigration
@@ -186,10 +186,7 @@ class BacklogiumApp : Application(), Configuration.Provider, ImageLoaderFactory 
         if (!BuildConfig.DEBUG) {
             updateScheduler.ensurePeriodicUpdateCheck()
         }
-        // Complete storage migrations before scheduling work that could list or write snapshots.
-        // Both migrations are idempotent and leave their source data in place when a copy or
-        // database operation fails, so the next process start can retry safely.
-        snapshotStore.migrateLegacySnapshots()
+        backupRepository.get().resumeLegacyBackupMigration()
         scope.launch {
             val ready = runCatching { accountChangeCoordinator.resumeIfPending() }
                 .onFailure { Timber.e(it, "Account-change recovery failed; sync remains unscheduled") }

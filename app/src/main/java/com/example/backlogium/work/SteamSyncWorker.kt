@@ -12,7 +12,7 @@ import androidx.work.Data
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.example.backlogium.data.backup.BackupRepository
+import com.example.backlogium.data.backup.ScheduledBackupGateway
 import com.example.backlogium.data.credentials.AccountChangeMarkerStore
 import com.example.backlogium.data.diagnostics.SyncOutcome
 import com.example.backlogium.data.diagnostics.SyncRunRecorder
@@ -192,7 +192,7 @@ class SteamSyncWorker @AssistedInject constructor(
     private val differ: SessionDiffer,
     private val gamificationUpdater: GamificationUpdater,
     private val achievementRepository: AchievementRepository,
-    private val backupRepository: Lazy<BackupRepository>,
+    private val backupRepository: Lazy<ScheduledBackupGateway>,
     private val genreEnrichmentScheduler: GenreEnrichmentScheduler,
     private val reviewEnrichmentScheduler: ReviewEnrichmentScheduler,
     private val presenceServiceStarter: PresenceServiceStarter,
@@ -349,7 +349,7 @@ class SteamSyncWorker @AssistedInject constructor(
                 operationUpdated = receipt.achievementUpdated
                 updated = receipt.gameCount
                 outcome = SyncOutcome.SUCCESS
-                return committedResult(receipt.operationId)
+                return committedResult(receipt.operationId, steamId)
             }
 
             // This durable worker is the independent retry path for admission rows whose producer
@@ -432,9 +432,9 @@ class SteamSyncWorker @AssistedInject constructor(
             updated = games.size
             operationUpdated = committedPoll.achievementUpdated
             outcome = SyncOutcome.SUCCESS
-            committedResult(operationId)
+            committedResult(operationId, steamId)
         } catch (e: CancellationException) {
-            outcome = SyncOutcome.INCOMPLETE
+            if (outcome != SyncOutcome.SUCCESS) outcome = SyncOutcome.INCOMPLETE
             throw e
         } catch (e: Exception) {
             if (e is retrofit2.HttpException && e.code() in setOf(401, 403)) {
@@ -649,8 +649,6 @@ class SteamSyncWorker @AssistedInject constructor(
                 }
                 database.libraryPollCommitDao().finalize(operationId)
 
-                // Best-effort: a snapshot-write failure must never fail an otherwise-successful poll.
-                runCatching { backupRepository.get().writeAutoSnapshotIfDue() }
                 rawCommit
             }
         }
@@ -978,9 +976,16 @@ class SteamSyncWorker @AssistedInject constructor(
             )).build())
     }
 
-    private suspend fun committedResult(committedOperationId: String): Result {
+    private suspend fun committedResult(committedOperationId: String, steamId: String): Result {
         val partial = (operationCounts?.failed ?: 0) > 0
         persistOperationReport(if (partial) OperationStatus.PARTIAL else OperationStatus.SUCCEEDED)
+        try {
+            backupRepository.get().afterSuccessfulSync(steamId) { isAccountActive(steamId) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The poll is already durable. Backup storage reports its own outcome.
+        }
         return Result.success(Data.Builder().putAll(operationData(
             workId, accountGeneration ?: 0L, operationPhase, operationCounts,
             updated = operationUpdated, executionId = executionId, startedAt = executionStartedAt,
