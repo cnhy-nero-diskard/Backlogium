@@ -162,22 +162,92 @@ class PortableBackupStoreTest {
     }
 
     @Test
-    fun recoveryPreservesModifiedFinalAndDoesNotPublishOverUnresolvedJournal() = runTest {
+    fun undeletableFailedFinalIsRetiredAfterOneCleanupAttempt() = runTest {
         authorize()
+        save(1_000)
+        val previous = files().single()
+        provider.preserveMimeOnRename = true
+        provider.afterRename = { throw ProcessStopped() }
+        expectProcessStopped { save(2_000) }
+        provider.afterRename = null
+        val failed = files().single { it != previous }
+        val failedBytes = provider.file("backups/$failed").readBytes()
+        provider.refuseDelete = "backups/$failed"
+        provider.preserveMimeOnRename = false
+
+        save(3_000)
+        assertEquals(BackupFolderAccess.Ready, store.status.value.folder.access)
+        assertEquals(3_000L, store.status.value.lastVerifiedAt)
+        assertEquals(1, store.status.value.entries.size)
+        assertTrue(failed in files())
+        assertArrayEquals(failedBytes, provider.file("backups/$failed").readBytes())
+        assertEquals(1, provider.deleteAttempts.count { it == "backups/$failed" })
+
+        save(4_000)
+        assertEquals(1, provider.deleteAttempts.count { it == "backups/$failed" })
+    }
+
+    @Test
+    fun recoveryRetiresModifiedFinalAndAllowsANewVerifiedBackup() = runTest {
+        authorize()
+        save(1_000)
+        val previous = files().single()
+        val modifiedBytes = "modified final".encodeToByteArray()
         provider.afterRename = {
-            provider.file("backups").listFiles().orEmpty().single().writeText("modified")
+            provider.file("backups").listFiles().orEmpty().single { it.name != previous }.writeBytes(modifiedBytes)
             throw ProcessStopped()
         }
-        expectProcessStopped { save(1_000) }
+        expectProcessStopped { save(2_000) }
         provider.afterRename = null
-        val modified = files().single()
+        val modified = files().single { it != previous }
 
         store = reopenedStore()
-        assertEquals(BackupFolderAccess.Unavailable, store.refresh().folder.access)
-        save(2_000)
+        val recovered = store.refresh()
+        assertEquals(BackupFolderAccess.Ready, recovered.folder.access)
+        assertEquals(1_000L, recovered.lastVerifiedAt)
+        assertEquals(listOf(previous), recovered.entries.map { it.fileName })
 
-        assertEquals(setOf(modified), files())
-        assertEquals("modified", provider.file("backups/$modified").readText())
+        save(3_000)
+        val saved = store.refresh()
+
+        assertEquals(BackupFolderAccess.Ready, saved.folder.access)
+        assertEquals(3_000L, saved.lastVerifiedAt)
+        assertEquals(BackupAttempt.Saved, saved.attempt)
+        assertEquals(1, saved.entries.size)
+        assertTrue(saved.entries.single().fileName != modified)
+        assertTrue(previous !in files())
+        assertTrue(modified in files())
+        assertArrayEquals(modifiedBytes, provider.file("backups/$modified").readBytes())
+    }
+
+    @Test
+    fun recoveryRetiresAmbiguousFinalWithoutChangingEitherCandidate() = runTest {
+        authorize()
+        save(1_000)
+        val previous = files().single()
+        provider.afterRename = { throw ProcessStopped() }
+        expectProcessStopped { save(2_000) }
+        provider.afterRename = null
+        val final = files().single { it != previous }
+        val finalBytes = provider.file("backups/$final").readBytes()
+        val unrelated = provider.file("backups/notes.txt")
+        val unrelatedBytes = "keep this file".encodeToByteArray()
+        unrelated.writeBytes(unrelatedBytes)
+        provider.duplicateDisplayName = "notes.txt" to final
+        store = reopenedStore()
+
+        val recovered = store.refresh()
+        assertEquals(BackupFolderAccess.Ready, recovered.folder.access)
+        assertEquals(listOf(previous), recovered.entries.map { it.fileName })
+        assertArrayEquals(finalBytes, provider.file("backups/$final").readBytes())
+        assertArrayEquals(unrelatedBytes, unrelated.readBytes())
+
+        provider.duplicateDisplayName = null
+        save(3_000)
+        assertEquals(3_000L, store.refresh().lastVerifiedAt)
+        assertTrue(final in files())
+        assertTrue(unrelated.exists())
+        assertTrue(previous !in files())
     }
 
     @Test
@@ -202,6 +272,27 @@ class PortableBackupStoreTest {
         provider.afterRename = null
         save(2_000)
         assertEquals(setOf(final), files())
+    }
+
+    @Test
+    fun transientFinalReadFailureKeepsTheJournalForReconciliationRetry() = runTest {
+        authorize()
+        save(1_000)
+        val previous = files().single()
+        provider.afterRename = { throw ProcessStopped() }
+        expectProcessStopped { save(2_000) }
+        provider.afterRename = null
+        val final = files().single { it != previous }
+        provider.failRead = "backups/$final"
+        store = reopenedStore()
+
+        assertEquals(BackupFolderAccess.Unavailable, store.refresh().folder.access)
+        provider.failRead = null
+
+        val recovered = store.refresh()
+        assertEquals(BackupFolderAccess.Ready, recovered.folder.access)
+        assertEquals(2_000L, recovered.lastVerifiedAt)
+        assertEquals(listOf(final), recovered.entries.map { it.fileName })
     }
 
     @Test

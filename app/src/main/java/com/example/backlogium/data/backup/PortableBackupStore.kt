@@ -294,18 +294,34 @@ class PortableBackupStore @Inject constructor(
         val children = documents.list(tree)
         if (pending.publishing) {
             val finals = children.filter { it.name == pending.finalName }
-            if (finals.size > 1) throw IOException("The failed backup publication is ambiguous")
+            if (finals.size > 1) {
+                // A duplicate name makes ownership impossible to establish safely.
+                retireFailedPublication(tree, pending)
+                return null
+            }
             val final = finals.singleOrNull()
             val verified = verifyPublication(pending, final)
             if (verified != null) {
                 recordPublication(tree, pending, verified)
                 return pending.retention
             }
-            if (final != null) {
-                val hasJournaledBytes = backupFingerprint(documents.read(final.uri)) == pending.fingerprint
-                if (!hasJournaledBytes || !documents.delete(final.uri)) {
-                    throw IOException("The failed backup publication was preserved")
+            if (final != null && final.mimeType != SafBackupDocuments.JSON_MIME) {
+                val owned = PublishedBackup(
+                    pending.id, final.uri.toString(), final.name, pending.writtenAtMillis, pending.fingerprint,
+                )
+                if (matches(owned)) {
+                    try {
+                        documents.delete(final.uri)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Retiring below bounds cleanup to one attempt.
+                    }
                 }
+            }
+            if (final != null) {
+                retireFailedPublication(tree, pending)
+                return null
             }
         }
         val partial = children.singleOrNull { child ->
@@ -317,6 +333,15 @@ class PortableBackupStore @Inject constructor(
         }
         updateDestination(tree) { it.copy(pending = null) }
         return null
+    }
+
+    private fun retireFailedPublication(tree: Uri, pending: PendingBackup) {
+        updateDestination(tree) {
+            it.copy(
+                pending = null,
+                attempt = if (pending.retention != null) BackupAttempt.StorageFailure else it.attempt,
+            )
+        }
     }
 
     private fun verifyPublication(

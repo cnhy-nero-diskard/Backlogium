@@ -12,6 +12,7 @@ import android.provider.DocumentsContract.Document
 import android.provider.DocumentsProvider
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import org.robolectric.shadows.ShadowContentResolver
 
 internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider() {
@@ -23,6 +24,9 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
     var truncatePending = false
     var outOfSpace = false
     var refuseDelete: String? = null
+    var failRead: String? = null
+    val deleteAttempts = mutableListOf<String>()
+    var duplicateDisplayName: Pair<String, String>? = null
     var beforeRename: (() -> Unit)? = null
     var afterRename: (() -> Unit)? = null
     private val declaredMimeTypes = mutableMapOf<String, String>()
@@ -51,7 +55,11 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
     }
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
-        cursor(projection).apply { file(parentDocumentId).listFiles().orEmpty().forEach { addDocument(it) } }
+        cursor(projection).apply {
+            file(parentDocumentId).listFiles().orEmpty().forEach { child ->
+                addDocument(child, duplicateDisplayName?.takeIf { it.first == child.name }?.second)
+            }
+        }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String) =
         file(documentId).parentFile == file(parentDocumentId)
@@ -77,6 +85,7 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
     }
 
     override fun deleteDocument(documentId: String) {
+        deleteAttempts += documentId
         if (documentId == refuseDelete) throw UnsupportedOperationException()
         if (!file(documentId).delete()) throw FileNotFoundException()
         declaredMimeTypes.remove(documentId)
@@ -84,6 +93,7 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
         val file = file(documentId)
+        if (mode == "r" && documentId == failRead) throw IOException("Temporary read failure")
         if (file.name.startsWith("Backlogium-pending-")) {
             if ('w' in mode && outOfSpace) throw FileNotFoundException("No space left on device")
             if (mode == "r" && truncatePending) file.writeText("{")
@@ -99,11 +109,11 @@ internal class BackupTestDocumentsProvider(context: Context) : DocumentsProvider
         projection ?: arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE),
     )
 
-    private fun MatrixCursor.addDocument(file: File) {
+    private fun MatrixCursor.addDocument(file: File, displayName: String? = null) {
         addRow(columnNames.map { column ->
             when (column) {
                 Document.COLUMN_DOCUMENT_ID -> id(file)
-                Document.COLUMN_DISPLAY_NAME -> file.name
+                Document.COLUMN_DISPLAY_NAME -> displayName ?: file.name
                 Document.COLUMN_SIZE -> file.length()
                 Document.COLUMN_MIME_TYPE -> declaredMimeTypes[id(file)] ?: when {
                     file.isDirectory -> Document.MIME_TYPE_DIR
