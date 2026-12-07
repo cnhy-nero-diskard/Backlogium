@@ -546,6 +546,41 @@ class PlaytimeObservationCommitterRecoveryTest {
     }
 
     @Test
+    fun mixedSyncCreditsCurrentTimedPlayOnce() = runTest {
+        val olderGame = appId + 1
+        val date = LocalDate.of(2026, 7, 22)
+        seedGame(olderGame, playtime = 100, lastSyncAt = monday)
+        seedGame(appId, playtime = 500, lastSyncAt = atUtc(2026, 7, 22, 16, 0), isGoal = true)
+        val time = object : TimeProvider {
+            override fun nowMillis() = wednesday
+            override fun zone() = ZoneOffset.UTC
+            override fun today() = date
+        }
+
+        val result = db.withTransaction {
+            committer(time = time).commit(
+                observed = listOf(observed(olderGame, 120), observed(appId, 530)),
+                observedPlayAt = wednesday,
+                syncedAt = wednesday,
+                placement = placement(appId),
+            )
+        }
+
+        val operationId = requireNotNull(result.finalizationOperationId)
+        val journal = requireNotNull(db.playtimeRecoveryDao().journal(operationId))
+        val inputs = RecoveryDerivedFinalizeInputs.fromJournal(journal)
+        assertEquals(RecoveryFinalizeKind.MIXED, inputs.kind)
+        val earnedCredit = inputs.earned.datedCredits.single()
+        assertEquals(date.toString(), earnedCredit.date)
+        assertEquals(30, earnedCredit.minutes)
+        assertEquals(30, earnedCredit.goalMinutes)
+        assertEquals(30, db.sessionDao().getAll().single().minutes)
+        val todayProgress = requireNotNull(db.dailyProgressDao().getByDate(date.toString()))
+        assertEquals(40, todayProgress.minutesPlayed) // Includes 10 minutes of the older game's recovery.
+        assertEquals(30, todayProgress.goalMinutesPlayed)
+    }
+
+    @Test
     fun gapAboveToleranceRejectsTheWholeIntervalYetEverySteamMinuteIsCredited() = runTest {
         seedGame(appId, playtime = 500, lastSyncAt = monday)
         // A retained 35-minute interior gap far above the 2-minute tolerance removes the interval
