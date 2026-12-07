@@ -3,7 +3,6 @@ package com.example.backlogium.ui.gamedetail
 import androidx.compose.ui.semantics.stateDescription
 import compose.icons.tablericons.InfoCircle
 import androidx.compose.material3.IconButton
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.FilledTonalButton
 import android.text.format.Formatter
 import android.graphics.Bitmap
@@ -48,6 +47,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.example.backlogium.R
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.domain.AchievementHydrationState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -104,6 +105,8 @@ import compose.icons.tablericons.ExternalLink
 import compose.icons.tablericons.Trash
 import compose.icons.tablericons.Trophy
 import compose.icons.tablericons.User
+import java.math.RoundingMode
+import java.text.NumberFormat
 import java.util.Locale
 
 private const val STEAM_STORE_URL_PREFIX = "https://store.steampowered.com/app/"
@@ -445,17 +448,17 @@ private fun GameSummarySection(
                         val amount = UiFormat.count(count)
                         val label = stringResource(R.string.detail_steam_players, amount)
                         Surface(
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                                .clearAndSetSemantics { contentDescription = label },
-                            shape = RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.78f),
-                            contentColor = Color.White,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surface,
                         ) {
-                            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text(amount, style = MaterialTheme.typography.labelMedium)
-                                Spacer(Modifier.width(4.dp))
-                                Icon(TablerIcons.User, null, Modifier.size(16.dp))
+                            ProvenanceDisclosure(ProvenanceFigure.PLAYER_COUNT, label,
+                                modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(amount, style = MaterialTheme.typography.labelMedium)
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(TablerIcons.User, null, Modifier.size(16.dp))
+                                }
                             }
                         }
                     }
@@ -639,19 +642,34 @@ private fun DesktopInstallationLine(installation: DesktopInstallationUi) {
  * A family-shared game has no Steam total at all, so it leads with what the app tracked and says
  * so on the line itself — the fuller disclosure sits in [ObservedCoverageNotice] below.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlaytimeLine(summary: GameSummaryUi) {
     var splitExpanded by rememberSaveable { mutableStateOf(false) }
+    val owned = !summary.isFamilyShared
+    val amount = UiFormat.localizedMinutes(summary.headlineMinutes)
+    val text = stringResource(when {
+        owned -> R.string.provenance_lifetime_value
+        summary.manualMinutes > 0 -> R.string.provenance_shared_lifetime_value
+        else -> R.string.provenance_tracked_value
+    }, amount)
+    val figure = when {
+        owned -> ProvenanceFigure.STEAM_LIFETIME
+        summary.manualMinutes > 0 -> ProvenanceFigure.SHARED_WITH_MANUAL
+        else -> ProvenanceFigure.TRACKED_LIFETIME
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = if (summary.isFamilyShared) {
-                "${UiFormat.minutes(summary.headlineMinutes)} tracked + estimated"
-            } else {
-                "Steam lifetime: ${UiFormat.minutes(summary.headlineMinutes)}"
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        ProvenanceDisclosure(
+            figure,
+            stringResource(if (owned) R.string.provenance_lifetime else R.string.provenance_playtime),
+            value = amount,
+            modifier = Modifier.weight(1f, fill = false),
+            details = listOfNotNull(summary.steamSyncedAt?.takeIf { owned }?.let {
+                stringResource(R.string.provenance_steam_synced, UiFormat.dateTime(it))
+            }),
+        ) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (summary.showPlaytimeSplit) {
             IconButton(onClick = { splitExpanded = !splitExpanded }) {
                 Icon(TablerIcons.InfoCircle, stringResource(
@@ -660,17 +678,20 @@ private fun PlaytimeLine(summary: GameSummaryUi) {
             }
         }
     }
-    if (summary.isFamilyShared) Text(
-        "${UiFormat.minutes(summary.trackedMinutes)} tracked · ${UiFormat.minutes(summary.manualMinutes)} manual estimate",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    if (summary.showPlaytimeSplit && splitExpanded) {
-        Text(
-            text = "${UiFormat.minutes(summary.trackedMinutes)} tracked · " +
-                "${UiFormat.minutes(summary.importedMinutes)} imported",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    if (summary.isFamilyShared && summary.manualMinutes > 0 || summary.showPlaytimeSplit && splitExpanded) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val tracked = stringResource(R.string.provenance_tracked_value, UiFormat.minutes(summary.trackedMinutes))
+            ProvenanceDisclosure(ProvenanceFigure.TRACKED_LIFETIME, tracked) {
+                Text(tracked, style = MaterialTheme.typography.bodySmall)
+            }
+            val other = if (summary.isFamilyShared) {
+                stringResource(R.string.provenance_manual_value, UiFormat.minutes(summary.manualMinutes))
+            } else stringResource(R.string.provenance_imported_value, UiFormat.minutes(summary.importedMinutes))
+            ProvenanceDisclosure(
+                if (summary.isFamilyShared) ProvenanceFigure.MANUAL_PLAYTIME else ProvenanceFigure.IMPORTED_PLAYTIME,
+                other,
+            ) { Text(other, style = MaterialTheme.typography.bodySmall) }
+        }
     }
 }
 
@@ -869,18 +890,19 @@ private fun RemoveSharedGameAction(name: String, onRemove: () -> Unit) {
  * derivation, so the two screens cannot disagree.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun CompletionLine(summary: GameSummaryUi) {
-    val completion = if (summary.achievementsTotal > 0) {
-        "${summary.achievementsUnlocked}/${summary.achievementsTotal} achievements"
-    } else {
-        null
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (summary.achievementsTotal > 0) {
+            val completion = stringResource(R.string.provenance_achievement_progress,
+                UiFormat.count(summary.achievementsUnlocked), UiFormat.count(summary.achievementsTotal))
+            ProvenanceDisclosure(ProvenanceFigure.GAME_COMPLETION, completion) {
+                Text(completion, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        val xp = stringResource(R.string.provenance_xp_value, UiFormat.count(summary.xpContributed))
+        ProvenanceDisclosure(ProvenanceFigure.XP, xp) { Text(xp, style = MaterialTheme.typography.bodySmall) }
     }
-    Text(
-        text = listOfNotNull(completion, "${summary.xpContributed} XP").joinToString(" · "),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 8.dp),
-    )
 }
 
 /**
@@ -899,13 +921,13 @@ private fun LastPlayedLine(summary: GameSummaryUi) {
         LastPlayed.Unknown -> "Last played: unknown"
         // Formatted through UiFormat like every other date in the app, rather than introducing a
         // second date format on one row.
-        is LastPlayed.At -> "Last played ${UiFormat.dateTime(lastPlayed.epochMillis)}"
+        is LastPlayed.At -> stringResource(R.string.provenance_last_played, UiFormat.dateTime(lastPlayed.epochMillis))
     }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    if (summary.lastPlayed is LastPlayed.At) {
+        ProvenanceDisclosure(
+            if (summary.isFamilyShared) ProvenanceFigure.TRACKED_RECENCY else ProvenanceFigure.STEAM_LAST_PLAYED, text,
+        ) { Text(text, style = MaterialTheme.typography.bodySmall) }
+    } else Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**
@@ -915,18 +937,17 @@ private fun LastPlayedLine(summary: GameSummaryUi) {
 @Composable
 private fun HltbLengths(summary: GameSummaryUi) {
     val lengths = listOfNotNull(
-        summary.mainStoryMinutes?.let { "Main Story" to it },
-        summary.mainExtraMinutes?.let { "Main + Extra" to it },
-        summary.completionistMinutes?.let { "Completionist" to it },
-        summary.allStylesMinutes?.let { "All Styles" to it },
+        summary.mainStoryMinutes?.let { R.string.provenance_main_story to it },
+        summary.mainExtraMinutes?.let { R.string.provenance_main_extra to it },
+        summary.completionistMinutes?.let { R.string.provenance_completionist to it },
+        summary.allStylesMinutes?.let { R.string.provenance_all_styles to it },
     )
-    Column {
-        Text(
-            text = "HowLongToBeat",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    ProvenanceDisclosure(
+        ProvenanceFigure.HLTB, stringResource(R.string.provenance_hltb_estimates),
+        details = listOfNotNull(summary.hltbSavedAt?.let {
+            stringResource(R.string.provenance_hltb_saved, UiFormat.dateTime(it))
+        }),
+    ) {
         lengths.forEach { (label, minutes) ->
             Row(
                 modifier = Modifier
@@ -934,7 +955,7 @@ private fun HltbLengths(summary: GameSummaryUi) {
                     .padding(top = 2.dp),
             ) {
                 Text(
-                    text = label,
+                    text = stringResource(label),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -1145,6 +1166,7 @@ private fun RarityStandingSection(standing: RarityStanding.Result) {
                 color = labelColor.copy(alpha = 0.78f),
                 modifier = Modifier.padding(top = 8.dp),
             )
+            ProvenanceDisclosure(ProvenanceFigure.RARITY_STANDING, stringResource(R.string.provenance_rarity_standing))
         }
     }
 }
@@ -1249,6 +1271,7 @@ private fun GameCompletedBanner() {
  * Locked state is named explicitly; descriptions retain readable contrast.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun AchievementRow(achievement: AchievementUi) {
     Card(
         modifier = Modifier
@@ -1265,17 +1288,32 @@ private fun AchievementRow(achievement: AchievementUi) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(achievement.displayName, style = MaterialTheme.typography.bodyLarge)
                 AchievementDescription(achievement)
-                achievement.unlockedAt?.let { Text("Unlocked ${UiFormat.date(it)}",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Text(
-                    text = achievementStatusLabel(achievement),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (achievement.unlocked) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+                val status = achievementStatusLabel(achievement, includeRates = false)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    achievement.unlockedAt?.let {
+                        val unlocked = stringResource(R.string.provenance_unlock_value, UiFormat.date(it))
+                        ProvenanceDisclosure(ProvenanceFigure.UNLOCK_DATE, unlocked) {
+                            Text(unlocked, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (achievement.tier != null) {
+                        ProvenanceDisclosure(ProvenanceFigure.ACHIEVEMENT_TIER_XP, status) {
+                            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    } else Text(status, style = MaterialTheme.typography.bodySmall)
+                    achievement.earnedPercent?.let {
+                        val rate = stringResource(R.string.provenance_earned_rarity, formatPercent(it))
+                        ProvenanceDisclosure(ProvenanceFigure.EARNED_PERCENT, rate) {
+                            Text(rate, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    achievement.unlockPercent?.let {
+                        val rate = stringResource(R.string.provenance_current_rarity, formatPercent(it))
+                        ProvenanceDisclosure(ProvenanceFigure.GLOBAL_PERCENT, rate) {
+                            Text(rate, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
             }
         }
     }
@@ -1301,9 +1339,9 @@ private fun AchievementDescription(achievement: AchievementUi) {
 }
 
 /** Separately labels current rarity and the earned observation behind tier/XP. */
-internal fun achievementStatusLabel(achievement: AchievementUi): String {
-    val rate = achievement.unlockPercent?.let { "Current: ${formatPercent(it)}%" }
-    val earned = achievement.earnedPercent?.let { "Earned rarity: ${formatPercent(it)}%" }
+internal fun achievementStatusLabel(achievement: AchievementUi, includeRates: Boolean = true): String {
+    val rate = achievement.unlockPercent?.takeIf { includeRates }?.let { "Current: ${formatPercent(it)}" }
+    val earned = achievement.earnedPercent?.takeIf { includeRates }?.let { "Earned rarity: ${formatPercent(it)}" }
     if (!achievement.progressKnown) return listOfNotNull("Progress unavailable", rate).joinToString(" · ")
     if (!achievement.unlocked) {
         return listOfNotNull("Locked", rate).joinToString(" · ")
@@ -1316,7 +1354,11 @@ internal fun achievementStatusLabel(achievement: AchievementUi): String {
 
 /** One decimal: rarity's whole point is the difference between 0.8% and 8%. */
 private fun formatPercent(percent: Double): String =
-    String.format(Locale.getDefault(), "%.1f", percent)
+    NumberFormat.getPercentInstance().apply {
+        minimumFractionDigits = 1
+        maximumFractionDigits = 1
+        roundingMode = RoundingMode.HALF_UP
+    }.format(percent / 100.0)
 
 /**
  * The achievement icon, haloed in its rarity tier's color when unlocked and tierable — Steam's own

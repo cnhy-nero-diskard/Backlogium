@@ -205,8 +205,7 @@ internal fun CreditedAllocation.toHistoryAllocationUi(): HistoryAllocationUi {
         PlaytimeAllocationMethod.SINGLE_DAY_ESTIMATE -> HistoryAllocationMethod.SINGLE_DAY_ESTIMATE
         PlaytimeAllocationMethod.MULTI_DAY_ESTIMATE -> HistoryAllocationMethod.MULTI_DAY_ESTIMATE
         PlaytimeAllocationMethod.KNOWN_TARGETED_DATE -> HistoryAllocationMethod.KNOWN_TARGETED_DATE
-        // Timed placement never reaches unknown-time leaves; defensive so the mapping stays total.
-        PlaytimeAllocationMethod.EVIDENCE_INFORMED -> HistoryAllocationMethod.KNOWN_TARGETED_DATE
+        PlaytimeAllocationMethod.EVIDENCE_INFORMED -> HistoryAllocationMethod.EVIDENCE_INFORMED
         PlaytimeAllocationMethod.PENDING_DATE_UNKNOWN ->
             error("pending date-unknown quantity cannot be rendered as a dated History allocation")
     }
@@ -226,6 +225,7 @@ internal fun CreditedAllocation.toHistoryAllocationUi(): HistoryAllocationUi {
             totalMinutes = windowTotalMinutes.coerceAtLeast(minutes),
         ),
         goalAtCredit = goalAtCredit,
+        provenance = provenance,
     )
 }
 

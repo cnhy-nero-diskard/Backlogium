@@ -85,6 +85,8 @@ import coil.compose.SubcomposeAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.R
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecoveryExplanationControl
@@ -218,8 +220,10 @@ internal fun HistoryContent(
     }
 
     val sections = historySections(state.days, state.today)
+    var readyForReveal by remember(state.accountId, reveal) { mutableStateOf(false) }
     LaunchedEffect(reveal, state.days) {
         val target = reveal ?: return@LaunchedEffect
+        readyForReveal = false
         val targetExists = state.days.any { day ->
             day.date == target.date && day.games.any { game ->
                 game.appId == target.appId && game.sessions.any { it.id == target.sessionId }
@@ -244,6 +248,8 @@ internal fun HistoryContent(
             return@LaunchedEffect
         }
         listState.scrollToItem(dayIndex)
+        // Let the row scroll into view after the list has reached its day, even when it was already composed.
+        readyForReveal = true
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -333,7 +339,7 @@ internal fun HistoryContent(
                         SectionHeader(stringResource(R.string.history_today_section))
                     }
                     dayItems(day, expandedDays, expandedGames, toggleDay, toggleGame,
-                        state.cloudReaderConfigured, reveal, onRevealHandled, onOpenGame)
+                        state.cloudReaderConfigured, reveal.takeIf { readyForReveal }, onRevealHandled, onOpenGame)
                 }
 
                 item(key = "earlier-history-heading") {
@@ -345,7 +351,7 @@ internal fun HistoryContent(
                 }
                 sections.earlier.forEach { day ->
                     dayItems(day, expandedDays, expandedGames, toggleDay, toggleGame,
-                        state.cloudReaderConfigured, reveal, onRevealHandled, onOpenGame)
+                        state.cloudReaderConfigured, reveal.takeIf { readyForReveal }, onRevealHandled, onOpenGame)
                 }
             }
 
@@ -572,7 +578,7 @@ private fun DayHeaderRow(
     )
     var showDetails by rememberSaveable(day.date) { mutableStateOf(false) }
     val activity = day.activity
-    if (showDetails && activity != null) DailyActivityDetails(activity) { showDetails = false }
+    if (showDetails && activity != null) DailyActivityDetails(activity, day.provenance) { showDetails = false }
     val dayDescription = stringResource(
         R.string.history_day_accessibility,
         formatHistoryDate(day.date),
@@ -644,35 +650,42 @@ private fun DayHeaderRow(
                         formatHistoryDate(day.date),
                         style = MaterialTheme.typography.bodyLarge,
                     )
-                    Text(
-                        text = daySummary(day),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    activity?.storedFocusMinutes?.let {
-                        Text(stringResource(R.string.history_focus_duration, UiFormat.localizedMinutes(it)),
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    Row(
-                        modifier = Modifier.padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    val total = daySummary(day)
+                    ProvenanceDisclosure(
+                        ProvenanceFigure.PLAYTIME,
+                        stringResource(R.string.provenance_day_playtime),
+                        value = total,
+                        evidence = day.provenance,
                     ) {
-                        Icon(
-                            imageVector = if (day.questMet) TablerIcons.CircleCheck else TablerIcons.CircleMinus,
-                            contentDescription = null,
-                            tint = questColor,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = questLabel(day),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
+                        Text(total, style = MaterialTheme.typography.bodySmall)
+                    }
+                    activity?.storedFocusMinutes?.let {
+                        val focus = stringResource(R.string.history_focus_duration, UiFormat.localizedMinutes(it))
+                        ProvenanceDisclosure(ProvenanceFigure.STORED_FOCUS, focus) {
+                            Text(focus, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    val quest = questLabel(day)
+                    ProvenanceDisclosure(ProvenanceFigure.QUEST, quest) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (day.questMet) TablerIcons.CircleCheck else TablerIcons.CircleMinus,
+                                contentDescription = null,
+                                tint = questColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                quest, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
                     }
                 }
-                if (day.estimatedMinutes > 0) {
+                val estimates = recoveryShares(day.games.flatMap { it.allocations })
+                if (estimates.isNotEmpty()) {
                     RecoveryExplanationControl(
-                        shares = recoveryShares(day.games.flatMap { it.allocations }),
+                        shares = estimates,
                         modifier = Modifier
                             .padding(start = 4.dp)
                             .testTag(TAG_HISTORY_DAY_ESTIMATE_HELP),
@@ -735,6 +748,10 @@ private fun DayHeaderRow(
                         )
                     }
                 }
+                ProvenanceDisclosure(
+                    ProvenanceFigure.UNLOCK_DATE, stringResource(R.string.provenance_unlock_date),
+                    value = formatHistoryDate(day.date),
+                )
             }
         }
     }
@@ -846,10 +863,14 @@ private fun DayGamesBlock(
                 if (total > 0 && game.recordedMinutes > 0) {
                     val shareLabel = stringResource(R.string.history_day_share,
                         UiFormat.localizedMinutes(game.recordedMinutes), UiFormat.localizedMinutes(total))
-                    LinearProgressIndicator(progress = { game.recordedMinutes.toFloat() / total },
-                        modifier = Modifier.padding(start = historyTimelineGutterWidth, end = 12.dp)
-                            .fillMaxWidth().semantics { contentDescription = shareLabel },
-                        drawStopIndicator = {})
+                    ProvenanceDisclosure(
+                        ProvenanceFigure.DAY_SHARE, shareLabel,
+                        modifier = Modifier.padding(start = historyTimelineGutterWidth, end = 12.dp),
+                    ) {
+                        LinearProgressIndicator(progress = { game.recordedMinutes.toFloat() / total },
+                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = shareLabel },
+                            drawStopIndicator = {})
+                    }
                 }
                 GameRow(
                     game = game, expanded = gameExpanded, dotColor = lineColor,
@@ -905,15 +926,10 @@ private fun DayGamesBlock(
 /** A frozen-date funded part of a real session, separated from the host row's unlinked remainder. */
 @Composable
 private fun HistoryTimedShareRow(share: HistoryTimedShareUi) {
-    Text(
-        text = stringResource(
-            R.string.history_timed_share,
-            UiFormat.localizedMinutes(share.minutes),
-        ),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    val amount = stringResource(R.string.history_timed_share, UiFormat.localizedMinutes(share.minutes))
+    ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, amount, evidence = share.provenance) {
+        Text(amount, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -971,8 +987,17 @@ private fun HistorySessionRow(
             .onSizeChanged { rowSize = it }
             .testTag(historySessionTestTag(session.id)).then(highlight).padding(4.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(sessionLabel(session, fundedMinutes), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val label = sessionLabel(session, fundedMinutes)
+            ProvenanceDisclosure(
+                ProvenanceFigure.PLAYTIME, stringResource(R.string.provenance_session_playtime),
+                value = UiFormat.localizedMinutes(session.minutes), evidence = session.provenance,
+            ) {
+                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            ProvenanceDisclosure(
+                ProvenanceFigure.SESSION_START, stringResource(R.string.provenance_session_start),
+                value = UiFormat.timeOfDay(session.startAt),
+            )
             if (fundedMinutes > 0) Text(stringResource(R.string.history_linked_funding,
                 UiFormat.localizedMinutes(fundedMinutes)), style = MaterialTheme.typography.labelSmall)
         }
@@ -1034,15 +1059,16 @@ private fun HistoryAllocationRow(allocation: HistoryAllocationUi) {
             }
             .testTag(historyAllocationTestTag(allocation.placementId)),
     ) {
-        Text(
-            text = stringResource(
-                R.string.history_allocation_leaf,
-                UiFormat.localizedMinutes(allocation.minutes),
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
+        ProvenanceDisclosure(
+            ProvenanceFigure.PLAYTIME, accessibleDescription,
+            modifier = Modifier.weight(1f), evidence = allocation.provenance,
+        ) {
+            Text(
+                stringResource(R.string.history_allocation_leaf, UiFormat.localizedMinutes(allocation.minutes)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         RecoveryExplanationControl(
             shares = recoveryShares(listOf(allocation)),
             label = stringResource(R.string.recovery_explanation_indicator_label),
@@ -1065,35 +1091,23 @@ private fun GameRow(
         if (expanded) R.string.history_collapse_game else R.string.history_expand_game,
     )
     val displayName = historyGameName(game)
-    val gameDescription = stringResource(
-        R.string.history_game_accessibility,
-        displayName,
-        UiFormat.localizedMinutes(game.recordedMinutes),
-    )
+    val amount = UiFormat.localizedMinutes(game.recordedMinutes)
+    val iconSize = 40.dp
+    val gameDescription = stringResource(R.string.history_game_accessibility, displayName, amount)
     val gameStateDescription = if (expanded) {
         stringResource(R.string.history_expanded)
     } else {
         stringResource(R.string.history_collapsed)
     }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = gameDescription
-                stateDescription = gameStateDescription
-            }
-            .clickable(
-                role = Role.Button,
-                onClickLabel = actionLabel,
-                onClick = onClick,
-            )
-            .padding(top = 10.dp, bottom = 10.dp, end = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(modifier.fillMaxWidth().padding(end = 12.dp)) {
         Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = gameDescription
+                    stateDescription = gameStateDescription
+                }
+                .clickable(role = Role.Button, onClickLabel = actionLabel, onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f),
         ) {
             Box(
                 modifier = Modifier.width(historyTimelineGutterWidth),
@@ -1107,18 +1121,22 @@ private fun GameRow(
                         .let { m -> onDotPositioned?.let { m.onGloballyPositioned(it) } ?: m },
                 )
             }
-            GameIcon(game.iconUrl)
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
-                Text(displayName, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                Text(UiFormat.localizedMinutes(game.recordedMinutes),
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameIcon(game.iconUrl, iconSize = iconSize)
+            Text(
+                displayName, Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
+                maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
+            )
             Icon(
                 imageVector = if (expanded) TablerIcons.ChevronUp else TablerIcons.ChevronDown,
                 contentDescription = null,
             )
+        }
+        ProvenanceDisclosure(
+            ProvenanceFigure.PLAYTIME, displayName,
+            modifier = Modifier.padding(start = historyTimelineGutterWidth + iconSize + 12.dp),
+            value = amount, evidence = game.provenance,
+        ) {
+            Text(amount, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

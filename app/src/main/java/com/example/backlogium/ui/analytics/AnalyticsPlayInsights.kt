@@ -1,6 +1,8 @@
 package com.example.backlogium.ui.analytics
 
 import com.example.backlogium.domain.DatedCreditedTotal
+import com.example.backlogium.domain.PlaytimeProvenance
+import com.example.backlogium.domain.sumProvenance
 import java.time.LocalDate
 
 /** Counts use canonical visible dated credit in both periods, including allocations. */
@@ -9,6 +11,7 @@ data class AnalyticsPeriodFacts(
     val activeDays: Int,
     val distinctGames: Int,
     val estimatedMinutes: Long = 0,
+    val provenance: PlaytimeProvenance = PlaytimeProvenance(estimatedMinutes = estimatedMinutes),
 )
 
 data class AnalyticsComparison(
@@ -25,15 +28,19 @@ data class AnalyticsComparison(
 
 internal fun periodFacts(
     totals: List<DatedCreditedTotal>,
-    estimatedMinutes: Long = 0,
-): AnalyticsPeriodFacts =
-    AnalyticsPeriodFacts(
+    estimatedMinutes: Long? = null,
+): AnalyticsPeriodFacts {
+    val provenance = totals.flatMap { it.provenanceByGame.values }.sumProvenance()
+    val estimated = estimatedMinutes ?: provenance.estimatedMinutes
+    return AnalyticsPeriodFacts(
         minutes = totals.sumOf { it.minutes },
         activeDays = totals.filter { it.minutes > 0 }.map { it.date }.distinct().size,
         distinctGames = totals.flatMap { it.minutesByGame.entries }
             .filter { it.value > 0 }.map { it.key }.distinct().size,
-        estimatedMinutes = estimatedMinutes,
+        estimatedMinutes = estimated,
+        provenance = provenance.copy(estimatedMinutes = estimated),
     )
+}
 
 internal fun deriveAnalyticsComparison(
     window: AnalyticsWindow,
@@ -41,8 +48,8 @@ internal fun deriveAnalyticsComparison(
     earliestTrackedDate: LocalDate?,
     currentTotals: List<DatedCreditedTotal>,
     previousTotals: List<DatedCreditedTotal>,
-    currentEstimatedMinutes: Long = 0,
-    previousEstimatedMinutes: Long = 0,
+    currentEstimatedMinutes: Long? = null,
+    previousEstimatedMinutes: Long? = null,
 ): AnalyticsComparison? {
     val current = window.resolveActivityBounds(today, earliestTrackedDate) ?: return null
     val previous = window.comparablePreviousBoundsIfFullyObserved(today, earliestTrackedDate) ?: return null

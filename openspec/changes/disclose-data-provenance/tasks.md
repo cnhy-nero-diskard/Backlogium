@@ -7,12 +7,12 @@
 ## 2. Presentation
 
 - [x] 2.1 Build compact source markers and accessible shared explanations; verify TalkBack associates a figure, qualifier, and explanation action.
-- [ ] 2.2 Wire Analytics and History including the time-of-day caveat; verify current period/start-date attribution and proven cloud session badges remain intact.
-- [ ] 2.3 Wire lifetime detail and collection Personal Pace; verify learning, missing HLTB, reliable forecast, manual estimate, and deadline states explain all relevant inputs.
-- [ ] 2.4 Verify localized copy, large fonts, narrow screens, reduced motion, and screenshot readability with representative renders.
+- [x] 2.2 Wire Analytics and History including the time-of-day caveat; verify current period/start-date attribution and proven cloud session badges remain intact.
+- [x] 2.3 Wire lifetime detail and collection Personal Pace; verify learning, missing HLTB, reliable forecast, manual estimate, and deadline states explain all relevant inputs.
+- [x] 2.4 Verify localized copy, large fonts, narrow screens, reduced motion, and screenshot readability with representative renders.
 
 ## 3. Acceptance
 
-- [ ] 3.1 Run applicable UI/domain mapping checks and lint; verify figure values, request counts, persistence, and XP outputs remain unchanged.
-- [ ] 3.2 Record/verify affected visual baselines and inspect device accessibility; verify disclosures are readable without color-only cues.
-- [ ] 3.3 Run strict OpenSpec validation and review the figure inventory against current computations before completing the change.
+- [x] 3.1 Run applicable UI/domain mapping checks and lint; verify figure values, request counts, persistence, and XP outputs remain unchanged.
+- [x] 3.2 Record/verify affected visual baselines and inspect device accessibility; verify disclosures are readable without color-only cues.
+- [x] 3.3 Run strict OpenSpec validation and review the figure inventory against current computations before completing the change.

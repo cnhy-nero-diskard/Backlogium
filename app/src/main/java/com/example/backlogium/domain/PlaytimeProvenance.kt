@@ -66,3 +66,6 @@ data class PlaytimeProvenance(
             }
     }
 }
+
+internal fun Iterable<PlaytimeProvenance>.sumProvenance(): PlaytimeProvenance =
+    fold(PlaytimeProvenance(), PlaytimeProvenance::plus)

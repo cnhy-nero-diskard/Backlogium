@@ -16,6 +16,7 @@
     <string name="provenance_session_start">Session start</string>
     <string name="provenance_session_playtime">Session playtime</string>
     <string name="provenance_day_playtime">Daily playtime</string>
+    <string name="provenance_day_share">Share of this day</string>
     <string name="provenance_hltb_estimates">HowLongToBeat estimates</string>
     <string name="provenance_your_estimate">Your estimate</string>
     <string name="provenance_lifetime">Steam lifetime playtime</string>
@@ -54,6 +55,7 @@
     <string name="provenance_comparison_detail">Backlogium compares credited play in the two displayed periods. The percentage change uses the earlier period as its baseline.</string>
     <string name="provenance_current_focus_detail">This adds up credited minutes for games in your current Focus set in the displayed period.</string>
     <string name="provenance_stored_focus_detail">This is the Focus playtime saved when Backlogium applied the daily quest rules to this date.</string>
+    <string name="provenance_stored_playtime_detail">This is the daily playtime saved when Backlogium credited activity to this date. The visible breakdown uses the evidence currently available.</string>
     <string name="provenance_focus_share_detail">Backlogium divides credited minutes for your current Focus games by the visible playtime total.</string>
     <string name="provenance_quest_detail">Backlogium applies the daily quest rules to the day’s credited play. Counts and streaks use the saved outcomes. Dates without an outcome are shown as unavailable.</string>
     <string name="provenance_streak_detail">Backlogium computes current and longest streaks from stored daily quest outcomes across your tracked history.</string>
@@ -75,6 +77,7 @@
     <string name="provenance_momentum_detail">Backlogium compares two consecutive seven-day periods of completed local days, then ranks games by gains in recorded playtime.</string>
     <string name="provenance_pending_detail">A Steam lifetime counter increase supplied these minutes. They are credited and waiting for enough evidence to assign a date.</string>
     <string name="provenance_steam_lifetime_detail">This is Steam’s latest synced lifetime playtime for the game. Steam reports the cumulative total. Dates come from separate tracking and placement evidence.</string>
+    <string name="provenance_tracked_lifetime_detail">Backlogium adds the minutes it tracked and credited through recovery across this game’s history. Some of those minutes may be waiting for enough evidence to assign a date.</string>
     <string name="provenance_steam_last_played_detail">Steam supplied the last-played time at sync. Backlogium shows it in the current time zone.</string>
     <string name="provenance_tracked_recency_detail">Backlogium shows the latest available activity time from its tracking. The time reflects the available session evidence.</string>
     <string name="provenance_player_count_detail">Steam reported this concurrent player count on the latest successful check while the game detail was open.</string>
@@ -87,7 +90,7 @@
     <string name="provenance_achievement_tier_xp_detail">Backlogium applies its rarity tier thresholds to the saved Steam percentage and uses that tier’s XP award.</string>
     <string name="provenance_pace_detail">Backlogium estimates pace from recent tracked play on completed local days and how often those days are active. Remaining work uses the applicable HowLongToBeat estimates and the play credited so far.</string>
     <string name="provenance_deadline_detail">Backlogium estimates capacity through the deadline using recent tracked minutes per active day, active-day frequency, and the time available. The forecast compares that capacity with remaining work based on the applicable HowLongToBeat estimates and credited play.</string>
-    <string name="provenance_daily_difference_detail">Backlogium subtracts the playtime it can attribute to visible games from the stored daily total. A difference can reflect incomplete older evidence.</string>
+    <string name="provenance_daily_difference_detail">Backlogium compares the stored daily total with playtime currently attributed to visible games. A difference can reflect incomplete older evidence.</string>
     <string name="provenance_steam_credit">A Steam lifetime counter increase supplied %1$s of credited play.</string>
     <string name="provenance_local_timing">Local observations helped place %1$s.</string>
     <string name="provenance_cloud_timing">Cloud observations helped place %1$s. Session boundaries are approximate.</string>

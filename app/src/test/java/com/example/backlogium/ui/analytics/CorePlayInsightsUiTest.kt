@@ -28,6 +28,7 @@ import com.example.backlogium.domain.MomentumKey
 import com.example.backlogium.domain.MomentumKind
 import com.example.backlogium.domain.MomentumRead
 import com.example.backlogium.domain.PersonalMomentum
+import com.example.backlogium.domain.PlaytimeProvenance
 import com.example.backlogium.domain.completedWeeks
 import com.example.backlogium.ui.components.RecoveryExplanationKind
 import com.example.backlogium.ui.components.RecoveryWindowShare
@@ -464,6 +465,7 @@ class CorePlayInsightsUiTest {
             dailyMinutes = initial.dailyMinutes.map { if (it.date == date) it.copy(estimatedMinutes = 25) else it },
             familySharedMinutes = 50,
             familySharedEstimatedMinutes = 10,
+            familySharedProvenance = PlaytimeProvenance(estimatedMinutes = 10),
             comparison = AnalyticsComparison(
                 currentBounds, previousBounds,
                 AnalyticsPeriodFacts(80, 2, 1, estimatedMinutes = 25),
@@ -486,7 +488,9 @@ class CorePlayInsightsUiTest {
             .assertTextContains("1/2").assertTextContains("Saved results", substring = true)
         rule.onNodeWithText("More stats").performScrollTo().performClick()
         rule.onNodeWithText("Family Sharing").performScrollTo().assertIsDisplayed()
-            .assertTextContains("50 mins").assertTextContains("10 mins estimated in this range")
+            .assertTextContains("50 mins")
+        rule.onNodeWithContentDescription("Family Sharing. 50 mins").performScrollTo().assertIsDisplayed()
+            .assert(hasStateDescription("Tracked · 10 mins estimated"))
         rule.onNodeWithText(firstRange, substring = true).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Oct 31", substring = true).performScrollTo()
             .assertTextContains("40 mins estimated in this range", substring = true)

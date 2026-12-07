@@ -52,6 +52,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.R
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.gamification.RarityTier
 import com.example.backlogium.ui.components.EmptyState
@@ -334,29 +336,31 @@ private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOvervi
         return
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val title = stringResource(R.string.analytics_all_games_scope)
+    val total = UiFormat.localizedMinutes(snapshot.totalMinutes)
+    ProvenanceDisclosure(
+        ProvenanceFigure.PLAYTIME,
+        title,
+        modifier = Modifier.testTag("analytics-period-total"),
+        value = total,
+        evidence = state.playtimeProvenance,
+    ) {
         Text(
-            stringResource(R.string.analytics_all_games_scope),
+            title,
             modifier = Modifier.testTag("analytics-all-games-scope"),
             style = MaterialTheme.typography.labelLarge,
             color = colors.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                UiFormat.localizedMinutes(snapshot.totalMinutes),
-                modifier = Modifier.weight(1f, fill = false).testTag("analytics-period-total"),
+                total,
+                modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
             )
-            if (snapshot.estimatedMinutes > 0) {
+            if (state.estimatedShares.isNotEmpty()) {
                 RecoveryExplanationControl(state.estimatedShares, Modifier.testTag(TAG_ANALYTICS_ESTIMATE_HELP))
             }
-        }
-        if (snapshot.estimatedMinutes > 0) {
-            AnalyticsDetailNote(
-                if (snapshot.estimatedMinutes == snapshot.totalMinutes.toLong()) stringResource(R.string.analytics_estimated_label)
-                else stringResource(R.string.analytics_estimated_portion, UiFormat.minutes(snapshot.estimatedMinutes)),
-            )
         }
     }
 
@@ -416,8 +420,11 @@ private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOvervi
             }
             estimateNote?.let { AnalyticsDetailNote(it) }
         }
+        ProvenanceDisclosure(ProvenanceFigure.COMPARISON, stringResource(R.string.analytics_play_comparison),
+            value = comparison)
     } else if (headline is AnalyticsHeadline.ActiveDays) {
-        AnalyticsDetailNote(stringResource(R.string.analytics_headline_active_days, headline.activeDays, headline.totalDays))
+        val activeDays = stringResource(R.string.analytics_headline_active_days, headline.activeDays, headline.totalDays)
+        ProvenanceDisclosure(ProvenanceFigure.ACTIVITY, activeDays) { AnalyticsDetailNote(activeDays) }
     }
 }
 
@@ -445,11 +452,12 @@ private fun AnalyticsFeaturedGame(game: AnalyticsGame, scope: String) {
             GameIcon(iconUrl = game.iconUrl, iconSize = 36.dp)
         }
         Column(Modifier.weight(1f)) {
-            Text(role, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            ProvenanceDisclosure(ProvenanceFigure.PLAY_MIX, role, value = game.name, qualifier = scope) {
+                Text(role, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
             Text(game.name, style = MaterialTheme.typography.titleSmall)
-            AnalyticsDetailNote(amount)
-            if (game.estimatedMinutes > 0 && !fullyEstimated) {
-                AnalyticsDetailNote(stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(game.estimatedMinutes)))
+            ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, game.name, value = amount, evidence = game.provenance) {
+                AnalyticsDetailNote(amount)
             }
         }
     }
@@ -470,6 +478,10 @@ private fun LifetimeStreaks(current: Int, longest: Int) {
             TablerIcons.Award, Modifier.weight(1f),
         )
     }
+    ProvenanceDisclosure(
+        ProvenanceFigure.STREAKS, stringResource(R.string.analytics_lifetime_streaks),
+        qualifier = stringResource(R.string.analytics_lifetime),
+    )
 }
 
 @Composable
@@ -479,6 +491,7 @@ private fun PendingRecoveryRow(pendingMinutes: Int) {
             stringResource(R.string.analytics_pending_recovery, UiFormat.localizedMinutes(pendingMinutes)),
             modifier = Modifier.testTag(TAG_ANALYTICS_PENDING_RECOVERY),
             icon = TablerIcons.Clock,
+            provenance = ProvenanceFigure.PENDING_PLAYTIME,
         )
     }
 }
@@ -502,7 +515,11 @@ private fun RarityBreakdown(
         RarityTier.EPIC to breakdown.epic,
         RarityTier.LEGENDARY to breakdown.legendary,
     )
-    AnalyticsDetailNote(stringResource(R.string.analytics_unlocked_count, UiFormat.count(breakdown.total)))
+    val unlocked = stringResource(R.string.analytics_unlocked_count, UiFormat.count(breakdown.total))
+    ProvenanceDisclosure(
+        ProvenanceFigure.RARITY_TIERS, stringResource(R.string.analytics_achievement_rarity),
+        value = unlocked, qualifier = stringResource(R.string.analytics_lifetime),
+    ) { AnalyticsDetailNote(unlocked) }
     AnalyticsRarityBar(tiers)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         tiers.forEach { (tier, count) ->
@@ -526,16 +543,20 @@ private fun RarityBreakdown(
                 maximumFractionDigits = 1
             }
             AnalyticsDetailSection(stringResource(R.string.analytics_rarest_unlocked)) {
+                ProvenanceDisclosure(ProvenanceFigure.RARITY_RANK, stringResource(R.string.analytics_rarest_unlocked))
                 achievements.forEach { achievement ->
+                    val observed = percent.format(achievement.rarityPercent / 100.0)
+                    val tier = analyticsRarityLabel(achievement.tier)
                     AnalyticsDetailRow(
                         label = achievement.achievementName,
-                        value = stringResource(
-                            R.string.analytics_rarity_detail, percent.format(achievement.rarityPercent / 100.0),
-                            analyticsRarityLabel(achievement.tier),
-                        ),
+                        value = observed,
                         caption = achievement.gameName,
                         dot = MaterialTheme.colorScheme.rarityHalo(achievement.tier),
+                        provenance = ProvenanceFigure.EARNED_PERCENT,
                     )
+                    ProvenanceDisclosure(ProvenanceFigure.RARITY_TIERS, achievement.achievementName, value = tier) {
+                        AnalyticsDetailNote(tier)
+                    }
                 }
             }
         }

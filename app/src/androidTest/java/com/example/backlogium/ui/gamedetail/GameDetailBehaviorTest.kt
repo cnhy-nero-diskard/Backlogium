@@ -131,7 +131,9 @@ class GameDetailBehaviorTest {
             capture("${origin.lowercase()}-detail")
             if (origin == "Library") {
                 compose.activityRule.scenario.recreate()
-                scroll("Locked").assertIsSelected()
+                val lockedFilter = hasText("Locked") and hasClickAction()
+                compose.onNodeWithTag("game-detail-list").performScrollToNode(lockedFilter)
+                compose.onNode(lockedFilter).assertIsSelected()
                 compose.onNodeWithText("Current rarity").assertIsSelected()
                 scroll("The hidden route").assertIsDisplayed()
             }
@@ -194,7 +196,7 @@ class GameDetailBehaviorTest {
             compose.runOnIdle { refresh.value = AchievementRefreshActionState(outcome = outcome) }
             compose.onNodeWithTag("game-detail-list").performScrollToNode(hasText("First steps"))
             compose.onNodeWithText("First steps").assertIsDisplayed()
-            compose.onNodeWithText("Current: 35.0%", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Current rarity 35.0%").assertIsDisplayed()
             val expected = when (outcome) {
                 AchievementRefreshOutcome.UPDATED -> "Achievements updated."
                 AchievementRefreshOutcome.NO_CHANGE -> "Achievements are up to date. No changes."
@@ -278,11 +280,12 @@ class GameDetailBehaviorTest {
             GameDetailContent(GameDetailUiState(loading = false, gameName = "Long title – Édition intégrale",
                 summary = summary.copy(activePlayers = count.value)), 10)
         } }
-        compose.onNodeWithContentDescription("0 playing now on Steam").assertIsDisplayed()
+        compose.onNodeWithContentDescription("0 playing now on Steam", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Show tracked and imported playtime").performScrollTo().performClick()
-        scroll("1h tracked · 4h imported").assertIsDisplayed()
+        scroll("1h tracked").assertIsDisplayed()
+        scroll("4h imported").assertIsDisplayed()
         compose.runOnIdle { count.value = null }
-        compose.onNodeWithContentDescription("0 playing now on Steam").assertDoesNotExist()
+        compose.onNodeWithContentDescription("0 playing now on Steam", substring = true).assertDoesNotExist()
     }
 
     @Test fun sharedAndMissingDataExplainSourcesWithoutInventedValues() {
@@ -291,7 +294,8 @@ class GameDetailBehaviorTest {
             GameDetailContent(GameDetailUiState(loading = false, gameName = "Portal", summary = if (shared.value)
                 GameSummaryUi(isFamilyShared = true, trackedMinutes = 60, manualMinutes = 120) else GameSummaryUi()), 10)
         } }
-        scroll("1h tracked · 2h manual estimate").assertIsDisplayed()
+        scroll("1h tracked").assertIsDisplayed()
+        scroll("2h manual estimate").assertIsDisplayed()
         capture("shared-provenance")
         scroll("Tracked time is what Backlogium observed", substring = true).assertIsDisplayed()
         scroll("Edit hours played").performClick()

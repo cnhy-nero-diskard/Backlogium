@@ -19,7 +19,10 @@ import com.example.backlogium.data.repo.UnlockedAchievementRarity
 import com.example.backlogium.domain.CreditedAllocation
 import com.example.backlogium.domain.DatedCreditedTotal
 import com.example.backlogium.domain.CurrentDateProvider
+import com.example.backlogium.domain.PlaytimeAllocationMethod
+import com.example.backlogium.domain.PlaytimeProvenance
 import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.domain.sumProvenance
 import com.example.backlogium.gamification.Gamification
 import com.example.backlogium.gamification.RarityTier
 import com.example.backlogium.ui.history.HistoryWindowBounds
@@ -50,10 +53,11 @@ import javax.inject.Inject
 data class AnalyticsDay(
     val date: LocalDate,
     val minutes: Int,
-    /** Minutes of [minutes] that came from dated unknown-time allocations. */
+    /** Minutes of [minutes] whose placement is estimated. */
     val estimatedMinutes: Int = 0,
     /** Stored daily quest outcome, or null when no outcome was recorded for this date. */
     val questMet: Boolean? = null,
+    val provenance: PlaytimeProvenance = PlaytimeProvenance(estimatedMinutes = estimatedMinutes.toLong()),
 )
 
 /** Quest consistency is measured only against dates with a stored outcome. */
@@ -84,7 +88,7 @@ data class AnalyticsGame(
     val headerUrl: String = "",
     /** Steam portrait hero capsule, carried for the overview hero; blank when unknown. */
     val heroCapsuleUrl: String = "",
-    /** Minutes of [minutes] that came from dated unknown-time allocations. */
+    /** Minutes of [minutes] whose placement is estimated. */
     val estimatedMinutes: Int = 0,
     /**
      * Played through Family Sharing. Its minutes are in every total on this screen exactly like an
@@ -92,6 +96,7 @@ data class AnalyticsGame(
      * either way, but a shared game's minutes are what the app observed rather than a Steam total.
      */
     val isFamilyShared: Boolean = false,
+    val provenance: PlaytimeProvenance = PlaytimeProvenance(estimatedMinutes = estimatedMinutes.toLong()),
 )
 
 /** One all-time unlocked achievement in the rarity drill-down. */
@@ -304,7 +309,10 @@ data class AnalyticsUiState(
     val estimatedSharesByGame: Map<Long, List<RecoveryWindowShare>> = emptyMap(),
     /** Of family-shared minutes, the portion supported by dated recovery allocations. */
     val familySharedEstimatedMinutes: Int = 0,
+    val provenanceByGame: Map<Long, PlaytimeProvenance> = emptyMap(),
+    val familySharedProvenance: PlaytimeProvenance = PlaytimeProvenance(estimatedMinutes = familySharedEstimatedMinutes.toLong()),
 ) {
+    val playtimeProvenance: PlaytimeProvenance get() = dailyMinutes.map { it.provenance }.sumProvenance()
     /** True when there is at least one tracked minute in the selected window. */
     val hasData: Boolean
         get() = dailyMinutes.any { it.minutes > 0 } || topGames.isNotEmpty()
@@ -612,14 +620,14 @@ class AnalyticsViewModel @Inject constructor(
                     earliestTrackedDate = ledger.earliestCanonicalActivityDate,
                     currentTotals = ledger.selected,
                     previousTotals = ledger.previous,
-                    currentEstimatedMinutes = ledger.allocations.sumOf { it.minutes.toLong() },
-                    previousEstimatedMinutes = ledger.previousAllocations.sumOf { it.minutes.toLong() },
                 ),
                 history = ledger.history,
                 library = current.library,
                 dailyProgress = dailyProgress,
                 profile = profile,
-                allocations = ledger.allocations.map(CreditedAllocation::toHistoryAllocationUi),
+                allocations = ledger.allocations
+                    .filter { it.method != PlaytimeAllocationMethod.EVIDENCE_INFORMED }
+                    .map(CreditedAllocation::toHistoryAllocationUi),
                 pendingDateUnknownMinutes = pending,
             )
         }
@@ -644,7 +652,6 @@ class AnalyticsViewModel @Inject constructor(
         val dataBounds = inputs.activityBounds
         val dates = dataBounds?.dates().orEmpty()
         val gamesById = inputs.library.associateBy { it.appId }
-        val allocationsByDate = inputs.allocations.groupBy { it.date }
         val totalsByDate = inputs.datedTotals.associateBy { it.date }
         val progressByDate = inputs.dailyProgress.mapNotNull { progress ->
             runCatching { LocalDate.parse(progress.date) }
@@ -652,24 +659,32 @@ class AnalyticsViewModel @Inject constructor(
                 ?.let { date -> date to progress }
         }.toMap()
         val dailyMinutes = dates.map { date ->
+            val provenance = totalsByDate[date]?.provenanceByGame?.values.orEmpty().sumProvenance()
             AnalyticsDay(
                 date = date,
                 minutes = totalsByDate[date]?.minutes
                     ?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0,
-                estimatedMinutes = allocationsByDate[date]?.sumOf { it.minutes } ?: 0,
+                estimatedMinutes = provenance.estimatedMinutes.analyticsMinutes(),
                 questMet = progressByDate[date]?.questMet,
+                provenance = provenance,
             )
         }
 
         val questOutcomes = deriveAnalyticsQuestOutcomeSummary(dailyMinutes)
 
         val allocationsByGame = inputs.allocations.groupBy { it.appId }
+        val provenanceByGame = mutableMapOf<Long, PlaytimeProvenance>()
+        for (day in inputs.datedTotals) {
+            day.provenanceByGame.forEach { (appId, evidence) ->
+                provenanceByGame.merge(appId, evidence, PlaytimeProvenance::plus)
+            }
+        }
         val playMix = derivePlayMix(inputs.datedTotals, TOP_GAMES_LIMIT)
         val topGames = playMix.mapNotNull { share ->
             val appId = share.appId ?: return@mapNotNull null
             analyticsGame(
                 appId, share.minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                gamesById[appId], allocationsByGame[appId].orEmpty().sumOf { it.minutes },
+                gamesById[appId], provenanceByGame[appId] ?: PlaytimeProvenance.legacy(share.minutes),
             )
         }
         val totalMinutes = dailyMinutes.sumOf { it.minutes }
@@ -677,19 +692,11 @@ class AnalyticsViewModel @Inject constructor(
         val familySharedMinutes = inputs.datedTotals.sumOf { day ->
             day.minutesByGame.filterKeys { it in familySharedIds }.values.sum()
         }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val familySharedEstimatedMinutes = inputs.allocations.asSequence()
-            .filter { it.appId in familySharedIds }
-            .sumOf { it.minutes.toLong() }
-            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val gamesByDate = (totalsByDate.keys + allocationsByDate.keys)
-            .associateWith { date ->
-                val dayAllocations = allocationsByDate[date].orEmpty()
-                val allocationMinutes = dayAllocations.groupBy { it.appId }
-                    .mapValues { (_, gameAllocations) -> gameAllocations.sumOf { it.minutes } }
-                val minutesByDayGame = totalsByDate[date]?.minutesByGame.orEmpty()
-                    .mapValues { (_, minutes) -> minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
-                joinGameMinutes(minutesByDayGame, gamesById, allocationMinutes)
-            }
+        val familySharedProvenance = provenanceByGame.filterKeys { it in familySharedIds }.values.sumProvenance()
+        val gamesByDate = totalsByDate.mapValues { (_, day) ->
+            val minutesByDayGame = day.minutesByGame.mapValues { (_, minutes) -> minutes.analyticsMinutes() }
+            joinGameMinutes(minutesByDayGame, gamesById, provenanceByGame = day.provenanceByGame)
+        }
 
         val rarityBreakdown = rarityDetails.fold(RarityBreakdown()) { acc, achievement ->
             when (Gamification.tierFor(achievement.rarityPercent)) {
@@ -772,7 +779,9 @@ class AnalyticsViewModel @Inject constructor(
             timeOfDayPattern = timingInsights.timeOfDayPattern,
             gamesByDate = gamesByDate,
             familySharedMinutes = familySharedMinutes,
-            familySharedEstimatedMinutes = familySharedEstimatedMinutes,
+            familySharedEstimatedMinutes = familySharedProvenance.estimatedMinutes.analyticsMinutes(),
+            familySharedProvenance = familySharedProvenance,
+            provenanceByGame = provenanceByGame,
             finalizedSessionStatsUnavailable = timingInsights.finalizedStatisticsUnavailable,
             timeOfDayUnavailable = timingInsights.timeOfDayUnavailable,
             pendingDateUnknownMinutes = inputs.pendingDateUnknownMinutes,
@@ -800,14 +809,18 @@ internal fun joinGameMinutes(
     minutesByGame: Map<Long, Int>,
     gamesById: Map<Long, LibraryGame>,
     estimatedMinutesByGame: Map<Long, Int> = emptyMap(),
+    provenanceByGame: Map<Long, PlaytimeProvenance> = emptyMap(),
 ): List<AnalyticsGame> = minutesByGame.entries
     .mapNotNull { (appId, minutes) ->
         if (minutes <= 0) return@mapNotNull null
-        analyticsGame(appId, minutes, gamesById[appId], estimatedMinutesByGame[appId] ?: 0)
+        val evidence = provenanceByGame[appId] ?: PlaytimeProvenance(
+            estimatedMinutes = estimatedMinutesByGame[appId]?.toLong() ?: 0,
+        )
+        analyticsGame(appId, minutes, gamesById[appId], evidence)
     }
     .sortedWith(compareByDescending<AnalyticsGame> { it.minutes }.thenBy { it.appId })
 
-private fun analyticsGame(appId: Long, minutes: Int, game: LibraryGame?, estimatedMinutes: Int): AnalyticsGame =
+private fun analyticsGame(appId: Long, minutes: Int, game: LibraryGame?, provenance: PlaytimeProvenance): AnalyticsGame =
     AnalyticsGame(
         appId = appId,
         name = game?.name?.takeIf { it.isNotBlank() } ?: "App $appId",
@@ -815,6 +828,9 @@ private fun analyticsGame(appId: Long, minutes: Int, game: LibraryGame?, estimat
         minutes = minutes,
         headerUrl = game?.headerUrl.orEmpty(),
         heroCapsuleUrl = game?.heroCapsuleUrl.orEmpty(),
-        estimatedMinutes = estimatedMinutes,
+        estimatedMinutes = provenance.estimatedMinutes.analyticsMinutes(),
         isFamilyShared = game?.source == GameSource.FAMILY_SHARED,
+        provenance = provenance,
     )
+
+private fun Long.analyticsMinutes(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

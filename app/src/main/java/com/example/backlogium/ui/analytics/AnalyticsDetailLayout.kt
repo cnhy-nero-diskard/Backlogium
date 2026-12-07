@@ -37,7 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
+import com.example.backlogium.domain.PlaytimeProvenance
 import com.example.backlogium.gamification.RarityTier
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.theme.rarityHalo
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ChevronDown
@@ -81,6 +84,7 @@ internal fun AnalyticsMetric(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    provenance: ProvenanceFigure? = null,
     detail: @Composable () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -97,6 +101,7 @@ internal fun AnalyticsMetric(
         Text(value, style = if (compact) type.titleMedium else type.titleLarge, fontWeight = FontWeight.Bold)
         Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         detail()
+        provenance?.let { ProvenanceDisclosure(it, label, value = value) }
     }
 }
 
@@ -176,6 +181,8 @@ internal fun AnalyticsDetailRow(
     caption: String? = null,
     dot: Color? = null,
     icon: ImageVector? = null,
+    provenance: ProvenanceFigure? = null,
+    evidence: PlaytimeProvenance? = null,
 ) {
     Row(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) { },
@@ -190,6 +197,7 @@ internal fun AnalyticsDetailRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             caption?.let { AnalyticsDetailNote(it) }
+            provenance?.let { ProvenanceDisclosure(it, label, value = value, evidence = evidence) }
         }
         if (value != null) {
             Text(

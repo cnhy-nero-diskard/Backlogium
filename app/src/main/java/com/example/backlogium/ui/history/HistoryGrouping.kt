@@ -9,6 +9,8 @@ import com.example.backlogium.data.repo.ContributionState
 import com.example.backlogium.domain.DailyActivity
 import com.example.backlogium.domain.DailyActivityGame
 import com.example.backlogium.domain.PlaytimeActivity
+import com.example.backlogium.domain.PlaytimeProvenance
+import com.example.backlogium.domain.sumProvenance
 import com.example.backlogium.ui.components.RecoveryExplanationKind
 import com.example.backlogium.ui.components.RecoveryWindowShare
 import java.time.Instant
@@ -34,6 +36,8 @@ data class HistorySessionUi(
     val cloudContribution: SessionCloudContribution = SessionCloudContribution(),
     /** Portion of [minutes] counted in this date's totals; funded shares use their own frozen dates. */
     val creditedMinutes: Int = minutes,
+    val creditedProvenance: PlaytimeProvenance = PlaytimeProvenance.legacy(creditedMinutes.toLong(), cloudContribution),
+    val provenance: PlaytimeProvenance = creditedProvenance,
 )
 
 /** A frozen-date share of a timestamped session, displayed separately from unknown-time activity. */
@@ -42,6 +46,7 @@ data class HistoryTimedShareUi(
     val minutes: Int,
     /** The share's Focus credit under its frozen eligibility. */
     val goalMinutes: Int,
+    val provenance: PlaytimeProvenance = PlaytimeProvenance(steamMinutes = minutes.toLong()),
 )
 
 internal fun SessionCloudContribution.hasRecordedContribution(): Boolean =
@@ -85,8 +90,10 @@ data class HistoryGameGroup(
     val recordedMinutes: Long = minutesPlayed.toLong(),
     val detailAvailable: Boolean = true,
 ) {
-    /** How much of [minutesPlayed] came from unknown-time allocations. */
-    val estimatedMinutes: Int get() = allocations.sumOf { it.minutes.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    val provenance: PlaytimeProvenance get() =
+        (sessions.map { it.creditedProvenance } + timedShares.map { it.provenance } +
+            allocations.map { it.provenance }).sumProvenance()
+    val estimatedMinutes: Int get() = provenance.estimatedMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }
 
 /** A day header's achievement row: up to [HISTORY_ACHIEVEMENT_CAP] icons, plus any overflow count. */
@@ -109,6 +116,7 @@ enum class HistoryAllocationMethod {
     SINGLE_DAY_ESTIMATE,
     MULTI_DAY_ESTIMATE,
     KNOWN_TARGETED_DATE,
+    EVIDENCE_INFORMED,
 }
 
 /**
@@ -134,6 +142,13 @@ data class HistoryAllocationUi(
     /** Focus eligibility at credit time; null remains unknown rather than using today's Focus set. */
     val goalAtCredit: Boolean? = null,
     val contributionId: String = placementId,
+    val provenance: PlaytimeProvenance = PlaytimeProvenance(
+        steamMinutes = minutes.toLong(),
+        estimatedMinutes = when (method) {
+            HistoryAllocationMethod.SINGLE_DAY_ESTIMATE, HistoryAllocationMethod.MULTI_DAY_ESTIMATE -> minutes.toLong()
+            else -> 0L
+        },
+    ),
 ) {
     init {
         require(minutes > 0) { "allocation leaves only carry positive shares" }
@@ -149,7 +164,7 @@ private data class RecoveryGroup(
 )
 
 fun recoveryShares(allocations: List<HistoryAllocationUi>): List<RecoveryWindowShare> =
-    allocations.sortedWith(
+    allocations.filter { it.method != HistoryAllocationMethod.EVIDENCE_INFORMED }.sortedWith(
         compareBy<HistoryAllocationUi> { it.window.windowStartDate }
             .thenBy { it.date }
             .thenBy { it.window.zone.orEmpty() }
@@ -167,6 +182,7 @@ fun recoveryShares(allocations: List<HistoryAllocationUi>): List<RecoveryWindowS
                 HistoryAllocationMethod.SINGLE_DAY_ESTIMATE -> RecoveryExplanationKind.SINGLE_DAY_ESTIMATE
                 HistoryAllocationMethod.MULTI_DAY_ESTIMATE -> RecoveryExplanationKind.MULTI_DAY_ESTIMATE
                 HistoryAllocationMethod.KNOWN_TARGETED_DATE -> RecoveryExplanationKind.KNOWN_TARGETED_DATE
+                HistoryAllocationMethod.EVIDENCE_INFORMED -> error("Timed evidence uses the placement explanation")
             },
             creditedDate = share.creditedDate,
             windowStart = share.window.windowStartDate,
@@ -190,7 +206,9 @@ data class HistoryDayGroup(
     /** Minutes on this day that came from unknown-time allocations. */
     val estimatedMinutes: Int = 0,
     val activity: DailyActivity? = null,
-)
+) {
+    val provenance: PlaytimeProvenance get() = games.map { it.provenance }.sumProvenance()
+}
 
 /** The two presentation groups used to frame the History timeline. */
 data class HistorySections(
@@ -296,6 +314,8 @@ fun groupHistory(
                 open = activity.open,
                 cloudContribution = cloudContribution,
                 creditedMinutes = activity.unlinkedMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                creditedProvenance = activity.unlinkedProvenance,
+                provenance = activity.provenance,
             )
         }
         activity.fundedShares.forEach shareLoop@{ share ->
@@ -313,6 +333,7 @@ fun groupHistory(
                 } else {
                     0
                 },
+                provenance = share.provenance,
             )
         }
     }
@@ -396,7 +417,7 @@ fun groupHistory(
                 iconUrls = unlocksForDay.take(HISTORY_ACHIEVEMENT_CAP).map { it.iconUrl },
                 overflowCount = (unlocksForDay.size - HISTORY_ACHIEVEMENT_CAP).coerceAtLeast(0),
             ),
-            estimatedMinutes = dayAllocations.sumOf { it.minutes.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            estimatedMinutes = gameGroups.sumOf { it.provenance.estimatedMinutes }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         )
     }
 }
