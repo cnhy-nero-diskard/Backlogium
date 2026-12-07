@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -252,16 +253,25 @@ fun CollectionScreen(
             }
         } else {
             if (showingOverview) {
-                CollectionOverview(
-                    state = state,
-                    onCustomize = { showEditor = true },
-                    onDeadlineChanged = viewModel::changeDeadline,
-                    onDensityChanged = viewModel::setDensity,
-                    onOpenGameDetail = openGameDetail,
-                    removal = removal,
-                    onRemoveMember = { appId -> memberActions.remove(appId,
-                        state.members.find { it.appId == appId }?.name ?: "Game", state.name) },
-                )
+                CollectionRoulette(
+                    collectionId = state.collectionId,
+                    memberActions = memberActions,
+                    operable = removal.ready && !state.saving && !finish.busy,
+                    onOpenGame = openGameDetail,
+                    onQueueMoved = viewModel::refreshEditor,
+                ) { onPickGame ->
+                    CollectionOverview(
+                        state = state,
+                        onCustomize = { showEditor = true },
+                        onDeadlineChanged = viewModel::changeDeadline,
+                        onDensityChanged = viewModel::setDensity,
+                        onOpenGameDetail = openGameDetail,
+                        removal = removal,
+                        onRemoveMember = { appId -> memberActions.remove(appId,
+                            state.members.find { it.appId == appId }?.name ?: "Game", state.name) },
+                        onPickGame = onPickGame,
+                    )
+                }
             } else {
                 CollectionForm(state = state, viewModel = viewModel)
             }
@@ -314,7 +324,7 @@ fun CollectionScreen(
 /** Read-only collection surface: members and their useful local metrics come before editing. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CollectionOverview(
+internal fun CollectionOverview(
     state: CollectionUiState,
     onCustomize: () -> Unit,
     onDeadlineChanged: (LocalDate) -> Unit,
@@ -322,6 +332,7 @@ private fun CollectionOverview(
     onOpenGameDetail: (Long) -> Unit,
     removal: MemberRemovalState,
     onRemoveMember: (Long) -> Unit,
+    onPickGame: (() -> Unit)?,
 ) {
     val accentColor = state.accent?.let {
         MaterialTheme.colorScheme.collectionAccentColor(it)
@@ -415,6 +426,18 @@ private fun CollectionOverview(
                             modifier = Modifier.weight(1f),
                         )
                     }
+                }
+            }
+        }
+
+        if (onPickGame != null) {
+            item(key = "collection-roulette") {
+                OutlinedButton(
+                    onClick = onPickGame,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary),
+                ) {
+                    Text(stringResource(R.string.collection_roulette_pick))
                 }
             }
         }

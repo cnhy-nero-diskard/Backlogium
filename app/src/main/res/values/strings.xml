@@ -1221,6 +1221,30 @@
     <string name="collection_save_failed">Could not save the collection. Retry or refresh.</string>
     <string name="collection_delete_failed">Could not delete the collection. Your collection is still available.</string>
     <string name="collection_retry_delete">Retry deletion</string>
+    <string name="collection_roulette_pick">Pick a random game</string>
+    <string name="collection_roulette_title">Collection roulette</string>
+    <plurals name="collection_roulette_sampled">
+        <item quantity="one">Chosen from %d game</item>
+        <item quantity="other">Chosen from %d games</item>
+    </plurals>
+    <plurals name="collection_roulette_excluded_done">
+        <item quantity="one">%d game marked done was excluded.</item>
+        <item quantity="other">%d games marked done were excluded.</item>
+    </plurals>
+    <plurals name="collection_roulette_excluded_unavailable">
+        <item quantity="one">%d hidden or unavailable game was excluded.</item>
+        <item quantity="other">%d hidden or unavailable games were excluded.</item>
+    </plurals>
+    <string name="collection_roulette_excluded_previous">The previous pick was excluded for this spin.</string>
+    <string name="collection_roulette_changed">The collection changed. Spin again if more games are available.</string>
+    <string name="collection_roulette_read_failed">Could not check the collection. Try again.</string>
+    <string name="collection_roulette_open">Open game</string>
+    <string name="collection_roulette_spin_again">Spin again</string>
+    <string name="collection_roulette_move">Move next</string>
+    <string name="collection_roulette_moved">Moved to the next slot in the queue.</string>
+    <string name="collection_roulette_already_next">This game is already next in the queue.</string>
+    <string name="collection_roulette_move_failed">Could not move this game in the queue. Try again.</string>
+    <string name="collection_roulette_close">Close</string>
     <string name="hltb_broader_search_failed">HowLongToBeat search did not finish. Try again or enter a game link.</string>
     <string name="operation_waiting">Waiting for required device conditions</string>
     <!-- Desktop Agent -->

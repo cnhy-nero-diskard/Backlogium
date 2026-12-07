@@ -5,6 +5,7 @@ import com.example.backlogium.data.local.dao.AchievementDao
 import com.example.backlogium.data.local.dao.AchievementRarity
 import com.example.backlogium.data.local.dao.AchievementUnlock
 import com.example.backlogium.data.local.dao.CollectionDao
+import com.example.backlogium.data.local.dao.CollectionRouletteRow
 import com.example.backlogium.data.local.dao.ExcludedSharedGameDao
 import com.example.backlogium.data.local.dao.DailyProgressDao
 import com.example.backlogium.data.local.dao.GameDao
@@ -1702,6 +1703,12 @@ private class FakeCollectionDao(
         flowOf(members(collectionId))
 
     override suspend fun getMembers(collectionId: Long): List<CollectionMember> = members(collectionId)
+
+    override fun observeRouletteRows(collectionId: Long): Flow<List<CollectionRouletteRow>> =
+        error("Roulette is outside this fixture")
+
+    override suspend fun getRouletteRows(collectionId: Long): List<CollectionRouletteRow> =
+        error("Roulette is outside this fixture")
 
     override suspend fun insertMember(member: CollectionMember) {
         val list = membersByCollection.getOrPut(member.collectionId) { mutableListOf() }

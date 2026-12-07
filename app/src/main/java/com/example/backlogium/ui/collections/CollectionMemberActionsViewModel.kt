@@ -64,4 +64,11 @@ class CollectionMemberActionsViewModel @Inject constructor(
             } finally { mutableState.update { it.copy(pending = false) } }
         }
     }
+
+    internal fun observeRoulettePool(id: Long) = memberships.observeRoulettePool(id)
+
+    internal suspend fun roulettePool(id: Long) = memberships.roulettePool(id)
+
+    internal suspend fun moveNext(id: Long, appId: Long) =
+        memberships.moveNext(id, appId, checkNotNull(identity.takeIf { collectionId == id }))
 }
