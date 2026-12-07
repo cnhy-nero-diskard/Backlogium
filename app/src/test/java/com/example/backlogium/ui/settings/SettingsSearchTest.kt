@@ -142,6 +142,8 @@ class SettingsSearchTest {
             case(SettingsControl.CLOUD_RANGE_CONTINUE, resumableRange),
             case(SettingsControl.CLOUD_RANGE_CHANGE_DATES, resumableRange),
             case(SettingsControl.DATASET),
+            case(SettingsControl.APPLY_DATASET, configured.copy(hltbDatasetAvailableVersion = 12)),
+            case(SettingsControl.DAILY_DATASET),
             case(SettingsControl.CONTRIBUTE),
             case(SettingsControl.AUTO_SNAPSHOT),
             case(SettingsControl.BACKUP_FOLDER),
@@ -168,6 +170,7 @@ class SettingsSearchTest {
             SettingsControl.DESKTOP_SORT,
             searchSettings(resources, "sort by size", configured, false).single().control,
         )
+        assertTrue(searchSettings(resources, "Download and apply", configured, false).isEmpty())
         assertEquals(
             SettingsControl.ALERT_YESTERDAY_RECAP,
             searchSettings(resources, "Yesterday's recap", configured, false).single().control,

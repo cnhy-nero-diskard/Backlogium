@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.backlogium.data.updates.AppUpdateRepository
+import com.example.backlogium.data.updates.UpdateCheckResult
 import com.example.backlogium.BuildConfig
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -18,7 +19,8 @@ class UpdateCheckWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         if (BuildConfig.DEBUG) return Result.success()
-        repository.check(force = false)
+        val check = repository.check(force = false)
+        if (check is UpdateCheckResult.Available) repository.notifyAvailable(check.update.tag)
         return Result.success()
     }
 

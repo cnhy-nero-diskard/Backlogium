@@ -21,7 +21,23 @@ data class GitHubReleaseAssetDto(
     val size: Long = 0L,
 )
 
+enum class ReleaseChange { MAJOR, MINOR, PATCH }
+
+@Serializable
+data class ReleaseHistoryEntry(
+    val tag: String,
+    val previousTag: String? = null,
+    val legacyNotes: String = "",
+    val structuredNotesUrl: String? = null,
+    val structuredNotes: ReleaseNotesPresentation? = null,
+    val notesRetryable: Boolean = false,
+) {
+    val change: ReleaseChange?
+        get() = ReleaseVersion.changeSince(tag, previousTag)
+}
+
 /** A release that has passed channel, asset, and installed-version checks. */
+@Serializable
 data class AvailableUpdate(
     val tag: String,
     val versionName: String,
@@ -35,19 +51,45 @@ data class AvailableUpdate(
     val structuredNotesUrl: String? = null,
     /** Optional, validated presentation metadata persisted alongside the offer. */
     val structuredNotes: ReleaseNotesPresentation? = null,
+    val history: List<ReleaseHistoryEntry> = emptyList(),
+    val historyComplete: Boolean = false,
 ) {
     /** A stable, private filename; an asset name is never used as a filesystem path. */
     val artifactFileName: String
-        get() = "backlogium-update-${tag.removePrefix("v")}.apk"
+        get() = updateArtifactFileName(tag)
+
+    val releaseHistory: List<ReleaseHistoryEntry>
+        get() = history.ifEmpty {
+            listOf(ReleaseHistoryEntry(
+                tag = tag,
+                legacyNotes = releaseNotes,
+                structuredNotesUrl = structuredNotesUrl,
+                structuredNotes = structuredNotes,
+            ))
+        }
 }
 
 data class AppUpdateState(
     val available: AvailableUpdate? = null,
+    val lastAttemptAtMillis: Long? = null,
+    /** The last completed catalog check. Failed attempts do not advance it. */
     val lastCheckAtMillis: Long? = null,
+    val lastCheckOutcome: UpdateCheckOutcome? = null,
     val lastSeenTag: String? = null,
     val declinedTag: String? = null,
+    val declinedTags: Set<String> = emptySet(),
+    val announcedTags: Set<String> = emptySet(),
     val installStatus: UpdateInstallStatus = UpdateInstallStatus.Idle,
+    val installSessionId: Int? = null,
+    val installTarget: AvailableUpdate? = null,
+    val retainedInstalledNotes: ReleaseHistoryEntry? = null,
+    val loadingHistoryTag: String? = null,
 )
+
+internal fun AppUpdateState.canAnnounce(tag: String): Boolean =
+    available?.tag == tag && tag != declinedTag && tag !in declinedTags && tag !in announcedTags
+
+enum class UpdateCheckOutcome { AVAILABLE, NO_UPDATE }
 
 /** Persisted PackageInstaller lifecycle state shared with the UI process. */
 sealed interface UpdateInstallStatus {
@@ -57,12 +99,18 @@ sealed interface UpdateInstallStatus {
     data class Failed(val tag: String, val message: String) : UpdateInstallStatus
 }
 
+internal val UpdateInstallStatus.activeTag: String?
+    get() = when (this) {
+        is UpdateInstallStatus.Started -> tag
+        is UpdateInstallStatus.AwaitingUserAction -> tag
+        else -> null
+    }
+
 sealed interface UpdateCheckResult {
     val update: AvailableUpdate?
 
     data class Available(
         override val update: AvailableUpdate,
-        val notificationPosted: Boolean,
     ) : UpdateCheckResult
 
     data class NoUpdate(

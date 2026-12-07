@@ -1,5 +1,7 @@
 import json
 import unittest
+import tempfile
+import zipfile
 from pathlib import Path
 
 from release_notes import (
@@ -11,6 +13,7 @@ from release_notes import (
     parse_release_note_metadata,
     render_markdown,
     validate_payload,
+    verify_apk_notes,
 )
 
 
@@ -22,6 +25,27 @@ def load_fixture(name):
 
 
 class ReleaseNotesTest(unittest.TestCase):
+    def test_apk_notes_must_match_the_validated_asset_and_release_tag(self):
+        model, _ = compose_release_model(
+            current_tag="v1.8.0", previous_tag="v1.7.0", pull_requests=load_fixture("feature.json")
+        )
+        notes = json.dumps(model_to_dict(model)).encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "Backlogium.apk"
+            asset = Path(directory) / "Backlogium-1.8.0-release-notes.json"
+            asset.write_bytes(notes)
+            for embedded, error in [(None, "must contain"), (notes + b"\n", "differ"), (notes, None)]:
+                with zipfile.ZipFile(apk, "w") as archive:
+                    if embedded is not None:
+                        archive.writestr("assets/release-notes.json", embedded)
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        verify_apk_notes(apk, asset, "v1.8.0")
+                else:
+                    verify_apk_notes(apk, asset, "v1.8.0")
+                    with self.assertRaisesRegex(ValueError, "tag does not match"):
+                        verify_apk_notes(apk, asset, "v1.9.0")
+
     def test_metadata_parser_accepts_bullets_and_explicit_none(self):
         metadata = parse_release_note_metadata(
             "## Summary\n- implementation detail\n\n## Release note\n\n- A readable result.\n"

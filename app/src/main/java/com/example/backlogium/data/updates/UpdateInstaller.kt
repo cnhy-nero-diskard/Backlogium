@@ -7,11 +7,11 @@ import android.provider.Settings
 import android.content.pm.PackageInstaller
 import android.app.PendingIntent
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-const val INSTALL_ARTIFACT_PATH_EXTRA = "com.example.backlogium.UPDATE_ARTIFACT_PATH"
 const val INSTALL_UPDATE_TAG_EXTRA = "com.example.backlogium.UPDATE_TAG"
 
 interface UpdateInstaller {
@@ -19,7 +19,13 @@ interface UpdateInstaller {
 
     fun openInstallPermissionSettings()
 
-    fun install(update: AvailableUpdate, artifact: File): UpdateInstallResult
+    suspend fun install(
+        update: AvailableUpdate,
+        artifact: File,
+        onSessionCreated: suspend (Int) -> Unit,
+    ): UpdateInstallResult
+
+    fun hasSealedSession(sessionId: Int): Boolean
 
     fun abandonSession(sessionId: Int)
 }
@@ -39,12 +45,17 @@ class PackageInstallerUpdateInstaller @Inject constructor(
         )
     }
 
-    override fun install(update: AvailableUpdate, artifact: File): UpdateInstallResult {
+    override suspend fun install(
+        update: AvailableUpdate,
+        artifact: File,
+        onSessionCreated: suspend (Int) -> Unit,
+    ): UpdateInstallResult {
         if (!canRequestPackageInstalls()) {
             runCatching { openInstallPermissionSettings() }
             return UpdateInstallResult.PermissionRequired
         }
 
+        var createdSession: Int? = null
         return try {
             val packageInstaller = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -53,6 +64,8 @@ class PackageInstallerUpdateInstaller @Inject constructor(
                     setSize(artifact.length())
                 }
             val sessionId = packageInstaller.createSession(params)
+            createdSession = sessionId
+            onSessionCreated(sessionId)
             packageInstaller.openSession(sessionId).use { session ->
                 artifact.inputStream().use { input ->
                     session.openWrite("base.apk", 0L, artifact.length()).use { output ->
@@ -61,12 +74,11 @@ class PackageInstallerUpdateInstaller @Inject constructor(
                     }
                 }
                 val statusIntent = Intent(context, UpdateInstallReceiver::class.java).apply {
-                    putExtra(INSTALL_ARTIFACT_PATH_EXTRA, artifact.absolutePath)
                     putExtra(INSTALL_UPDATE_TAG_EXTRA, update.tag)
                 }
                 val statusPendingIntent = PendingIntent.getBroadcast(
                     context,
-                    update.tag.hashCode(),
+                    sessionId,
                     statusIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
                 )
@@ -76,11 +88,14 @@ class PackageInstallerUpdateInstaller @Inject constructor(
             }
             UpdateInstallResult.Started
         } catch (failure: Exception) {
-            artifact.delete()
-            File(artifact.absolutePath + UPDATE_ARTIFACT_PARTIAL_SUFFIX).delete()
+            createdSession?.let { runCatching { abandonSession(it) } }
+            if (failure is CancellationException) throw failure
             UpdateInstallResult.Failed(failure.message ?: "The update could not be installed.")
         }
     }
+
+    override fun hasSealedSession(sessionId: Int): Boolean =
+        context.packageManager.packageInstaller.getSessionInfo(sessionId)?.isSealed == true
 
     override fun abandonSession(sessionId: Int) {
         if (sessionId >= 0) {

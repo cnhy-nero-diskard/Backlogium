@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.example.backlogium.R
@@ -35,6 +37,8 @@ import com.example.backlogium.data.agent.InstalledReport
 import com.example.backlogium.data.agent.PairedDesktop
 import com.example.backlogium.data.repo.CloudPresenceRangeMetadata
 import com.example.backlogium.data.repo.SteamLibraryStats
+import com.example.backlogium.data.updates.AppUpdateState
+import com.example.backlogium.data.updates.AvailableUpdate
 import com.example.backlogium.domain.BackupAttempt
 import com.example.backlogium.domain.BackupEntry
 import com.example.backlogium.domain.BackupFolder
@@ -77,6 +81,63 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
 
     @Test
     fun darkPages() = capturePages(true)
+
+    @Test
+    fun datasetOfferShowsSeparateCheckApplyAndDailyControls() {
+        var checks = 0
+        var applied: Long? = null
+        var daily by mutableStateOf(false)
+        var state by mutableStateOf(SettingsUiState(
+            loading = false,
+            hltbDatasetAppliedVersion = 11L,
+            hltbDatasetGatheredAt = 1_795_953_600_000L,
+            hltbDatasetCoveredGameCount = 83,
+        ))
+        val actions = noopActions().copy(
+            onCheckHltbDataset = {
+                checks++
+                state = state.copy(hltbDatasetAvailableVersion = 12L)
+            },
+            onApplyHltbDataset = { version ->
+                applied = version
+                state = state.copy(hltbDatasetAppliedVersion = version)
+            },
+            onDailyHltbDatasetChecksChanged = { daily = it },
+        )
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    SettingsDetailScreen(SettingsGroup.COMPLETION_TIMES, state.copy(hltbDatasetDailyEnabled = daily), actions)
+                }
+            }
+        }
+        val installedVersion = composeRule.onNodeWithText("Installed dataset v11")
+        val offer = composeRule.onNodeWithText("Dataset v12 is available")
+        val apply = composeRule.onNodeWithText("Download and apply v12")
+        installedVersion.assertIsDisplayed()
+        offer.assertDoesNotExist()
+        composeRule.onNodeWithText("Check for a newer dataset").performScrollTo().performClick()
+        offer.assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(6_000L)
+        offer.assertDoesNotExist()
+        installedVersion.assertIsDisplayed()
+        apply.assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("settings-pages/completion-times-offer/dark/$viewport.png")
+        val dailySwitch = composeRule.onNode(hasText("Daily dataset checks") and isToggleable())
+        dailySwitch.performScrollTo().assertIsOff()
+        dailySwitch.performScrollTo().performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, checks)
+            assertTrue(daily)
+            assertEquals(null, applied)
+        }
+        apply.performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(12L, applied) }
+        composeRule.onNodeWithText("Installed dataset v12").performScrollTo().assertIsDisplayed()
+        // The installed version can refresh before the availability flow clears the old offer.
+        apply.assertDoesNotExist()
+    }
 
     @Test
     fun authorizedBackupsShowTheVerifiedDateAndSavedFile() {
@@ -400,6 +461,8 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
             }
         }
         var upgradeable by mutableStateOf(false)
+        var state by mutableStateOf(SettingsUiState(loading = false))
+        var reviewed = false
         composeRule.mainClock.autoAdvance = true
         composeRule.setContent {
             CompositionLocalProvider(LocalUriHandler provides uriHandler) {
@@ -407,10 +470,11 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
                     Surface(Modifier.fillMaxSize()) {
                         SettingsDetailScreen(
                             SettingsGroup.ABOUT,
-                            SettingsUiState(loading = false),
+                            state,
                             noopActions(),
                             installedVersion = "2.0.0",
                             upgradeable = upgradeable,
+                            onOpenUpdate = { reviewed = true },
                         )
                     }
                 }
@@ -435,6 +499,25 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         composeRule.onNodeWithText("GitHub repository").performScrollTo().performClick()
         assertEquals(links.values.toList() + repository, openedLinks)
         composeRule.onRoot().captureRoboImage("settings-pages/about-release/dark/$viewport.png")
+
+        composeRule.onNodeWithText("No check has completed").performScrollTo().assertIsDisplayed()
+        composeRule.runOnIdle {
+            val offer = AvailableUpdate("v2.1.0", "2.1.0", 2_001_000, "Release", "", "app.apk",
+                "https://example.test/app.apk", "https://example.test/app.apk.sha256")
+            state = state.copy(
+                appUpdateState = AppUpdateState(
+                    available = offer,
+                    lastCheckAtMillis = 1_796_558_400_000L,
+                    lastAttemptAtMillis = 1_796_558_500_000L,
+                ),
+                updateCheckMessage = SettingsText(R.string.settings_update_check_failed),
+                updateCheckSeverity = SettingsResultSeverity.ERROR,
+            )
+        }
+        composeRule.onNodeWithText("Last completed check", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Check did not complete", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Review update").performScrollTo().performClick()
+        assertTrue(reviewed)
     }
 
     private fun capturePages(dark: Boolean) {
