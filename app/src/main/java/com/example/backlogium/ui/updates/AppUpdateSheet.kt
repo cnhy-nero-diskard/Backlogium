@@ -2,6 +2,7 @@ package com.example.backlogium.ui.updates
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +36,7 @@ import com.example.backlogium.data.updates.ReleaseHistoryEntry
 import com.example.backlogium.data.updates.releaseNoteSections
 import com.example.backlogium.data.updates.validatedFullChangelogUrl
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AppUpdateSheet(
     state: AppUpdateUiState,
@@ -150,6 +151,7 @@ internal fun ReleaseNotesContent(entry: ReleaseHistoryEntry, uriHandler: UriHand
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UpdateProgressAndActions(
     operation: UpdateOperation,

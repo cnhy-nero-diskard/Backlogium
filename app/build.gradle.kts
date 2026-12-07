@@ -10,6 +10,36 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+abstract class StageReleaseNotes : DefaultTask() {
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val notes: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val target = assets.file("release-notes.json").get().asFile
+        val source = notes.orNull?.asFile
+        if (source == null) {
+            target.delete()
+        } else {
+            source.copyTo(target, overwrite = true)
+        }
+    }
+}
+
+val stageReleaseNotes = tasks.register<StageReleaseNotes>("stageReleaseNotes") {
+    notes.set(layout.file(providers.gradleProperty("releaseNotesFile").map { rootProject.file(it) }))
+    assets.set(layout.buildDirectory.dir("generated/assets/releaseNotes"))
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(stageReleaseNotes, StageReleaseNotes::assets)
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
