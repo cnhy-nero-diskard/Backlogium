@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.backlogium.data.repo.CredentialsRepository
 import com.example.backlogium.data.repo.DailyActivityRepository
+import com.example.backlogium.data.repo.DailyXpAttribution
+import com.example.backlogium.data.repo.DailyXpRepository
 import com.example.backlogium.data.repo.SessionRepository
 import com.example.backlogium.domain.CreditedAllocation
 import com.example.backlogium.domain.PlaytimeActivity
@@ -17,6 +19,7 @@ import com.example.backlogium.data.repo.CloudPresenceRepository
 import com.example.backlogium.data.repo.CloudReadSummary
 import com.example.backlogium.domain.CurrentDateProvider
 import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.domain.XpAccounting
 import com.example.backlogium.ui.util.observeCalendar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +38,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import java.time.ZoneId
 
 private const val HISTORY_WINDOW_STEP_DAYS = 30
 
@@ -82,6 +87,8 @@ data class HistoryUiState(
     val statusNow: Long = 0L,
     val recoveryStatus: RecoveryStatusUi = RecoveryStatusUi.KNOWN_GOOD,
     val pendingDateUnknownMinutes: Int = 0,
+    val xpAccounting: XpAccounting? = null,
+    val zone: ZoneId? = null,
 )
 
 data class HistoryReveal(val date: String, val appId: Long, val sessionId: Long)
@@ -94,6 +101,7 @@ class HistoryViewModel @Inject constructor(
     private val time: TimeProvider,
     private val currentDate: CurrentDateProvider,
     private val cloudPresence: CloudPresenceRepository,
+    private val dailyXp: DailyXpRepository,
     @param:ApplicationContext context: Context,
 ) : ViewModel() {
 
@@ -119,6 +127,7 @@ class HistoryViewModel @Inject constructor(
     private val windowDays = MutableStateFlow(INITIAL_WINDOW_DAYS)
 
     private val calendar = currentDate.observeCalendar(context)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     private val recoveryDisclosure = combine(
         sessionRepository.pendingDateUnknownQuantity,
@@ -144,11 +153,20 @@ class HistoryViewModel @Inject constructor(
                         days = snapshot.historyDays(),
                         today = snapshot.endInclusive.toString(), windowStartDate = snapshot.start.toString(),
                         hasOlderHistory = snapshot.hasOlder, updating = snapshot.updating,
+                        zone = snapshot.zone,
                     ).also { previous = it }
                 }.flowOn(Dispatchers.Default).onStart {
                     previous?.let { emit(it.copy(updating = true)) }
                 }
-            }.combine(recoveryDisclosure) { state, (pending, status) ->
+            }.combine(calendar.map { it.second }.distinctUntilChanged().flatMapLatest { zone ->
+                dailyXp.observe(accountId, zone).onStart { emit(null) }
+            }) { state, attribution ->
+                val xp = attribution?.takeIf { it.zone == state.zone } ?: return@combine state
+                state.copy(
+                    days = state.days.map { it.withAttribution(xp) },
+                    xpAccounting = xp.accounting,
+                )
+            }.flowOn(Dispatchers.Default).combine(recoveryDisclosure) { state, (pending, status) ->
                 state.copy(
                     pendingDateUnknownMinutes = if (state.loading) 0 else pending,
                     recoveryStatus = when {
@@ -171,8 +189,13 @@ class HistoryViewModel @Inject constructor(
     internal fun observeDate(accountId: String, date: LocalDate) =
         combine(credentials.steamIdFlow, calendar, ::Pair).flatMapLatest { (currentAccount, day) ->
             if (currentAccount != accountId) flowOf(null)
-            else activity.observeWindow(date, date, accountId, day.second, checkOlder = false).map {
-                if (credentials.currentCredentials()?.steamId == accountId) it.historyDays().singleOrNull() else null
+            else combine(
+                activity.observeWindow(date, date, accountId, day.second, checkOlder = false),
+                dailyXp.observe(accountId, day.second).onStart { emit(null) },
+            ) { window, attribution ->
+                if (credentials.currentCredentials()?.steamId == accountId) {
+                    window.historyDays().singleOrNull()?.withAttribution(attribution)
+                } else null
             }.flowOn(Dispatchers.Default)
         }
 
@@ -199,6 +222,9 @@ class HistoryViewModel @Inject constructor(
         const val INITIAL_WINDOW_DAYS = 30
     }
 }
+
+private fun HistoryDayGroup.withAttribution(attribution: DailyXpAttribution?): HistoryDayGroup =
+    if (attribution == null) this else copy(attributedXp = attribution.series.xpOn(LocalDate.parse(date)))
 
 internal fun CreditedAllocation.toHistoryAllocationUi(): HistoryAllocationUi {
     val method = when (method) {

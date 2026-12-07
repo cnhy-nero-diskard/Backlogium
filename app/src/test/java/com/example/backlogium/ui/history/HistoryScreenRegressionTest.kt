@@ -1,6 +1,7 @@
 package com.example.backlogium.ui.history
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -13,6 +14,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import coil.ImageLoader
+import coil.compose.LocalImageLoader
+import coil.intercept.Interceptor
+import coil.request.CachePolicy
+import coil.request.ErrorResult
+import com.example.backlogium.data.repo.AchievementUnlockSummary
 import com.example.backlogium.data.repo.ContributionState
 import com.example.backlogium.data.repo.DayProgress
 import com.example.backlogium.data.repo.LibraryGame
@@ -29,6 +36,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -63,6 +71,50 @@ class HistoryScreenRegressionTest {
     fun restoreLocaleAndTimeZone() {
         Locale.setDefault(previousLocale)
         TimeZone.setDefault(previousTimeZone)
+    }
+
+    @Suppress("DEPRECATION") // Capture the artwork policy with an isolated loader.
+    @Test
+    fun unlockOnlyDayShowsUnknownPlayAndCanExpandWithoutInventingASession() {
+        val date = LocalDate.of(2026, 10, 15)
+        val progress = DayProgress(date.minusDays(1).toString(), 0, 0, false)
+        val days = groupHistory(
+            sessions = emptyList(),
+            games = emptyList(),
+            dailyProgress = listOf(progress),
+            achievementUnlocks = listOf(AchievementUnlockSummary(
+                99, "https://example.invalid/achievement.png", atUtc(10), "First Steps",
+            )),
+            zone = ZoneId.of("UTC"),
+        )
+        val policies = CopyOnWriteArrayList<CachePolicy>()
+        val imageLoader = ImageLoader.Builder(composeRule.activity).components {
+            add(Interceptor { chain ->
+                policies.add(chain.request.networkCachePolicy)
+                ErrorResult(null, chain.request, IllegalStateException("Fixture art absent from cache"))
+            })
+        }.build()
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalImageLoader provides imageLoader) {
+                    BacklogiumTheme {
+                        HistoryContent(HistoryUiState(loading = false, today = date.toString(), days = days))
+                    }
+                }
+            }
+            composeRule.onNodeWithText("Playtime unknown").assertIsDisplayed()
+            composeRule.onNodeWithText("Focus playtime unknown").assertIsDisplayed()
+            composeRule.onNodeWithText("Recorded quest outcome unavailable").assertIsDisplayed()
+            composeRule.onNodeWithText("First Steps").assertIsDisplayed()
+            composeRule.onNodeWithText("App 99").assertIsDisplayed()
+            composeRule.onAllNodesWithText("Approximate start", substring = true).assertCountEquals(0)
+            composeRule.onNodeWithText("Total Gametime · 0 mins").assertIsDisplayed()
+            composeRule.onNodeWithText("Quest not met").assertIsDisplayed()
+            composeRule.waitUntil { policies.isNotEmpty() }
+            assertEquals(setOf(CachePolicy.DISABLED), policies.toSet())
+        } finally {
+            imageLoader.shutdown()
+        }
     }
 
     @Test

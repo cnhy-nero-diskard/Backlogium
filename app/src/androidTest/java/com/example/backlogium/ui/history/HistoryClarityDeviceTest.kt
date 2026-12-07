@@ -15,6 +15,13 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.data.repo.*
+import com.example.backlogium.domain.UndatedXp
+import com.example.backlogium.domain.XpAccounting
+import com.example.backlogium.ui.home.HOME_LEVEL_UP_STATIC_TAG
+import com.example.backlogium.ui.home.HOME_STREAK_MILESTONE_STATIC_TAG
+import com.example.backlogium.ui.home.HomeContent
+import com.example.backlogium.ui.home.HomeDailyXp
+import com.example.backlogium.ui.home.HomeUiState
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import java.io.File
@@ -33,6 +40,60 @@ class HistoryClarityDeviceTest {
     @Before fun zone() { oldZone = TimeZone.getDefault(); TimeZone.setDefault(TimeZone.getTimeZone("UTC")) }
     @After fun restore() { TimeZone.setDefault(oldZone) }
     private fun at(day: LocalDate, hour: Int, minute: Int = 0) = day.atTime(hour, minute).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli()
+
+    @Test fun dailyAttributionIsConsistentAcrossHomeAndHistory() {
+        val older = today.minusDays(35)
+        val achievement = AchievementUnlockSummary(99, null, at(today, 9), "First steps")
+        val progress = DayProgress(older.toString(), 55, 20, true)
+        val days = groupHistory(emptyList(), emptyList(), listOf(progress), listOf(achievement), ZoneId.of("UTC"))
+            .map { it.copy(attributedXp = if (it.evidenceOnly) 40 else 0) }
+        val xp = XpAccounting(UndatedXp(playtimeXp = 125, achievementXp = 15), updating = true)
+        val loadedOlder = mutableStateOf(false)
+        val home = mutableStateOf(false)
+        rule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface {
+                    if (home.value) {
+                        HomeContent(HomeUiState(loading = false, todayXp = HomeDailyXp(40, xp)))
+                    } else {
+                        HistoryContent(
+                            HistoryUiState(loading = false, today = today.toString(), xpAccounting = xp,
+                                days = if (loadedOlder.value) days else days.take(1), hasOlderHistory = !loadedOlder.value),
+                            onLoadOlder = { loadedOlder.value = true },
+                        )
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("40 XP attributed · current rules").assertIsDisplayed()
+        rule.onNodeWithText("Playtime unknown").assertIsDisplayed()
+        rule.onNodeWithText("Recorded quest outcome unavailable").assertIsDisplayed()
+        rule.onNodeWithText("App 99").assertIsDisplayed()
+        screenshot("attributed-unlock")
+        rule.onNode(hasScrollToIndexAction()).performScrollToKey("load-older")
+        rule.onNodeWithText("Load older").performClick()
+        rule.onNode(hasScrollToIndexAction()).performScrollToKey("day-$older")
+        rule.onNodeWithText("Total Gametime · 55 mins").assertIsDisplayed()
+        rule.onNodeWithText("20 mins of Focus play").assertIsDisplayed()
+        rule.onNodeWithText("Quest met").assertIsDisplayed()
+
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        rule.onNodeWithText("How XP is attributed").performClick()
+        rule.onNodeWithText("Undated XP · 140").assertIsDisplayed()
+        rule.onNodeWithText("Close").performClick()
+        rule.runOnIdle { home.value = true }
+        val todayXp = rule.onNodeWithText("XP attributed today · 40")
+        todayXp.performScrollTo().assertIsDisplayed()
+        screenshot("attributed-home")
+        todayXp.performClick()
+        rule.onNodeWithText("XP attribution").assertIsDisplayed()
+        rule.onNodeWithText("Undated XP · 140").assertIsDisplayed()
+        rule.onNodeWithText("Playtime · 125 XP", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Achievements · 15 XP", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag(HOME_LEVEL_UP_STATIC_TAG).assertDoesNotExist()
+        rule.onNodeWithTag(HOME_STREAK_MILESTONE_STATIC_TAG).assertDoesNotExist()
+        screenshot("attributed-home-accounting")
+    }
 
     private fun fixture(sparse: Boolean): HistoryUiState {
         val games = listOf(LibraryGame(1, "Primary Game", "", playtimeForever = 0),
@@ -142,7 +203,7 @@ class HistoryClarityDeviceTest {
             }
         }
         rule.onNodeWithText("Primary Game").performClick()
-        rule.onNodeWithText("Open Primary Game details").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Open Primary Game details").performScrollTo().performClick()
         rule.onNodeWithText("Back").performClick()
         rule.onNodeWithTag(historySessionTestTag(1)).assertExists()
         rule.runOnIdle { state.value = state.value.copy(updating = true) }
@@ -221,8 +282,12 @@ class HistoryClarityDeviceTest {
         rule.waitForIdle()
         InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(100, 2000)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val stage = InstrumentationRegistry.getArguments().getString("captureStage") ?: "revised"
-        val file = File(instrumentation.targetContext.getExternalFilesDir(null), "history-$stage-$name.png")
+        val arguments = InstrumentationRegistry.getArguments()
+        val stage = arguments.getString("captureStage") ?: "revised"
+        val directory = arguments.getString("additionalTestOutputDir")?.let(::File)
+            ?.takeIf { it.isDirectory && it.canWrite() }
+            ?: instrumentation.targetContext.getExternalFilesDir(null)
+        val file = File(directory, "history-$stage-$name.png")
         file.outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

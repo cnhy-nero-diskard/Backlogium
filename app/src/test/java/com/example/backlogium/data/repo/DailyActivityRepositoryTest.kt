@@ -3,6 +3,7 @@ package com.example.backlogium.data.repo
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.data.local.entity.Achievement
 import com.example.backlogium.data.local.entity.DailyProgress
 import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.local.entity.Session
@@ -18,6 +19,48 @@ import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class DailyActivityRepositoryTest {
+    @Test fun pagingReachesTheOldestVisibleDateAcrossSparseWindows() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BacklogiumDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val time = SystemTimeProvider()
+            val today = LocalDate.of(2026, 10, 3)
+            val sessionDate = today.minusDays(35)
+            val progressDate = today.minusDays(80)
+            val unlockDate = today.minusDays(125)
+            fun at(day: LocalDate) = day.atStartOfDay(time.zone()).toInstant().toEpochMilli()
+            db.gameDao().upsert(Game(1, "Visible", "", 0, 0, 0))
+            db.gameDao().upsert(Game(2, "Hidden", "", 0, 0, 0))
+            db.hiddenGameDao().upsertAll(listOf(com.example.backlogium.data.local.entity.HiddenGame(2, 1)))
+            db.sessionDao().insert(Session(appId = 1, startAt = at(sessionDate), minutes = 0, open = false))
+            val repository = DailyActivityRepository(db, time)
+            val initial = repository.readWindow(today.minusDays(29), today, "account")
+            assertTrue(initial.hasOlder)
+            assertTrue(initial.sessions.isEmpty())
+            assertFalse(repository.readWindow(sessionDate, today, "account").hasOlder)
+
+            db.dailyProgressDao().upsert(DailyProgress(progressDate.toString(), 0, questMet = false))
+            assertTrue(repository.readWindow(sessionDate, today, "account").hasOlder)
+            assertFalse(repository.readWindow(progressDate, today, "account").hasOlder)
+
+            db.achievementDao().upsertAll(listOf(
+                Achievement(1, "dated", "Dated unlock", unlocked = true, unlockedAt = at(unlockDate), fetchedAt = 1),
+                Achievement(1, "retired", unlocked = true, unlockedAt = at(unlockDate.minusDays(1)), retired = true, fetchedAt = 1),
+                Achievement(2, "hidden", unlocked = true, unlockedAt = at(unlockDate.minusDays(2)), fetchedAt = 1),
+                Achievement(1, "locked", unlockedAt = at(unlockDate.minusDays(3)), fetchedAt = 1),
+                Achievement(1, "invalid", unlocked = true, unlockedAt = 0, fetchedAt = 1),
+                Achievement(1, "undated", unlocked = true, fetchedAt = 1),
+            ))
+            val emptyPage = repository.readWindow(unlockDate.plusDays(1), progressDate.minusDays(1), "account")
+            assertTrue(emptyPage.hasOlder)
+            assertTrue(emptyPage.sessions.isEmpty() && emptyPage.achievements.isEmpty() && emptyPage.progress.isEmpty())
+            val oldestPage = repository.readWindow(unlockDate, progressDate.minusDays(1), "account")
+            assertFalse(oldestPage.hasOlder)
+            assertEquals("Dated unlock", oldestPage.achievements.single().name)
+            assertEquals(at(unlockDate), db.dailyActivityDao().earliestVisibleUnlockAt())
+        } finally { db.close() }
+    }
+
     @Test fun localInspectionDoesNotWriteAndRefreshRetainsMarkedCoherentSnapshot() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BacklogiumDatabase::class.java)
             .allowMainThreadQueries().build()

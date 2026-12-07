@@ -89,18 +89,18 @@ class DailyActivityRepository @Inject constructor(
         val until = endExclusive.atStartOfDay(zone).toInstant().toEpochMilli()
         val rawSessions = dao.readVisibleBetween(from, until).map { it.toDomain() }
         val activities = sessions.readCanonicalDatedActivity(zone, start, endExclusive)
-        val games = readGames(activities.map { it.appId } + rawSessions.map { it.appId })
+        val achievements = dao.readUnlocksBetween(from, until).map { it.toDomain() }
+        val games = readGames(activities.map { it.appId } + rawSessions.map { it.appId } +
+            achievements.map { it.appId })
             .map { LibraryGame(it.appId, it.name, it.iconUrl, playtimeForever = it.playtimeForever, isGoal = it.isGoal) }
         val progress = dao.readProgressBetween(start.toString(), endInclusive.toString()).map {
             DayProgress(it.date, it.minutesPlayed, it.goalMinutesPlayed, it.questMet)
         }
-        val achievements = dao.readUnlocksBetween(from, until).map {
-            AchievementUnlockSummary(it.appId, it.iconUrl, it.unlockedAt)
-        }
         return DailyActivityWindow(
             start, endInclusive, accountId, rawSessions, games, progress, achievements,
             hasOlder = checkOlder && (dao.hasProgressBefore(start.toString()) ||
-                sessions.readEarliestCanonicalActivityDate(zone)?.let { it < start } == true),
+                dao.earliestVisibleUnlockAt()?.let { it < from } == true ||
+                sessions.readEarliestCanonicalActivityDate(zone, includeSessionRows = true)?.let { it < start } == true),
             activities = activities,
             zone = zone,
         )
