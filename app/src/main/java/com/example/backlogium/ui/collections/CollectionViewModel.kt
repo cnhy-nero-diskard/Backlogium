@@ -94,6 +94,7 @@ data class CollectionUiState(
     /** True while save is in flight; guards against double taps and disables controls. */
     val saving: Boolean = false,
     @get:StringRes val saveError: Int? = null,
+    internal val draftVersion: Long = 0L,
 ) {
     /** Library games not already members — the add-games control's pool. */
     val addableGames: List<LibraryGame>
@@ -128,118 +129,44 @@ class CollectionViewModel @Inject constructor(
     /** 0 when creating a new collection; otherwise the collection being edited. */
     val collectionId: Long = savedStateHandle.get<Long>("collectionId") ?: 0L
 
-    private val _name = MutableStateFlow("")
-    private val _description = MutableStateFlow("")
-    private val _originalDescription = MutableStateFlow<String?>(null)
-    private val _descriptionTouched = MutableStateFlow(false)
-    private val _mode = MutableStateFlow(CollectionMode.BASIC)
-    private val _sort = MutableStateFlow(CollectionSort.NAME)
-    private val _targetDate = MutableStateFlow<LocalDate?>(null)
-    private val _accent = MutableStateFlow<CollectionAccent?>(null)
-    private val _timeBasis = MutableStateFlow(CollectionTimeBasis.COMPLETIONIST)
-    /** The editing session's member sequence (app ids, in queue order). */
-    private val _memberAppIds = MutableStateFlow<List<Long>>(emptyList())
-    /** Manual done marks buffered during the edit session, keyed by app id. */
-    private val _doneMarks = MutableStateFlow<Set<Long>>(emptySet())
+    private val draft = MutableStateFlow(Draft())
     private val _loaded = MutableStateFlow(collectionId == 0L)
     private val _done = MutableStateFlow(false)
     private val _saving = MutableStateFlow(false)
     private val _saveError = MutableStateFlow<Int?>(null)
-    private var membershipBaseline: List<CollectionMembershipState>? = null
 
     init {
         if (collectionId != 0L) {
             viewModelScope.launch {
-                val collection = collectionRepository.editorSnapshot(collectionId)
-                if (collection != null) {
-                    _name.value = collection.name
-                    _description.value = collection.description.orEmpty()
-                    _originalDescription.value = collection.description
-                    _mode.value = collection.mode
-                    _sort.value = collection.sort
-                    _targetDate.value = collection.targetDate
-                        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                    _accent.value = collection.accent
-                    _timeBasis.value = collection.timeBasis
-                }
-                _memberAppIds.value = collection?.memberAppIds.orEmpty()
-                _doneMarks.value = collection?.doneAppIds.orEmpty()
-                membershipBaseline = collection?.membershipBaseline
+                reloadCommittedDraft()
                 _loaded.value = true
             }
         }
     }
 
-    /** The editing session's draft fields, grouped so the UI combine stays within the typed overloads. */
+    /** Loading a saved collection replaces every draft field in a single state update. */
     private data class Draft(
-        val name: String,
-        val description: String,
-        val mode: CollectionMode,
-        val sort: CollectionSort,
-        val targetDate: LocalDate?,
-        val accent: CollectionAccent?,
-        val timeBasis: CollectionTimeBasis,
-    )
-
-    private data class DraftDetails(
-        val targetDate: LocalDate?,
-        val accent: CollectionAccent?,
-        val timeBasis: CollectionTimeBasis,
-        val description: String,
+        val name: String = "",
+        val description: String? = null,
+        val mode: CollectionMode = CollectionMode.BASIC,
+        val sort: CollectionSort = CollectionSort.NAME,
+        val targetDate: LocalDate? = null,
+        val accent: CollectionAccent? = null,
+        val timeBasis: CollectionTimeBasis = CollectionTimeBasis.COMPLETIONIST,
+        val memberAppIds: List<Long> = emptyList(),
+        val doneMarks: Set<Long> = emptySet(),
+        val membershipBaseline: List<CollectionMembershipState>? = null,
+        val version: Long = 0L,
     )
 
     private data class Session(
         val draft: Draft,
-        val memberAppIds: List<Long>,
-        val doneMarks: Set<Long>,
         val loaded: Boolean,
         val done: Boolean,
         val saving: Boolean,
     )
 
-    private data class SessionFields(
-        val memberAppIds: List<Long>,
-        val doneMarks: Set<Long>,
-        val loaded: Boolean,
-        val done: Boolean,
-        val saving: Boolean,
-    )
-
-    private val sessionFields: StateFlow<SessionFields> = combine(
-        _memberAppIds,
-        _doneMarks,
-        _loaded,
-        _done,
-        _saving,
-    ) { memberIds, doneMarks, loaded, done, saving ->
-        SessionFields(memberIds, doneMarks, loaded, done, saving)
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        SessionFields(emptyList(), emptySet(), collectionId == 0L, false, false),
-    )
-
-    private val draft: StateFlow<Draft> = combine(
-        combine(_name, _mode, _sort) { name, mode, sort -> Triple(name, mode, sort) },
-        combine(
-            combine(_targetDate, _accent, _timeBasis) { targetDate, accent, timeBasis ->
-                Triple(targetDate, accent, timeBasis)
-            },
-            _description,
-        ) { details, description ->
-            DraftDetails(details.first, details.second, details.third, description)
-        },
-    ) { core, details ->
-        Draft(core.first, details.description, core.second, core.third, details.targetDate, details.accent, details.timeBasis)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, Draft("", "", CollectionMode.BASIC, CollectionSort.NAME, null, null, CollectionTimeBasis.COMPLETIONIST))
-
-    private val session: StateFlow<Session> = combine(draft, sessionFields) { d, fields ->
-        Session(d, fields.memberAppIds, fields.doneMarks, fields.loaded, fields.done, fields.saving)
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        Session(Draft("", "", CollectionMode.BASIC, CollectionSort.NAME, null, null, CollectionTimeBasis.COMPLETIONIST), emptyList(), emptySet(), collectionId == 0L, false, false),
-    )
+    private val session = combine(draft, _loaded, _done, _saving, ::Session)
 
     private data class LibraryMetrics(
         val games: List<LibraryGame>,
@@ -282,7 +209,7 @@ class CollectionViewModel @Inject constructor(
         // screen's own detail sheet would otherwise linger as a member whose game has left the
         // library — indistinguishable from a genuinely dangling row, and rendered as one. The
         // buffer keeps the id so saving still round-trips the membership hiding retains.
-        val memberSignals = s.memberAppIds.filterNot { it in metrics.hiddenAppIds }.map { appId ->
+        val memberSignals = s.draft.memberAppIds.filterNot { it in metrics.hiddenAppIds }.map { appId ->
             val game = gamesById[appId]
             CollectionMemberSignals(
                 appId = appId,
@@ -294,7 +221,7 @@ class CollectionViewModel @Inject constructor(
                 allStylesMinutes = game?.allStylesMinutes,
                 achievementsUnlocked = metrics.achievementsByGame[appId]?.unlocked,
                 achievementsTotal = metrics.achievementsByGame[appId]?.total,
-                manualDone = appId in s.doneMarks,
+                manualDone = appId in s.draft.doneMarks,
             )
         }
         // The stored sequence remains the source of truth for queue editing, while non-queue
@@ -318,7 +245,7 @@ class CollectionViewModel @Inject constructor(
             isNew = collectionId == 0L,
             collectionId = collectionId,
             name = s.draft.name,
-            description = s.draft.description,
+            description = s.draft.description.orEmpty(),
             mode = s.draft.mode,
             sort = s.draft.sort,
             density = density,
@@ -338,7 +265,7 @@ class CollectionViewModel @Inject constructor(
                     iconUrl = game?.iconUrl,
                     headerUrl = game?.headerUrl.orEmpty(),
                     heroCapsuleUrl = game?.heroCapsuleUrl.orEmpty(),
-                    done = appId in s.doneMarks,
+                    done = appId in s.draft.doneMarks,
                     playtimeMinutes = game?.displayedPlaytimeMinutes(metrics.trackedMinutesByGame) ?: 0,
                     achievementsUnlocked = metrics.achievementsByGame[appId]?.unlocked,
                     achievementsTotal = metrics.achievementsByGame[appId]?.total,
@@ -354,6 +281,7 @@ class CollectionViewModel @Inject constructor(
             libraryGames = metrics.games,
             done = s.done,
             saving = s.saving,
+            draftVersion = s.draft.version,
         )
     }.combine(_saveError) { state, error -> state.copy(saveError = error) }.stateIn(
         scope = viewModelScope,
@@ -362,47 +290,69 @@ class CollectionViewModel @Inject constructor(
     )
 
     fun setName(value: String) {
-        _name.value = value
+        draft.update { it.copy(name = value) }
     }
 
     /** Explicitly discard a stale buffer and reload the committed draft before retrying. */
     fun refreshEditor() {
-        if (_saving.value || collectionId == 0L) return
-        viewModelScope.launch {
-            val draft = collectionRepository.editorSnapshot(collectionId) ?: return@launch
-            _name.value = draft.name
-            _description.value = draft.description.orEmpty()
-            _originalDescription.value = draft.description
-            _descriptionTouched.value = false
-            _mode.value = draft.mode
-            _sort.value = draft.sort
-            _targetDate.value = draft.targetDate?.let(LocalDate::parse)
-            _accent.value = draft.accent
-            _timeBasis.value = draft.timeBasis
-            _memberAppIds.value = draft.memberAppIds
-            _doneMarks.value = draft.doneAppIds
-            membershipBaseline = draft.membershipBaseline
-            _saveError.value = null
+        viewModelScope.launch { reloadCommittedDraft() }
+    }
+
+    internal suspend fun discardEditorChanges(): Long? = reloadCommittedDraft()
+
+    private suspend fun reloadCommittedDraft(): Long? {
+        if (_saving.value || collectionId == 0L) return null
+        val committed = try {
+            collectionRepository.editorSnapshot(collectionId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
+        if (_saving.value) return null
+        if (committed == null) {
+            _saveError.value = R.string.collection_reload_failed
+            return null
+        }
+
+        val version = draft.value.version + 1L
+        draft.value = Draft(
+            name = committed.name,
+            description = committed.description,
+            mode = committed.mode,
+            sort = committed.sort,
+            targetDate = committed.targetDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            accent = committed.accent,
+            timeBasis = committed.timeBasis,
+            memberAppIds = committed.memberAppIds,
+            doneMarks = committed.doneAppIds,
+            membershipBaseline = committed.membershipBaseline,
+            version = version,
+        )
+        _saveError.value = null
+        return version
     }
 
     fun setDescription(value: String) {
-        _description.value = value
-        _descriptionTouched.value = true
+        draft.update { it.copy(description = value) }
     }
 
     fun setMode(mode: CollectionMode) {
-        _mode.value = mode
         // A mode is a preset, so switching modes adopts that mode's sensible default sort
         // (spec: "Default sort per mode"); the user can then refine it if offered. The target
         // date is deadline-only, so leaving deadline mode drops it (spec: "Target date stored
         // only for deadline mode").
-        _sort.value = mode.defaultSort()
-        if (mode != CollectionMode.DEADLINE_GOAL) _targetDate.value = null
+        draft.update {
+            it.copy(
+                mode = mode,
+                sort = mode.defaultSort(),
+                targetDate = it.targetDate.takeIf { mode == CollectionMode.DEADLINE_GOAL },
+            )
+        }
     }
 
     fun setSort(sort: CollectionSort) {
-        _sort.value = sort
+        draft.update { it.copy(sort = sort) }
     }
 
     fun setDensity(density: GameListDensity) = viewModelScope.launch {
@@ -410,16 +360,16 @@ class CollectionViewModel @Inject constructor(
     }
 
     fun setTargetDate(date: LocalDate?) {
-        _targetDate.value = date
+        draft.update { it.copy(targetDate = date) }
     }
 
     fun setTimeBasis(basis: CollectionTimeBasis) {
-        _timeBasis.value = basis
+        draft.update { it.copy(timeBasis = basis) }
     }
 
     /** Update an existing collection's deadline from the overview without opening the editor. */
     fun changeDeadline(date: LocalDate?) {
-        _targetDate.value = date
+        setTargetDate(date)
         if (collectionId == 0L) return
         viewModelScope.launch {
             val collection = collectionRepository.getById(collectionId) ?: return@launch
@@ -437,17 +387,17 @@ class CollectionViewModel @Inject constructor(
     }
 
     fun setAccent(accent: CollectionAccent?) {
-        _accent.value = accent
+        draft.update { it.copy(accent = accent) }
     }
 
     fun addGame(appId: Long) {
-        _memberAppIds.update { current ->
-            if (appId in current) current else current + appId
+        draft.update { current ->
+            if (appId in current.memberAppIds) current else current.copy(memberAppIds = current.memberAppIds + appId)
         }
     }
 
     fun removeGame(appId: Long) {
-        _memberAppIds.update { current -> current.filterNot { it == appId } }
+        draft.update { current -> current.copy(memberAppIds = current.memberAppIds.filterNot { it == appId }) }
     }
 
     /**
@@ -462,60 +412,47 @@ class CollectionViewModel @Inject constructor(
      */
     fun moveMember(fromIndex: Int, toIndex: Int) {
         val hidden = libraryMetrics.value.hiddenAppIds
-        _memberAppIds.update { current ->
-            if (hidden.isEmpty()) {
-                if (fromIndex !in current.indices || toIndex !in current.indices) return@update current
-                if (fromIndex == toIndex) return@update current
-                val reordered = current.toMutableList()
-                val moved = reordered.removeAt(fromIndex)
-                reordered.add(toIndex, moved)
-                reordered
-            } else {
-                val visible = current.filterNot { it in hidden }
-                if (fromIndex !in visible.indices || toIndex !in visible.indices) return@update current
-                if (fromIndex == toIndex) return@update current
-                val reorderedVisible = visible.toMutableList()
-                val moved = reorderedVisible.removeAt(fromIndex)
-                reorderedVisible.add(toIndex, moved)
-                val fill = reorderedVisible.iterator()
-                current.map { id -> if (id in hidden) id else fill.next() }
-            }
+        draft.update { current ->
+            val visible = current.memberAppIds.filterNot { it in hidden }
+            if (fromIndex !in visible.indices || toIndex !in visible.indices || fromIndex == toIndex) return@update current
+            val reordered = visible.toMutableList()
+            val moved = reordered.removeAt(fromIndex)
+            reordered.add(toIndex, moved)
+            val fill = reordered.iterator()
+            current.copy(memberAppIds = current.memberAppIds.map { id -> if (id in hidden) id else fill.next() })
         }
     }
 
     /** Toggle the manual done mark for an ordered-queue member (buffered until save). */
     fun toggleMemberDone(appId: Long) {
-        _doneMarks.update { current ->
-            if (appId in current) current - appId else current + appId
+        draft.update { current ->
+            val marks = if (appId in current.doneMarks) current.doneMarks - appId else current.doneMarks + appId
+            current.copy(doneMarks = marks)
         }
     }
 
     /** Persist the buffered fields and membership through the repository-owned transaction. */
     fun save() {
-        if (_saving.value || _name.value.trim().isEmpty()) return
-        val description = if (_descriptionTouched.value) {
-            _description.value
-        } else {
-            _originalDescription.value
-        }
-        val draft = CollectionSaveDraft(
+        val editor = draft.value
+        if (_saving.value || editor.name.isBlank()) return
+        val savedDraft = CollectionSaveDraft(
             id = collectionId,
-            name = _name.value,
-            mode = _mode.value,
-            sort = _sort.value,
-            targetDate = _targetDate.value?.toString(),
-            accent = _accent.value,
-            timeBasis = _timeBasis.value,
-            description = description,
-            memberAppIds = _memberAppIds.value,
-            doneAppIds = _doneMarks.value,
-            membershipBaseline = membershipBaseline,
+            name = editor.name,
+            mode = editor.mode,
+            sort = editor.sort,
+            targetDate = editor.targetDate?.toString(),
+            accent = editor.accent,
+            timeBasis = editor.timeBasis,
+            description = editor.description,
+            memberAppIds = editor.memberAppIds,
+            doneAppIds = editor.doneMarks,
+            membershipBaseline = editor.membershipBaseline,
         )
         _saving.value = true
         _saveError.value = null
         viewModelScope.launch {
             try {
-                collectionRepository.save(draft)
+                collectionRepository.save(savedDraft)
                 _done.value = true
             } catch (cancelled: CancellationException) {
                 throw cancelled

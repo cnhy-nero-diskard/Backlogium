@@ -1219,6 +1219,7 @@
     <string name="history_import_failed">History import didn\'t finish. Try again.</string>
     <string name="collection_membership_conflict">Collection membership changed. Refresh to load the latest collection, then retry your edits.</string>
     <string name="collection_save_failed">Could not save the collection. Retry or refresh.</string>
+    <string name="collection_reload_failed">Could not reload the saved collection. Try again.</string>
     <string name="collection_delete_failed">Could not delete the collection. Your collection is still available.</string>
     <string name="collection_retry_delete">Retry deletion</string>
     <string name="collection_roulette_pick">Pick a random game</string>

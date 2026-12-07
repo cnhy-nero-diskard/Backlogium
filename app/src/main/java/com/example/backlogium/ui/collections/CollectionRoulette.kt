@@ -63,6 +63,7 @@ internal fun CollectionRoulette(
     onQueueMoved: () -> Unit,
     haptics: HapticPlayer = rememberHaptics(),
     nextIndex: (Int) -> Int = Random.Default::nextInt,
+    readPool: suspend () -> CollectionRoulettePool? = { memberActions.roulettePool(collectionId) },
     overview: @Composable ((() -> Unit)?) -> Unit,
 ) {
     var pool by remember(collectionId) { mutableStateOf<CollectionRoulettePool?>(null) }
@@ -73,14 +74,17 @@ internal fun CollectionRoulette(
 
     fun updatePool(current: CollectionRoulettePool?) {
         pool = current
-        visit = visit?.revalidate(current)
+        val previous = visit ?: return
+        val updated = previous.revalidate(current)
+        if (!previous.invalidated && updated.invalidated) feedback = null
+        visit = updated
     }
 
     LaunchedEffect(collectionId, memberActions) {
         memberActions.observeRoulettePool(collectionId).collect { updatePool(it) }
     }
 
-    fun runAction(@StringRes failure: Int, action: suspend () -> Unit) {
+    fun runAction(@StringRes failure: Int, appId: Long? = null, action: suspend () -> Unit) {
         if (busy) return
         busy = true
         feedback = null
@@ -90,8 +94,10 @@ internal fun CollectionRoulette(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (visit == null) visit = RouletteVisit(null)
-                feedback = RouletteFeedback(failure, error = true)
+                if (appId == null || visit?.visiblePick?.game?.appId == appId) {
+                    if (visit == null) visit = RouletteVisit(null)
+                    feedback = RouletteFeedback(failure, error = true)
+                }
             } finally {
                 busy = false
             }
@@ -100,7 +106,7 @@ internal fun CollectionRoulette(
 
     fun spin() = runAction(R.string.collection_roulette_read_failed) {
         // Read the current revision at reveal. The pick carries the disclosure for that spin.
-        val current = memberActions.roulettePool(collectionId)
+        val current = readPool()
         updatePool(current)
         if (current?.canSpin == true) {
             visit = RouletteVisit(current.spin(visit?.pick?.game?.appId, nextIndex))
@@ -117,11 +123,11 @@ internal fun CollectionRoulette(
             canSpin = canSpin,
             canMoveNext = operable && pool?.mode == CollectionMode.ORDERED_QUEUE,
             busy = busy,
-            feedback = feedback.takeUnless { result.invalidated },
+            feedback = feedback,
             onSpin = ::spin,
             onOpenGame = { appId ->
-                runAction(R.string.collection_roulette_read_failed) {
-                    updatePool(memberActions.roulettePool(collectionId))
+                runAction(R.string.collection_roulette_read_failed, appId) {
+                    updatePool(readPool())
                     if (visit?.visiblePick?.game?.appId == appId) {
                         visit = null
                         onOpenGame(appId)
@@ -130,21 +136,21 @@ internal fun CollectionRoulette(
             },
             onMoveNext = moveNext@{ appId ->
                 if (visit?.visiblePick?.game?.appId != appId) return@moveNext
-                runAction(R.string.collection_roulette_move_failed) {
-                    when (memberActions.moveNext(collectionId, appId)) {
+                runAction(R.string.collection_roulette_move_failed, appId) {
+                    val message = when (memberActions.moveNext(collectionId, appId)) {
                         MoveNextResult.MOVED -> {
-                            feedback = RouletteFeedback(R.string.collection_roulette_moved)
                             haptics.play(HapticIntent.Confirm)
                             onQueueMoved()
+                            R.string.collection_roulette_moved
                         }
-                        MoveNextResult.ALREADY_NEXT -> {
-                            feedback = RouletteFeedback(R.string.collection_roulette_already_next)
-                        }
+                        MoveNextResult.ALREADY_NEXT -> R.string.collection_roulette_already_next
                         MoveNextResult.INELIGIBLE -> {
-                            updatePool(memberActions.roulettePool(collectionId))
+                            updatePool(readPool())
                             feedback = RouletteFeedback(R.string.collection_roulette_changed, error = true)
+                            return@runAction
                         }
                     }
+                    if (visit?.visiblePick?.game?.appId == appId) feedback = RouletteFeedback(message)
                 }
             },
             onDismiss = { if (!busy) visit = null },

@@ -58,8 +58,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -117,6 +119,8 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.math.abs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.contentDescription
@@ -147,6 +151,8 @@ fun CollectionScreen(
     LaunchedEffect(viewModel.collectionId) { memberActions.open(viewModel.collectionId) }
     LaunchedEffect(removal.committed) { if (removal.committed > 0) viewModel.refreshEditor() }
     var showEditor by rememberSaveable { mutableStateOf(viewModel.collectionId == 0L) }
+    var restoringOverview by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var showActions by remember { mutableStateOf(false) }
     var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
     var selectedGameAppId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -171,9 +177,20 @@ fun CollectionScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
+                enabled = !restoringOverview && (state.isNew || !showEditor || !state.saving),
                 onClick = {
                     if (!state.isNew && showEditor) {
-                        showEditor = false
+                        if (restoringOverview) return@IconButton
+                        restoringOverview = true
+                        scope.launch {
+                            try {
+                                val version = viewModel.discardEditorChanges() ?: return@launch
+                                snapshotFlow { state.draftVersion }.first { it >= version }
+                                showEditor = false
+                            } finally {
+                                restoringOverview = false
+                            }
+                        }
                     } else {
                         onDone()
                     }
@@ -192,7 +209,7 @@ fun CollectionScreen(
             )
             if (!state.isNew) {
                 Box {
-                    IconButton(onClick = { showActions = true }, enabled = !state.saving) {
+                    IconButton(onClick = { showActions = true }, enabled = !state.saving && !restoringOverview) {
                         Icon(
                             imageVector = if (showingOverview) {
                                 TablerIcons.DotsVertical
@@ -247,7 +264,7 @@ fun CollectionScreen(
                 Text(stringResource(R.string.collection_retry_delete))
             }
         }
-        if (state.loading) {
+        if (state.loading || restoringOverview) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
