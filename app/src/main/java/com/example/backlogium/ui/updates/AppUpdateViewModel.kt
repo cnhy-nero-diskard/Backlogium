@@ -76,6 +76,8 @@ class AppUpdateViewModel @Inject constructor(
     private var historyJob: Job? = null
     private val pending = MutableStateFlow<UpdatePreviewRequest?>(null)
     val pendingPreview = pending.asStateFlow()
+    private val pendingDataset = MutableStateFlow<Long?>(null)
+    val pendingDatasetSettings = pendingDataset.asStateFlow()
     private val shown = MutableStateFlow<String?>(null)
     val previewTag = shown.asStateFlow()
     private val selectedUpdate = MutableStateFlow<AvailableUpdate?>(null)
@@ -156,6 +158,19 @@ class AppUpdateViewModel @Inject constructor(
         pending.value?.takeIf { it.automatic && it.tag != request.tag }
             ?.tag?.let(repository::releaseForegroundClaim)
         pending.value = request
+    }
+
+    fun requestDatasetSettings(version: Long) {
+        wantsStartupPreview = false
+        val automatic = pending.value?.takeIf { it.automatic }
+        if (automatic != null && pending.compareAndSet(automatic, null)) {
+            automatic.tag?.let(repository::releaseForegroundClaim)
+        }
+        pendingDataset.value = version
+    }
+
+    fun finishDatasetNavigation(version: Long) {
+        pendingDataset.compareAndSet(version, null)
     }
 
     fun presentPendingPreview(request: UpdatePreviewRequest) {

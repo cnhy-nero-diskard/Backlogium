@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import com.example.backlogium.data.hltb.OPEN_HLTB_DATASET_EXTRA
 import com.example.backlogium.data.updates.OPEN_UPDATE_EXTRA
 import com.example.backlogium.data.updates.OPEN_UPDATE_TAG_EXTRA
 import com.example.backlogium.data.repo.CredentialsRepository
@@ -54,6 +55,8 @@ class MainActivity : ComponentActivity() {
 
     private fun readNotification(intent: Intent) {
         GameNotificationIntent.read(intent)?.let(gameNotifications::request)
+        val datasetVersion = intent.getLongExtra(OPEN_HLTB_DATASET_EXTRA, 0)
+        if (datasetVersion > 0) updates.requestDatasetSettings(datasetVersion)
         if (intent.getBooleanExtra(OPEN_UPDATE_EXTRA, false)) {
             updates.requestPreview(UpdatePreviewRequest(intent.getStringExtra(OPEN_UPDATE_TAG_EXTRA), openAbout = true))
         }

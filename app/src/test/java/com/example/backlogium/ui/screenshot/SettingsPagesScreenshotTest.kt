@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.example.backlogium.R
@@ -79,6 +81,40 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
 
     @Test
     fun darkPages() = capturePages(true)
+
+    @Test
+    fun datasetOfferShowsSeparateCheckApplyAndDailyControls() {
+        var checks = 0
+        var applied: Long? = null
+        var daily by mutableStateOf(false)
+        val state = SettingsUiState(loading = false, hltbDatasetAvailableVersion = 12L)
+        val actions = noopActions().copy(
+            onCheckHltbDataset = { checks++ },
+            onApplyHltbDataset = { applied = it },
+            onDailyHltbDatasetChecksChanged = { daily = it },
+        )
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    SettingsDetailScreen(SettingsGroup.COMPLETION_TIMES, state.copy(hltbDatasetDailyEnabled = daily), actions)
+                }
+            }
+        }
+        val dailySwitch = composeRule.onNode(hasText("Daily dataset checks") and isToggleable())
+        dailySwitch.performScrollTo().assertIsOff()
+        composeRule.onNodeWithText("Dataset v12 is available").assertExists()
+        composeRule.onRoot().captureRoboImage("settings-pages/completion-times-offer/dark/$viewport.png")
+        composeRule.onNodeWithText("Check for a newer dataset").performScrollTo().performClick()
+        dailySwitch.performScrollTo().performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, checks)
+            assertTrue(daily)
+            assertEquals(null, applied)
+        }
+        composeRule.onNodeWithText("Download and apply").performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(12L, applied) }
+    }
 
     @Test
     fun authorizedBackupsShowTheVerifiedDateAndSavedFile() {

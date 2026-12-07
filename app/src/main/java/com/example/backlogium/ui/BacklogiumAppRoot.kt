@@ -53,6 +53,7 @@ import com.example.backlogium.ui.navigation.NavigationViewport
 import com.example.backlogium.ui.navigation.AppBottomNavigation
 import com.example.backlogium.ui.navigation.navigateToSettingsTab
 import com.example.backlogium.ui.navigation.navigateToSettingsSection
+import com.example.backlogium.ui.navigation.isAtSettingsSection
 import com.example.backlogium.ui.navigation.navigateToTopLevelDestination
 import com.example.backlogium.ui.navigation.rememberNavigationBackdrop
 import com.example.backlogium.ui.onboarding.OnboardingScreen
@@ -143,6 +144,7 @@ internal fun BacklogiumAppRoot(
     val networkStatus by connectivity.status.collectAsStateWithLifecycle(initialValue = ConnectivityStatus.UNKNOWN)
     val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
     val pendingPreview by updateViewModel.pendingPreview.collectAsStateWithLifecycle()
+    val pendingDataset by updateViewModel.pendingDatasetSettings.collectAsStateWithLifecycle()
     val previewTag by updateViewModel.previewTag.collectAsStateWithLifecycle()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val onboarded by updateViewModel.onboardingComplete.collectAsStateWithLifecycle()
@@ -163,18 +165,26 @@ internal fun BacklogiumAppRoot(
     }
     val settingsViewModel = settingsGraphEntry?.let { hiltViewModel<SettingsViewModel>(it) }
     val settingsState = settingsViewModel?.uiState?.collectAsStateWithLifecycle()?.value
-    val canPresentUpdate = onboarded && lifecycleState == Lifecycle.State.RESUMED &&
+    val foregroundReady = lifecycleState == Lifecycle.State.RESUMED &&
         currentDestination != null && currentDestination.route !in setOf(ROUTE_ONBOARDING, ROUTE_SETUP) &&
         settingsState?.let { !it.dirty && !it.hasInvalidField } != false
-    val atUpdates = currentDestination?.route == "${SettingsGroup.ABOUT.route}?setting={setting}" &&
-        backStackEntry?.arguments?.getString("setting") == SettingsSection.UPDATES.name
-
-    LaunchedEffect(canPresentUpdate, pendingPreview, previewTag, atUpdates, updateState.loaded, whatsNew.tag, whatsNew.checked) {
-        val request = pendingPreview ?: return@LaunchedEffect
-        if (BuildConfig.DEBUG || !canPresentUpdate || !whatsNew.checked || whatsNew.tag != null || previewTag != null) {
+    val canPresentUpdate = onboarded && foregroundReady
+    LaunchedEffect(
+        foregroundReady, onboarded, pendingPreview, pendingDataset,
+        previewTag, backStackEntry, updateState.loaded, whatsNew.tag, whatsNew.checked,
+    ) {
+        if (!foregroundReady || !whatsNew.checked || whatsNew.tag != null || previewTag != null) return@LaunchedEffect
+        pendingDataset?.let { version ->
+            if (backStackEntry.isAtSettingsSection(SettingsSection.COMPLETION_TIMES)) {
+                updateViewModel.finishDatasetNavigation(version)
+            } else {
+                navController.navigateToSettingsSection(SettingsSection.COMPLETION_TIMES)
+            }
             return@LaunchedEffect
         }
-        if (request.openAbout && !atUpdates) {
+        val request = pendingPreview ?: return@LaunchedEffect
+        if (BuildConfig.DEBUG || !canPresentUpdate) return@LaunchedEffect
+        if (request.openAbout && !backStackEntry.isAtSettingsSection(SettingsSection.UPDATES)) {
             navController.navigateToSettingsSection(SettingsSection.UPDATES)
         } else {
             updateViewModel.presentPendingPreview(request)

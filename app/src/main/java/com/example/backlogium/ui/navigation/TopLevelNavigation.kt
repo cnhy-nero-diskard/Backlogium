@@ -1,6 +1,7 @@
 package com.example.backlogium.ui.navigation
 
 import androidx.navigation.NavController
+import androidx.navigation.NavBackStackEntry
 import com.example.backlogium.ui.settings.SettingsRoutes
 import com.example.backlogium.ui.settings.SettingsSection
 import com.example.backlogium.ui.settingsGraphBackStackEntryOrNull
@@ -38,6 +39,10 @@ internal fun NavController.navigateToSettingsSection(section: SettingsSection) {
     if (currentDestination?.route != SettingsRoutes.OVERVIEW) navigateToSettingsTab()
     navigate(section.group.target(section)) { launchSingleTop = true }
 }
+
+internal fun NavBackStackEntry?.isAtSettingsSection(section: SettingsSection): Boolean =
+    this?.destination?.route == "${section.group.route}?setting={setting}" &&
+        this.arguments?.getString("setting") == section.name
 
 /** A dismissed reviewer is a finished session, even when tab navigation saves other routes. */
 private fun NavController.dismissHltbReviewSession() {

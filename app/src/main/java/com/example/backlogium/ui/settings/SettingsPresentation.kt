@@ -140,6 +140,8 @@ enum class SettingsOperation {
     REFILE_CLOUD_PRESENCE,
     REVERSE_CLOUD_REFILING,
     CHECK_COMPLETION_DATASET,
+    APPLY_COMPLETION_DATASET,
+    TOGGLE_DAILY_DATASET_CHECK,
     EXPORT_COMPLETION_CONTRIBUTION,
     DOWNLOAD_STEAM_ASSETS,
     CANCEL_STEAM_ASSET_DOWNLOAD,
@@ -233,7 +235,12 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
     ),
     SettingsInventoryEntry(
         SettingsSection.COMPLETION_TIMES,
-        setOf(SettingsOperation.CHECK_COMPLETION_DATASET, SettingsOperation.EXPORT_COMPLETION_CONTRIBUTION),
+        setOf(
+            SettingsOperation.CHECK_COMPLETION_DATASET,
+            SettingsOperation.APPLY_COMPLETION_DATASET,
+            SettingsOperation.TOGGLE_DAILY_DATASET_CHECK,
+            SettingsOperation.EXPORT_COMPLETION_CONTRIBUTION,
+        ),
         dialogs = setOf(SettingsDialog.CONTRIBUTION_DISCLOSURE),
         busyStates = setOf(SettingsBusyState.COMPLETION_DATASET, SettingsBusyState.COMPLETION_CONTRIBUTION),
         testTags = setOf("completion_times_section"),
@@ -470,9 +477,11 @@ internal fun SettingsGroup.status(state: SettingsUiState, upgradeable: Boolean):
         SettingsGroup.STORAGE if state.backupBusy || state.steamAssetStatus in setOf(
             SteamAssetDownloadStatus.QUEUED, SteamAssetDownloadStatus.PREPARING, SteamAssetDownloadStatus.RUNNING,
         ) -> R.string.settings_storage_busy
-        SettingsGroup.COMPLETION_TIMES if state.hltbDatasetCheckSeverity == error || state.hltbContributionSeverity == error ->
+        SettingsGroup.COMPLETION_TIMES if state.hltbDatasetCheckSeverity == error ||
+            state.hltbDatasetApplySeverity == error || state.hltbContributionSeverity == error ->
             R.string.settings_review_completion
-        SettingsGroup.COMPLETION_TIMES if state.hltbDatasetCheckInProgress || state.hltbContributionBusy -> R.string.settings_completion_busy
+        SettingsGroup.COMPLETION_TIMES if state.hltbDatasetCheckInProgress ||
+            state.hltbDatasetApplyInProgress || state.hltbContributionBusy -> R.string.settings_completion_busy
         SettingsGroup.ADVANCED if state.hasInvalidField -> R.string.settings_summary_advanced_invalid
         SettingsGroup.ADVANCED if state.previewing -> R.string.settings_summary_advanced_working
         SettingsGroup.ADVANCED if state.dirty || state.confirmation != null -> R.string.settings_summary_advanced_review

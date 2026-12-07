@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.settings
 
+import android.content.Intent
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -8,6 +9,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.MainActivity
+import com.example.backlogium.data.hltb.OPEN_HLTB_DATASET_EXTRA
 import org.junit.Rule
 import org.junit.Test
 
@@ -120,6 +122,20 @@ class SettingsShellNavigationTest {
             deviceBack()
             compose.onNodeWithTag("settings-detail-title").assertTextEquals("Privacy & permissions")
         }
+    }
+
+    @Test fun warmDatasetIntentOpensCompletionTimesAndSurvivesRecreation() {
+        openSettings()
+        compose.onNodeWithTag("settings-group-about").performScrollTo().performClick()
+        val activity = compose.activity
+        activity.startActivity(Intent(activity.intent)
+            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(OPEN_HLTB_DATASET_EXTRA, 12L))
+
+        compose.onNodeWithTag("settings-detail-title").assertTextEquals("Completion times")
+        compose.onNodeWithText("Check for a newer dataset").performScrollTo().assertIsEnabled()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("settings-detail-title").assertTextEquals("Completion times")
     }
 
     @Test fun unsavedRulesHistoryReadinessAndNotificationControlsRemainReachable() {
