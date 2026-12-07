@@ -108,6 +108,30 @@ internal fun ProvenanceDisclosure(
     details: List<String> = emptyList(),
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
+    val description = value?.let { stringResource(R.string.provenance_accessibility, title, it) } ?: title
+    ProvenanceDisclosureLayout(figure, title, description, qualifier, evidence, details) { action, marker ->
+        Column(modifier.then(action), verticalArrangement = Arrangement.Center) {
+            content()
+            marker?.invoke()
+        }
+    }
+}
+
+/** Attach the explanation to an existing figure while placing the visible label in its layout. */
+@Composable
+internal fun ProvenanceDisclosureLayout(
+    figure: ProvenanceFigure?,
+    title: String,
+    description: String? = null,
+    qualifier: String? = null,
+    evidence: PlaytimeProvenance? = null,
+    details: List<String> = emptyList(),
+    layout: @Composable (Modifier, (@Composable () -> Unit)?) -> Unit,
+) {
+    if (figure == null) {
+        layout(Modifier.semantics(mergeDescendants = true) { }, null)
+        return
+    }
     val classification = stringResource(figure.label)
     val source = qualifier ?: figure.qualifier?.let { stringResource(it) }
     val estimate = evidence?.estimatedMinutes?.takeIf { it > 0 }?.let {
@@ -116,20 +140,17 @@ internal fun ProvenanceDisclosure(
     val marker = listOfNotNull(classification, source, estimate).reduce { first, next ->
         stringResource(R.string.provenance_marker, first, next)
     }
-    val description = value?.let { stringResource(R.string.provenance_accessibility, title, it) } ?: title
     val action = stringResource(R.string.provenance_action, title)
     var expanded by rememberSaveable(figure, title) { mutableStateOf(false) }
-    Column(
-        modifier = modifier
+    layout(
+        Modifier
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClickLabel = action) { expanded = true }
             .semantics {
-                contentDescription = description
+                if (description != null) contentDescription = description
                 stateDescription = marker
             },
-        verticalArrangement = Arrangement.Center,
     ) {
-        content()
         Row(
             modifier = Modifier.clearAndSetSemantics { },
             horizontalArrangement = Arrangement.spacedBy(4.dp),
