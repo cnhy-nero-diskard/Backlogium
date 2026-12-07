@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -22,6 +24,7 @@ import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ArrowLeft
 import compose.icons.tablericons.ChevronRight
+import compose.icons.tablericons.Download
 import compose.icons.tablericons.Search
 
 @Composable
@@ -43,19 +46,15 @@ internal fun SettingsOverviewScreen(
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalNavigationClearance.current)) {
             val update = state.appUpdateState.available
             if (upgradeable && update != null) {
-                ListItem(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        .fillMaxWidth().testTag("settings-update-banner")
-                        .clickable(role = Role.Button) { onOpenUpdate(update.tag) },
-                    headlineContent = { Text(stringResource(R.string.settings_update_banner)) },
-                    supportingContent = { Text(stringResource(R.string.settings_update_version, update.versionName)) },
-                    trailingContent = { Icon(TablerIcons.ChevronRight, null, Modifier.size(18.dp)) },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        headlineColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        supportingColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        trailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
+                SettingsPreferenceRow(
+                    title = stringResource(R.string.settings_update_banner),
+                    icon = TablerIcons.Download,
+                    onClick = { onOpenUpdate(update.tag) },
+                    subtitle = stringResource(R.string.settings_update_version, update.versionName),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .testTag("settings-update-banner"),
                 )
             }
             var previousCategory: Int? = null

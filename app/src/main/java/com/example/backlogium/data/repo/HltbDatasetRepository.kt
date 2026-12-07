@@ -55,6 +55,7 @@ data class AppliedHltbDataset(
 )
 
 data class HltbDatasetCoverage(
+    val appliedVersion: Long?,
     val gatheredAt: Long?,
     val coveredGameCount: Int,
 )
@@ -119,6 +120,7 @@ class HltbDatasetRepository @Inject constructor(
         libraryCatalog.observeAppIds(),
     ) { applied, libraryAppIds ->
         HltbDatasetCoverage(
+            appliedVersion = applied?.datasetVersion,
             gatheredAt = applied?.gatheredAt,
             coveredGameCount = applied?.coveredAppIds?.count { it in libraryAppIds } ?: 0,
         )

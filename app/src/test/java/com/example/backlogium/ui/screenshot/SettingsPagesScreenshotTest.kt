@@ -87,10 +87,21 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         var checks = 0
         var applied: Long? = null
         var daily by mutableStateOf(false)
-        val state = SettingsUiState(loading = false, hltbDatasetAvailableVersion = 12L)
+        var state by mutableStateOf(SettingsUiState(
+            loading = false,
+            hltbDatasetAppliedVersion = 11L,
+            hltbDatasetGatheredAt = 1_795_953_600_000L,
+            hltbDatasetCoveredGameCount = 83,
+        ))
         val actions = noopActions().copy(
-            onCheckHltbDataset = { checks++ },
-            onApplyHltbDataset = { applied = it },
+            onCheckHltbDataset = {
+                checks++
+                state = state.copy(hltbDatasetAvailableVersion = 12L)
+            },
+            onApplyHltbDataset = { version ->
+                applied = version
+                state = state.copy(hltbDatasetAppliedVersion = version)
+            },
             onDailyHltbDatasetChecksChanged = { daily = it },
         )
         composeRule.mainClock.autoAdvance = true
@@ -101,19 +112,31 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
                 }
             }
         }
+        val installedVersion = composeRule.onNodeWithText("Installed dataset v11")
+        val offer = composeRule.onNodeWithText("Dataset v12 is available")
+        val apply = composeRule.onNodeWithText("Download and apply v12")
+        installedVersion.assertIsDisplayed()
+        offer.assertDoesNotExist()
+        composeRule.onNodeWithText("Check for a newer dataset").performScrollTo().performClick()
+        offer.assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(6_000L)
+        offer.assertDoesNotExist()
+        installedVersion.assertIsDisplayed()
+        apply.assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("settings-pages/completion-times-offer/dark/$viewport.png")
         val dailySwitch = composeRule.onNode(hasText("Daily dataset checks") and isToggleable())
         dailySwitch.performScrollTo().assertIsOff()
-        composeRule.onNodeWithText("Dataset v12 is available").assertExists()
-        composeRule.onRoot().captureRoboImage("settings-pages/completion-times-offer/dark/$viewport.png")
-        composeRule.onNodeWithText("Check for a newer dataset").performScrollTo().performClick()
         dailySwitch.performScrollTo().performClick()
         composeRule.runOnIdle {
             assertEquals(1, checks)
             assertTrue(daily)
             assertEquals(null, applied)
         }
-        composeRule.onNodeWithText("Download and apply").performScrollTo().performClick()
+        apply.performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(12L, applied) }
+        composeRule.onNodeWithText("Installed dataset v12").performScrollTo().assertIsDisplayed()
+        // The installed version can refresh before the availability flow clears the old offer.
+        apply.assertDoesNotExist()
     }
 
     @Test

@@ -321,7 +321,7 @@ data class SettingsUiState(
      */
     val removedSharedGames: List<RemovedSharedGame> = emptyList(),
     val sharedRestoreStatus: Map<Long, SharedRestoreStatus> = emptyMap(),
-    /** Gathered-at time of the currently applied HLTB dataset; null if none has ever been applied. */
+    val hltbDatasetAppliedVersion: Long? = null,
     val hltbDatasetGatheredAt: Long? = null,
     /** How many of the user's owned games the applied dataset covers. */
     val hltbDatasetCoveredGameCount: Int = 0,
@@ -638,6 +638,7 @@ class SettingsViewModel @Inject constructor(
         )
     }.combine(hltbLocalState) { state, hltb ->
         state.copy(
+            hltbDatasetAppliedVersion = hltb.dataset.coverage.appliedVersion,
             hltbDatasetGatheredAt = hltb.dataset.coverage.gatheredAt,
             hltbDatasetCoveredGameCount = hltb.dataset.coverage.coveredGameCount,
             hltbDatasetAvailableVersion = hltb.dataset.availableVersion,

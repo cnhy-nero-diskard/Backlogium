@@ -201,6 +201,7 @@
     <string name="settings_update_none">No update available</string>
     <string name="settings_update_checking">Checking…</string>
     <string name="settings_update_check">Check for updates</string>
+    <string name="app_update_version_transition">%1$s → %2$s</string>
     <string name="app_update_history_loading">Loading release history…</string>
     <string name="app_update_history_incomplete">Release history is incomplete.</string>
     <string name="app_update_retry_notes">Retry release notes</string>
@@ -228,11 +229,13 @@
     <string name="hltb_update_channel">Completion times updates</string>
     <string name="hltb_update_title">Completion times dataset v%1$d is available</string>
     <string name="hltb_update_body">Open Completion times to review and download it.</string>
+    <string name="settings_completion_installed_version">Installed dataset v%1$d</string>
     <string name="settings_completion_gathered">Gathered %1$s · covers %2$d games</string>
     <string name="settings_completion_none">No completion-times dataset applied yet.</string>
     <string name="settings_completion_checking">Checking…</string>
     <string name="settings_completion_check">Check for a newer dataset</string>
     <string name="settings_completion_apply">Download and apply</string>
+    <string name="settings_completion_apply_version">Download and apply v%1$d</string>
     <string name="settings_completion_offer">Dataset v%1$d is available</string>
     <string name="settings_completion_daily">Daily dataset checks</string>
     <string name="settings_completion_daily_detail">Check for new datasets once a day and notify you when one is available.</string>

@@ -65,6 +65,7 @@ class HltbDatasetRepositoryTest {
             assertEquals(10L, available.release.version)
             assertEquals(10L, harness.repository.availableVersion.first())
             assertNull(harness.dataset.state.value)
+            assertNull(harness.repository.coverage.first().appliedVersion)
             assertEquals(0, harness.downloader.downloadCalls)
 
             harness.api.failure = IOException("offline")
@@ -75,6 +76,9 @@ class HltbDatasetRepositoryTest {
             assertTrue(harness.repository.downloadAndApply(10) is HltbDatasetCheckResult.Applied)
             assertEquals(1, harness.downloader.downloadCalls)
             assertEquals(10L, harness.dataset.state.value?.datasetVersion)
+            val coverage = harness.repository.coverage.first()
+            assertEquals(10L, coverage.appliedVersion)
+            assertEquals(2_000L, coverage.gatheredAt)
             assertEquals(manual, harness.hltb.rows.getValue(1L))
             assertNull(harness.repository.availableVersion.first())
         } finally {

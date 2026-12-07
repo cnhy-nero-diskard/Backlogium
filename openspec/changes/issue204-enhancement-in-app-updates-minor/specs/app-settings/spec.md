@@ -4,11 +4,11 @@
 
 ### Requirement: Completion times section
 
-Completion times SHALL show the applied HowLongToBeat dataset's gathering date and library coverage. It SHALL offer a manual availability check, an explicit download and apply action when a newer dataset is available, an off-by-default daily availability preference, and the contribution export. Individual game matching remains reachable through Match Center.
+Completion times SHALL show the applied HowLongToBeat dataset's version, gathering date, and library coverage. It SHALL offer a manual availability check, an explicit download and apply action when a newer dataset is available, an off-by-default daily availability preference, and the contribution export. Individual game matching remains reachable through Match Center.
 
 #### Scenario: Viewing the section
 - **WHEN** a dataset has been applied
-- **THEN** the section shows when its data was gathered and how many of the user's games it covers
+- **THEN** the section shows the installed dataset version, when its data was gathered, and how many of the user's games it covers, including offline and before any check
 
 #### Scenario: No dataset applied
 - **WHEN** no dataset has ever been applied
@@ -17,7 +17,7 @@ Completion times SHALL show the applied HowLongToBeat dataset's gathering date a
 #### Scenario: Checking for a newer dataset
 - **WHEN** the user activates the check control
 - **THEN** the section runs an immediate availability check and reports a newer version, a confirmed up-to-date result, or a check failure
-- **AND** a newer version has a labeled action to download and apply it
+- **AND** availability is confirmed briefly beside the download action, which keeps the target version visible after the confirmation clears
 
 #### Scenario: Control while a check runs
 - **WHEN** a check, download, or apply operation is already in flight
@@ -71,7 +71,7 @@ About & updates SHALL show the installed version and project information in ever
 
 #### Scenario: Declined update still reachable
 - **WHEN** the player chooses Later or dismisses the preview while the offer is pending
-- **THEN** the Settings overview shows a compact, solid-background Update available banner labeled with the target version
+- **THEN** the Settings overview shows a compact, solid-background Update available row labeled with the target version
 - **AND** the same release remains reviewable in About & updates
 
 #### Scenario: Opening the banner

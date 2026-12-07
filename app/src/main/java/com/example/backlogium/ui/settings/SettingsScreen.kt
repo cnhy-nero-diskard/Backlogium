@@ -54,12 +54,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -98,6 +101,7 @@ import compose.icons.tablericons.Pencil
 import compose.icons.tablericons.Tool
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 
@@ -1082,8 +1086,20 @@ private fun MatchCenterCard(onOpenReview: () -> Unit) {
 
 @Composable
 private fun CompletionTimesCard(state: SettingsUiState, actions: SettingsActions) {
-    val gatheredAt = state.hltbDatasetGatheredAt
+    val appliedVersion = state.hltbDatasetAppliedVersion
+    val availableVersion = state.hltbDatasetAvailableVersion?.takeIf { it > (appliedVersion ?: 0L) }
     val busy = state.hltbDatasetCheckInProgress || state.hltbDatasetApplyInProgress
+    val announcedVersion = availableVersion?.takeUnless {
+        busy || state.hltbDatasetCheckMessage != null || state.hltbDatasetApplyMessage != null
+    }
+    var showAvailability by remember(announcedVersion) { mutableStateOf(announcedVersion != null) }
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(announcedVersion) {
+        if (announcedVersion != null) {
+            delay(accessibility?.calculateRecommendedTimeoutMillis(5_000L, containsText = true) ?: 5_000L)
+            showAvailability = false
+        }
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1094,15 +1110,24 @@ private fun CompletionTimesCard(state: SettingsUiState, actions: SettingsActions
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.settings_completion_dataset_title), style = MaterialTheme.typography.titleMedium)
-            if (gatheredAt != null) {
-                Text(
-                    text = stringResource(
-                        R.string.settings_completion_gathered,
-                        UiFormat.dateTime(gatheredAt),
-                        state.hltbDatasetCoveredGameCount,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            if (appliedVersion != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(R.string.settings_completion_installed_version, appliedVersion),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    state.hltbDatasetGatheredAt?.let { gatheredAt ->
+                        Text(
+                            text = stringResource(
+                                R.string.settings_completion_gathered,
+                                UiFormat.dateTime(gatheredAt),
+                                state.hltbDatasetCoveredGameCount,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             } else {
                 Text(
                     text = stringResource(R.string.settings_completion_none),
@@ -1125,14 +1150,23 @@ private fun CompletionTimesCard(state: SettingsUiState, actions: SettingsActions
                     if (state.hltbDatasetCheckInProgress) R.string.settings_completion_checking else R.string.settings_completion_check,
                 ))
             }
-            state.hltbDatasetAvailableVersion?.let { version ->
-                Text(stringResource(R.string.settings_completion_offer, version), style = MaterialTheme.typography.bodyMedium)
-                Button(
-                    onClick = { actions.onApplyHltbDataset(version) },
-                    enabled = !busy,
-                    modifier = Modifier.settingsControl(SettingsControl.APPLY_DATASET),
-                ) {
-                    Text(stringResource(R.string.settings_completion_apply))
+            availableVersion?.let { version ->
+                Column {
+                    Button(
+                        onClick = { actions.onApplyHltbDataset(version) },
+                        enabled = !busy,
+                        modifier = Modifier.settingsControl(SettingsControl.APPLY_DATASET),
+                    ) {
+                        Text(stringResource(R.string.settings_completion_apply_version, version))
+                    }
+                    AnimatedVisibility(visible = showAvailability) {
+                        Text(
+                            stringResource(R.string.settings_completion_offer, version),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             state.hltbDatasetApplyMessage?.let { message ->

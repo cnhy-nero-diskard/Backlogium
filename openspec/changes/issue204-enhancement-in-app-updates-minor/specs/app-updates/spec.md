@@ -167,7 +167,7 @@ The system SHALL prefer supported structured notes for each exact release tag. I
 
 ### Requirement: Update review presents readable product changes
 
-The shared native preview SHALL show the installed and target versions, readable note sections, and the applicable progress, consent, and recovery actions. Its notes SHALL scroll inside the available viewport while essential controls remain reachable at compact widths and larger text sizes.
+The shared native preview SHALL show the installed and target versions together in an outlined capsule. Note sections SHALL be visually grouped by release and scroll within the available viewport. A separate footer SHALL show the applicable progress, consent, and recovery actions while essential controls remain reachable at compact widths and larger text sizes.
 
 #### Scenario: Update has user-facing sections
 - **WHEN** the user reviews a release with structured feature, fix, or performance sections
@@ -187,7 +187,7 @@ The shared native preview SHALL show the installed and target versions, readable
 
 #### Scenario: Download is in progress
 - **WHEN** the user starts an update with long release notes on a compact display
-- **THEN** the notes continue to scroll while relevant progress, cancel, verification, installer consent, failure, and retry controls remain reachable
+- **THEN** the notes continue to scroll above the fixed footer, which shows relevant progress, cancel, verification, installer consent, failure, and retry controls
 
 #### Scenario: Full changelog is opened
 - **WHEN** the user taps an available changelog action validated for the release and this repository over HTTPS

@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.example.backlogium.BuildConfig
 import com.example.backlogium.data.updates.AvailableUpdate
 import com.example.backlogium.data.updates.ReleaseHistoryEntry
 import com.example.backlogium.data.updates.ReleaseNoteSection
@@ -23,6 +27,7 @@ import com.example.backlogium.data.updates.ReleaseNotesContract
 import com.example.backlogium.data.updates.ReleaseNotesPresentation
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -37,6 +42,8 @@ class AppUpdateSheetTest {
 
         composeRule.onNode(hasText("v1.8.0") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assertIsDisplayed()
+        composeRule.onNodeWithTag("app-update-version-transition")
+            .assertIsDisplayed().assertTextEquals("${BuildConfig.VERSION_NAME} → 1.8.0")
         composeRule.onNodeWithText("Minor").assertIsDisplayed()
         composeRule.onNodeWithText("Features").assertIsDisplayed()
         composeRule.onNodeWithText("A readable update.").assertIsDisplayed()
@@ -84,8 +91,14 @@ class AppUpdateSheetTest {
         )
         composeRule.onNodeWithText("Downloading update · 10%").assertIsDisplayed()
         composeRule.onNodeWithText("Cancel download").assertIsDisplayed()
+        val footer = composeRule.onNodeWithTag("app-update-footer")
+        val footerBounds = footer.getBoundsInRoot()
+        val notes = composeRule.onNodeWithTag("app-update-sheet-content")
+        assertTrue(notes.getBoundsInRoot().bottom + 8.dp <= footerBounds.top)
         scrollTo("Last item 12")
-        composeRule.onNodeWithText("Last item 12").assertIsDisplayed()
+        val lastItem = composeRule.onNodeWithText("Last item 12").assertIsDisplayed()
+        assertTrue(lastItem.getBoundsInRoot().bottom <= footerBounds.top)
+        assertEquals(footerBounds, footer.getBoundsInRoot())
         composeRule.onNodeWithText("Cancel download").assertIsDisplayed()
     }
 
