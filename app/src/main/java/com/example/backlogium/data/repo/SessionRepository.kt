@@ -1088,11 +1088,11 @@ private fun RecoveredSharedPlayState?.toDomain(): ContributionState =
 private fun TimingInformedSteamPlayState?.toDomain(): ContributionState =
     this?.let { ContributionState.valueOf(it.name) } ?: ContributionState.UNKNOWN
 
-private fun Session.toCredit() = SessionCredit(id, appId, startAt, minutes, open, endAt)
+internal fun Session.toCredit() = SessionCredit(id, appId, startAt, minutes, open, endAt)
 
-private fun PlaytimeContribution.toCredit() = ContributionCredit(appId, authorizedMinutes)
+internal fun PlaytimeContribution.toCredit() = ContributionCredit(appId, authorizedMinutes)
 
-private fun TimedContributionPlacement.toCredit() = TimedShareCredit(
+internal fun TimedContributionPlacement.toCredit() = TimedShareCredit(
     placementId = placementId,
     contributionId = contributionId,
     appId = appId,
@@ -1104,7 +1104,7 @@ private fun TimedContributionPlacement.toCredit() = TimedShareCredit(
     goalAtCredit = goalAtCredit,
 )
 
-private fun UnknownTimeAllocation.toCredit() = DatedAllocationCredit(
+internal fun UnknownTimeAllocation.toCredit() = DatedAllocationCredit(
     placementId = placementId,
     contributionId = contributionId,
     appId = appId,
@@ -1119,7 +1119,7 @@ private fun UnknownTimeAllocation.toCredit() = DatedAllocationCredit(
     goalAtCredit = goalAtCredit,
 )
 
-private fun UnknownTimeAllocationRecipe.toCredit(): RecipeCredit {
+internal fun UnknownTimeAllocationRecipe.toCredit(): RecipeCredit {
     val tokens = excludedDatesCsv?.split(',').orEmpty().map(String::trim).filter(String::isNotEmpty)
     val excludedDates = mutableListOf<LocalDate>()
     val excludedRanges = mutableListOf<ClosedRange<LocalDate>>()

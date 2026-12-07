@@ -21,8 +21,6 @@ import com.example.backlogium.domain.DeadlinePlayEvidence
 import com.example.backlogium.domain.DeadlineSessionPlayEvidence
 import com.example.backlogium.domain.GameSource
 import com.example.backlogium.domain.PlaytimeReadProjector
-import com.example.backlogium.domain.SessionCredit
-import com.example.backlogium.domain.TimedShareCredit
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.deadlineCutoff
 import javax.inject.Inject
@@ -202,20 +200,6 @@ class DeadlineArchiveRepository @Inject constructor(
         )
     }
 }
-
-private fun Session.toCredit() = SessionCredit(id, appId, startAt, minutes, open, endAt)
-
-private fun TimedContributionPlacement.toCredit() = TimedShareCredit(
-    placementId = placementId,
-    contributionId = contributionId,
-    appId = appId,
-    sessionId = sessionId,
-    minutes = minutes,
-    creditedDate = runCatching { LocalDate.parse(creditedDate) }.getOrNull(),
-    frozenZone = zone,
-    evidenceQuality = evidenceQuality,
-    goalAtCredit = goalAtCredit,
-)
 
 private fun TimedContributionPlacement.dateWhollyBefore(cutoff: Long): Boolean {
     val date = runCatching { LocalDate.parse(creditedDate) }.getOrNull() ?: return false

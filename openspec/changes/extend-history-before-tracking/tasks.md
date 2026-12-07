@@ -7,11 +7,11 @@
 
 ## 2. XP attribution projection
 
-- [ ] 2.1 Build one coherent contributing-input snapshot matching GamificationUpdater; verify backfill, manual/shared minutes, orphan contributors, hidden games, retired achievements, current HLTB, and safe rules.
-- [ ] 2.2 Implement marginal replay through existing engine functions with Long accumulation/Int clamp; verify saturation, rounding, cross-midnight start dates, and the first visible day with prior history.
-- [ ] 2.3 Partition dated/undated achievement credit using frozen snapshots; verify null dates/null snapshots and a later null-snapshot repair without claiming historic rarity.
-- [ ] 2.4 Reconcile all-date plus undated XP to the same-snapshot engine total; verify randomized mixed ledgers, import/reset/re-file/manual/rule/visibility changes, and stale persisted totals.
-- [ ] 2.5 Cache by complete contributing revision and slice for viewport changes; verify a large ledger does not replay on every expansion and work stays off the main thread.
+- [x] 2.1 Build one coherent contributing-input snapshot matching GamificationUpdater; verify backfill, manual/shared minutes, orphan contributors, hidden games, retired achievements, current HLTB, and safe rules.
+- [x] 2.2 Implement marginal replay through existing engine functions with Long accumulation/Int clamp; verify saturation, rounding, cross-midnight start dates, and the first visible day with prior history.
+- [x] 2.3 Partition dated/undated achievement credit using frozen snapshots; verify null dates/null snapshots and a later null-snapshot repair without claiming historic rarity.
+- [x] 2.4 Reconcile all-date plus undated XP to the same-snapshot engine total; verify randomized mixed ledgers, import/reset/re-file/manual/rule/visibility changes, and stale persisted totals.
+- [x] 2.5 Cache by complete contributing revision and slice for viewport changes; verify a large ledger does not replay on every expansion and work stays off the main thread.
 
 ## 3. Presentation and acceptance
 
