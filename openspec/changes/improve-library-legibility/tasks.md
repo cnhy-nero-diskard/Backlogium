@@ -1,6 +1,6 @@
 ## 1. Shared models and cell rendering
 
-- [ ] 1.1 Define one cached/visible/hidden ordinary-library count summary behind the repository boundary; verify distinct IDs, shared→owned conversion, removed-shared exclusion, hidden intersection, and separate wishlist scope.
+- [x] 1.1 Define one cached/visible/hidden ordinary-library count summary behind the repository boundary; verify distinct IDs, shared→owned conversion, removed-shared exclusion, hidden intersection, and separate wishlist scope.
 - [ ] 1.2 Render trophy bars through the existing achievement-count field; verify LIST/GRID/collection members keep their fields and COMPACT_GRID remains a strict subset.
 - [ ] 1.3 Preserve missing/zero/no-achievements/completed distinctions; verify all four states without false 0/0 or redundant full bars.
 - [ ] 1.4 Add semantic theme/shape/accessibility separation from HLTB progress; verify normal/overrun HLTB, recency, and artwork-fallback combinations.

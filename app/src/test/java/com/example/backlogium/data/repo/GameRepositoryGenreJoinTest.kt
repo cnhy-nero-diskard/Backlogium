@@ -5,8 +5,11 @@ import com.example.backlogium.data.diagnostics.SyncRunRecorder
 import com.example.backlogium.data.hltb.HltbCandidate
 import com.example.backlogium.data.hltb.HltbDataSource
 import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.data.local.entity.ExcludedSharedGame
 import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.local.entity.GameGenreCache
+import com.example.backlogium.data.local.entity.HiddenGame
+import com.example.backlogium.data.local.entity.WishlistItem
 import com.example.backlogium.data.remote.SteamApi
 import com.example.backlogium.data.remote.dto.CurrentPlayersResponse
 import com.example.backlogium.data.remote.dto.GameSchemaResponse
@@ -22,6 +25,7 @@ import com.example.backlogium.data.remote.SteamStoreApi
 import com.example.backlogium.data.remote.dto.StoreAppDetails
 import com.example.backlogium.data.remote.dto.StoreItemsResponse
 import com.example.backlogium.data.remote.dto.WishlistResponse
+import com.example.backlogium.domain.GameSource
 import com.example.backlogium.domain.TimeProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -98,6 +102,34 @@ class GameRepositoryGenreJoinTest {
     }
 
     @After fun tearDown() = db.close()
+
+    @Test
+    fun cachedCountsUseTheSameOrdinaryLibraryBeforeHiding() = runTest {
+        val games = db.gameDao()
+        val counts = repository.cachedLibraryCounts
+        assertEquals(CachedLibraryCounts(cached = 0, hidden = 0), counts.first())
+
+        val shared = game(2).copy(source = GameSource.FAMILY_SHARED)
+        games.upsertAll(listOf(game(1, isGoal = true), shared, shared.copy(appId = 3)))
+        db.hiddenGameDao().upsertAll(listOf(HiddenGame(1, hiddenAt = 10), HiddenGame(3, hiddenAt = 10)))
+        db.wishlistDao().upsertItems(listOf(
+            WishlistItem(2, "Also cached", "", priority = 0, addedAt = 0, lastSeenAt = 10),
+            WishlistItem(4, "Wishlist only", "", priority = 0, addedAt = 0, lastSeenAt = 10),
+        ))
+        assertEquals(CachedLibraryCounts(cached = 3, hidden = 2), counts.first())
+
+        games.convertSharedToOwned(2, playtimeForever = 60, playtime2Weeks = 60, convertedAt = 20)
+        assertEquals(CachedLibraryCounts(cached = 3, hidden = 2), counts.first())
+
+        games.deleteSharedGame(3)
+        db.excludedSharedGameDao().upsert(ExcludedSharedGame(3, "Removed shared game", excludedAt = 20))
+        assertEquals(CachedLibraryCounts(cached = 2, hidden = 1), counts.first())
+        assertEquals(1, counts.first().visible)
+        assertEquals(listOf(2L), repository.library.first().map { it.appId })
+
+        db.hiddenGameDao().delete(listOf(1))
+        assertEquals(CachedLibraryCounts(cached = 2, hidden = 0), counts.first())
+    }
 
     @Test fun selectedTokenReachesWideAndPortraitCoversButNeverChangesIcons() = runTest {
         db.gameDao().upsert(game(1, isGoal = true))
