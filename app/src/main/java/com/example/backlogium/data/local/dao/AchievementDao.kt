@@ -58,7 +58,7 @@ interface AchievementDao {
      * caller joins these to a day by [Achievement.unlockedAt]'s local date, not by [Achievement.appId].
      */
     @Query(
-        "SELECT appId, iconUrl, unlockedAt FROM achievements " +
+        "SELECT appId, iconUrl, unlockedAt, COALESCE(NULLIF(TRIM(displayName), ''), apiName) AS name FROM achievements " +
             "WHERE unlocked = 1 AND retired = 0 AND unlockedAt >= :cutoff " +
             "ORDER BY unlockedAt ASC",
     )
@@ -68,7 +68,7 @@ interface AchievementDao {
 data class AchievementCounts(val appId: Long, val total: Int, val unlocked: Int)
 
 /** One unlock event for the History screen's day thumbnail row. */
-data class AchievementUnlock(val appId: Long, val iconUrl: String?, val unlockedAt: Long)
+data class AchievementUnlock(val appId: Long, val iconUrl: String?, val unlockedAt: Long, val name: String? = null)
 
 /**
  * One unlocked achievement's frozen rarity snapshot. A null [snapshotPercent] is un-tierable

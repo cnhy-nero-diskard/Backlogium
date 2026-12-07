@@ -15,6 +15,26 @@ import com.example.backlogium.domain.CollectionSort
 import com.example.backlogium.domain.CollectionTimeBasis
 import kotlinx.coroutines.flow.Flow
 
+data class CollectionRouletteRow(
+    val mode: CollectionMode,
+    val appId: Long?,
+    val visibleName: String?,
+    val done: Boolean,
+)
+
+// One query keeps visibility, membership, and mode on the same database revision.
+private const val ROULETTE_ROWS = """
+    SELECT c.mode, m.appId, COALESCE(m.done, 0) AS done,
+        CASE WHEN h.appId IS NULL AND g.appId IS NOT NULL
+            THEN COALESCE(NULLIF(g.name, ''), 'Game ' || m.appId) END AS visibleName
+    FROM collections c
+    LEFT JOIN collection_members m ON m.collectionId = c.id
+    LEFT JOIN games g ON g.appId = m.appId
+    LEFT JOIN hidden_games h ON h.appId = m.appId
+    WHERE c.id = :collectionId
+    ORDER BY m.orderIndex, m.appId
+"""
+
 /**
  * Persistence for custom collections and their members (add-custom-collections). Collections
  * are app-owned state: every read/write here is local Room, and the Steam sync worker never
@@ -88,6 +108,12 @@ interface CollectionDao {
 
     @Query("SELECT * FROM collection_members WHERE collectionId = :collectionId ORDER BY orderIndex ASC")
     suspend fun getMembers(collectionId: Long): List<CollectionMember>
+
+    @Query(ROULETTE_ROWS)
+    fun observeRouletteRows(collectionId: Long): Flow<List<CollectionRouletteRow>>
+
+    @Query(ROULETTE_ROWS)
+    suspend fun getRouletteRows(collectionId: Long): List<CollectionRouletteRow>
 
     /** All members across every collection, ordered for stable grouping by collectionId. */
     @Query("SELECT * FROM collection_members ORDER BY collectionId ASC, orderIndex ASC")

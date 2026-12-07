@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.backlogium.data.repo.AchievementEvidenceSnapshot
 import com.example.backlogium.data.repo.AnalyticsEvidenceBounds
+import com.example.backlogium.data.repo.CachedLibraryCounts
 import com.example.backlogium.data.repo.CredentialsRepository
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.DatedActivityLedgerSnapshot
 import com.example.backlogium.data.repo.DayProgress
+import com.example.backlogium.data.repo.GameRepository
 import com.example.backlogium.data.repo.LibraryGame
 import com.example.backlogium.domain.GameSource
 import com.example.backlogium.data.repo.PlaySession
@@ -311,6 +313,7 @@ data class AnalyticsUiState(
     val familySharedEstimatedMinutes: Int = 0,
     val provenanceByGame: Map<Long, PlaytimeProvenance> = emptyMap(),
     val familySharedProvenance: PlaytimeProvenance = PlaytimeProvenance(estimatedMinutes = familySharedEstimatedMinutes.toLong()),
+    val cachedLibraryCounts: CachedLibraryCounts? = null,
 ) {
     val playtimeProvenance: PlaytimeProvenance get() = dailyMinutes.map { it.provenance }.sumProvenance()
     /** True when there is at least one tracked minute in the selected window. */
@@ -411,6 +414,7 @@ private val INITIAL_WINDOW = AnalyticsWindow(
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
+    games: GameRepository,
     private val profileRepository: ProfileRepository,
     private val settings: SettingsRepository,
     private val credentials: CredentialsRepository,
@@ -790,6 +794,8 @@ class AnalyticsViewModel @Inject constructor(
             estimatedShares = recoveryShares(inputs.allocations),
             estimatedSharesByGame = allocationsByGame.mapValues { (_, allocations) -> recoveryShares(allocations) },
         )
+    }.combine(games.cachedLibraryCounts) { state, counts ->
+        state.copy(cachedLibraryCounts = counts)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

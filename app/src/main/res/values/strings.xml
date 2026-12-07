@@ -452,6 +452,22 @@
     <string name="library_steam_not_configured_message">Open Steam account in Settings to load your library.</string>
     <string name="library_focus_section">Focus</string>
     <string name="library_your_games_section">Your games</string>
+    <plurals name="library_section_count">
+        <item quantity="one">%1$d game</item>
+        <item quantity="other">%1$d games</item>
+    </plurals>
+    <string name="library_section_match_count">%1$d of %2$d shown</string>
+    <plurals name="library_wishlist_match_count">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
+    <string name="cached_library_title">Cached library · All time</string>
+    <plurals name="cached_library_entries">
+        <item quantity="one">%1$d cached entry</item>
+        <item quantity="other">%1$d cached entries</item>
+    </plurals>
+    <string name="cached_library_visibility">%1$d visible · %2$d hidden</string>
+    <string name="cached_library_scope">Includes owned and Family Shared library entries. Wishlist has its own count.</string>
     <string name="library_tools">Library tools</string>
     <string name="library_tools_subtitle">Less-frequent display and enrichment actions</string>
     <string name="library_filters">Filters</string>
@@ -649,8 +665,8 @@
     <string name="library_achievements_unlocked">%1$d of %2$d achievements unlocked</string>
     <string name="library_achievement_value">%1$d/%2$d</string>
     <string name="library_achievement_percent" formatted="false">100%</string>
-    <string name="library_completion_overrun">%1$s to 100%% · played %2$d%%</string>
-    <string name="library_completion_progress">%1$s / %2$s to 100%%</string>
+    <string name="library_completion_overrun">Played %2$d%% of the %1$s HowLongToBeat estimate</string>
+    <string name="library_completion_progress">%1$s played of the %2$s HowLongToBeat estimate</string>
     <string name="library_percent_value">%1$d%%</string>
     <string name="library_remove_from_focus">Remove from Focus</string>
     <string name="library_add_to_focus">Add to Focus</string>
@@ -735,13 +751,26 @@
     <string name="history_steam_not_configured">Steam not configured</string>
     <string name="history_steam_not_configured_message">Open Steam account in Settings to track sessions.</string>
     <string name="history_empty_title">No history yet</string>
-    <string name="history_empty_message">Play a game and, after the next sync, your sessions and daily stats will appear here.</string>
+    <string name="history_empty_message">Sessions, daily progress, and dated achievement unlocks appear here after syncing.</string>
+    <string name="history_empty_window">No records in this date range</string>
     <string name="history_day_summary">Total Gametime · %1$s</string>
+    <string name="history_attributed_xp">%1$s XP attributed · current rules</string>
+    <string name="home_attributed_xp_today">XP attributed today · %1$s</string>
+    <string name="xp_attribution_action">How XP is attributed</string>
+    <string name="xp_attribution_title">XP attribution</string>
+    <string name="xp_attribution_updating">Saved XP is updating</string>
+    <string name="xp_attribution_explanation">XP is allocated to activity dates using current rules and completion estimates. Playtime XP follows the increase in credited minutes. Achievement XP uses the rarity snapshot saved during sync.</string>
+    <string name="xp_attribution_undated_total">Undated XP · %1$s</string>
+    <string name="xp_attribution_undated_play">Playtime · %1$s XP from imported Steam history, manual shared-game estimates, or recovery without a date.</string>
+    <string name="xp_attribution_undated_unlocks">Achievements · %1$s XP from unlocks without a recorded date.</string>
     <string name="history_focus_duration">%1$s of Focus play</string>
     <string name="history_find_day">Find date</string>
     <string name="history_empty_date">No recorded activity on this date.</string>
     <string name="history_day_details">Day details</string>
-    <string name="history_no_allocation">Total Gametime unavailable</string>
+    <string name="history_playtime_unknown">Playtime unknown</string>
+    <string name="history_focus_unknown">Focus playtime unknown</string>
+    <string name="history_unlocks">Achievement unlocks</string>
+    <string name="history_unlock_name_unavailable">Achievement name unavailable</string>
     <string name="history_day_share">%1$s of %2$s recorded this day</string>
     <string name="history_linked_funding">Includes %1$s funded from Steam on this date</string>
     <string name="history_quest_met">Quest met</string>
@@ -1219,8 +1248,33 @@
     <string name="history_import_failed">History import didn\'t finish. Try again.</string>
     <string name="collection_membership_conflict">Collection membership changed. Refresh to load the latest collection, then retry your edits.</string>
     <string name="collection_save_failed">Could not save the collection. Retry or refresh.</string>
+    <string name="collection_reload_failed">Could not reload the saved collection. Try again.</string>
     <string name="collection_delete_failed">Could not delete the collection. Your collection is still available.</string>
     <string name="collection_retry_delete">Retry deletion</string>
+    <string name="collection_roulette_pick">Pick a random game</string>
+    <string name="collection_roulette_title">Collection roulette</string>
+    <plurals name="collection_roulette_sampled">
+        <item quantity="one">Chosen from %d game</item>
+        <item quantity="other">Chosen from %d games</item>
+    </plurals>
+    <plurals name="collection_roulette_excluded_done">
+        <item quantity="one">%d game marked done was excluded.</item>
+        <item quantity="other">%d games marked done were excluded.</item>
+    </plurals>
+    <plurals name="collection_roulette_excluded_unavailable">
+        <item quantity="one">%d hidden or unavailable game was excluded.</item>
+        <item quantity="other">%d hidden or unavailable games were excluded.</item>
+    </plurals>
+    <string name="collection_roulette_excluded_previous">The previous pick was excluded for this spin.</string>
+    <string name="collection_roulette_changed">The collection changed. Spin again if more games are available.</string>
+    <string name="collection_roulette_read_failed">Could not check the collection. Try again.</string>
+    <string name="collection_roulette_open">Open game</string>
+    <string name="collection_roulette_spin_again">Spin again</string>
+    <string name="collection_roulette_move">Move next</string>
+    <string name="collection_roulette_moved">Moved to the next slot in the queue.</string>
+    <string name="collection_roulette_already_next">This game is already next in the queue.</string>
+    <string name="collection_roulette_move_failed">Could not move this game in the queue. Try again.</string>
+    <string name="collection_roulette_close">Close</string>
     <string name="hltb_broader_search_failed">HowLongToBeat search did not finish. Try again or enter a game link.</string>
     <string name="operation_waiting">Waiting for required device conditions</string>
     <!-- Desktop Agent -->

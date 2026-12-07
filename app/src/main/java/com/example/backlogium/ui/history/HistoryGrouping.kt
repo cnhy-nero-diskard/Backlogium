@@ -100,7 +100,10 @@ data class HistoryGameGroup(
 data class HistoryAchievements(
     val iconUrls: List<String?>,
     val overflowCount: Int,
+    val unlocks: List<HistoryUnlockUi> = emptyList(),
 )
+
+data class HistoryUnlockUi(val appId: Long, val name: String?, val gameName: String?)
 
 /** A day header's game thumbnails, capped before collapsing into a "+N" badge. */
 data class HistoryGameThumbnails(
@@ -196,17 +199,21 @@ fun recoveryShares(allocations: List<HistoryAllocationUi>): List<RecoveryWindowS
 /** One day of history: its games (and their sessions), its totals, and its achievement row. */
 data class HistoryDayGroup(
     val date: String,
-    val minutesPlayed: Int,
-    /** Focus minutes from frozen credit-time evidence; unknown legacy-session membership is omitted. */
-    val goalMinutesPlayed: Int,
-    val questMet: Boolean,
+    /** Null on an unlock-only date; recorded zero remains zero. */
+    val minutesPlayed: Int?,
+    /** Frozen Focus credit for listed play, or stored Focus minutes on a progress-only day. */
+    val goalMinutesPlayed: Int?,
+    val questMet: Boolean?,
     val games: List<HistoryGameGroup>,
     val gameThumbnails: HistoryGameThumbnails = HistoryGameThumbnails(),
     val achievements: HistoryAchievements,
     /** Minutes on this day that came from unknown-time allocations. */
     val estimatedMinutes: Int = 0,
     val activity: DailyActivity? = null,
+    val attributedXp: Long? = null,
 ) {
+    val evidenceOnly: Boolean get() = minutesPlayed == null
+    val expandable: Boolean get() = games.isNotEmpty() || achievements.unlocks.isNotEmpty()
     val provenance: PlaytimeProvenance get() = games.map { it.provenance }.sumProvenance()
 }
 
@@ -338,9 +345,11 @@ fun groupHistory(
         }
     }
     val allocationsByDate = allocations.groupBy { it.date.toString() }
-    val achievementsByDate = achievementUnlocks.groupBy { localDate(it.unlockedAt, zone) }
+    val achievementsByDate = achievementUnlocks.filter { it.unlockedAt > 0 }
+        .groupBy { localDate(it.unlockedAt, zone) }
 
-    val allDates = (sessionsByDate.keys + timedSharesByDate.keys + progressByDate.keys + allocationsByDate.keys).distinct()
+    val allDates = (sessionsByDate.keys + timedSharesByDate.keys + progressByDate.keys +
+        allocationsByDate.keys + achievementsByDate.keys)
         .filter { date ->
             (windowStartDate == null || date >= windowStartDate) &&
                 (windowEndDate == null || date <= windowEndDate)
@@ -404,10 +413,12 @@ fun groupHistory(
 
         HistoryDayGroup(
             date = date,
-            minutesPlayed = activity.recordedMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            goalMinutesPlayed = visibleFocusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            activity = activity,
-            questMet = progress?.questMet ?: false,
+            minutesPlayed = if (gameGroups.isEmpty()) progress?.minutesPlayed
+                else activity.recordedMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            goalMinutesPlayed = if (gameGroups.isEmpty()) progress?.goalMinutesPlayed
+                else visibleFocusMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            activity = activity.takeUnless { gameGroups.isEmpty() && progress == null },
+            questMet = progress?.questMet,
             games = gameGroups,
             gameThumbnails = HistoryGameThumbnails(
                 games = gameGroups.take(HISTORY_GAME_THUMBNAIL_CAP),
@@ -416,23 +427,14 @@ fun groupHistory(
             achievements = HistoryAchievements(
                 iconUrls = unlocksForDay.take(HISTORY_ACHIEVEMENT_CAP).map { it.iconUrl },
                 overflowCount = (unlocksForDay.size - HISTORY_ACHIEVEMENT_CAP).coerceAtLeast(0),
+                unlocks = if (gameGroups.isEmpty()) unlocksForDay.map {
+                    HistoryUnlockUi(it.appId, it.name, nameById[it.appId])
+                } else emptyList(),
             ),
             estimatedMinutes = gameGroups.sumOf { it.provenance.estimatedMinutes }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         )
     }
 }
-
-/** Older progress rows must not make a bounded session window look fully loaded. */
-internal fun historyHasOlderRecords(
-    windowStartDate: String,
-    earliestSessionAt: Long?,
-    dailyProgress: List<DayProgress>,
-    zone: ZoneId,
-    earliestAllocationDate: String? = null,
-): Boolean =
-    earliestSessionAt?.let { localDate(it, zone) < windowStartDate } == true ||
-        earliestAllocationDate?.let { it < windowStartDate } == true ||
-        dailyProgress.any { it.date < windowStartDate }
 
 private fun localDate(epochMillis: Long, zone: ZoneId): String =
     Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDate().toString()

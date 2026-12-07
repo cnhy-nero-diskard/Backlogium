@@ -56,6 +56,7 @@ import com.example.backlogium.ui.components.ProvenanceDisclosure
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.gamification.RarityTier
+import com.example.backlogium.ui.components.CachedLibrarySummary
 import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameHeroCapsule
 import com.example.backlogium.ui.components.GameIcon
@@ -177,6 +178,10 @@ internal fun AnalyticsContent(
             style = MaterialTheme.typography.titleLarge,
         )
         AnalyticsPanel {
+            state.cachedLibraryCounts?.let { counts ->
+                CachedLibrarySummary(counts)
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            }
             LifetimeStreaks(state.currentStreak, state.longestStreak)
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
             RarityBreakdown(state.rarityBreakdown, state.rarestAchievements)

@@ -40,6 +40,8 @@ import com.example.backlogium.data.repo.CloudReadSummary
 import com.example.backlogium.data.repo.CloudReadSummaryOutcome
 import com.example.backlogium.data.repo.ContributionState
 import com.example.backlogium.data.repo.SessionCloudContribution
+import com.example.backlogium.domain.UndatedXp
+import com.example.backlogium.domain.XpAccounting
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.example.backlogium.ui.navigation.AppBottomNavigation
 import com.example.backlogium.ui.navigation.Destination
@@ -427,6 +429,7 @@ class HistoryScreenTest {
         val targetDay = HistoryDayGroup(
             date = TODAY,
             minutesPlayed = targetSessions.sumOf { it.minutes },
+            attributedXp = 240,
             goalMinutesPlayed = 0,
             questMet = false,
             games = listOf(
@@ -451,6 +454,7 @@ class HistoryScreenTest {
                 session = HistorySessionUi(1_000L, 1_758_432_000_000L, 18, false),
             ))),
             cloudReaderConfigured = true,
+            xpAccounting = XpAccounting(UndatedXp(120, 5), updating = false),
         )
         val fontScale = mutableStateOf(1f)
         val reveal = mutableStateOf<HistoryReveal?>(null)

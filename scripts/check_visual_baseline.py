@@ -47,6 +47,9 @@ FIXTURE_RENDERED_SOURCES: tuple[str, ...] = (
     "app/src/main/java/com/example/backlogium/ui/library",
     # GameDetailContent (full destination and collection overlay)
     "app/src/main/java/com/example/backlogium/ui/gamedetail",
+    # Collection overview and roulette result
+    "app/src/main/java/com/example/backlogium/ui/collections/CollectionScreen.kt",
+    "app/src/main/java/com/example/backlogium/ui/collections/CollectionRoulette.kt",
     # SettingsOverviewScreen. Over-matches SettingsScreen.kt, which the fixtures do not draw.
     "app/src/main/java/com/example/backlogium/ui/settings",
     # SetupRecoveryScreenshotBase renders the shared setup controls and history decision.

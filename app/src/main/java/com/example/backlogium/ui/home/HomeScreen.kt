@@ -113,6 +113,7 @@ import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.domain.ProgressEvent
 import com.example.backlogium.domain.SmartCollectionId
 import com.example.backlogium.ui.components.GameIcon
+import com.example.backlogium.ui.components.XpAttributionControl
 import com.example.backlogium.ui.components.smartCollectionCaption
 import com.example.backlogium.ui.components.DerivedCollectionCard
 import com.example.backlogium.ui.components.RecencyBadge
@@ -612,6 +613,14 @@ private fun InnerHomeContent(
                     state.dailyActivityKey, state.dailyActivity, state.dailyDetailUnavailable,
                     onOpenDailyGame,
                 )
+                state.todayXp?.let { xp ->
+                    key(state.dailyActivityKey?.accountId) {
+                        XpAttributionControl(
+                            stringResource(R.string.home_attributed_xp_today, UiFormat.count(xp.amount)),
+                            xp.accounting,
+                        )
+                    }
+                }
             }
         }
 

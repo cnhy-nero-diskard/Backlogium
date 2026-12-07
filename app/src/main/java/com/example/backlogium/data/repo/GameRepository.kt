@@ -13,6 +13,7 @@ import com.example.backlogium.domain.LibraryRecency
 import com.example.backlogium.domain.TimeProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOf
@@ -100,6 +101,11 @@ data class LibraryGame(
     val hltbSavedAt: Long? = null,
 )
 
+/** All-time counts of cached owned and family-shared entries in the ordinary library. */
+data class CachedLibraryCounts(val cached: Int, val hidden: Int) {
+    val visible: Int get() = cached - hidden
+}
+
 /** Read/write access to the game library, exposing domain models as observable [Flow]s. */
 @Singleton
 class GameRepository @Inject constructor(
@@ -118,6 +124,10 @@ class GameRepository @Inject constructor(
      * one of these three flows (add-hidden-games).
      */
     val library: Flow<List<LibraryGame>> = gameDao.observeLibrary().visible().withHltb().withArtwork()
+
+    val cachedLibraryCounts: Flow<CachedLibraryCounts> = gameDao.observeCachedLibraryCounts()
+        .map { CachedLibraryCounts(cached = it.cached, hidden = it.hidden) }
+        .distinctUntilChanged()
 
     /** Focus games, hidden ones excluded — hiding a goal game clears its goal flag anyway. */
     val goalGames: Flow<List<LibraryGame>> = gameDao.observeGoalGames().visible().withHltb().withArtwork()

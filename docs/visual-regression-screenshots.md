@@ -32,6 +32,7 @@ alter the goldens:
 .\gradlew.bat :app:recordRoborazziDebug `
   --tests com.example.backlogium.ui.screenshot.RoborazziSpikeTest `
   --tests com.example.backlogium.ui.screenshot.DeadlineArchiveScreenshotTest `
+  --tests com.example.backlogium.ui.screenshot.CollectionRouletteScreenshotTest `
   --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotNarrowTest `
   --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotStandardTest `
   --tests com.example.backlogium.ui.screenshot.SettingsPagesNarrowTest `
@@ -60,6 +61,7 @@ screen, state, theme, and viewport:
 - `settings-states/<state>/<theme>/standard.png` covers healthy, unconfigured, failed sync, active sync and update-available overviews. The release-eligible update fixture runs locally.
 - `spike/dark-standard/theme-card.png` is the toolchain compatibility spike.
 - `collections/archive-preview/dark/narrow.png` covers the deadline result, hidden member evidence and permanent archive confirmation.
+- `collections/roulette-{overview,result}/dark/narrow.png` covers the random-choice entry and the queue result with actual sampled-pool disclosure.
 - `detail/<state>/<theme>/<viewport>.png` covers owned, shared-overlay, missing-data, and achievement states.
 - `setup/<state>/<theme>/<viewport>.png` covers waiting, backoff, failure/recovery, and the optional history decision (ready, not ready, error). Every state has its own isolated composition, with actionable controls asserted before capture.
 
@@ -78,6 +80,7 @@ classes used by CI:
 .\gradlew.bat :app:verifyRoborazziDebug `
   --tests com.example.backlogium.ui.screenshot.RoborazziSpikeTest `
   --tests com.example.backlogium.ui.screenshot.DeadlineArchiveScreenshotTest `
+  --tests com.example.backlogium.ui.screenshot.CollectionRouletteScreenshotTest `
   --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotNarrowTest `
   --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotStandardTest `
   --tests com.example.backlogium.ui.screenshot.SettingsPagesNarrowTest `

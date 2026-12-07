@@ -23,6 +23,7 @@ import com.example.backlogium.data.diagnostics.requestRoute
 import com.example.backlogium.data.local.dao.AchievementDao
 import com.example.backlogium.data.local.dao.CollectionDao
 import com.example.backlogium.data.local.dao.DailyProgressDao
+import com.example.backlogium.data.local.dao.DailyXpDao
 import com.example.backlogium.data.local.dao.DiagnosticsDao
 import com.example.backlogium.data.local.dao.CloudReadDao
 import com.example.backlogium.data.local.dao.ExcludedSharedGameDao
@@ -151,6 +152,7 @@ abstract class BacklogiumDatabase : RoomDatabase() {
     abstract fun progressAlertDao(): com.example.backlogium.data.local.dao.ProgressAlertDao
     abstract fun gamePreferenceDao(): GamePreferenceDao
     abstract fun dailyActivityDao(): com.example.backlogium.data.local.dao.DailyActivityDao
+    abstract fun dailyXpDao(): DailyXpDao
     abstract fun gameDao(): GameDao
     abstract fun sessionDao(): SessionDao
     abstract fun dailyProgressDao(): DailyProgressDao

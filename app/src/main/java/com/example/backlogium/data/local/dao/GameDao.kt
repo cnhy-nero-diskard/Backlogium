@@ -7,6 +7,8 @@ import androidx.room.Upsert
 import com.example.backlogium.data.local.entity.Game
 import kotlinx.coroutines.flow.Flow
 
+data class CachedLibraryCountsRow(val cached: Int, val hidden: Int)
+
 @Dao
 interface GameDao {
 
@@ -80,6 +82,16 @@ interface GameDao {
 
     @Query("SELECT * FROM games ORDER BY playtime2Weeks DESC, name ASC")
     fun observeLibrary(): Flow<List<Game>>
+
+    /** Both tables are keyed by app ID. The join counts only hides of still-cached games. */
+    @Query(
+        """
+        SELECT COUNT(*) AS cached, COUNT(hidden_games.appId) AS hidden
+        FROM games
+        LEFT JOIN hidden_games ON hidden_games.appId = games.appId
+        """,
+    )
+    fun observeCachedLibraryCounts(): Flow<CachedLibraryCountsRow>
 
     /**
      * Every stored game, in no particular order and *including hidden ones*. Only the

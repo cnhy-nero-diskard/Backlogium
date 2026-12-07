@@ -56,7 +56,9 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
 
     @Test
     fun homePopulatedDarkBaseline() {
-        captureFixture("main/home/populated/dark/narrow.png", MainFixtureKind.HOME_POPULATED, darkTheme = true)
+        captureFixture("main/home/populated/dark/narrow.png", MainFixtureKind.HOME_POPULATED, darkTheme = true) {
+            composeRule.onNodeWithText("XP attributed today · 38").assertIsDisplayed()
+        }
     }
 
     @Test
@@ -116,7 +118,19 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
 
     @Test
     fun historyPopulatedDarkBaseline() {
-        captureFixture("main/history/populated/dark/narrow.png", MainFixtureKind.HISTORY_POPULATED, darkTheme = true)
+        captureFixture("main/history/populated/dark/narrow.png", MainFixtureKind.HISTORY_POPULATED, darkTheme = true) {
+            composeRule.onNodeWithText("38 XP attributed · current rules").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun historyUnlockEvidenceDarkNarrowBaseline() = captureFixture(
+        "alternatives/history/unlock-evidence/dark/narrow.png", MainFixtureKind.HISTORY_UNLOCK_EVIDENCE, darkTheme = true,
+    ) {
+        composeRule.onNodeWithText("Playtime unknown").assertIsDisplayed()
+        composeRule.onNodeWithText("40 XP attributed · current rules").assertIsDisplayed()
+        composeRule.onNodeWithText("App 9,999").assertIsDisplayed()
+        composeRule.onNodeWithText("Saved XP is updating").assertIsDisplayed()
     }
 
     @Test
@@ -167,6 +181,27 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
     @Test
     fun analyticsPopulatedDarkBaseline() {
         captureFixture("main/analytics/populated/dark/narrow.png", MainFixtureKind.ANALYTICS_POPULATED, darkTheme = true)
+    }
+
+    @Test
+    fun analyticsCachedLibraryIsInLifetime() {
+        captureFixture(
+            "alternatives/analytics/cached-library/dark/narrow.png",
+            MainFixtureKind.ANALYTICS_POPULATED,
+            darkTheme = true,
+        ) {
+            composeRule.mainClock.autoAdvance = true
+            try {
+                composeRule.onNodeWithText("Wishlist has its own count.", substring = true)
+                    .performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithText("Lifetime").assertIsDisplayed()
+                composeRule.onNodeWithText("Cached library · All time").assertIsDisplayed()
+                composeRule.onNodeWithText("357 cached entries").assertIsDisplayed()
+                composeRule.onNodeWithText("345 visible · 12 hidden").assertIsDisplayed()
+            } finally {
+                composeRule.mainClock.autoAdvance = false
+            }
+        }
     }
 
     @Test

@@ -68,10 +68,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -82,14 +86,18 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import androidx.compose.ui.res.stringResource
 import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.R
 import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceDisclosureLayout
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecoveryExplanationControl
+import com.example.backlogium.ui.components.XpAttributionControl
 import com.example.backlogium.ui.util.UiFormat
 import com.example.backlogium.data.repo.ContributionState
 import compose.icons.TablerIcons
@@ -167,6 +175,7 @@ internal fun HistoryContent(
     var autoExpandedDate by rememberSaveable(state.accountId) { mutableStateOf<String?>(null) }
     var showMeasurementHelp by remember { mutableStateOf(false) }
     var revealUnavailable by remember(state.accountId) { mutableStateOf(false) }
+    var positionedReveal by remember(state.accountId) { mutableStateOf<HistoryReveal?>(null) }
     val listState = key(state.accountId) { rememberLazyListState() }
 
     var pickingDate by rememberSaveable(state.accountId) { mutableStateOf(false) }
@@ -220,10 +229,9 @@ internal fun HistoryContent(
     }
 
     val sections = historySections(state.days, state.today)
-    var readyForReveal by remember(state.accountId, reveal) { mutableStateOf(false) }
     LaunchedEffect(reveal, state.days) {
+        positionedReveal = null
         val target = reveal ?: return@LaunchedEffect
-        readyForReveal = false
         val targetExists = state.days.any { day ->
             day.date == target.date && day.games.any { game ->
                 game.appId == target.appId && game.sessions.any { it.id == target.sessionId }
@@ -248,9 +256,10 @@ internal fun HistoryContent(
             return@LaunchedEffect
         }
         listState.scrollToItem(dayIndex)
-        // Let the row scroll into view after the list has reached its day, even when it was already composed.
-        readyForReveal = true
+        // The row's bring-into-view must follow the day scroll, or the day can hide the selected row again.
+        positionedReveal = target
     }
+    val sessionReveal = reveal?.takeIf { it == positionedReveal }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (revealUnavailable) {
@@ -281,6 +290,11 @@ internal fun HistoryContent(
                     }
                     if (state.updating) Text(stringResource(R.string.activity_updating))
                     if (state.detailUnavailable) Text(stringResource(R.string.activity_detail_unavailable))
+                    state.xpAccounting?.let { xp ->
+                        key(state.accountId) {
+                            XpAttributionControl(stringResource(R.string.xp_attribution_action), xp)
+                        }
+                    }
                     if (state.cloudReaderConfigured) {
                         TextButton(
                             onClick = onOpenCloudActivity,
@@ -321,15 +335,17 @@ internal fun HistoryContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            stringResource(R.string.history_empty_title),
+                            stringResource(if (state.hasOlderHistory) R.string.history_empty_window else R.string.history_empty_title),
                             style = MaterialTheme.typography.titleLarge,
                             textAlign = TextAlign.Center,
                         )
-                        Text(
-                            stringResource(R.string.history_empty_message),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                        )
+                        if (!state.hasOlderHistory) {
+                            Text(
+                                stringResource(R.string.history_empty_message),
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                         TextButton(onClick = { pickingDate = true }) { Text(stringResource(R.string.history_find_day)) }
                     }
                 }
@@ -339,7 +355,7 @@ internal fun HistoryContent(
                         SectionHeader(stringResource(R.string.history_today_section))
                     }
                     dayItems(day, expandedDays, expandedGames, toggleDay, toggleGame,
-                        state.cloudReaderConfigured, reveal.takeIf { readyForReveal }, onRevealHandled, onOpenGame)
+                        state.cloudReaderConfigured, sessionReveal, onRevealHandled, onOpenGame)
                 }
 
                 item(key = "earlier-history-heading") {
@@ -351,7 +367,7 @@ internal fun HistoryContent(
                 }
                 sections.earlier.forEach { day ->
                     dayItems(day, expandedDays, expandedGames, toggleDay, toggleGame,
-                        state.cloudReaderConfigured, reveal.takeIf { readyForReveal }, onRevealHandled, onOpenGame)
+                        state.cloudReaderConfigured, sessionReveal, onRevealHandled, onOpenGame)
                 }
             }
 
@@ -467,13 +483,13 @@ internal fun historyVisibleItemKeys(
         sections.today?.let { day ->
             add("today-heading")
             add(historyDayItemKey(day.date))
-            if (day.date in expandedDays && day.games.isNotEmpty()) add(historyGamesItemKey(day.date))
+            if (day.date in expandedDays && day.expandable) add(historyGamesItemKey(day.date))
         }
         add("earlier-history-heading")
         if (sections.earlier.isNotEmpty()) {
             sections.earlier.forEach { day ->
                 add(historyDayItemKey(day.date))
-                if (day.date in expandedDays && day.games.isNotEmpty()) add(historyGamesItemKey(day.date))
+                if (day.date in expandedDays && day.expandable) add(historyGamesItemKey(day.date))
             }
         }
     }
@@ -527,30 +543,54 @@ private fun LazyListScope.dayItems(
     onOpenGame: (Long) -> Unit,
 ) {
     val dayExpanded = day.date in expandedDays
-    val expandable = day.games.isNotEmpty()
 
     item(key = historyDayItemKey(day.date)) {
         DayHeaderRow(
             day = day,
             expanded = dayExpanded,
-            expandable = expandable,
+            expandable = day.expandable,
             onClick = { onToggleDay(day.date) },
         )
     }
 
-    if (!dayExpanded || !expandable) return
+    if (!dayExpanded || !day.expandable) return
 
     item(key = historyGamesItemKey(day.date)) {
-        DayGamesBlock(
-            date = day.date,
-            games = day.games,
-            expandedGames = expandedGames,
-            onToggleGame = onToggleGame,
-            cloudReaderConfigured = cloudReaderConfigured,
-            reveal = reveal,
-            onRevealHandled = onRevealHandled,
-            onOpenGame = onOpenGame,
-        )
+        if (day.games.isEmpty()) {
+            DayUnlocksBlock(day.achievements.unlocks)
+        } else {
+            DayGamesBlock(
+                date = day.date,
+                games = day.games,
+                expandedGames = expandedGames,
+                onToggleGame = onToggleGame,
+                cloudReaderConfigured = cloudReaderConfigured,
+                reveal = reveal,
+                onRevealHandled = onRevealHandled,
+                onOpenGame = onOpenGame,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DayUnlocksBlock(unlocks: List<HistoryUnlockUi>) {
+    Card(
+        shape = dayCardShape(bottomOnly = true),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.history_unlocks), style = MaterialTheme.typography.labelLarge)
+            unlocks.forEach { unlock ->
+                Column {
+                    Text(unlock.name ?: stringResource(R.string.history_unlock_name_unavailable),
+                        style = MaterialTheme.typography.bodyMedium)
+                    Text(unlock.gameName ?: stringResource(R.string.activity_app_fallback, UiFormat.count(unlock.appId)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 
@@ -578,28 +618,23 @@ private fun DayHeaderRow(
     )
     var showDetails by rememberSaveable(day.date) { mutableStateOf(false) }
     val activity = day.activity
+    val questMet = if (activity != null) activity.questMet else day.questMet
+    val questLabel = stringResource(when (questMet) {
+        true -> R.string.history_quest_met
+        false -> R.string.history_quest_not_met
+        null -> R.string.activity_credit_unavailable
+    })
+    val focusLabel = when {
+        day.evidenceOnly -> stringResource(R.string.history_focus_unknown)
+        activity?.storedFocusMinutes != null -> stringResource(
+            R.string.history_focus_duration, UiFormat.localizedMinutes(activity.storedFocusMinutes),
+        )
+        else -> null
+    }
+    val dateLabel = formatHistoryDate(day.date)
+    val daySummary = daySummary(day)
+    val xpLabel = day.attributedXp?.let { stringResource(R.string.history_attributed_xp, UiFormat.count(it)) }
     if (showDetails && activity != null) DailyActivityDetails(activity, day.provenance) { showDetails = false }
-    val dayDescription = stringResource(
-        R.string.history_day_accessibility,
-        formatHistoryDate(day.date),
-        daySummary(day),
-        questLabel(day),
-        if (expandable) {
-            if (expanded) {
-                stringResource(R.string.history_expanded)
-            } else {
-                stringResource(R.string.history_collapsed)
-            }
-        } else {
-            stringResource(R.string.history_no_games_to_expand)
-        },
-    )
-    val accessibleDescription = listOfNotNull(
-        dayDescription,
-        day.activity?.storedFocusMinutes?.let {
-            stringResource(R.string.history_focus_duration, UiFormat.localizedMinutes(it))
-        },
-    ).joinToString(". ")
     val dayStateDescription = if (expandable) {
         if (expanded) {
             stringResource(R.string.history_expanded)
@@ -609,76 +644,103 @@ private fun DayHeaderRow(
     } else {
         stringResource(R.string.history_no_games_to_expand)
     }
+    val dayDescription = stringResource(
+        R.string.history_day_accessibility, dateLabel, daySummary, questLabel, dayStateDescription,
+    )
+    val accessibleDescription = listOfNotNull(dayDescription, focusLabel, xpLabel).joinToString(". ")
     Card(
         shape = dayCardShape(topOnly = connected),
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = if (connected) 0.dp else 4.dp)
-            .testTag(historyDayTestTag(day.date))
-            .let { modifier ->
-                modifier
+            .padding(top = 4.dp, bottom = if (connected) 0.dp else 4.dp),
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .testTag(historyDayTestTag(day.date))
                     .semantics(mergeDescendants = true) {
                         contentDescription = accessibleDescription
                         stateDescription = dayStateDescription
                     }
                     .let {
-                        if (expandable) {
-                            it.clickable(
-                                role = Role.Button,
-                                onClickLabel = actionLabel,
-                                onClick = onClick,
-                            )
-                        } else {
-                            it
-                        }
-                    }
-            },
-    ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+                        if (expandable) it.clickable(role = Role.Button, onClickLabel = actionLabel, onClick = onClick)
+                        else it
+                    },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(dateLabel, style = MaterialTheme.typography.bodyLarge)
+                if (expandable) {
+                    Icon(
+                        imageVector = if (expanded) TablerIcons.ChevronUp else TablerIcons.ChevronDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val questColor = if (day.questMet) {
+                val questColor = if (questMet == true) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        formatHistoryDate(day.date),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    val total = daySummary(day)
-                    ProvenanceDisclosure(
-                        ProvenanceFigure.PLAYTIME,
-                        stringResource(R.string.provenance_day_playtime),
-                        value = total,
-                        evidence = day.provenance,
-                    ) {
-                        Text(total, style = MaterialTheme.typography.bodySmall)
-                    }
-                    activity?.storedFocusMinutes?.let {
-                        val focus = stringResource(R.string.history_focus_duration, UiFormat.localizedMinutes(it))
-                        ProvenanceDisclosure(ProvenanceFigure.STORED_FOCUS, focus) {
-                            Text(focus, style = MaterialTheme.typography.bodySmall)
+                    if (day.evidenceOnly) {
+                        Text(daySummary, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        ProvenanceDisclosure(
+                            ProvenanceFigure.PLAYTIME,
+                            stringResource(R.string.provenance_day_playtime),
+                            value = daySummary,
+                            evidence = day.provenance,
+                        ) {
+                            Text(daySummary, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    val quest = questLabel(day)
-                    ProvenanceDisclosure(ProvenanceFigure.QUEST, quest) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (day.questMet) TablerIcons.CircleCheck else TablerIcons.CircleMinus,
-                                contentDescription = null,
-                                tint = questColor,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                quest, style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
+                    focusLabel?.let { focus ->
+                        if (day.evidenceOnly) {
+                            Text(focus, style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            ProvenanceDisclosure(ProvenanceFigure.STORED_FOCUS, focus) {
+                                Text(focus, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    xpLabel?.let {
+                        ProvenanceDisclosure(ProvenanceFigure.XP, it) {
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    ProvenanceDisclosureLayout(
+                        figure = ProvenanceFigure.QUEST.takeIf { questMet != null },
+                        title = questLabel,
+                        description = questLabel,
+                    ) { action, marker ->
+                        Column(Modifier.padding(top = 4.dp).then(action), verticalArrangement = Arrangement.Center) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = when (questMet) {
+                                        true -> TablerIcons.CircleCheck
+                                        false -> TablerIcons.CircleMinus
+                                        null -> TablerIcons.Help
+                                    },
+                                    contentDescription = null,
+                                    tint = questColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = questLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp),
+                                )
+                            }
+                            marker?.invoke()
                         }
                     }
                 }
@@ -689,14 +751,6 @@ private fun DayHeaderRow(
                         modifier = Modifier
                             .padding(start = 4.dp)
                             .testTag(TAG_HISTORY_DAY_ESTIMATE_HELP),
-                    )
-                }
-                if (expandable) {
-                    Icon(
-                        imageVector = if (expanded) TablerIcons.ChevronUp else TablerIcons.ChevronDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -736,7 +790,7 @@ private fun DayHeaderRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     day.achievements.iconUrls.forEach { icon ->
-                        AchievementThumbnail(icon, modifier = Modifier.padding(end = 4.dp))
+                        AchievementThumbnail(icon, cacheOnly = day.evidenceOnly, modifier = Modifier.padding(end = 4.dp))
                     }
                     if (day.achievements.overflowCount > 0) {
                         Text(
@@ -758,10 +812,16 @@ private fun DayHeaderRow(
 }
 
 @Composable
-private fun AchievementThumbnail(iconUrl: String?, modifier: Modifier = Modifier) {
+private fun AchievementThumbnail(iconUrl: String?, cacheOnly: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(4.dp)
+    val context = LocalContext.current
+    val model = remember(iconUrl, cacheOnly, context) {
+        if (cacheOnly) ImageRequest.Builder(context).data(iconUrl)
+            .networkCachePolicy(CachePolicy.DISABLED).build()
+        else iconUrl
+    }
     SubcomposeAsyncImage(
-        model = iconUrl,
+        model = model,
         contentDescription = null,
         modifier = modifier
             .size(20.dp)
@@ -863,12 +923,14 @@ private fun DayGamesBlock(
                 if (total > 0 && game.recordedMinutes > 0) {
                     val shareLabel = stringResource(R.string.history_day_share,
                         UiFormat.localizedMinutes(game.recordedMinutes), UiFormat.localizedMinutes(total))
+                    val fraction = game.recordedMinutes.toFloat() / total
                     ProvenanceDisclosure(
                         ProvenanceFigure.DAY_SHARE, shareLabel,
-                        modifier = Modifier.padding(start = historyTimelineGutterWidth, end = 12.dp),
+                        modifier = Modifier.padding(start = historyTimelineGutterWidth, end = 12.dp)
+                            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
                     ) {
-                        LinearProgressIndicator(progress = { game.recordedMinutes.toFloat() / total },
-                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = shareLabel },
+                        LinearProgressIndicator(progress = { fraction },
+                            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
                             drawStopIndicator = {})
                     }
                 }
@@ -1164,18 +1226,11 @@ private fun sessionLabel(session: HistorySessionUi, fundedMinutes: Long): String
 }
 
 @Composable
-private fun daySummary(day: HistoryDayGroup): String =
-    if (day.games.isEmpty() && day.activity?.storedMinutes != null) stringResource(R.string.history_no_allocation)
-    else stringResource(R.string.history_day_summary,
-        UiFormat.localizedMinutes(day.activity?.recordedMinutes ?: day.games.sumOf { it.recordedMinutes }))
-
-
-@Composable
-private fun questLabel(day: HistoryDayGroup): String = when (day.activity?.questMet) {
-    true -> stringResource(R.string.history_quest_met)
-    false -> stringResource(R.string.history_quest_not_met)
-    null -> if (day.activity != null) stringResource(R.string.activity_credit_unavailable)
-        else stringResource(if (day.questMet) R.string.history_quest_met else R.string.history_quest_not_met)
+private fun daySummary(day: HistoryDayGroup): String {
+    val minutes = if (day.games.isEmpty()) day.minutesPlayed?.toLong()
+        else day.activity?.recordedMinutes ?: day.games.sumOf { it.recordedMinutes }
+    return if (minutes == null) stringResource(R.string.history_playtime_unknown)
+        else stringResource(R.string.history_day_summary, UiFormat.localizedMinutes(minutes))
 }
 
 @Composable

@@ -311,8 +311,7 @@ class SessionRepositoryRecoveryProjectionTest {
             assertEquals(0L, periodFacts(previousHidden.previous).minutes)
             assertTrue(previousHidden.previousAllocations.isEmpty())
 
-            hidden.unhide(listOf(14L))
-            hidden.unhide(listOf(13L))
+            hidden.unhide(listOf(14L, 13L))
             assertVisible(ledger.next(), day)
 
             db.withTransaction {
