@@ -1,6 +1,7 @@
 package com.example.backlogium.data.repo
 
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.room.withTransaction
 import com.example.backlogium.data.local.BacklogiumDatabase
 import com.example.backlogium.data.local.entity.Achievement
@@ -8,6 +9,9 @@ import com.example.backlogium.data.local.entity.DailyProgress
 import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.local.entity.HiddenGame
 import com.example.backlogium.data.local.entity.HltbData
+import com.example.backlogium.data.local.entity.HltbDatasetLength
+import com.example.backlogium.data.local.entity.HltbDatasetMapping
+import com.example.backlogium.data.local.entity.HltbDatasetState
 import com.example.backlogium.data.local.entity.HltbMatchStatus
 import com.example.backlogium.data.local.entity.PlayerProfile
 import com.example.backlogium.data.local.entity.PlaytimeContribution
@@ -19,10 +23,14 @@ import com.example.backlogium.gamification.Gamification
 import com.example.backlogium.gamification.RuleConfig
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -149,10 +157,81 @@ class DailyXpRepositoryTest {
         assertSame(series, repo.observe(account, zone).first()!!.series)
     }
 
+    @Test fun populatedDatasetReadsOnlyContributingAppsAndSkipsSyncStatusWrites() {
+        val hltbBatches = CopyOnWriteArrayList<List<Long>>()
+        val profileReads = AtomicInteger()
+        val sessionReads = AtomicInteger()
+        val callback = RoomDatabase.QueryCallback { sql, args ->
+            if (sql.startsWith("SELECT")) {
+                when {
+                    "hltb_dataset_mappings" in sql -> hltbBatches.add(args.map { (it as Number).toLong() })
+                    "FROM player_profile WHERE id = 0" in sql && "totalXp" in sql -> profileReads.incrementAndGet()
+                    "FROM sessions" in sql -> sessionReads.incrementAndGet()
+                }
+            }
+        }
+        withRepository(callback) { db, _, repo ->
+            val importedApps = 1L..901L
+            val sessionOnlyApp = 1_000L
+            val hiddenApp = 1_001L
+            val unplayedApp = 1_002L
+            val datasetApps = 1L..2_500L
+            val datasetDao = db.hltbDatasetDao()
+            db.withTransaction {
+                db.playerProfileDao().upsert(PlayerProfile(steamId = account))
+                db.gameDao().upsertAll(importedApps.map { game(it).copy(backfillMinutes = 100) } + listOf(
+                    game(sessionOnlyApp), game(hiddenApp).copy(backfillMinutes = 100), game(unplayedApp),
+                ))
+                db.hiddenGameDao().upsertAll(listOf(HiddenGame(hiddenApp, 1)))
+                db.sessionDao().insert(Session(appId = sessionOnlyApp, startAt = at(today), minutes = 100, open = false))
+                datasetDao.upsert(HltbDatasetState(schemaVersion = 1, datasetVersion = 1, gatheredAt = 1))
+                datasetDao.upsertMappings(datasetApps.map { HltbDatasetMapping(it, it) })
+                datasetDao.upsertLengths(datasetApps.map { HltbDatasetLength(it, null, null, 70, null) })
+                db.hltbDataDao().upsert(HltbData(1, completionistMinutes = null, fetchedAt = 1,
+                    matchStatus = HltbMatchStatus.UNMATCHED))
+            }
+
+            val initial = withTimeout(8_000) { repo.observe(account, zone).first()!!.series }
+            val defaultPlayXp = Gamification.gameXp(100, 70)
+            assertEquals(100L + 900L * defaultPlayXp, initial.undated.playtimeXp)
+            assertEquals(defaultPlayXp, initial.xpOn(today))
+            val initialBatches = hltbBatches.toList()
+            val contributingApps = importedApps.toList() + sessionOnlyApp
+            assertTrue(initialBatches.size > 1)
+            assertTrue(initialBatches.all { it.size <= 999 })
+            assertEquals(contributingApps, initialBatches.flatten().sorted())
+            val initialSessionReads = sessionReads.get()
+
+            repeat(3) { index ->
+                val readsBeforeWrite = profileReads.get()
+                db.playerProfileDao().updateSyncStatus(index + 1L, null)
+                withTimeout(8_000) {
+                    while (profileReads.get() == readsBeforeWrite) delay(10)
+                }
+            }
+            assertSame(initial, repo.observe(account, zone).first()!!.series)
+            assertEquals(initialBatches, hltbBatches.toList())
+            assertEquals(initialSessionReads, sessionReads.get())
+
+            datasetDao.upsertLengths(listOf(HltbDatasetLength(sessionOnlyApp, null, null, 140, null)))
+            val updatedXp = Gamification.gameXp(100, 140)
+            val changed = withTimeout(8_000) {
+                repo.observe(account, zone).first { it?.series?.xpOn(today) == updatedXp }!!
+            }
+            assertEquals(initial.undated.playtimeXp, changed.series.undated.playtimeXp)
+            val refreshedBatches = hltbBatches.drop(initialBatches.size)
+            assertTrue(refreshedBatches.all { it.size <= 999 })
+            assertEquals(contributingApps, refreshedBatches.flatten().sorted())
+        }
+    }
+
     private fun withRepository(
+        queryCallback: RoomDatabase.QueryCallback? = null,
         test: suspend (BacklogiumDatabase, FakeSettingsRepository, DailyXpRepository) -> Unit,
     ) = runBlocking {
-        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BacklogiumDatabase::class.java).build()
+        val builder = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BacklogiumDatabase::class.java)
+        queryCallback?.let { builder.setQueryCallback(it, Executor { runnable -> runnable.run() }) }
+        val db = builder.build()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val settings = FakeSettingsRepository()
         try {
