@@ -1,6 +1,6 @@
 ## 1. Figure inventory and evidence
 
-- [ ] 1.1 Inventory displayed remote/tracked/derived figures and source inputs; verify each Analytics, History, lifetime, and Personal Pace figure has one classification.
+- [x] 1.1 Inventory displayed remote/tracked/derived figures and source inputs; verify each Analytics, History, lifetime, and Personal Pace figure has one classification.
 - [ ] 1.2 Expose existing source evidence through domain/UI models without Room imports; verify shared→owned conversion, mixed cloud/local, and legacy unknown rows do not gain false Steam-only claims.
 - [ ] 1.3 Implement localized figure-specific explanations; verify quest counts/tier counts are inferred and raw remote percentages/timestamps name their source.
 
