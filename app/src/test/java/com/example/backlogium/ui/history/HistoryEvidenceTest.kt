@@ -16,7 +16,7 @@ class HistoryEvidenceTest {
             val day = groupHistory(sessions, emptyList(), listOf(DayProgress(date.toString(), credit, 0, true)), emptyList(), zone).single()
             assertEquals(40L, day.activity!!.recordedMinutes)
             assertEquals(credit - 40L, day.activity.differenceMinutes)
-            assertTrue(day.questMet)
+            assertEquals(true, day.questMet)
             assertFalse(day.games.single().detailAvailable)
         }
         assertNull(groupHistory(sessions, emptyList(), emptyList(), emptyList(), zone).single().activity!!.questMet)

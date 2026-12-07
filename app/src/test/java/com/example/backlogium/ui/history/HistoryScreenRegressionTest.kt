@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import com.example.backlogium.data.repo.AchievementUnlockSummary
 import com.example.backlogium.data.repo.ContributionState
 import com.example.backlogium.data.repo.DayProgress
 import com.example.backlogium.data.repo.LibraryGame
@@ -63,6 +64,31 @@ class HistoryScreenRegressionTest {
     fun restoreLocaleAndTimeZone() {
         Locale.setDefault(previousLocale)
         TimeZone.setDefault(previousTimeZone)
+    }
+
+    @Test
+    fun unlockOnlyDayShowsUnknownPlayAndCanExpandWithoutInventingASession() {
+        val date = LocalDate.of(2026, 10, 15)
+        val progress = DayProgress(date.minusDays(1).toString(), 0, 0, false)
+        val days = groupHistory(
+            sessions = emptyList(),
+            games = emptyList(),
+            dailyProgress = listOf(progress),
+            achievementUnlocks = listOf(AchievementUnlockSummary(99, null, atUtc(10), "First Steps")),
+            zone = ZoneId.of("UTC"),
+        )
+        composeRule.setContent {
+            BacklogiumTheme { HistoryContent(HistoryUiState(loading = false, today = date.toString(), days = days)) }
+        }
+
+        composeRule.onNodeWithText("Playtime unknown").assertIsDisplayed()
+        composeRule.onNodeWithText("Focus playtime unknown").assertIsDisplayed()
+        composeRule.onNodeWithText("Recorded quest outcome unavailable").assertIsDisplayed()
+        composeRule.onNodeWithText("First Steps").assertIsDisplayed()
+        composeRule.onNodeWithText("App 99").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Approximate start", substring = true).assertCountEquals(0)
+        composeRule.onNodeWithText("Total Gametime · 0 mins").assertIsDisplayed()
+        composeRule.onNodeWithText("Quest not met").assertIsDisplayed()
     }
 
     @Test

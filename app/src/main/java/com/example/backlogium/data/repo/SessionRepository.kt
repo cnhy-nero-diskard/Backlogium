@@ -944,8 +944,12 @@ internal suspend fun SessionDao.readCanonicalDatedActivity(
 }
 
 /** Earliest visible date, including frozen funded shares and allocation-only activity. */
-internal suspend fun SessionDao.readEarliestCanonicalActivityDate(zone: ZoneId): LocalDate? {
-    val earliestSessionMillis = earliestPositiveSessionStartSnapshot()
+internal suspend fun SessionDao.readEarliestCanonicalActivityDate(
+    zone: ZoneId,
+    includeSessionRows: Boolean = false,
+): LocalDate? {
+    val earliestSessionMillis = if (includeSessionRows) earliestVisibleSessionStartSnapshot()
+        else earliestPositiveSessionStartSnapshot()
     val earliestAllocationDate = earliestDatedAllocationDateSnapshot()
     val earliestTimedShareDate = earliestTimedShareDateSnapshot()
     val hidden = hiddenAppIdsSnapshot().toSet()

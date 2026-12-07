@@ -1,9 +1,9 @@
 ## 1. Evidence and paging
 
-- [ ] 1.1 Expose earliest valid dated unlock after current hidden/retired filtering; verify the floor includes sessions, progress-only dates, and unlocks independently.
-- [ ] 1.2 Add explicit recorded/evidence-only day models and date union; verify unlock-only dates inside and before the tracking era show unknown minutes and unavailable quest state.
-- [ ] 1.3 Preserve bounded queries and older paging/expansion/reveal behavior; verify sparse empty pages, earliest progress-only rows, midnight transitions, and proven cloud session details.
-- [ ] 1.4 Render actual progress-only totals without inventing game/session breakdowns; verify recorded zero differs from unknown and stored quest state remains authoritative.
+- [x] 1.1 Expose earliest valid dated unlock after current hidden/retired filtering; verify the floor includes sessions, progress-only dates, and unlocks independently.
+- [x] 1.2 Add explicit recorded/evidence-only day models and date union; verify unlock-only dates inside and before the tracking era show unknown minutes and unavailable quest state.
+- [x] 1.3 Preserve bounded queries and older paging/expansion/reveal behavior; verify sparse empty pages, earliest progress-only rows, midnight transitions, and proven cloud session details.
+- [x] 1.4 Render actual progress-only totals without inventing game/session breakdowns; verify recorded zero differs from unknown and stored quest state remains authoritative.
 
 ## 2. XP attribution projection
 
