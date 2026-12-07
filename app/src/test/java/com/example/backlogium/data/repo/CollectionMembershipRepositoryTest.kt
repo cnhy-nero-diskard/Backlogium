@@ -142,6 +142,21 @@ class CollectionMembershipRepositoryTest {
         assertEquals(members, dao.getMembers(id))
     }
 
+    @Test fun moveNextKeepsHiddenAndUnavailableSlotsInPlace() = runBlocking {
+        val dao = db.collectionDao()
+        listOf(4L, 6L, 7L).forEach { db.gameDao().upsert(Game(it, "Game $it", "", 0, 0, 0)) }
+        (1L..7L).forEach { dao.addMember(id, it) }
+        db.hiddenGameDao().upsertAll(listOf(HiddenGame(1, 1), HiddenGame(3, 1)))
+        dao.setMemberDone(id, 6, true)
+        val before = dao.getMembers(id)
+
+        assertEquals(MoveNextResult.ALREADY_NEXT, shortcuts.moveNext(id, 2, "fixture"))
+        assertEquals(before, dao.getMembers(id))
+
+        assertEquals(MoveNextResult.MOVED, shortcuts.moveNext(id, 7, "fixture"))
+        assertEquals(listOf(1L, 7L, 3L, 2L, 5L, 6L, 4L), dao.getMembers(id).map { it.appId })
+    }
+
     @Test fun changedOrFailedMoveLeavesTheQueueUntouched() = runBlocking {
         val dao = db.collectionDao()
         (1L..3L).forEach { shortcuts.add(id, it, "fixture") }

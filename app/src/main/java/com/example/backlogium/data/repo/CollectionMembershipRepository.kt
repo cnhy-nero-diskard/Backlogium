@@ -65,18 +65,18 @@ class CollectionMembershipRepository @Inject constructor(
 
     internal suspend fun moveNext(collectionId: Long, appId: Long, steamId: String): MoveNextResult = transaction.run {
         identity.check(steamId)
-        val pool = roulettePool(collectionId)
-        if (pool?.mode != CollectionMode.ORDERED_QUEUE || pool.eligible.none { it.appId == appId }) {
-            return@run MoveNextResult.INELIGIBLE
-        }
+        val pool = roulettePool(collectionId)?.takeIf { it.mode == CollectionMode.ORDERED_QUEUE }
+            ?: return@run MoveNextResult.INELIGIBLE
+        val eligibleIds = pool.eligible.mapTo(mutableSetOf()) { it.appId }
+        if (appId !in eligibleIds) return@run MoveNextResult.INELIGIBLE
 
         val dao = database.collectionDao()
-        val members = dao.getMembers(collectionId)
-        val unfinished = members.filterNot { it.done }
-        if (unfinished.first().appId == appId) return@run MoveNextResult.ALREADY_NEXT
+        val memberIds = dao.getMembers(collectionId).map { it.appId }
+        val visibleUnfinished = memberIds.filter { it in eligibleIds }
+        if (visibleUnfinished.first() == appId) return@run MoveNextResult.ALREADY_NEXT
 
-        val nextOrder = (listOf(appId) + unfinished.filterNot { it.appId == appId }.map { it.appId }).iterator()
-        dao.reorderMembers(collectionId, members.map { if (it.done) it.appId else nextOrder.next() })
+        val nextOrder = (listOf(appId) + visibleUnfinished.filterNot { it == appId }).iterator()
+        dao.reorderMembers(collectionId, memberIds.map { if (it in eligibleIds) nextOrder.next() else it })
         MoveNextResult.MOVED
     }
 
