@@ -276,6 +276,7 @@ internal class FakeGameDao(games: List<Game>) : GameDao {
     }
 
     override fun observeLibrary(): Flow<List<Game>> = flowOf(store.values.toList())
+    override fun observeCachedLibraryCounts() = error("not used")
     override fun observeAllGames(): Flow<List<Game>> = flowOf(store.values.toList())
     override fun observeGoalGames(): Flow<List<Game>> = flowOf(emptyList())
     override fun observeBacklog(): Flow<List<Game>> = flowOf(emptyList())

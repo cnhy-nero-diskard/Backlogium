@@ -113,7 +113,6 @@ class HistoryGroupingTest {
         )
         assertEquals(listOf("2026-09-02"), initial.map { it.date })
         assertEquals(182, initial.single().minutesPlayed)
-        assertTrue(historyHasOlderRecords("2026-09-02", oldSession.startAt, progress, zone))
 
         val older = groupHistory(
             sessions = listOf(oldSession, recentSession), games = listOf(game(10, "Game")),
@@ -121,19 +120,7 @@ class HistoryGroupingTest {
             windowStartDate = "2026-08-03", windowEndDate = "2026-10-01",
         )
         assertEquals(162, older.last().minutesPlayed)
-        assertTrue(older.last().questMet)
-        assertTrue(!historyHasOlderRecords("2026-08-03", oldSession.startAt, progress, zone))
-    }
-
-    @Test
-    fun olderAvailabilityIncludesSessionOnlyAndProgressOnlyDatesButExcludesLoadedBoundary() {
-        val oldStart = atUtc(2026, 8, 6, 12, 0)
-        assertTrue(historyHasOlderRecords("2026-09-02", oldStart, emptyList(), zone))
-        assertTrue(historyHasOlderRecords(
-            "2026-09-02", null, listOf(DayProgress("2026-08-06", 0, 0, false)), zone,
-        ))
-        assertTrue(!historyHasOlderRecords("2026-08-06", oldStart, emptyList(), zone))
-        assertTrue(!historyHasOlderRecords("2026-08-06", null, emptyList(), zone))
+        assertEquals(true, older.last().questMet)
     }
 
     @Test
@@ -361,7 +348,7 @@ class HistoryGroupingTest {
         assertEquals(75, result.minutesPlayed)
         assertEquals(0, result.goalMinutesPlayed)
         assertEquals(999L, result.activity?.storedFocusMinutes)
-        assertTrue(result.questMet)
+        assertEquals(true, result.questMet)
     }
 
     @Test
@@ -425,8 +412,42 @@ class HistoryGroupingTest {
         val result = days.single()
         assertEquals("2026-07-20", result.date)
         assertEquals(0, result.minutesPlayed)
+        assertEquals(0, result.goalMinutesPlayed)
+        assertEquals(false, result.questMet)
+        assertTrue(!result.evidenceOnly)
         assertTrue(result.games.isEmpty())
         assertTrue(result.gameThumbnails.games.isEmpty())
+    }
+
+    @Test
+    fun datedUnlocksWithoutPlayAppearBothBeforeAndBetweenSessionDates() {
+        val days = groupHistory(
+            sessions = listOf(
+                session(1, 10, atUtcDate("2026-07-20"), 12),
+                session(2, 10, atUtcDate("2026-07-25"), 15),
+            ),
+            games = listOf(game(10, "Known")),
+            dailyProgress = emptyList(),
+            achievementUnlocks = listOf(
+                unlock(10, "old", "2020-03-12"),
+                unlock(99, "middle", "2026-07-22"),
+                AchievementUnlockSummary(10, null, 0),
+            ),
+            zone = zone,
+        )
+
+        assertEquals(listOf("2026-07-25", "2026-07-22", "2026-07-20", "2020-03-12"), days.map { it.date })
+        val unlockDays = days.filter { it.evidenceOnly }
+        assertEquals(listOf(99L, 10L), unlockDays.map { it.achievements.unlocks.single().appId })
+        assertEquals(listOf(null, "Known"), unlockDays.map { it.achievements.unlocks.single().gameName })
+        unlockDays.forEach {
+            assertEquals(null, it.minutesPlayed)
+            assertEquals(null, it.goalMinutesPlayed)
+            assertEquals(null, it.questMet)
+            assertTrue(it.games.isEmpty())
+            assertTrue(it.expandable)
+        }
+        assertEquals(null, days.first().questMet)
     }
 
     @Test

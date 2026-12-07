@@ -47,7 +47,7 @@ class HistoryAllocationGroupingTest {
         assertEquals("2026-07-27", day.date)
         assertEquals(27, day.minutesPlayed)
         assertEquals(27, day.estimatedMinutes)
-        assertTrue(day.questMet)
+        assertEquals(true, day.questMet)
         val gameGroup = day.games.single()
         assertEquals(27, gameGroup.minutesPlayed)
         assertEquals(27, gameGroup.estimatedMinutes)
@@ -220,25 +220,6 @@ class HistoryAllocationGroupingTest {
         )
 
         assertEquals(listOf("2026-07-20"), days.map { it.date })
-    }
-
-    @Test
-    fun allocationsOlderThanTheLoadedWindow_KeepLoadOlderAvailable() {
-        val olderAllocationDate = "2026-06-01"
-        assertTrue(historyHasOlderRecords(
-            windowStartDate = "2026-07-01",
-            earliestSessionAt = null,
-            dailyProgress = emptyList(),
-            zone = zone,
-            earliestAllocationDate = olderAllocationDate,
-        ))
-        assertFalse(historyHasOlderRecords(
-            windowStartDate = "2026-06-01",
-            earliestSessionAt = null,
-            dailyProgress = emptyList(),
-            zone = zone,
-            earliestAllocationDate = "2026-07-20",
-        ))
     }
 
     @Test

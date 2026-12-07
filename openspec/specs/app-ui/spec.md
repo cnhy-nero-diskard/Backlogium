@@ -1375,7 +1375,9 @@ game is not reachable.
 
 ### Requirement: Hidden games leave no gaps or placeholders
 Surfaces SHALL present hidden games as though the library never contained them, without
-placeholders, counts of omitted items, or gaps in ordering.
+placeholders, counts of omitted items, or gaps in ordering. The explicitly labeled all-time
+cached-library summary in Analytics and Settings Data & privacy SHALL report the hidden aggregate
+as part of its cached scope.
 
 #### Scenario: Library ordering
 - **WHEN** a game in the middle of a sorted list is hidden
@@ -1386,7 +1388,7 @@ placeholders, counts of omitted items, or gaps in ordering.
 - **THEN** its contents present the remaining members with no indication that one was omitted
 
 #### Scenario: Totals reflect the visible library
-- **WHEN** any count, average, or completion figure is presented
+- **WHEN** any count, average, or completion figure outside the all-time cached-library summary is presented
 - **THEN** it is consistent with the games the player can see
 
 #### Scenario: A collection whose members are all hidden
@@ -2119,9 +2121,11 @@ unlocked-of-total count is shown in the least dense grid, the same distinction S
 
 ### Requirement: History screen
 The system SHALL provide a History screen presenting play history grouped by day, where each day
-expands into the games played that day and each game expands into its timestamped sessions and dated unknown-time allocations. Each day
-SHALL show its total played time, its goal-game time, and whether that day's quest was met. A
-session's start time SHALL be presented as approximate, and its tracked playtime SHALL be presented
+with recorded activity can expand into the games played that day, and each game expands into its
+timestamped sessions and dated unknown-time allocations. Days with credited activity SHALL show
+total played time and goal-game time; recorded progress-only days SHALL show their recorded totals. Quest state SHALL be shown only when recorded daily progress supplies it.
+Unlock-only dates SHALL also appear as evidence-only days with unknown playtime and unavailable
+quest state. A session's start time SHALL be presented as approximate, and its tracked playtime SHALL be presented
 distinctly from that start time — never as a start–end range, since subtracting the two into a
 duration can be misled by a difference that reflects how the tracked-minutes counter updates, not a
 measurement error. Each day SHALL also show thumbnails for achievements
@@ -2130,7 +2134,7 @@ unlocked that day, capped at 5 with any excess collapsed into a count badge.
 #### Scenario: Day-grouped history
 - **WHEN** the History screen is shown and play history exists
 - **THEN** history is presented as a list of days, most recent first, each showing that day's total
-  played time and whether its quest was met
+  played time where known and quest state where recorded
 
 #### Scenario: Expanding a day
 - **WHEN** the user expands a day
@@ -2178,7 +2182,7 @@ unlocked that day, capped at 5 with any excess collapsed into a count badge.
 - **THEN** it is marked as in progress and its playtime is included in its day's total
 
 #### Scenario: Day with achievements unlocked
-- **WHEN** a day has 5 or fewer achievements unlocked across the games played that day
+- **WHEN** a day has 5 or fewer dated achievements unlocked
 - **THEN** its header shows a thumbnail for each unlocked achievement and no overflow badge
 
 #### Scenario: Day with more than 5 achievements unlocked
@@ -2193,6 +2197,7 @@ unlocked that day, capped at 5 with any excess collapsed into a count badge.
 - **WHEN** a day has recorded progress but no timestamped sessions
 - **THEN** the header is shown with its recorded state
 - **AND** it expands into known game allocations when those exist, otherwise offers no activity expansion
+- **AND** any achievement evidence remains inspectable
 
 #### Scenario: Quest state remains authoritative
 - **WHEN** a day's presented total differs from the stored per-day total that determined its quest
@@ -2204,8 +2209,46 @@ unlocked that day, capped at 5 with any excess collapsed into a count badge.
 - **THEN** the session is still listed under a fallback label rather than being omitted
 
 #### Scenario: No history yet
-- **WHEN** no sessions, recovery activity or daily progress exist
+- **WHEN** no sessions, recovery activity, daily progress, or valid dated unlocks exist
 - **THEN** an empty state explains that history appears after playing and syncing
+
+#### Scenario: Unlock-only date
+- **WHEN** a dated unlock has no matching session or recorded daily progress
+- **THEN** its evidence-only day appears with unknown played/Focus minutes and unavailable quest state
+
+#### Scenario: Session day without recorded quest state
+- **WHEN** sessions exist for a date but no daily-progress row records its quest outcome
+- **THEN** its session totals are shown and the quest state is unavailable rather than fabricated
+
+#### Scenario: History preserves proven cloud contributions
+- **WHEN** a visible session has recorded cloud contribution evidence
+- **THEN** its existing contribution badge, focused explanation, and reveal actions remain reachable
+
+### Requirement: History and Home present current-rule XP attribution
+History SHALL present each evidence day's attributed XP with current-rule wording and a reachable undated remainder explanation. Home SHALL use the same projection for today's attributed XP. Unknown minutes SHALL remain unknown even when achievement XP is nonzero. Provenance/confidence qualifiers SHALL not imply historical award dates.
+
+#### Scenario: Daily surfaces agree
+- **WHEN** Home and History show today's attribution over the same inputs
+- **THEN** their attributed XP values agree
+
+#### Scenario: Unknown playtime with achievement credit
+- **WHEN** an evidence-only date contributes achievement XP
+- **THEN** the UI shows that XP beside unknown playtime without implying a played duration
+
+#### Scenario: Undated explanation
+- **WHEN** the player opens the accounting detail
+- **THEN** imported/manual/undated unlock contributions are identified instead of folded into a date
+
+### Requirement: History older-content actions preserve current interaction state
+History SHALL page bounded calendar windows to its complete evidence floor while preserving expansion state, the current-day transition, timeline/list selection, and valid reveal-to-session actions. It SHALL not offer session expansion for an evidence-only day.
+
+#### Scenario: Earlier data loaded
+- **WHEN** the player loads another bounded window
+- **THEN** existing expanded rows and valid cloud-session reveals remain stable
+
+#### Scenario: Midnight transition
+- **WHEN** today advances while History remains open
+- **THEN** the current-day behavior is preserved and no new synthetic quest row appears
 
 ### Requirement: Circular game thumbnails in compact rows
 Where games are represented as small thumbnails in a horizontal row rather than as list rows, the
@@ -4336,3 +4379,75 @@ The five top-level destinations SHALL use a floating capsule with a translucent 
 #### Scenario: Going into a pushed destination and returning
 - **WHEN** a player opens or closes a pushed route from any tab
 - **THEN** existing route visibility and tab restoration behavior are applied without stale or doubled bottom padding
+
+### Requirement: Trophy progress renders the existing achievement-count field
+Game surfaces SHALL display an achievement-progress bar alongside the trophy fraction wherever their current density exposes the achievement-count field. Existing field subsets, HLTB progress, XP placement, and recency treatments SHALL remain intact; the compact grid SHALL gain no trophy field.
+
+#### Scenario: List and ordinary grid
+- **WHEN** a known in-progress trophy count is shown in LIST or GRID
+- **THEN** the count remains and a trophy bar accompanies it
+
+#### Scenario: Compact grid
+- **WHEN** the compact density hides the trophy count
+- **THEN** it also hides the trophy bar and retains the strict field subset
+
+#### Scenario: Collection member count
+- **WHEN** a collection member surface exposes the same trophy-count field
+- **THEN** it uses the same bar/count state rules rather than a different completion interpretation
+
+### Requirement: Trophy progress remains distinct from HLTB and missing data
+Achievement bars SHALL be distinguishable from HLTB progress by more than color and SHALL expose separate labelled accessibility semantics. Missing counts and confirmed no-achievements games SHALL show no trophy bar; known zero unlocks with a positive total SHALL show zero progress. Full known completion SHALL retain the existing completed indicator without a redundant full bar.
+
+#### Scenario: Known zero
+- **WHEN** a game has zero unlocked out of a confirmed positive total
+- **THEN** an empty trophy track and 0/N fraction are shown
+
+#### Scenario: Unknown schema
+- **WHEN** no trustworthy achievement total is stored
+- **THEN** no 0/0 or empty progress track is fabricated
+
+#### Scenario: Fully unlocked
+- **WHEN** all achievements in a known positive total are unlocked
+- **THEN** the completed indicator remains and the trophy bar is omitted
+
+#### Scenario: Adjacent HLTB overrun
+- **WHEN** HLTB progress shows an overrun beside achievement progress
+- **THEN** both remain distinguishable by their label/icon/layout and accessible descriptions
+
+### Requirement: Library section counts describe the actual matching partitions
+Focus and Your games headings SHALL state their actual displayed/matching counts. Active search/filter states SHALL disclose matching versus baseline counts where the section is shown. Focus and ordinary games SHALL remain disjoint, and existing omission/recovery behavior for empty sections SHALL be preserved.
+
+#### Scenario: Unfiltered sections
+- **WHEN** ordinary Library sections contain visible games
+- **THEN** each shown heading states its own section size
+
+#### Scenario: Filtered sections
+- **WHEN** a filter narrows a section
+- **THEN** the displayed count follows the actual results and its baseline denominator is clear
+
+#### Scenario: Empty matching section
+- **WHEN** a section has no matches
+- **THEN** its existing omitted-header/empty-results behavior remains usable without introducing an empty grid gap
+
+### Requirement: Library scale has one explicit cached scope across surfaces
+Analytics and Settings Data & privacy SHALL expose a shared all-time count of distinct cached ordinary-library entries before hiding/search/filtering, with visible/hidden scope stated. This universe SHALL include admitted owned/shared entries and exclude the separately presented wishlist and removed-shared archive. Copy SHALL identify the app's cached view rather than claiming an authoritative purchased-game total.
+
+#### Scenario: Hidden games
+- **WHEN** some cached entries are hidden
+- **THEN** cached and visible/hidden scopes remain understandable rather than silently shrinking the cached count
+
+#### Scenario: Shared becomes owned
+- **WHEN** one admitted shared entry becomes owned
+- **THEN** the distinct cached count does not increase for the same app ID
+
+#### Scenario: Analytics selected period
+- **WHEN** a selected activity period is visible near the library-scale summary
+- **THEN** the all-time cached scope remains distinct from that period's activity
+
+#### Scenario: Separate wishlist
+- **WHEN** wishlist items are shown elsewhere
+- **THEN** their count is separately labelled and is not implicitly added to ordinary-library scale
+
+#### Scenario: Home
+- **WHEN** Home displays its current progress/collection content
+- **THEN** this change adds no library-scale count there

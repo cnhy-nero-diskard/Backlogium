@@ -89,6 +89,7 @@ import com.example.backlogium.domain.CollectionSort
 import com.example.backlogium.domain.CollectionTimeBasis
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.domain.label
+import com.example.backlogium.ui.components.AchievementProgressBadge
 import com.example.backlogium.ui.components.GameHeaderBackdrop
 import com.example.backlogium.ui.components.GameHeroCapsule
 import com.example.backlogium.ui.components.GameIcon
@@ -836,6 +837,11 @@ private fun CollectionCompletionProgress(member: CollectionMemberUi) {
     if (completionist <= 0) return
     val percent = (member.playtimeMinutes.toLong() * 100 / completionist).toInt()
     val fraction = (member.playtimeMinutes.toFloat() / completionist.toFloat()).coerceIn(0f, 1f)
+    val description = stringResource(
+        R.string.library_completion_progress,
+        UiFormat.localizedMinutes(member.playtimeMinutes),
+        UiFormat.localizedMinutes(completionist),
+    )
     Spacer(Modifier.height(4.dp))
     androidx.compose.material3.LinearProgressIndicator(
         progress = { fraction },
@@ -843,6 +849,7 @@ private fun CollectionCompletionProgress(member: CollectionMemberUi) {
     )
     Text(
         text = "$percent%",
+        modifier = Modifier.semantics { contentDescription = description },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -1011,7 +1018,7 @@ private fun CollectionGameCard(
                         }
                         CollectionCompletionBasis(member)
                         if (density.showsAchievementCount) {
-                            TrophyLabel(member = member, accentColor = accentColor)
+                            AchievementProgressBadge(member.achievementsUnlocked, member.achievementsTotal)
                         }
                         if (showQueuePosition) {
                             Text(
@@ -1109,7 +1116,7 @@ private fun CollectionGameTile(
                 // count reaches the least dense grid here for the same reason it does in the
                 // Library.
                 if (density.showsAchievementCount) {
-                    TrophyLabel(member = member, accentColor = accentColor)
+                    AchievementProgressBadge(member.achievementsUnlocked, member.achievementsTotal)
                 }
                 if (showQueuePosition) {
                     Text(
@@ -1131,20 +1138,6 @@ private fun CurrentPlayingDot(isCurrentlyPlaying: Boolean, modifier: Modifier = 
             .size(10.dp)
             .background(MaterialTheme.colorScheme.primary, CircleShape),
     )
-}
-
-@Composable
-private fun TrophyLabel(member: CollectionMemberUi, accentColor: Color) {
-    member.achievementsUnlocked?.let { unlocked ->
-        member.achievementsTotal?.let { total ->
-            Text(
-                text = "$unlocked/$total trophies",
-                style = MaterialTheme.typography.bodySmall,
-                color = accentColor,
-                maxLines = 1,
-            )
-        }
-    }
 }
 
 private fun trophyProgress(members: List<CollectionMemberUi>): Pair<Int, Int>? {

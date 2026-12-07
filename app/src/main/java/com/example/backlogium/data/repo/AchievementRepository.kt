@@ -93,11 +93,12 @@ data class AchievementCountSummary(
     val unlocked: Int,
 )
 
-/** Minimal achievement unlock facts needed for History thumbnails. */
+/** Local unlock evidence for History. */
 data class AchievementUnlockSummary(
     val appId: Long,
     val iconUrl: String?,
     val unlockedAt: Long,
+    val name: String? = null,
 )
 
 /** An unlocked achievement with the frozen percent used for its rarity tier and its game name. */
@@ -1399,10 +1400,11 @@ private fun AchievementCounts.toDomain() = AchievementCountSummary(
     unlocked = unlocked,
 )
 
-private fun AchievementUnlock.toDomain() = AchievementUnlockSummary(
+internal fun AchievementUnlock.toDomain() = AchievementUnlockSummary(
     appId = appId,
     iconUrl = iconUrl,
     unlockedAt = unlockedAt,
+    name = name,
 )
 
 private fun Achievement.toDomain() = GameAchievement(

@@ -28,10 +28,13 @@ interface DailyActivityDao {
     @Query("SELECT EXISTS(SELECT 1 FROM daily_progress WHERE date < :date)")
     suspend fun hasProgressBefore(date: String): Boolean
 
-    @Query("SELECT appId, iconUrl, unlockedAt FROM achievements WHERE unlocked = 1 AND retired = 0 " +
-        "AND unlockedAt >= :startInclusive AND unlockedAt < :endExclusive " +
-        "AND appId NOT IN (SELECT appId FROM hidden_games) ORDER BY unlockedAt ASC")
+    @Query("SELECT appId, iconUrl, unlockedAt, COALESCE(NULLIF(TRIM(displayName), ''), apiName) AS name " +
+        "FROM achievements WHERE $VISIBLE_DATED_UNLOCK " +
+        "AND unlockedAt >= :startInclusive AND unlockedAt < :endExclusive ORDER BY unlockedAt ASC")
     suspend fun readUnlocksBetween(startInclusive: Long, endExclusive: Long): List<AchievementUnlock>
+
+    @Query("SELECT MIN(unlockedAt) FROM achievements WHERE $VISIBLE_DATED_UNLOCK")
+    suspend fun earliestVisibleUnlockAt(): Long?
 
     @Query("SELECT * FROM games WHERE appId IN (:appIds)")
     suspend fun readGames(appIds: List<Long>): List<Game>
@@ -42,3 +45,6 @@ interface DailyActivityDao {
     )
     suspend fun detailAvailable(appId: Long): Boolean
 }
+
+private const val VISIBLE_DATED_UNLOCK =
+    "unlocked = 1 AND retired = 0 AND unlockedAt > 0 AND appId NOT IN (SELECT appId FROM hidden_games)"

@@ -63,6 +63,10 @@ private val LightColorScheme = lightColorScheme(
 val ColorScheme.overrunExcess: Color
     get() = if (surface.luminance() < 0.5f) GoldOverrun else GoldOverrunLight
 
+/** Fill for unlocked trophy progress in game cards. */
+val ColorScheme.achievementProgress: Color
+    get() = if (surface.luminance() < 0.5f) RarityEpic else RarityEpicLight
+
 /** Orange used for a deadline that is approaching but has not arrived. */
 val ColorScheme.deadlineWarning: Color
     get() = if (surface.luminance() < 0.5f) DeadlineWarning else DeadlineWarningLight

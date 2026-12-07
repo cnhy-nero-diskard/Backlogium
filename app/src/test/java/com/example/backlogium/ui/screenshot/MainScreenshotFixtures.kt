@@ -25,6 +25,7 @@ import coil.fetch.Fetcher
 import coil.request.Options
 import com.example.backlogium.data.agent.DesktopLaunchState
 import com.example.backlogium.data.agent.LaunchAvailability
+import com.example.backlogium.data.repo.CachedLibraryCounts
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.HltbMatchState
 import com.example.backlogium.data.repo.WishlistAvailability
@@ -61,6 +62,7 @@ import com.example.backlogium.ui.analytics.TimeOfDayPattern
 import com.example.backlogium.ui.home.HomeCollectionCard
 import com.example.backlogium.ui.home.HomeCollectionGame
 import com.example.backlogium.ui.home.HomeContent
+import com.example.backlogium.ui.home.HomeDailyXp
 import com.example.backlogium.ui.home.HomeNextAction
 import com.example.backlogium.ui.home.HomeNextGame
 import com.example.backlogium.ui.home.HomeSmartCollectionCard
@@ -80,6 +82,7 @@ import com.example.backlogium.ui.history.HistoryGameThumbnails
 import com.example.backlogium.ui.history.HistorySessionUi
 import com.example.backlogium.ui.history.HistoryTimedShareUi
 import com.example.backlogium.ui.history.HistoryUiState
+import com.example.backlogium.ui.history.HistoryUnlockUi
 import com.example.backlogium.ui.history.RecoveryStatusUi
 import com.example.backlogium.ui.components.RecoveryExplanationKind
 import com.example.backlogium.ui.components.RecoveryWindowShare
@@ -106,7 +109,11 @@ import com.example.backlogium.ui.settings.SettingsUiState
 import com.example.backlogium.work.GenreEnrichmentStatus
 import java.time.Instant
 import java.time.LocalDate
+import com.example.backlogium.domain.UndatedXp
+import com.example.backlogium.domain.XpAccounting
 import kotlinx.coroutines.Dispatchers
+
+internal val screenshotCachedLibraryCounts = CachedLibraryCounts(cached = 357, hidden = 12)
 
 /** Representative states used to cover the five primary destinations and high-risk alternatives. */
 internal enum class MainFixtureKind {
@@ -128,6 +135,7 @@ internal enum class MainFixtureKind {
     LIBRARY_WISHLIST_BUNDLES_COMPACT,
     LIBRARY_WISHLIST_BUNDLES_COMPACT_EXPANDED,
     HISTORY_POPULATED,
+    HISTORY_UNLOCK_EVIDENCE,
     HISTORY_EMPTY,
     HISTORY_ALLOCATION_SINGLE,
     HISTORY_ALLOCATION_MULTI,
@@ -267,6 +275,7 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                 )
             }
             MainFixtureKind.HISTORY_POPULATED -> HistoryContent(populatedHistoryState())
+            MainFixtureKind.HISTORY_UNLOCK_EVIDENCE -> HistoryContent(unlockEvidenceHistoryState())
             MainFixtureKind.HISTORY_EMPTY -> HistoryContent(
                 HistoryUiState(
                     loading = false,
@@ -305,6 +314,9 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
 private val FIXED_TODAY: LocalDate = LocalDate.of(2026, 1, 15)
 
 private fun fixtureArt(label: String): String = "fixture://art/$label"
+
+private val fixtureXpAccounting = XpAccounting(UndatedXp(playtimeXp = 120, achievementXp = 5), updating = false)
+private const val FIXTURE_TODAY_XP = 38L
 
 private fun populatedHomeState(): HomeUiState {
     val collectionMembers = listOf(
@@ -351,6 +363,7 @@ private fun populatedHomeState(): HomeUiState {
         xpIntoLevel = 370,
         xpForNext = 500,
         totalXp = 6_370,
+        todayXp = HomeDailyXp(FIXTURE_TODAY_XP, fixtureXpAccounting),
         questMet = false,
         todayMinutes = 24,
         questThreshold = 45,
@@ -654,6 +667,7 @@ private fun populatedHistoryState(): HistoryUiState {
     val todayGroup = HistoryDayGroup(
         date = FIXED_TODAY.toString(),
         minutesPlayed = 76,
+        attributedXp = FIXTURE_TODAY_XP,
         goalMinutesPlayed = 42,
         questMet = true,
         games = listOf(todayGame),
@@ -674,6 +688,7 @@ private fun populatedHistoryState(): HistoryUiState {
     val earlierGroup = HistoryDayGroup(
         date = "2026-01-14",
         minutesPlayed = 122,
+        attributedXp = 74,
         goalMinutesPlayed = 85,
         questMet = true,
         games = earlierGames,
@@ -686,6 +701,32 @@ private fun populatedHistoryState(): HistoryUiState {
         days = listOf(todayGroup, earlierGroup),
         today = FIXED_TODAY.toString(),
         cloudReaderConfigured = true,
+        xpAccounting = fixtureXpAccounting,
+    )
+}
+
+private fun unlockEvidenceHistoryState(): HistoryUiState {
+    val previousDay = FIXED_TODAY.minusDays(1)
+    return HistoryUiState(
+        loading = false,
+        today = FIXED_TODAY.toString(),
+        hasOlderHistory = true,
+        xpAccounting = fixtureXpAccounting.copy(updating = true),
+        days = listOf(
+            HistoryDayGroup(
+                date = FIXED_TODAY.toString(), minutesPlayed = null, goalMinutesPlayed = null,
+                questMet = null, games = emptyList(), attributedXp = 40,
+                achievements = HistoryAchievements(
+                    listOf(fixtureArt("achievement-1")), 0, listOf(HistoryUnlockUi(9999, "First steps", null)),
+                ),
+            ),
+            HistoryDayGroup(
+                date = previousDay.toString(), minutesPlayed = 0, goalMinutesPlayed = 0,
+                questMet = false, games = emptyList(), attributedXp = 0,
+                achievements = HistoryAchievements(emptyList(), 0),
+                activity = DailyActivity(previousDay, "screenshot-fixture", emptyList(), 0, false, storedFocusMinutes = 0),
+            ),
+        ),
     )
 }
 
@@ -900,6 +941,7 @@ private fun analyticsState(
         window = window,
         windowBounds = window.resolve(),
         earliestTrackedDate = FIXED_TODAY.minusDays(20),
+        cachedLibraryCounts = screenshotCachedLibraryCounts,
         canStepEarlier = true,
         canStepLater = false,
         isCurrentWindow = true,
