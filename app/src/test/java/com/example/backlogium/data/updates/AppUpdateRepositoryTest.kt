@@ -140,6 +140,60 @@ class AppUpdateRepositoryTest {
     }
 
     @Test
+    fun foregroundClaimWinsTheSharedCheckAndRecordsDeliveryOnlyWhenPresented() = runTest {
+        val api = FakeReleaseApi().apply {
+            response = release("v1.8.0")
+            catalogGate = CompletableDeferred()
+        }
+        val store = FakeUpdateStateStore()
+        val notifier = RecordingNotifier()
+        val repository = repository(api, store, FakeTime(10_000L), notifier)
+        val startup = async { repository.checkForStartup() }
+        store.state.first { it.lastAttemptAtMillis != null }
+        val worker = launch {
+            val result = repository.check(force = false) as UpdateCheckResult.Available
+            repository.notifyAvailable(result.update.tag)
+        }
+        launch { api.catalogGate!!.complete(Unit) }.join()
+
+        assertEquals("v1.8.0", startup.await())
+        worker.join()
+        assertEquals(1, api.calls)
+        assertTrue(notifier.tags.isEmpty())
+        assertTrue(store.state.first().announcedTags.isEmpty())
+
+        repository.previewPresented("v1.8.0")
+        assertEquals(setOf("v1.8.0"), store.state.first().announcedTags)
+        assertEquals(null, repository.checkForStartup())
+        repository.notifyAvailable("v1.8.0")
+        assertTrue(notifier.tags.isEmpty())
+    }
+
+    @Test
+    fun notificationDenialLeavesTheOfferAndOnlySuccessfulDeliverySuppressesItAcrossRestarts() = runTest {
+        val api = FakeReleaseApi().apply { response = release("v1.8.0") }
+        val store = FakeUpdateStateStore()
+        val notifier = RecordingNotifier().apply { allowed = false }
+        val repository = repository(api, store, FakeTime(10_000L), notifier)
+
+        repository.check(force = true)
+        repository.notifyAvailable("v1.8.0")
+        assertEquals("v1.8.0", store.state.first().available?.tag)
+        assertTrue(store.state.first().announcedTags.isEmpty())
+
+        notifier.allowed = true
+        val restarted = repository(api, store, FakeTime(20_000L), notifier)
+        restarted.notifyAvailable("v1.8.0")
+        restarted.notifyAvailable("v1.8.0")
+        assertEquals(listOf("v1.8.0"), notifier.tags)
+        restarted.decline("v1.8.0")
+        api.response = release("v1.9.0")
+        restarted.check(force = true)
+        restarted.notifyAvailable("v1.9.0")
+        assertEquals(listOf("v1.8.0", "v1.9.0"), notifier.tags)
+    }
+
+    @Test
     fun validStructuredNotesEnhanceAnOtherwiseOfferableUpdate() = runTest {
         val api = FakeReleaseApi().apply {
             response = release("v1.8.0", includeStructuredNotes = true)
@@ -380,7 +434,11 @@ class AppUpdateRepositoryTest {
         }
 
         override suspend fun setDeclinedTag(tag: String) {
-            stateFlow.value = stateFlow.value.copy(declinedTag = tag)
+            stateFlow.value = stateFlow.value.copy(declinedTag = tag, declinedTags = stateFlow.value.declinedTags + tag)
+        }
+
+        override suspend fun recordAnnouncement(tag: String) {
+            stateFlow.value = stateFlow.value.copy(announcedTags = stateFlow.value.announcedTags + tag)
         }
 
         override suspend fun clearAvailable() {
@@ -422,7 +480,9 @@ class AppUpdateRepositoryTest {
 
     private class RecordingNotifier : UpdateNotifier {
         val tags = mutableListOf<String>()
+        var allowed = true
         override fun notify(update: AvailableUpdate): Boolean {
+            if (!allowed) return false
             tags += update.tag
             return true
         }

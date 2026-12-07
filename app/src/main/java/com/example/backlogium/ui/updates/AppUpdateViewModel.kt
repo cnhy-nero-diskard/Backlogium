@@ -17,12 +17,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class AppUpdateUiState(
     val available: AvailableUpdate? = null,
     val operation: UpdateOperation = UpdateOperation.Idle,
+    val loaded: Boolean = false,
+    val loadingHistory: Boolean = false,
+)
+
+data class UpdatePreviewRequest(
+    val tag: String?,
+    val openAbout: Boolean = false,
+    val automatic: Boolean = false,
 )
 
 sealed interface UpdateOperation {
@@ -43,11 +52,19 @@ class AppUpdateViewModel @Inject constructor(
     private val operation = MutableStateFlow<UpdateOperation>(UpdateOperation.Idle)
     private var updateJob: Job? = null
     private var startupCheckStarted = false
+    private var wantsStartupPreview = true
+    private var historyJob: Job? = null
+    private val pending = MutableStateFlow<UpdatePreviewRequest?>(null)
+    val pendingPreview = pending.asStateFlow()
+    private val shown = MutableStateFlow<String?>(null)
+    val previewTag = shown.asStateFlow()
 
     val uiState: StateFlow<AppUpdateUiState> = combine(repository.state, operation) { state, current ->
         AppUpdateUiState(
             available = state.available,
             operation = persistedOperation(state.installStatus, state.available, current),
+            loaded = true,
+            loadingHistory = state.available != null && state.loadingHistoryTag == state.available.tag,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -58,7 +75,73 @@ class AppUpdateViewModel @Inject constructor(
     fun onColdLaunch(eligible: Boolean = !BuildConfig.DEBUG) {
         if (!eligible || startupCheckStarted) return
         startupCheckStarted = true
-        viewModelScope.launch { repository.check(force = true) }
+        viewModelScope.launch {
+            if (!wantsStartupPreview) {
+                repository.check(force = true)
+                return@launch
+            }
+            val tag = repository.checkForStartup() ?: return@launch
+            if (!wantsStartupPreview || !pending.compareAndSet(null, UpdatePreviewRequest(tag, automatic = true))) {
+                repository.releaseForegroundClaim(tag)
+            }
+        }
+    }
+
+    fun requestPreview(request: UpdatePreviewRequest, eligible: Boolean = !BuildConfig.DEBUG) {
+        if (!eligible) return
+        wantsStartupPreview = false
+        pending.value?.takeIf { it.automatic && it.tag != request.tag }
+            ?.tag?.let(repository::releaseForegroundClaim)
+        pending.value = request
+    }
+
+    fun presentPendingPreview(request: UpdatePreviewRequest) {
+        val state = uiState.value
+        if (!state.loaded || !pending.compareAndSet(request, null)) return
+        val offer = state.available?.takeIf { request.tag == null || request.tag == it.tag }
+        if (offer == null) {
+            request.tag?.let(repository::releaseForegroundClaim)
+            return
+        }
+        shown.value = offer.tag
+        loadHistory(offer.tag)
+    }
+
+    fun previewPresented(tag: String) {
+        viewModelScope.launch { repository.previewPresented(tag) }
+    }
+
+    fun retryHistory() {
+        shown.value?.let { loadHistory(it, retry = true) }
+    }
+
+    private fun loadHistory(tag: String, retry: Boolean = false) {
+        historyJob?.cancel()
+        historyJob = viewModelScope.launch { repository.loadHistory(tag, retry) }
+    }
+
+    fun dismissPreview() {
+        val tag = shown.value ?: return
+        when (uiState.value.operation) {
+            UpdateOperation.Idle, UpdateOperation.PermissionRequired, is UpdateOperation.Failed -> decline()
+            is UpdateOperation.Downloading, UpdateOperation.VerifyingDigest, UpdateOperation.VerifyingSigner -> cancelDownload()
+            UpdateOperation.Installing -> Unit
+        }
+        shown.value = null
+        repository.releaseForegroundClaim(tag)
+        historyJob?.cancel()
+    }
+
+    fun clearObsoletePreview(tag: String) {
+        if (shown.compareAndSet(tag, null)) {
+            repository.releaseForegroundClaim(tag)
+            historyJob?.cancel()
+        }
+    }
+
+    override fun onCleared() {
+        pending.value?.tag?.let(repository::releaseForegroundClaim)
+        shown.value?.let(repository::releaseForegroundClaim)
     }
 
     fun startUpdate() {
@@ -89,7 +172,7 @@ class AppUpdateViewModel @Inject constructor(
     }
 
     fun decline() {
-        val tag = uiState.value.available?.tag ?: return
+        val tag = shown.value ?: uiState.value.available?.tag ?: return
         viewModelScope.launch {
             repository.decline(tag)
             operation.value = UpdateOperation.Idle

@@ -133,6 +133,7 @@ enum class SettingsOperation {
     RECONCILE_NOW,
     CHECK_FOR_UPDATES,
     REVIEW_UPDATE,
+    OPEN_UPDATE_BANNER,
     VERIFY_CLOUD_READER,
     READ_CLOUD_PRESENCE,
     REMOVE_CLOUD_READER,
@@ -247,9 +248,9 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
     SettingsInventoryEntry(SettingsSection.VERSION, setOf(SettingsOperation.VIEW_VERSION)),
     SettingsInventoryEntry(
         SettingsSection.UPDATES,
-        setOf(SettingsOperation.CHECK_FOR_UPDATES, SettingsOperation.REVIEW_UPDATE),
+        setOf(SettingsOperation.CHECK_FOR_UPDATES, SettingsOperation.REVIEW_UPDATE, SettingsOperation.OPEN_UPDATE_BANNER),
         busyStates = setOf(SettingsBusyState.UPDATE_CHECK),
-        testTags = setOf("updates_section"),
+        testTags = setOf("updates_section", "settings-update-banner"),
     ),
     SettingsInventoryEntry(
         SettingsSection.PROJECT,

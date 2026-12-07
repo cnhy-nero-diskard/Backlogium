@@ -7,30 +7,40 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.example.backlogium.data.updates.OPEN_UPDATE_EXTRA
+import com.example.backlogium.data.updates.OPEN_UPDATE_TAG_EXTRA
+import com.example.backlogium.data.repo.CredentialsRepository
+import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.ui.BacklogiumAppRoot
 import com.example.backlogium.ui.navigation.GameNotificationViewModel
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.example.backlogium.ui.updates.AppUpdateViewModel
+import com.example.backlogium.ui.updates.UpdatePreviewRequest
+import com.example.backlogium.work.setup.FirstRunSetupGateway
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.combine
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val gameNotifications: GameNotificationViewModel by viewModels()
     private val updates: AppUpdateViewModel by viewModels()
-    private val openUpdateRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    @Inject lateinit var credentials: CredentialsRepository
+    @Inject lateinit var setup: FirstRunSetupGateway
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) readNotification(intent)
         updates.onColdLaunch()
-        if (savedInstanceState == null) GameNotificationIntent.read(intent)?.let(gameNotifications::request)
+        val onboardingComplete = combine(credentials.credentialsStateFlow, setup.firstRunSetupActive) { credentials, active ->
+            credentials is CredentialsState.Configured && !active
+        }
         enableEdgeToEdge()
         setContent {
             BacklogiumTheme {
                 BacklogiumAppRoot(
                     gameNotifications = gameNotifications,
-                    initialOpenUpdate = intent.getBooleanExtra(OPEN_UPDATE_EXTRA, false),
-                    openUpdateRequests = openUpdateRequests,
+                    updateViewModel = updates,
+                    onboardingComplete = onboardingComplete,
                 )
             }
         }
@@ -39,9 +49,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        readNotification(intent)
+    }
+
+    private fun readNotification(intent: Intent) {
         GameNotificationIntent.read(intent)?.let(gameNotifications::request)
         if (intent.getBooleanExtra(OPEN_UPDATE_EXTRA, false)) {
-            openUpdateRequests.tryEmit(Unit)
+            updates.requestPreview(UpdatePreviewRequest(intent.getStringExtra(OPEN_UPDATE_TAG_EXTRA), openAbout = true))
         }
     }
 }

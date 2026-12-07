@@ -35,6 +35,8 @@ import com.example.backlogium.data.agent.InstalledReport
 import com.example.backlogium.data.agent.PairedDesktop
 import com.example.backlogium.data.repo.CloudPresenceRangeMetadata
 import com.example.backlogium.data.repo.SteamLibraryStats
+import com.example.backlogium.data.updates.AppUpdateState
+import com.example.backlogium.data.updates.AvailableUpdate
 import com.example.backlogium.domain.BackupAttempt
 import com.example.backlogium.domain.BackupEntry
 import com.example.backlogium.domain.BackupFolder
@@ -400,6 +402,8 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
             }
         }
         var upgradeable by mutableStateOf(false)
+        var state by mutableStateOf(SettingsUiState(loading = false))
+        var reviewed = false
         composeRule.mainClock.autoAdvance = true
         composeRule.setContent {
             CompositionLocalProvider(LocalUriHandler provides uriHandler) {
@@ -407,10 +411,11 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
                     Surface(Modifier.fillMaxSize()) {
                         SettingsDetailScreen(
                             SettingsGroup.ABOUT,
-                            SettingsUiState(loading = false),
+                            state,
                             noopActions(),
                             installedVersion = "2.0.0",
                             upgradeable = upgradeable,
+                            onOpenUpdate = { reviewed = true },
                         )
                     }
                 }
@@ -435,6 +440,25 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
         composeRule.onNodeWithText("GitHub repository").performScrollTo().performClick()
         assertEquals(links.values.toList() + repository, openedLinks)
         composeRule.onRoot().captureRoboImage("settings-pages/about-release/dark/$viewport.png")
+
+        composeRule.onNodeWithText("No check has completed").performScrollTo().assertIsDisplayed()
+        composeRule.runOnIdle {
+            val offer = AvailableUpdate("v2.1.0", "2.1.0", 2_001_000, "Release", "", "app.apk",
+                "https://example.test/app.apk", "https://example.test/app.apk.sha256")
+            state = state.copy(
+                appUpdateState = AppUpdateState(
+                    available = offer,
+                    lastCheckAtMillis = 1_796_558_400_000L,
+                    lastAttemptAtMillis = 1_796_558_500_000L,
+                ),
+                updateCheckMessage = SettingsText(R.string.settings_update_check_failed),
+                updateCheckSeverity = SettingsResultSeverity.ERROR,
+            )
+        }
+        composeRule.onNodeWithText("Last completed check", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Check did not complete", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Review update").performScrollTo().performClick()
+        assertTrue(reviewed)
     }
 
     private fun capturePages(dark: Boolean) {

@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,9 +26,15 @@ interface AppUpdateRepository {
 
     suspend fun check(force: Boolean): UpdateCheckResult
 
+    suspend fun checkForStartup(): String?
+
     suspend fun loadHistory(tag: String, retry: Boolean = false)
 
     suspend fun notifyAvailable(tag: String)
+
+    suspend fun previewPresented(tag: String)
+
+    fun releaseForegroundClaim(tag: String)
 
     suspend fun decline(tag: String)
 }
@@ -44,6 +51,9 @@ class DataStoreAppUpdateRepository @Inject constructor(
 ) : AppUpdateRepository {
     private val discoveryMutex = Mutex()
     private var discovery: Deferred<UpdateCheckResult>? = null
+    private val announcementMutex = Mutex()
+    private var startupInProgress = 0
+    private val foregroundTag = MutableStateFlow<String?>(null)
     private val historyMutex = Mutex()
     private val loadingHistoryTag = MutableStateFlow<String?>(null)
     override val state: Flow<AppUpdateState> = combine(dataStore.state, loadingHistoryTag) { state, tag ->
@@ -61,6 +71,21 @@ class DataStoreAppUpdateRepository @Inject constructor(
             scope.async { discover(before, now) }.also { discovery = it }
         }
         return request.await()
+    }
+
+    override suspend fun checkForStartup(): String? {
+        announcementMutex.withLock { startupInProgress++ }
+        try {
+            val result = check(force = true) as? UpdateCheckResult.Available ?: return null
+            val tag = result.update.tag
+            return announcementMutex.withLock {
+                if (!state.first().canAnnounce(tag) || foregroundTag.value == tag) return@withLock null
+                foregroundTag.value = tag
+                tag
+            }
+        } finally {
+            withContext(NonCancellable) { announcementMutex.withLock { startupInProgress-- } }
+        }
     }
 
     private suspend fun discover(saved: AppUpdateState, now: Long): UpdateCheckResult {
@@ -120,10 +145,26 @@ class DataStoreAppUpdateRepository @Inject constructor(
         }
     }
 
-    override suspend fun notifyAvailable(tag: String) {
+    override suspend fun notifyAvailable(tag: String) = announcementMutex.withLock {
+        if (startupInProgress > 0 || foregroundTag.value == tag) return@withLock
         val current = state.first()
-        val offer = current.available?.takeIf { it.tag == tag } ?: return
-        if (shouldNotifyForUpdate(tag, current.declinedTag)) notifier.notify(offer)
+        if (current.canAnnounce(tag) && notifier.notify(requireNotNull(current.available))) {
+            dataStore.recordAnnouncement(tag)
+        }
+    }
+
+    override suspend fun previewPresented(tag: String) {
+        announcementMutex.withLock {
+            val current = state.first()
+            if (current.available?.tag == tag && tag !in current.announcedTags) {
+                dataStore.recordAnnouncement(tag)
+            }
+            releaseForegroundClaim(tag)
+        }
+    }
+
+    override fun releaseForegroundClaim(tag: String) {
+        foregroundTag.compareAndSet(tag, null)
     }
 
     override suspend fun loadHistory(tag: String, retry: Boolean) = historyMutex.withLock {
@@ -153,8 +194,11 @@ class DataStoreAppUpdateRepository @Inject constructor(
     }
 
     override suspend fun decline(tag: String) {
-        dataStore.setDeclinedTag(tag)
-        dataStore.clearInstallStatus()
+        announcementMutex.withLock {
+            dataStore.setDeclinedTag(tag)
+            releaseForegroundClaim(tag)
+            dataStore.clearInstallStatus()
+        }
     }
 
     private fun eligibleOffer(offer: AvailableUpdate?): AvailableUpdate? {

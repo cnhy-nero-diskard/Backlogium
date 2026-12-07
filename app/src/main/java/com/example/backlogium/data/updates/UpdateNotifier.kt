@@ -19,6 +19,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 const val OPEN_UPDATE_EXTRA = "com.example.backlogium.OPEN_UPDATE"
+const val OPEN_UPDATE_TAG_EXTRA = "com.example.backlogium.OPEN_UPDATE_TAG"
 
 interface UpdateNotifier {
     fun notify(update: AvailableUpdate): Boolean
@@ -35,7 +36,6 @@ class AndroidUpdateNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : UpdateNotifier {
     override fun notify(update: AvailableUpdate): Boolean {
-        if (BuildConfig.DEBUG) return false
         if (!canPostNotifications()) return false
 
         return runCatching {
@@ -44,6 +44,7 @@ class AndroidUpdateNotifier @Inject constructor(
             val launchIntent = context.packageManager
                 .getLaunchIntentForPackage(context.packageName)
                 ?.putExtra(OPEN_UPDATE_EXTRA, true)
+                ?.putExtra(OPEN_UPDATE_TAG_EXTRA, update.tag)
                 ?: return false
             val contentIntent = PendingIntent.getActivity(
                 context,

@@ -76,9 +76,14 @@ data class AppUpdateState(
     val lastCheckOutcome: UpdateCheckOutcome? = null,
     val lastSeenTag: String? = null,
     val declinedTag: String? = null,
+    val declinedTags: Set<String> = emptySet(),
+    val announcedTags: Set<String> = emptySet(),
     val installStatus: UpdateInstallStatus = UpdateInstallStatus.Idle,
     val loadingHistoryTag: String? = null,
 )
+
+internal fun AppUpdateState.canAnnounce(tag: String): Boolean =
+    available?.tag == tag && tag != declinedTag && tag !in declinedTags && tag !in announcedTags
 
 enum class UpdateCheckOutcome { AVAILABLE, NO_UPDATE }
 

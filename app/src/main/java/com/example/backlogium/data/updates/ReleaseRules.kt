@@ -68,9 +68,6 @@ private fun GitHubReleaseDto.installAssets(): Pair<GitHubReleaseAssetDto, GitHub
     return apk to checksum
 }
 
-fun shouldNotifyForUpdate(updateTag: String, declinedTag: String?): Boolean =
-    updateTag != declinedTag
-
 object UpdateCheckPolicy {
     const val AUTOMATIC_INTERVAL_MILLIS = 24L * 60L * 60L * 1_000L
     const val AUTOMATIC_GUARD_MILLIS = 20L * 60L * 60L * 1_000L

@@ -438,6 +438,7 @@ internal fun SettingsDetailScreen(
                                 state = state.appUpdateState,
                                 checking = state.updateCheckInProgress,
                                 message = state.updateCheckMessage,
+                                failed = state.updateCheckSeverity == SettingsResultSeverity.ERROR,
                                 onCheck = actions.onCheckForUpdates,
                                 onOpenUpdate = onOpenUpdate,
                             )
@@ -1019,6 +1020,7 @@ private fun UpdateCard(
     state: AppUpdateState,
     checking: Boolean,
     message: SettingsText?,
+    failed: Boolean,
     onCheck: () -> Unit,
     onOpenUpdate: () -> Unit,
 ) {
@@ -1046,9 +1048,10 @@ private fun UpdateCard(
                 OutlinedButton(onClick = onOpenUpdate, modifier = Modifier.settingsControl(SettingsControl.REVIEW_UPDATE)) {
                     Text(stringResource(R.string.settings_update_review))
                 }
-            } else if (message != null) {
+            }
+            if (message != null && (failed || state.available == null)) {
                 Text(message.resolveText(), style = MaterialTheme.typography.bodySmall)
-            } else if (state.lastCheckAtMillis != null) {
+            } else if (state.available == null && state.lastCheckAtMillis != null) {
                 Text(stringResource(R.string.settings_update_none), style = MaterialTheme.typography.bodySmall)
             }
             Button(onClick = onCheck, enabled = !checking, modifier = Modifier.settingsControl(SettingsControl.CHECK_UPDATE)) {

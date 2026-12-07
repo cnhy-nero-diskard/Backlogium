@@ -68,10 +68,13 @@ class ReleaseRulesTest {
     }
 
     @Test
-    fun declineSuppressesOnlyTheSameTag() {
-        assertFalse(shouldNotifyForUpdate("v1.8.0", "v1.8.0"))
-        assertTrue(shouldNotifyForUpdate("v1.9.0", "v1.8.0"))
-        assertTrue(shouldNotifyForUpdate("v1.8.0", null))
+    fun savedDeferralsAndAnnouncementsAreScopedToTheirVersions() {
+        val older = release("v1.8.0").toAvailableUpdate(1L)
+        val newer = release("v1.9.0").toAvailableUpdate(1L)
+        assertFalse(AppUpdateState(available = older, declinedTag = "v1.8.0").canAnnounce("v1.8.0"))
+        val state = AppUpdateState(available = newer, declinedTags = setOf("v1.8.0"), announcedTags = setOf("v1.7.0"))
+        assertTrue(state.canAnnounce("v1.9.0"))
+        assertFalse(state.copy(available = older).canAnnounce("v1.8.0"))
     }
 
     @Test

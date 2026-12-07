@@ -9,11 +9,11 @@
 
 ## 2. Update preview, Settings, and installation
 
-- [ ] 2.1 Connect cold launch, manual Review, the Settings banner, and cold and warm notification taps to the shared foreground preview. Test deferred updates, one-tap navigation through About & updates, stale intents, rotation, build eligibility, and removal of the banner when the pending offer clears.
-- [ ] 2.2 Coordinate app-update announcements by version using the existing notification channel. Test competing startup and daily discovery, permission and channel denial, persistent Later behavior, and eligibility of a subsequent version.
-- [ ] 2.3 Render the target and historical versions in the existing sheet with accessible headings and text capsules, scrollable notes, and a fixed progress and action area. Extend the Compose tests to verify labeled classifications, one-release review, long notes at compact width and large text, link actions, and progress with known and unknown totals.
+- [x] 2.1 Connect cold launch, manual Review, the Settings banner, and cold and warm notification taps to the shared foreground preview. Test deferred updates, one-tap navigation through About & updates, stale intents, rotation, build eligibility, and removal of the banner when the pending offer clears.
+- [x] 2.2 Coordinate app-update announcements by version using the existing notification channel. Test competing startup and daily discovery, permission and channel denial, persistent Later behavior, and eligibility of a subsequent version.
+- [x] 2.3 Render the target and historical versions in the existing sheet with accessible headings and text capsules, scrollable notes, and a fixed progress and action area. Extend the Compose tests to verify labeled classifications, one-release review, long notes at compact width and large text, link actions, and progress with known and unknown totals.
 - [ ] 2.4 Keep downloads, verification, and installer callbacks tied to the user-selected release. Test cancellation and retry, digest and signer rejection, Android confirmation outcomes, and a competing refresh that preserves active partial files and any still-eligible newer offer.
-- [ ] 2.5 Update the affected Settings control inventory, search and status coverage, and visual baselines in the same change. Verify that focused Settings tests and relevant light, dark, and narrow goldens pass.
+- [x] 2.5 Update the affected Settings control inventory, search and status coverage, and visual baselines in the same change. Verify that focused Settings tests and relevant light, dark, and narrow goldens pass.
 
 ## 3. Installed release highlights
 

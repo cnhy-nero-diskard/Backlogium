@@ -29,6 +29,7 @@ internal fun SettingsOverviewScreen(
     state: SettingsUiState,
     onSearch: () -> Unit = {},
     upgradeable: Boolean = !BuildConfig.DEBUG,
+    onOpenUpdate: (String) -> Unit = {},
     onOpenGroup: (SettingsGroup) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -40,6 +41,23 @@ internal fun SettingsOverviewScreen(
             }
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalNavigationClearance.current)) {
+            val update = state.appUpdateState.available
+            if (upgradeable && update != null) {
+                ListItem(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        .fillMaxWidth().testTag("settings-update-banner")
+                        .clickable(role = Role.Button) { onOpenUpdate(update.tag) },
+                    headlineContent = { Text(stringResource(R.string.settings_update_banner)) },
+                    supportingContent = { Text(stringResource(R.string.settings_update_version, update.versionName)) },
+                    trailingContent = { Icon(TablerIcons.ChevronRight, null, Modifier.size(18.dp)) },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        headlineColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        supportingColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        trailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                )
+            }
             var previousCategory: Int? = null
             for (group in SettingsGroup.entries) {
                 if (group != SettingsGroup.STEAM_ACCOUNT && group.category == null) continue

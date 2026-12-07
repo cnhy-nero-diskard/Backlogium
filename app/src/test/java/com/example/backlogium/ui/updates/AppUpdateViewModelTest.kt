@@ -28,6 +28,45 @@ import org.robolectric.RobolectricTestRunner
 class AppUpdateViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun staleNotificationKeepsTheCurrentOfferAndExplicitReviewStillReopensAfterLater() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val update = update()
+            val state = MutableStateFlow(AppUpdateState(available = update))
+            val repository = FakeRepository(state)
+            val viewModel = AppUpdateViewModel(repository, RecordingManager(state))
+            backgroundScope.launch { viewModel.uiState.collect() }
+            advanceUntilIdle()
+
+            val stale = UpdatePreviewRequest("v1.7.0", openAbout = true)
+            viewModel.requestPreview(stale, eligible = true)
+            assertEquals(stale, viewModel.pendingPreview.value)
+            viewModel.presentPendingPreview(stale)
+            assertEquals(null, viewModel.previewTag.value)
+            assertEquals(update, viewModel.uiState.value.available)
+
+            val legacyTap = UpdatePreviewRequest(null, openAbout = true)
+            viewModel.requestPreview(legacyTap, eligible = true)
+            viewModel.presentPendingPreview(legacyTap)
+            assertEquals(update.tag, viewModel.previewTag.value)
+            viewModel.dismissPreview()
+            advanceUntilIdle()
+            assertEquals(null, viewModel.previewTag.value)
+            assertEquals(update.tag, state.value.declinedTag)
+
+            val banner = UpdatePreviewRequest(update.tag, openAbout = true)
+            viewModel.requestPreview(banner, eligible = true)
+            viewModel.presentPendingPreview(banner)
+            assertEquals(update.tag, viewModel.previewTag.value)
+            viewModel.presentPendingPreview(banner)
+            assertEquals(null, viewModel.pendingPreview.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
     fun coldLaunchChecksImmediatelyOnlyOnceAndSkipsDevelopmentBuilds() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -107,11 +146,14 @@ class AppUpdateViewModelTest {
             return UpdateCheckResult.SkippedRecent(stateFlow.value.available)
         }
 
+        override suspend fun checkForStartup(): String? = check(force = true).update?.tag
         override suspend fun loadHistory(tag: String, retry: Boolean) = Unit
         override suspend fun notifyAvailable(tag: String) = Unit
+        override suspend fun previewPresented(tag: String) = Unit
+        override fun releaseForegroundClaim(tag: String) = Unit
 
         override suspend fun decline(tag: String) {
-            stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Idle)
+            stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Idle, declinedTag = tag)
         }
     }
 

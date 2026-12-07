@@ -23,13 +23,30 @@ import org.robolectric.annotation.GraphicsMode
 internal class SettingsStatusScreenshotTest : MainScreenshotTestBase() {
     @Test fun lightStatuses() = captureStatuses(false)
     @Test fun darkStatuses() = captureStatuses(true)
+    @Test
+    @Config(qualifiers = NARROW_SCREEN_QUALIFIERS)
+    fun narrowDeferredUpdate() {
+        val update = offer()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    SettingsOverviewScreen(
+                        state = SettingsUiState(appUpdateState = AppUpdateState(available = update, declinedTag = update.tag)),
+                        upgradeable = true,
+                        onOpenGroup = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("settings-update-banner").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("settings-states/update/dark/narrow.png")
+    }
 
     private fun captureStatuses(dark: Boolean) {
         composeRule.mainClock.autoAdvance = true
         val healthy = SettingsUiState(loading = false, configured = true, cloudHealthy = true)
-        val update = AvailableUpdate(tag = "v2", versionName = "2", versionCode = 2, releaseName = "Release",
-            releaseNotes = "Release notes", apkName = "app.apk", apkUrl = "https://example.test/app",
-            checksumUrl = "https://example.test/sum")
+        val update = offer()
         val scenes = mapOf(
             "healthy" to healthy,
             "unconfigured" to healthy.copy(configured = false),
@@ -52,12 +69,19 @@ internal class SettingsStatusScreenshotTest : MainScreenshotTestBase() {
             composeRule.runOnIdle { scene = name }
             composeRule.waitForIdle()
             val tag = when (name) {
-                "update" -> "about"
                 "syncing", "error" -> "synchronization"
                 else -> "steam-account"
             }
-            composeRule.onNodeWithTag("settings-group-$tag").performScrollTo().assertIsDisplayed()
+            if (name == "update") {
+                composeRule.onNodeWithTag("settings-update-banner").assertIsDisplayed()
+            } else {
+                composeRule.onNodeWithTag("settings-group-$tag").performScrollTo().assertIsDisplayed()
+            }
             composeRule.onRoot().captureRoboImage("settings-states/$name/$theme/standard.png")
         }
     }
+
+    private fun offer() = AvailableUpdate(tag = "v2.0.0", versionName = "2.0.0", versionCode = 2_000_000,
+        releaseName = "Release", releaseNotes = "Release notes", apkName = "app.apk",
+        apkUrl = "https://example.test/app", checksumUrl = "https://example.test/sum")
 }

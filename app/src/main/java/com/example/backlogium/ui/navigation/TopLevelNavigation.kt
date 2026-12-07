@@ -2,6 +2,7 @@ package com.example.backlogium.ui.navigation
 
 import androidx.navigation.NavController
 import com.example.backlogium.ui.settings.SettingsRoutes
+import com.example.backlogium.ui.settings.SettingsSection
 import com.example.backlogium.ui.settingsGraphBackStackEntryOrNull
 
 /** Navigate between top-level destinations while preserving each destination's saved state. */
@@ -31,6 +32,11 @@ internal fun NavController.navigateToSettingsTab() {
     } else {
         navigateToTopLevelDestination(Destination.SETTINGS.route)
     }
+}
+
+internal fun NavController.navigateToSettingsSection(section: SettingsSection) {
+    if (currentDestination?.route != SettingsRoutes.OVERVIEW) navigateToSettingsTab()
+    navigate(section.group.target(section)) { launchSingleTop = true }
 }
 
 /** A dismissed reviewer is a finished session, even when tab navigation saves other routes. */

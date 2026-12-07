@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.settings
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
@@ -9,6 +10,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import com.example.backlogium.gamification.RuleConfig
+import com.example.backlogium.data.updates.AppUpdateState
+import com.example.backlogium.data.updates.AvailableUpdate
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -16,6 +19,30 @@ import org.junit.Test
 class SettingsOverviewScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun eligibleDeferredOfferUsesTheUpdateBannerUntilItClears() {
+        val offer = AvailableUpdate("v1.8.0", "1.8.0", 1_008_000, "Release", "", "app.apk",
+            "https://example.test/app.apk", "https://example.test/app.apk.sha256")
+        val updates = mutableStateOf(AppUpdateState(available = offer, declinedTag = offer.tag))
+        val eligible = mutableStateOf(false)
+        var reviewTag: String? = null
+        composeRule.setContent {
+            SettingsOverviewScreen(
+                state = SettingsUiState(appUpdateState = updates.value),
+                upgradeable = eligible.value,
+                onOpenUpdate = { reviewTag = it },
+                onOpenGroup = {},
+            )
+        }
+        val banner = composeRule.onNodeWithTag("settings-update-banner")
+        banner.assertDoesNotExist()
+        composeRule.runOnIdle { eligible.value = true }
+        banner.assertIsDisplayed().performClick()
+        assertEquals(offer.tag, reviewTag)
+        composeRule.runOnIdle { updates.value = updates.value.copy(available = null) }
+        banner.assertDoesNotExist()
+    }
 
     @Test
     fun loadingKeepsTaskRowsNavigableAndDoesNotExposeResolvedAction() {

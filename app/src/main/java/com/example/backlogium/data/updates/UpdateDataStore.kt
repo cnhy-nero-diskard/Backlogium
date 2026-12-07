@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +32,8 @@ interface UpdateStateStore {
     suspend fun updateAvailable(tag: String, transform: (AvailableUpdate) -> AvailableUpdate)
 
     suspend fun setDeclinedTag(tag: String)
+
+    suspend fun recordAnnouncement(tag: String)
 
     suspend fun clearAvailable()
 
@@ -58,6 +61,8 @@ class UpdateDataStore internal constructor(
         val LAST_CHECK_OUTCOME = stringPreferencesKey("last_check_outcome")
         val LAST_SEEN_TAG = stringPreferencesKey("last_seen_tag")
         val DECLINED_TAG = stringPreferencesKey("declined_tag")
+        val DECLINED_TAGS = stringSetPreferencesKey("declined_tags")
+        val ANNOUNCED_TAGS = stringSetPreferencesKey("announced_tags")
         val AVAILABLE_TAG = stringPreferencesKey("available_tag")
         val AVAILABLE_VERSION_NAME = stringPreferencesKey("available_version_name")
         val AVAILABLE_VERSION_CODE = longPreferencesKey("available_version_code")
@@ -125,7 +130,17 @@ class UpdateDataStore internal constructor(
     }
 
     override suspend fun setDeclinedTag(tag: String) {
-        preferences.edit { it[Keys.DECLINED_TAG] = tag }
+        preferences.edit { prefs ->
+            val legacy = prefs[Keys.DECLINED_TAG]
+            prefs[Keys.DECLINED_TAGS] = prefs[Keys.DECLINED_TAGS].orEmpty() + listOfNotNull(legacy, tag)
+            prefs[Keys.DECLINED_TAG] = tag
+        }
+    }
+
+    override suspend fun recordAnnouncement(tag: String) {
+        preferences.edit { prefs ->
+            prefs[Keys.ANNOUNCED_TAGS] = prefs[Keys.ANNOUNCED_TAGS].orEmpty() + tag
+        }
     }
 
     override suspend fun clearAvailable() {
@@ -175,6 +190,8 @@ class UpdateDataStore internal constructor(
             lastCheckOutcome = UpdateCheckOutcome.entries.firstOrNull { it.name == prefs[Keys.LAST_CHECK_OUTCOME] },
             lastSeenTag = prefs[Keys.LAST_SEEN_TAG],
             declinedTag = prefs[Keys.DECLINED_TAG],
+            declinedTags = prefs[Keys.DECLINED_TAGS].orEmpty(),
+            announcedTags = prefs[Keys.ANNOUNCED_TAGS].orEmpty(),
             installStatus = decodeInstallStatus(prefs),
         )
 
