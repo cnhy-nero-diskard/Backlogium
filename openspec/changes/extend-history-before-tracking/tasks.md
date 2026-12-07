@@ -15,7 +15,7 @@
 
 ## 3. Presentation and acceptance
 
-- [ ] 3.1 Show daily attributed XP and evidence availability in History; verify achievement-only days and unknown game fallback with accessible localized copy.
-- [ ] 3.2 Show today's attributed XP on Home and a reachable undated explanation; verify totals agree with History without changing the Home game-breakdown scope.
-- [ ] 3.3 Verify no write, quest/streak change, progress celebration, or new request occurs merely from opening/paging the attribution UI.
-- [ ] 3.4 Run relevant domain/repository/UI tests and lint, record/verify affected visual baselines, inspect device states, and run strict OpenSpec validation.
+- [x] 3.1 Show daily attributed XP and evidence availability in History; verify achievement-only days and unknown game fallback with accessible localized copy.
+- [x] 3.2 Show today's attributed XP on Home and a reachable undated explanation; verify totals agree with History without changing the Home game-breakdown scope.
+- [x] 3.3 Verify no write, quest/streak change, progress celebration, or new request occurs merely from opening/paging the attribution UI.
+- [x] 3.4 Run relevant domain/repository/UI tests and lint, record/verify affected visual baselines, inspect device states, and run strict OpenSpec validation.

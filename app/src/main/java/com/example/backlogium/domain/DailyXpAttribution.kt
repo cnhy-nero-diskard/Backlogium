@@ -10,9 +10,13 @@ data class UndatedXp(val playtimeXp: Long, val achievementXp: Long) {
     val totalXp: Long get() = playtimeXp + achievementXp
 }
 
+data class XpAccounting(val undated: UndatedXp, val updating: Boolean)
+
 /** Current-rule XP allocated to activity dates, with the no-date portion kept separate. */
 data class DailyXpSeries(val byDate: Map<LocalDate, Long>, val undated: UndatedXp) {
     val totalXp: Long = byDate.values.sum() + undated.totalXp
+
+    fun xpOn(date: LocalDate): Long = byDate[date] ?: 0L
 }
 
 internal data class DatedXpUnlock(val achievement: AchievementInput, val unlockedAt: Long?)

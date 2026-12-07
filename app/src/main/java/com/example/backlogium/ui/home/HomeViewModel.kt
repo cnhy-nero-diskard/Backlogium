@@ -14,6 +14,7 @@ import com.example.backlogium.data.repo.AchievementCountSummary
 import com.example.backlogium.data.repo.CollectionRepository
 import com.example.backlogium.data.repo.CredentialsRepository
 import com.example.backlogium.data.repo.CredentialsState
+import com.example.backlogium.data.repo.DailyXpRepository
 import com.example.backlogium.data.repo.DayProgress
 import com.example.backlogium.data.repo.GameRepository
 import com.example.backlogium.data.repo.LiveStatusRepository
@@ -38,6 +39,7 @@ import com.example.backlogium.domain.ProgressEvent
 import com.example.backlogium.domain.SmartCollectionFeed
 import com.example.backlogium.domain.SmartCollectionId
 import com.example.backlogium.domain.TimeProvider
+import com.example.backlogium.domain.XpAccounting
 import com.example.backlogium.gamification.Gamification
 import com.example.backlogium.gamification.QuestMode
 import com.example.backlogium.gamification.RuleConfig
@@ -51,9 +53,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -129,10 +133,13 @@ data class HomeUiState(
     val sharedGameAnnouncement: SharedGameAnnouncement? = null,
     /** The unexpired, undismissed newly-acquired-games announcement, or null when there is none. */
     val acquiredGames: AcquiredGamesUi? = null,
+    val todayXp: HomeDailyXp? = null,
 ) {
     val xpFraction: Float
         get() = if (xpForNext > 0) (xpIntoLevel.toFloat() / xpForNext).coerceIn(0f, 1f) else 0f
 }
+
+data class HomeDailyXp(val amount: Long, val accounting: XpAccounting)
 
 internal fun shouldShowHomeLoading(state: HomeUiState): Boolean =
     state.loading && state.configured && !state.hasRenderableContent
@@ -271,10 +278,18 @@ class HomeViewModel @Inject constructor(
     private val smartCollectionFeed: SmartCollectionFeed,
     private val time: TimeProvider,
     private val dailyActivityRepository: DailyActivityRepository,
+    private val dailyXpRepository: DailyXpRepository,
     @param:ApplicationContext context: Context,
 ) : ViewModel() {
     private val calendar = currentDate.observeCalendar(context)
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val dailyXp = combine(credentials.steamIdFlow, calendar.map { it.second }.distinctUntilChanged(), ::Pair)
+        .distinctUntilChanged()
+        .flatMapLatest { (account, zone) ->
+            if (account == null) flowOf(null)
+            else dailyXpRepository.observe(account, zone).onStart { emit(null) }
+        }
     private val dailyDetailUnavailable = MutableStateFlow(false)
     private val dailyActivity = observeDailyActivity(
         combine(credentials.steamIdFlow, calendar) { account, (date, zone) ->
@@ -581,6 +596,11 @@ class HomeViewModel @Inject constructor(
         )
     }.combine(dailyDetailUnavailable) { state, unavailable ->
         state.copy(dailyDetailUnavailable = unavailable)
+    }.combine(dailyXp) { state, attribution ->
+        val key = state.dailyActivityKey
+        if (key != null && attribution != null && attribution.accountId == key.accountId && attribution.zone == key.zone) {
+            state.copy(todayXp = HomeDailyXp(attribution.series.xpOn(key.date), attribution.accounting))
+        } else state
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

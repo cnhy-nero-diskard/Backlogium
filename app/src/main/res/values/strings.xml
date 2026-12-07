@@ -700,6 +700,15 @@
     <string name="history_empty_message">Sessions, daily progress, and dated achievement unlocks appear here after syncing.</string>
     <string name="history_empty_window">No records in this date range</string>
     <string name="history_day_summary">Total Gametime · %1$s</string>
+    <string name="history_attributed_xp">%1$s XP attributed · current rules</string>
+    <string name="home_attributed_xp_today">XP attributed today · %1$s</string>
+    <string name="xp_attribution_action">How XP is attributed</string>
+    <string name="xp_attribution_title">XP attribution</string>
+    <string name="xp_attribution_updating">Saved XP is updating</string>
+    <string name="xp_attribution_explanation">XP is allocated to activity dates using current rules and completion estimates. Playtime XP follows the increase in credited minutes. Achievement XP uses the rarity snapshot saved during sync.</string>
+    <string name="xp_attribution_undated_total">Undated XP · %1$s</string>
+    <string name="xp_attribution_undated_play">Playtime · %1$s XP from imported Steam history, manual shared-game estimates, or recovery without a date.</string>
+    <string name="xp_attribution_undated_unlocks">Achievements · %1$s XP from unlocks without a recorded date.</string>
     <string name="history_focus_duration">%1$s of Focus play</string>
     <string name="history_find_day">Find date</string>
     <string name="history_empty_date">No recorded activity on this date.</string>

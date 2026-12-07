@@ -7,6 +7,7 @@ import com.example.backlogium.di.ApplicationScope
 import com.example.backlogium.domain.DailyXpLedger
 import com.example.backlogium.domain.DailyXpSeries
 import com.example.backlogium.domain.DatedXpUnlock
+import com.example.backlogium.domain.XpAccounting
 import com.example.backlogium.domain.attributeDailyXp
 import com.example.backlogium.gamification.AchievementInput
 import com.example.backlogium.gamification.RuleConfig
@@ -31,7 +32,9 @@ data class DailyXpAttribution(
     val zone: ZoneId,
     val series: DailyXpSeries,
     val updating: Boolean,
-)
+) {
+    val accounting = XpAccounting(series.undated, updating)
+}
 
 /** Shared, read-only replay of the XP-bearing ledger for Home and History. */
 @Singleton

@@ -194,6 +194,7 @@ data class HistoryDayGroup(
     /** Minutes on this day that came from unknown-time allocations. */
     val estimatedMinutes: Int = 0,
     val activity: DailyActivity? = null,
+    val attributedXp: Long? = null,
 ) {
     val evidenceOnly: Boolean get() = minutesPlayed == null
     val expandable: Boolean get() = games.isNotEmpty() || achievements.unlocks.isNotEmpty()

@@ -91,6 +91,7 @@ import com.example.backlogium.R
 import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecoveryExplanationControl
+import com.example.backlogium.ui.components.XpAttributionControl
 import com.example.backlogium.ui.util.UiFormat
 import com.example.backlogium.data.repo.ContributionState
 import compose.icons.TablerIcons
@@ -168,6 +169,7 @@ internal fun HistoryContent(
     var autoExpandedDate by rememberSaveable(state.accountId) { mutableStateOf<String?>(null) }
     var showMeasurementHelp by remember { mutableStateOf(false) }
     var revealUnavailable by remember(state.accountId) { mutableStateOf(false) }
+    var positionedReveal by remember(state.accountId) { mutableStateOf<HistoryReveal?>(null) }
     val listState = key(state.accountId) { rememberLazyListState() }
 
     var pickingDate by rememberSaveable(state.accountId) { mutableStateOf(false) }
@@ -222,6 +224,7 @@ internal fun HistoryContent(
 
     val sections = historySections(state.days, state.today)
     LaunchedEffect(reveal, state.days) {
+        positionedReveal = null
         val target = reveal ?: return@LaunchedEffect
         val targetExists = state.days.any { day ->
             day.date == target.date && day.games.any { game ->
@@ -247,7 +250,10 @@ internal fun HistoryContent(
             return@LaunchedEffect
         }
         listState.scrollToItem(dayIndex)
+        // The row's bring-into-view must follow the day scroll, or the day can hide the selected row again.
+        positionedReveal = target
     }
+    val sessionReveal = reveal?.takeIf { it == positionedReveal }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (revealUnavailable) {
@@ -278,6 +284,11 @@ internal fun HistoryContent(
                     }
                     if (state.updating) Text(stringResource(R.string.activity_updating))
                     if (state.detailUnavailable) Text(stringResource(R.string.activity_detail_unavailable))
+                    state.xpAccounting?.let { xp ->
+                        key(state.accountId) {
+                            XpAttributionControl(stringResource(R.string.xp_attribution_action), xp)
+                        }
+                    }
                     if (state.cloudReaderConfigured) {
                         TextButton(
                             onClick = onOpenCloudActivity,
@@ -338,7 +349,7 @@ internal fun HistoryContent(
                         SectionHeader(stringResource(R.string.history_today_section))
                     }
                     dayItems(day, expandedDays, expandedGames, toggleDay, toggleGame,
-                        state.cloudReaderConfigured, reveal, onRevealHandled, onOpenGame)
+                        state.cloudReaderConfigured, sessionReveal, onRevealHandled, onOpenGame)
                 }
 
                 item(key = "earlier-history-heading") {
@@ -350,7 +361,7 @@ internal fun HistoryContent(
                 }
                 sections.earlier.forEach { day ->
                     dayItems(day, expandedDays, expandedGames, toggleDay, toggleGame,
-                        state.cloudReaderConfigured, reveal, onRevealHandled, onOpenGame)
+                        state.cloudReaderConfigured, sessionReveal, onRevealHandled, onOpenGame)
                 }
             }
 
@@ -615,6 +626,7 @@ private fun DayHeaderRow(
         else -> null
     }
     val daySummary = daySummary(day)
+    val xpLabel = day.attributedXp?.let { stringResource(R.string.history_attributed_xp, UiFormat.count(it)) }
     if (showDetails && activity != null) DailyActivityDetails(activity) { showDetails = false }
     val dayDescription = stringResource(
         R.string.history_day_accessibility,
@@ -631,7 +643,7 @@ private fun DayHeaderRow(
             stringResource(R.string.history_no_games_to_expand)
         },
     )
-    val accessibleDescription = listOfNotNull(dayDescription, focusLabel).joinToString(". ")
+    val accessibleDescription = listOfNotNull(dayDescription, focusLabel, xpLabel).joinToString(". ")
     val dayStateDescription = if (expandable) {
         if (expanded) {
             stringResource(R.string.history_expanded)
@@ -687,6 +699,7 @@ private fun DayHeaderRow(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     focusLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    xpLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     Row(
                         modifier = Modifier.padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
