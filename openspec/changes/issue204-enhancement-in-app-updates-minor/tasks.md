@@ -2,8 +2,8 @@
 
 ## 1. Release discovery and history
 
-- [ ] 1.1 Project the installed-to-target range and its published predecessors from the existing paginated catalog. Extend release-rule and repository tests for one release, mixed Major/Minor/Patch transitions, numeric ordering, duplicate entries, ignored channels, and intermediate releases without install assets.
-- [ ] 1.2 Load and retain versioned note sections using the existing structured validation, legacy fallback and link rules. Verify loading, missing notes and retry, that failed pagination retains last confirmed information and marks incomplete history, and that saved notes remain readable offline.
+- [x] 1.1 Project the installed-to-target range and its published predecessors from the existing paginated catalog. Extend release-rule and repository tests for one release, mixed Major/Minor/Patch transitions, numeric ordering, duplicate entries, ignored channels, and intermediate releases without install assets.
+- [x] 1.2 Load and retain versioned note sections using the existing structured validation, legacy fallback and link rules. Verify loading, missing notes and retry, that failed pagination retains last confirmed information and marks incomplete history, and that saved notes remain readable offline.
 - [ ] 1.3 Share in-flight discovery across startup, manual checks, and the existing app-update worker. Test overlapping requests, immediate manual and cold-start checks, the shared daily guard, unique scheduling, and development-build exclusion.
 - [ ] 1.4 Persist last attempt and last successful result independently and reconcile offers against the actual installed package. Test migration from existing update preferences, failed and offline checks, a confirmed no-update result, and a stale offer following an offline package replacement.
 

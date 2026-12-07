@@ -3,6 +3,7 @@ package com.example.backlogium.data.updates
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -25,6 +26,8 @@ interface UpdateStateStore {
     suspend fun recordAttempt(atMillis: Long)
 
     suspend fun recordCheck(atMillis: Long, seenTag: String?, available: AvailableUpdate?)
+
+    suspend fun updateAvailable(tag: String, transform: (AvailableUpdate) -> AvailableUpdate)
 
     suspend fun setDeclinedTag(tag: String)
 
@@ -54,6 +57,9 @@ class UpdateDataStore @Inject constructor(
         val AVAILABLE_RELEASE_NAME = stringPreferencesKey("available_release_name")
         val AVAILABLE_RELEASE_NOTES = stringPreferencesKey("available_release_notes")
         val AVAILABLE_STRUCTURED_NOTES = stringPreferencesKey("available_structured_notes")
+        val AVAILABLE_STRUCTURED_NOTES_URL = stringPreferencesKey("available_structured_notes_url")
+        val AVAILABLE_HISTORY = stringPreferencesKey("available_history")
+        val AVAILABLE_HISTORY_COMPLETE = booleanPreferencesKey("available_history_complete")
         val AVAILABLE_APK_NAME = stringPreferencesKey("available_apk_name")
         val AVAILABLE_APK_URL = stringPreferencesKey("available_apk_url")
         val AVAILABLE_CHECKSUM_URL = stringPreferencesKey("available_checksum_url")
@@ -79,22 +85,33 @@ class UpdateDataStore @Inject constructor(
             if (available == null) {
                 clearAvailable(prefs)
             } else {
-                prefs[Keys.AVAILABLE_TAG] = available.tag
-                prefs[Keys.AVAILABLE_VERSION_NAME] = available.versionName
-                prefs[Keys.AVAILABLE_VERSION_CODE] = available.versionCode
-                prefs[Keys.AVAILABLE_RELEASE_NAME] = available.releaseName
-                prefs[Keys.AVAILABLE_RELEASE_NOTES] = available.releaseNotes
-                if (available.structuredNotes == null) {
-                    prefs.remove(Keys.AVAILABLE_STRUCTURED_NOTES)
-                } else {
-                    prefs[Keys.AVAILABLE_STRUCTURED_NOTES] =
-                        updateStateJson.encodeToString(available.structuredNotes)
-                }
-                prefs[Keys.AVAILABLE_APK_NAME] = available.apkName
-                prefs[Keys.AVAILABLE_APK_URL] = available.apkUrl
-                prefs[Keys.AVAILABLE_CHECKSUM_URL] = available.checksumUrl
+                writeAvailable(prefs, available)
             }
         }
+    }
+
+    override suspend fun updateAvailable(tag: String, transform: (AvailableUpdate) -> AvailableUpdate) {
+        context.updateDataStore.edit { prefs ->
+            val current = decodeAvailable(prefs)
+            if (current?.tag == tag) writeAvailable(prefs, transform(current))
+        }
+    }
+
+    private fun writeAvailable(prefs: MutablePreferences, available: AvailableUpdate) {
+        prefs[Keys.AVAILABLE_TAG] = available.tag
+        prefs[Keys.AVAILABLE_VERSION_NAME] = available.versionName
+        prefs[Keys.AVAILABLE_VERSION_CODE] = available.versionCode
+        prefs[Keys.AVAILABLE_RELEASE_NAME] = available.releaseName
+        prefs[Keys.AVAILABLE_RELEASE_NOTES] = available.releaseNotes
+        writeNullable(prefs, Keys.AVAILABLE_STRUCTURED_NOTES, available.structuredNotes?.let {
+            updateStateJson.encodeToString(it)
+        })
+        writeNullable(prefs, Keys.AVAILABLE_STRUCTURED_NOTES_URL, available.structuredNotesUrl)
+        prefs[Keys.AVAILABLE_HISTORY] = updateStateJson.encodeToString(available.history)
+        prefs[Keys.AVAILABLE_HISTORY_COMPLETE] = available.historyComplete
+        prefs[Keys.AVAILABLE_APK_NAME] = available.apkName
+        prefs[Keys.AVAILABLE_APK_URL] = available.apkUrl
+        prefs[Keys.AVAILABLE_CHECKSUM_URL] = available.checksumUrl
     }
 
     override suspend fun setDeclinedTag(tag: String) {
@@ -133,48 +150,41 @@ class UpdateDataStore @Inject constructor(
         context.updateDataStore.edit(::clearInstallStatus)
     }
 
-    private fun decode(prefs: Preferences): AppUpdateState {
-        val tag = prefs[Keys.AVAILABLE_TAG]
-        val available = if (tag == null) {
-            null
-        } else {
-            val versionName = prefs[Keys.AVAILABLE_VERSION_NAME]
-            val versionCode = prefs[Keys.AVAILABLE_VERSION_CODE]
-            val releaseName = prefs[Keys.AVAILABLE_RELEASE_NAME]
-            val releaseNotes = prefs[Keys.AVAILABLE_RELEASE_NOTES]
-            val structuredNotes = prefs[Keys.AVAILABLE_STRUCTURED_NOTES]?.let { encoded ->
-                runCatching {
-                    updateStateJson.decodeFromString<ReleaseNotesPresentation>(encoded)
-                        .validatedFor(tag)
-                }.getOrNull()
-            }
-            val apkName = prefs[Keys.AVAILABLE_APK_NAME]
-            val apkUrl = prefs[Keys.AVAILABLE_APK_URL]
-            val checksumUrl = prefs[Keys.AVAILABLE_CHECKSUM_URL]
-            if (versionName == null || versionCode == null || releaseName == null ||
-                releaseNotes == null || apkName == null || apkUrl == null || checksumUrl == null
-            ) {
-                null
-            } else {
-                AvailableUpdate(
-                    tag = tag,
-                    versionName = versionName,
-                    versionCode = versionCode,
-                    releaseName = releaseName,
-                    releaseNotes = sanitizeLegacyReleaseBody(releaseNotes),
-                    apkName = apkName,
-                    apkUrl = apkUrl,
-                    checksumUrl = checksumUrl,
-                    structuredNotes = structuredNotes,
-                )
-            }
-        }
-        return AppUpdateState(
-            available = available,
+    private fun decode(prefs: Preferences): AppUpdateState =
+        AppUpdateState(
+            available = decodeAvailable(prefs),
             lastCheckAtMillis = prefs[Keys.LAST_CHECK_AT],
             lastSeenTag = prefs[Keys.LAST_SEEN_TAG],
             declinedTag = prefs[Keys.DECLINED_TAG],
             installStatus = decodeInstallStatus(prefs),
+        )
+
+    private fun decodeAvailable(prefs: Preferences): AvailableUpdate? {
+        val tag = prefs[Keys.AVAILABLE_TAG] ?: return null
+        val structuredNotes = prefs[Keys.AVAILABLE_STRUCTURED_NOTES]?.let { encoded ->
+            runCatching {
+                updateStateJson.decodeFromString<ReleaseNotesPresentation>(encoded).validatedFor(tag)
+            }.getOrNull()
+        }
+        val history = prefs[Keys.AVAILABLE_HISTORY]?.let { encoded ->
+            runCatching { updateStateJson.decodeFromString<List<ReleaseHistoryEntry>>(encoded) }.getOrNull()
+        }.orEmpty().map { row -> row.copy(
+            legacyNotes = sanitizeLegacyReleaseBody(row.legacyNotes),
+            structuredNotes = row.structuredNotes?.validatedFor(row.tag),
+        ) }
+        return AvailableUpdate(
+            tag = tag,
+            versionName = prefs[Keys.AVAILABLE_VERSION_NAME] ?: return null,
+            versionCode = prefs[Keys.AVAILABLE_VERSION_CODE] ?: return null,
+            releaseName = prefs[Keys.AVAILABLE_RELEASE_NAME] ?: return null,
+            releaseNotes = sanitizeLegacyReleaseBody(prefs[Keys.AVAILABLE_RELEASE_NOTES] ?: return null),
+            apkName = prefs[Keys.AVAILABLE_APK_NAME] ?: return null,
+            apkUrl = prefs[Keys.AVAILABLE_APK_URL] ?: return null,
+            checksumUrl = prefs[Keys.AVAILABLE_CHECKSUM_URL] ?: return null,
+            structuredNotesUrl = prefs[Keys.AVAILABLE_STRUCTURED_NOTES_URL],
+            structuredNotes = structuredNotes,
+            history = history,
+            historyComplete = prefs[Keys.AVAILABLE_HISTORY_COMPLETE] == true && history.isNotEmpty(),
         )
     }
 
@@ -200,6 +210,9 @@ class UpdateDataStore @Inject constructor(
         prefs.remove(Keys.AVAILABLE_RELEASE_NAME)
         prefs.remove(Keys.AVAILABLE_RELEASE_NOTES)
         prefs.remove(Keys.AVAILABLE_STRUCTURED_NOTES)
+        prefs.remove(Keys.AVAILABLE_STRUCTURED_NOTES_URL)
+        prefs.remove(Keys.AVAILABLE_HISTORY)
+        prefs.remove(Keys.AVAILABLE_HISTORY_COMPLETE)
         prefs.remove(Keys.AVAILABLE_APK_NAME)
         prefs.remove(Keys.AVAILABLE_APK_URL)
         prefs.remove(Keys.AVAILABLE_CHECKSUM_URL)

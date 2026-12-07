@@ -48,6 +48,11 @@ class UpdateDataStoreTest {
             apkUrl = "https://example.test/app.apk",
             checksumUrl = "https://example.test/app.sha256",
             structuredNotes = notes,
+            history = listOf(
+                ReleaseHistoryEntry("v1.8.0", "v1.7.0", structuredNotes = notes),
+                ReleaseHistoryEntry("v1.7.0", legacyNotes = "## Changed\n* Reading offline"),
+            ),
+            historyComplete = true,
         )
         val store = UpdateDataStore(context)
 
@@ -57,5 +62,8 @@ class UpdateDataStoreTest {
         assertNotNull(restored)
         assertEquals(notes, restored?.structuredNotes)
         assertEquals("Keep offline progress", restored?.releaseNotes)
+        assertEquals(true, restored?.historyComplete)
+        assertEquals(notes, restored?.releaseHistory?.first()?.structuredNotes)
+        assertEquals("Reading offline", restored?.releaseHistory?.last()?.legacyNotes)
     }
 }

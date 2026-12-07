@@ -83,6 +83,8 @@ class AppUpdateViewModelTest {
         override suspend fun check(force: Boolean): UpdateCheckResult =
             UpdateCheckResult.SkippedRecent(stateFlow.value.available)
 
+        override suspend fun loadHistory(tag: String, retry: Boolean) = Unit
+
         override suspend fun decline(tag: String) {
             stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Idle)
         }

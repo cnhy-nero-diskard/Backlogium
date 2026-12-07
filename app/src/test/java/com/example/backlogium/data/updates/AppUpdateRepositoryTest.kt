@@ -4,6 +4,8 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -159,6 +161,59 @@ class AppUpdateRepositoryTest {
     }
 
     @Test
+    fun historySpansPagesAndKeepsTheLastConfirmedRowsWhenPaginationFails() = runTest {
+        val api = FakeReleaseApi().apply {
+            responses = listOf(release("v1.10.0"), release("v1.9.0").copy(assets = emptyList())) +
+                List(98) { GitHubReleaseDto(tagName = "hltb-dataset-v${it + 1}") } +
+                listOf(release("v1.9.0"), release("v1.8.0"))
+        }
+        val store = FakeUpdateStateStore()
+        val repository = repository(api, store, FakeTime(10_000))
+        val confirmed = (repository.check(force = true) as UpdateCheckResult.Available).update
+        assertEquals(listOf("v1.10.0", "v1.9.0", "v1.8.0"), confirmed.history.map { it.tag })
+        assertEquals(ReleaseChange.MINOR, confirmed.history.first().change)
+        assertTrue(confirmed.historyComplete)
+
+        api.failOnPage = 2
+        val failed = repository.check(force = true) as UpdateCheckResult.Failed
+        assertEquals(confirmed.copy(historyComplete = false), failed.update)
+        assertEquals(failed.update, repository.state.first().available)
+
+        api.failOnPage = null
+        repository.loadHistory(confirmed.tag, retry = true)
+        assertEquals(confirmed, repository.state.first().available)
+    }
+
+    @Test
+    fun historicalNotesShowLoadingAndCanRetryAMissingAsset() = runTest {
+        val api = FakeReleaseApi().apply {
+            responses = listOf(release("v1.9.0"), release("v1.8.0", includeStructuredNotes = true).copy(body = null))
+        }
+        val store = FakeUpdateStateStore()
+        val repository = repository(api, store, FakeTime(10_000))
+        val confirmed = (repository.check(force = true) as UpdateCheckResult.Available).update
+        assertEquals(0, api.notesCalls)
+        val paused = CompletableDeferred<Unit>()
+        api.notesGate = paused
+        val load = launch { repository.loadHistory(confirmed.tag) }
+        val loading = repository.state.first { it.loadingHistoryTag == confirmed.tag }
+        assertEquals(confirmed, loading.available)
+        paused.complete(Unit)
+        load.join()
+        val missing = repository.state.first().available!!.history.last()
+        assertEquals("", missing.legacyNotes)
+        assertEquals(null, missing.structuredNotes)
+        assertTrue(missing.notesRetryable)
+
+        api.notesResponse = Response.success(notesJson().toResponseBody())
+        repository.loadHistory(confirmed.tag, retry = true)
+        val ready = repository.state.first()
+        assertEquals(null, ready.loadingHistoryTag)
+        assertEquals("A readable update.", ready.available?.history?.last()?.structuredNotes?.firstUserFacingItem())
+        assertFalse(ready.available!!.history.last().notesRetryable)
+    }
+
+    @Test
     fun datasetOnlyReleaseListDoesNotOfferAnAppUpdate() = runTest {
         val store = FakeUpdateStateStore()
         val api = FakeReleaseApi().apply {
@@ -212,6 +267,9 @@ class AppUpdateRepositoryTest {
         var response: GitHubReleaseDto = release("v1.0.0")
         var responses: List<GitHubReleaseDto>? = null
         var failure: Throwable? = null
+        var failOnPage: Int? = null
+        var notesGate: CompletableDeferred<Unit>? = null
+        var notesCalls = 0
         var notesResponse: Response<okhttp3.ResponseBody> = Response.success("".toResponseBody())
 
         override suspend fun latestRelease(): GitHubReleaseDto = error("unused")
@@ -219,13 +277,17 @@ class AppUpdateRepositoryTest {
         override suspend fun releases(perPage: Int, page: Int): List<GitHubReleaseDto> {
             calls++
             failure?.let { throw it }
+            if (page == failOnPage) throw IOException("Page unavailable")
             return (responses ?: listOf(response))
                 .drop((page - 1) * perPage)
                 .take(perPage)
         }
 
-        override suspend fun structuredNotes(url: String): Response<okhttp3.ResponseBody> =
-            notesResponse
+        override suspend fun structuredNotes(url: String): Response<okhttp3.ResponseBody> {
+            notesCalls++
+            notesGate?.await()
+            return notesResponse
+        }
     }
 
     private fun notesJson() = """
@@ -257,6 +319,11 @@ class AppUpdateRepositoryTest {
                 lastSeenTag = seenTag,
                 available = available,
             )
+        }
+
+        override suspend fun updateAvailable(tag: String, transform: (AvailableUpdate) -> AvailableUpdate) {
+            val current = stateFlow.value.available?.takeIf { it.tag == tag } ?: return
+            stateFlow.value = stateFlow.value.copy(available = transform(current))
         }
 
         override suspend fun setDeclinedTag(tag: String) {
