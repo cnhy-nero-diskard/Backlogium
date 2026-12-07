@@ -529,6 +529,7 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
             configured = true,
             steamId = steamLibraryStats.steamId,
             steamLibraryStats = steamLibraryStats,
+            cachedLibraryCounts = screenshotCachedLibraryCounts,
             apiKeyMasked = "••••1234",
             cloudEndpoint = "https://reader.example",
         )
@@ -549,6 +550,11 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
             composeRule.runOnIdle { group = page }
             composeRule.mainClock.advanceTimeBy(64)
             composeRule.onNodeWithTag("settings-detail-title").assertTextEquals(composeRule.activity.getString(page.titleRes))
+            if (page == SettingsGroup.PRIVACY) {
+                composeRule.onNodeWithText("Cached library · All time").assertIsDisplayed()
+                composeRule.onNodeWithText("357 cached entries").assertIsDisplayed()
+                composeRule.onNodeWithText("345 visible · 12 hidden").assertIsDisplayed()
+            }
             composeRule.onRoot().captureRoboImage("settings-pages/${page.route.substringAfterLast('/')}/$theme/$viewport.png")
         }
     }

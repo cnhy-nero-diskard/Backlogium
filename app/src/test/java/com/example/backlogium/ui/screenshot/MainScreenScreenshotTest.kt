@@ -170,6 +170,27 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
     }
 
     @Test
+    fun analyticsCachedLibraryIsInLifetime() {
+        captureFixture(
+            "alternatives/analytics/cached-library/dark/narrow.png",
+            MainFixtureKind.ANALYTICS_POPULATED,
+            darkTheme = true,
+        ) {
+            composeRule.mainClock.autoAdvance = true
+            try {
+                composeRule.onNodeWithText("Wishlist has its own count.", substring = true)
+                    .performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithText("Lifetime").assertIsDisplayed()
+                composeRule.onNodeWithText("Cached library · All time").assertIsDisplayed()
+                composeRule.onNodeWithText("357 cached entries").assertIsDisplayed()
+                composeRule.onNodeWithText("345 visible · 12 hidden").assertIsDisplayed()
+            } finally {
+                composeRule.mainClock.autoAdvance = false
+            }
+        }
+    }
+
+    @Test
     fun analyticsAllocationsOnlyLightBaseline() {
         captureFixture("main/analytics/allocations-only/light/narrow.png", MainFixtureKind.ANALYTICS_ALLOCATIONS_ONLY, darkTheme = false)
     }

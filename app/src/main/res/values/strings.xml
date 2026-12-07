@@ -452,6 +452,22 @@
     <string name="library_steam_not_configured_message">Open Steam account in Settings to load your library.</string>
     <string name="library_focus_section">Focus</string>
     <string name="library_your_games_section">Your games</string>
+    <plurals name="library_section_count">
+        <item quantity="one">%1$d game</item>
+        <item quantity="other">%1$d games</item>
+    </plurals>
+    <string name="library_section_match_count">%1$d of %2$d shown</string>
+    <plurals name="library_wishlist_match_count">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
+    <string name="cached_library_title">Cached library · All time</string>
+    <plurals name="cached_library_entries">
+        <item quantity="one">%1$d cached entry</item>
+        <item quantity="other">%1$d cached entries</item>
+    </plurals>
+    <string name="cached_library_visibility">%1$d visible · %2$d hidden</string>
+    <string name="cached_library_scope">Includes owned and Family Shared library entries. Wishlist has its own count.</string>
     <string name="library_tools">Library tools</string>
     <string name="library_tools_subtitle">Less-frequent display and enrichment actions</string>
     <string name="library_filters">Filters</string>
@@ -649,8 +665,8 @@
     <string name="library_achievements_unlocked">%1$d of %2$d achievements unlocked</string>
     <string name="library_achievement_value">%1$d/%2$d</string>
     <string name="library_achievement_percent" formatted="false">100%</string>
-    <string name="library_completion_overrun">%1$s to 100%% · played %2$d%%</string>
-    <string name="library_completion_progress">%1$s / %2$s to 100%%</string>
+    <string name="library_completion_overrun">Played %2$d%% of the %1$s HowLongToBeat estimate</string>
+    <string name="library_completion_progress">%1$s played of the %2$s HowLongToBeat estimate</string>
     <string name="library_percent_value">%1$d%%</string>
     <string name="library_remove_from_focus">Remove from Focus</string>
     <string name="library_add_to_focus">Add to Focus</string>

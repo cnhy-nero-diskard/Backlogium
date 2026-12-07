@@ -71,3 +71,27 @@ Analytics and Settings Data & privacy SHALL expose a shared all-time count of di
 #### Scenario: Home
 - **WHEN** Home displays its current progress/collection content
 - **THEN** this change adds no library-scale count there
+
+## MODIFIED Requirements
+
+### Requirement: Hidden games leave no gaps or placeholders
+Surfaces SHALL present hidden games as though the library never contained them, without
+placeholders, counts of omitted items, or gaps in ordering. The explicitly labeled all-time
+cached-library summary in Analytics and Settings Data & privacy SHALL report the hidden aggregate
+as part of its cached scope.
+
+#### Scenario: Library ordering
+- **WHEN** a game in the middle of a sorted list is hidden
+- **THEN** the list closes over its position with no placeholder or gap
+
+#### Scenario: Collection contents
+- **WHEN** a collection contains a hidden game
+- **THEN** its contents present the remaining members with no indication that one was omitted
+
+#### Scenario: Totals reflect the visible library
+- **WHEN** any count, average, or completion figure outside the all-time cached-library summary is presented
+- **THEN** it is consistent with the games the player can see
+
+#### Scenario: A collection whose members are all hidden
+- **WHEN** every member of a custom collection is hidden
+- **THEN** the collection presents as empty rather than as containing invisible members
