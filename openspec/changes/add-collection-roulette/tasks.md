@@ -1,7 +1,7 @@
 ## 1. Selection and state
 
-- [ ] 1.1 Implement distinct persistent eligibility and per-spin pools; verify hidden/unavailable/done exclusions and that achievement completion/recency/length do not weight eligibility.
-- [ ] 1.2 Add an injected uniform-index selector; verify each candidate index, two-member alternation, three-member return, previous pick removal, and empty/one-member cases.
+- [x] 1.1 Implement distinct persistent eligibility and per-spin pools; verify hidden/unavailable/done exclusions and that achievement completion/recency/length do not weight eligibility.
+- [x] 1.2 Add an injected uniform-index selector; verify each candidate index, two-member alternation, three-member return, previous pick removal, and empty/one-member cases.
 - [ ] 1.3 Keep current-visit state ephemeral and revision-aware; verify leaving/restarting forgets picks and membership changes invalidate stale reveal/action state.
 
 ## 2. Overview and explicit actions
