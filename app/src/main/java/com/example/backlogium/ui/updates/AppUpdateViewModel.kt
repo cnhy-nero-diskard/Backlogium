@@ -61,7 +61,11 @@ sealed interface UpdateOperation {
     data object VerifyingDigest : UpdateOperation
     data object VerifyingSigner : UpdateOperation
     data object Installing : UpdateOperation
-    data object AwaitingConfirmation : UpdateOperation
+    data class AwaitingConfirmation(
+        val tag: String,
+        val sessionId: Int?,
+        val cancellationError: String? = null,
+    ) : UpdateOperation
     data object PermissionRequired : UpdateOperation
     data class Failed(val message: String) : UpdateOperation
 }
@@ -96,13 +100,19 @@ class AppUpdateViewModel @Inject constructor(
         val active = selected?.takeIf { shownTag == null || shownTag == it.tag }
             ?: state.installTarget?.takeIf { it.tag == shownTag }
         val preview = active ?: state.available
+        val install = state.installStatus
         AppUpdateUiState(
             available = state.available,
-            operation = persistedOperation(
-                state.installStatus,
-                preview,
-                if (selected == null || selected.tag == preview?.tag) current else UpdateOperation.Idle,
-            ),
+            operation = if (install is UpdateInstallStatus.AwaitingUserAction) {
+                UpdateOperation.AwaitingConfirmation(
+                    install.tag, state.installSessionId, (current as? UpdateOperation.Failed)?.message,
+                )
+            } else {
+                persistedOperation(
+                    install, preview,
+                    if (selected == null || selected.tag == preview?.tag) current else UpdateOperation.Idle,
+                )
+            },
             loaded = true,
             loadingHistory = preview != null && state.loadingHistoryTag == preview.tag,
             selectedUpdate = active,
@@ -223,7 +233,7 @@ class AppUpdateViewModel @Inject constructor(
                 cancelDownload()
                 selectedUpdate.value = null
             }
-            UpdateOperation.Installing, UpdateOperation.AwaitingConfirmation -> Unit
+            UpdateOperation.Installing, is UpdateOperation.AwaitingConfirmation -> Unit
         }
         savedState[SHOWN_PREVIEW] = null
         repository.releaseForegroundClaim(tag)
@@ -251,7 +261,7 @@ class AppUpdateViewModel @Inject constructor(
             operation.value = UpdateOperation.Downloading(0L, null)
             try {
                 when (val result = manager.downloadAndInstall(update, ::onProgress)) {
-                    UpdateInstallResult.Started -> operation.value = UpdateOperation.Installing
+                    UpdateInstallResult.Started -> operation.value = UpdateOperation.Idle
                     UpdateInstallResult.PermissionRequired -> {
                         operation.value = UpdateOperation.PermissionRequired
                     }
@@ -284,6 +294,19 @@ class AppUpdateViewModel @Inject constructor(
         updateJob?.cancel()
     }
 
+    fun cancelPendingInstall(tag: String, sessionId: Int) {
+        viewModelScope.launch {
+            try {
+                if (manager.cancelPendingInstall(tag, sessionId)) operation.value = UpdateOperation.Idle
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                Timber.w(failure, "Could not cancel the Android installer session")
+                operation.value = UpdateOperation.Failed("The installation could not be canceled. Try again.")
+            }
+        }
+    }
+
     private fun onProgress(progress: UpdateProgress) {
         operation.value = when (progress) {
             is UpdateProgress.Downloading ->
@@ -298,22 +321,12 @@ class AppUpdateViewModel @Inject constructor(
         installStatus: UpdateInstallStatus,
         available: AvailableUpdate?,
         current: UpdateOperation,
-    ): UpdateOperation {
-        val statusTag = when (installStatus) {
-            UpdateInstallStatus.Idle -> null
-            is UpdateInstallStatus.Started -> installStatus.tag
-            is UpdateInstallStatus.AwaitingUserAction -> installStatus.tag
-            is UpdateInstallStatus.Failed -> installStatus.tag
-        }
-        if (statusTag == null || available?.tag != statusTag) return current
-
-        return when (installStatus) {
-            UpdateInstallStatus.Idle -> current
-            is UpdateInstallStatus.Started ->
-                if (current == UpdateOperation.Idle) UpdateOperation.Installing else current
-            is UpdateInstallStatus.AwaitingUserAction -> UpdateOperation.AwaitingConfirmation
-            is UpdateInstallStatus.Failed -> UpdateOperation.Failed(installStatus.message)
-        }
+    ): UpdateOperation = when (installStatus) {
+        is UpdateInstallStatus.Started ->
+            if (available?.tag == installStatus.tag && current == UpdateOperation.Idle) UpdateOperation.Installing else current
+        is UpdateInstallStatus.Failed ->
+            if (available?.tag == installStatus.tag) UpdateOperation.Failed(installStatus.message) else current
+        else -> current
     }
 
     private companion object {

@@ -217,7 +217,8 @@
     <string name="app_update_verify_download">Verifying download…</string>
     <string name="app_update_verify_signature">Verifying release signature…</string>
     <string name="app_update_open_installer">Opening Android installer…</string>
-    <string name="app_update_await_confirmation">Confirm the update in the Android installer.</string>
+    <string name="app_update_await_confirmation">Confirm the update to %1$s in the Android installer.</string>
+    <string name="app_update_cancel_install">Cancel installation</string>
     <string name="app_update_install_permission">Allow Backlogium to install updates in Android Settings, then try again.</string>
     <string name="app_update_cancel_download">Cancel download</string>
     <string name="app_update_later">Later</string>

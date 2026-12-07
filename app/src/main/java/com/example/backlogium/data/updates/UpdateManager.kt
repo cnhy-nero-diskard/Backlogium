@@ -12,6 +12,8 @@ import javax.inject.Singleton
 interface AppUpdateManager {
     suspend fun reconcileInstall()
 
+    suspend fun cancelPendingInstall(tag: String, sessionId: Int): Boolean
+
     suspend fun downloadAndInstall(
         update: AvailableUpdate,
         onProgress: (UpdateProgress) -> Unit,
@@ -32,6 +34,9 @@ class UpdateManager @Inject constructor(
     override suspend fun reconcileInstall() {
         transferMutex.withLock { installRecovery.hasActiveSession() }
     }
+
+    override suspend fun cancelPendingInstall(tag: String, sessionId: Int): Boolean =
+        transferMutex.withLock { installRecovery.cancelPendingInstall(tag, sessionId) }
 
     override suspend fun downloadAndInstall(
         update: AvailableUpdate,

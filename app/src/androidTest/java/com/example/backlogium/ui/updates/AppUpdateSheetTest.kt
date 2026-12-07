@@ -116,10 +116,26 @@ class AppUpdateSheetTest {
         composeRule.onNodeWithText("Retry update").assertIsDisplayed()
     }
 
+    @Test
+    fun waitingForConfirmationOffersCancellationForThePendingSession() {
+        var canceled: Pair<String, Int>? = null
+        setSheet(
+            AppUpdateUiState(
+                available = update(),
+                operation = UpdateOperation.AwaitingConfirmation("v1.7.1", sessionId = 42),
+            ),
+            onCancelInstall = { tag, sessionId -> canceled = tag to sessionId },
+        )
+        composeRule.onNodeWithText("Confirm the update to v1.7.1 in the Android installer.").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel installation").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals("v1.7.1" to 42, canceled) }
+    }
+
     private fun setSheet(
         state: AppUpdateUiState,
         fontScale: Float = 1f,
         onOpenUri: (String) -> Unit = {},
+        onCancelInstall: (String, Int) -> Unit = { _, _ -> },
     ) = composeRule.setContent {
         val density = LocalDensity.current
         CompositionLocalProvider(
@@ -129,7 +145,9 @@ class AppUpdateSheetTest {
             },
         ) {
             BacklogiumTheme {
-                AppUpdateSheet(state, onUpdate = {}, onLater = {}, onCancel = {}, onDismiss = {})
+                AppUpdateSheet(
+                    state, onUpdate = {}, onLater = {}, onCancel = {}, onCancelInstall = onCancelInstall, onDismiss = {},
+                )
             }
         }
     }

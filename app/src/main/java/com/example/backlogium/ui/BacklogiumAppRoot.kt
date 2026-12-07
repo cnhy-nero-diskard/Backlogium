@@ -509,6 +509,7 @@ internal fun BacklogiumAppRoot(
                 onUpdate = updateViewModel::startUpdate,
                 onLater = updateViewModel::dismissPreview,
                 onCancel = updateViewModel::cancelDownload,
+                onCancelInstall = updateViewModel::cancelPendingInstall,
                 onDismiss = updateViewModel::dismissPreview,
                 onRetryHistory = updateViewModel::retryHistory,
             )

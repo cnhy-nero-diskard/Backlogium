@@ -1,8 +1,10 @@
 package com.example.backlogium.data.updates
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,6 +17,7 @@ class UpdateInstallRecovery @Inject constructor(
     private val installer: UpdateInstaller,
     private val installedPackage: InstalledPackageInfoProvider,
     private val artifactStore: UpdateArtifactStore,
+    private val notifier: UpdateNotifier,
 ) {
     private val sessionMutex = Mutex()
 
@@ -26,15 +29,36 @@ class UpdateInstallRecovery @Inject constructor(
         if (sessionId != null && installer.hasSealedSession(sessionId)) return@withLock true
 
         sessionId?.let { runCatching { installer.abandonSession(it) } }
+        finishInterruptedInstall(tag, "The Android installer session ended. Choose Update to try again.")
+        false
+    }
+
+    suspend fun cancelPendingInstall(tag: String, sessionId: Int): Boolean = sessionMutex.withLock {
+        val state = updateStateStore.state.first()
+        if (state.installStatus != UpdateInstallStatus.AwaitingUserAction(tag) || state.installSessionId != sessionId) {
+            return@withLock false
+        }
+        withContext(NonCancellable) {
+            try {
+                installer.abandonSession(sessionId)
+            } catch (failure: Exception) {
+                if (installer.hasSealedSession(sessionId)) throw failure
+            }
+            runCatching { notifier.dismissInstallConfirmation() }
+            finishInterruptedInstall(tag, message = null)
+        }
+        true
+    }
+
+    private suspend fun finishInterruptedInstall(tag: String, message: String?) {
         artifactStore.delete(tag)
         val installed = installedPackage.installed().versionCode
         val target = ReleaseVersion.parse(tag)
-        if (target != null && target.versionCode <= installed) {
-            updateStateStore.clearAvailableThrough(installed)
-        } else {
-            updateStateStore.markInstallFailed(tag, "The Android installer session ended. Choose Update to try again.")
+        when {
+            target != null && target.versionCode <= installed -> updateStateStore.clearAvailableThrough(installed)
+            message != null -> updateStateStore.markInstallFailed(tag, message)
+            else -> updateStateStore.clearInstallStatus(tag)
         }
-        false
     }
 
     suspend fun withActiveSession(tag: String, sessionId: Int, handleStatus: suspend () -> Unit) {

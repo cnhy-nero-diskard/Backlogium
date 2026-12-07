@@ -123,6 +123,45 @@ class UpdateManagerTest {
         assertEquals(42, state.state.first().installSessionId)
     }
 
+    @Test
+    fun appCanCancelTheExactSealedSessionAfterItsConfirmationNotificationIsDismissed() = runTest {
+        val state = store()
+        val newer = selected.copy(tag = "v1.9.0", versionName = "1.9.0", versionCode = 1_009_000L)
+        state.recordCheck(1L, newer.tag, newer)
+        // The notification is gone, but Android still owns the staged APK and awaits consent.
+        state.markInstallStarted(selected, sessionId = 11)
+        state.markInstallPending(selected.tag)
+        val installer = RecordingInstaller().apply { sealedSessionId = 11 }
+        val artifact = FileUpdateArtifactStore(folder.root)
+        artifact.artifactFile(selected).writeText("verified APK")
+        var confirmationDismissals = 0
+        val notifier = object : UpdateNotifier {
+            override fun notify(update: AvailableUpdate) = false
+            override fun dismissInstallConfirmation() { confirmationDismissals++ }
+        }
+        val manager = UpdateManager(
+            artifact, FixtureDownloader(), AcceptingVerifier, installer, state,
+            recovery(state, installer, artifact, notifier),
+        )
+
+        manager.reconcileInstall()
+        assertFalse(manager.cancelPendingInstall(selected.tag, sessionId = 10))
+        assertFalse(manager.cancelPendingInstall(newer.tag, sessionId = 11))
+        assertEquals(11, installer.sealedSessionId)
+        assertTrue(artifact.artifactFile(selected).exists())
+
+        assertTrue(manager.cancelPendingInstall(selected.tag, sessionId = 11))
+        assertEquals(null, installer.sealedSessionId)
+        assertEquals(1, confirmationDismissals)
+        assertFalse(artifact.artifactFile(selected).exists())
+        val afterCancel = state.state.first()
+        assertEquals(UpdateInstallStatus.Idle, afterCancel.installStatus)
+        assertEquals(null, afterCancel.installSessionId)
+        assertEquals(null, afterCancel.installTarget)
+        assertEquals(newer, afterCancel.available)
+        assertEquals(UpdateInstallResult.Started, manager.downloadAndInstall(newer) {})
+    }
+
     private fun TestScope.preferences() = PreferenceDataStoreFactory.create(scope = backgroundScope) {
         folder.root.resolve("updates.preferences_pb")
     }
@@ -133,10 +172,13 @@ class UpdateManagerTest {
         state: UpdateStateStore,
         installer: UpdateInstaller,
         artifact: UpdateArtifactStore,
+        notifier: UpdateNotifier = object : UpdateNotifier {
+            override fun notify(update: AvailableUpdate) = false
+        },
     ) = UpdateInstallRecovery(state, installer, object : InstalledPackageInfoProvider {
         override fun installed() = InstalledPackageInfo("1.7.0", 1_007_000L, emptySet())
         override fun archiveSignerDigests(apk: File): Set<String>? = null
-    }, artifact)
+    }, artifact, notifier)
 
     private object AcceptingVerifier : UpdateVerifier {
         override suspend fun hasMatchingDigest(apk: File, checksumAsset: String) = true
@@ -184,6 +226,8 @@ class UpdateManagerTest {
             return UpdateInstallResult.Started
         }
         override fun hasSealedSession(sessionId: Int) = sealedSessionId == sessionId
-        override fun abandonSession(sessionId: Int) = Unit
+        override fun abandonSession(sessionId: Int) {
+            if (sealedSessionId == sessionId) sealedSessionId = null
+        }
     }
 }

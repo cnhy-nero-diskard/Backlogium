@@ -155,9 +155,10 @@ class AppUpdateViewModelTest {
             state.value = state.value.copy(
                 available = newer,
                 installStatus = UpdateInstallStatus.AwaitingUserAction(update.tag),
+                installSessionId = 42,
             )
             advanceUntilIdle()
-            assertEquals(UpdateOperation.AwaitingConfirmation, viewModel.uiState.value.operation)
+            assertEquals(UpdateOperation.AwaitingConfirmation(update.tag, 42), viewModel.uiState.value.operation)
             assertEquals(update, viewModel.uiState.value.previewUpdate)
             assertEquals(newer, viewModel.uiState.value.available)
 
@@ -313,6 +314,9 @@ class AppUpdateViewModelTest {
         override suspend fun reconcileInstall() {
             reconciliations++
         }
+
+        override suspend fun cancelPendingInstall(tag: String, sessionId: Int): Boolean =
+            error("No cancellation requested")
 
         override suspend fun downloadAndInstall(
             update: AvailableUpdate,

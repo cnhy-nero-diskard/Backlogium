@@ -25,6 +25,8 @@ interface UpdateNotifier {
     /** Posts a user-driven PackageInstaller confirmation action when the app is backgrounded. */
     fun notifyInstallConfirmation(confirmation: Intent): Boolean = false
 
+    fun dismissInstallConfirmation() = Unit
+
     /** Posts a tap-to-open notification when a successful install could not relaunch the app directly. */
     fun notifyInstallComplete(versionName: String): Boolean = false
 }
@@ -87,6 +89,10 @@ class AndroidUpdateNotifier @Inject constructor(
             postNotification(INSTALL_CONFIRMATION_NOTIFICATION_ID, notification)
             true
         }.getOrDefault(false)
+    }
+
+    override fun dismissInstallConfirmation() {
+        NotificationManagerCompat.from(context).cancel(INSTALL_CONFIRMATION_NOTIFICATION_ID)
     }
 
     override fun notifyInstallComplete(versionName: String): Boolean {

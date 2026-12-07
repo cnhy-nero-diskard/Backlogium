@@ -49,6 +49,7 @@ fun AppUpdateSheet(
     onUpdate: () -> Unit,
     onLater: () -> Unit,
     onCancel: () -> Unit,
+    onCancelInstall: (String, Int) -> Unit,
     onDismiss: () -> Unit,
     onRetryHistory: () -> Unit = {},
 ) {
@@ -102,7 +103,7 @@ fun AppUpdateSheet(
                 }
             }
             HorizontalDivider()
-            UpdateProgressAndActions(state.operation, onUpdate, onLater, onCancel)
+            UpdateProgressAndActions(state.operation, onUpdate, onLater, onCancel, onCancelInstall)
         }
     }
 }
@@ -201,6 +202,7 @@ private fun UpdateProgressAndActions(
     onUpdate: () -> Unit,
     onLater: () -> Unit,
     onCancel: () -> Unit,
+    onCancelInstall: (String, Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -227,7 +229,10 @@ private fun UpdateProgressAndActions(
                 UpdateOperation.VerifyingDigest -> Text(stringResource(R.string.app_update_verify_download))
                 UpdateOperation.VerifyingSigner -> Text(stringResource(R.string.app_update_verify_signature))
                 UpdateOperation.Installing -> Text(stringResource(R.string.app_update_open_installer))
-                UpdateOperation.AwaitingConfirmation -> Text(stringResource(R.string.app_update_await_confirmation))
+                is UpdateOperation.AwaitingConfirmation -> {
+                    Text(stringResource(R.string.app_update_await_confirmation, operation.tag))
+                    operation.cancellationError?.let { Text(it, color = colors.error) }
+                }
                 UpdateOperation.PermissionRequired -> Text(stringResource(R.string.app_update_install_permission))
                 is UpdateOperation.Failed -> Text(operation.message, color = colors.error)
                 UpdateOperation.Idle -> Unit
@@ -239,7 +244,15 @@ private fun UpdateProgressAndActions(
                 when (operation) {
                     is UpdateOperation.Downloading, UpdateOperation.VerifyingDigest, UpdateOperation.VerifyingSigner ->
                         TextButton(onClick = onCancel) { Text(stringResource(R.string.app_update_cancel_download)) }
-                    UpdateOperation.Installing, UpdateOperation.AwaitingConfirmation -> Unit
+                    UpdateOperation.Installing -> Unit
+                    is UpdateOperation.AwaitingConfirmation -> {
+                        val sessionId = operation.sessionId
+                        if (sessionId != null) {
+                            TextButton(onClick = { onCancelInstall(operation.tag, sessionId) }) {
+                                Text(stringResource(R.string.app_update_cancel_install))
+                            }
+                        }
+                    }
                     else -> {
                         TextButton(onClick = onLater) { Text(stringResource(R.string.app_update_later)) }
                         Button(onClick = onUpdate) {

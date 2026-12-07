@@ -26,7 +26,9 @@ class UpdateInstallRecoveryTest {
             state, installer, object : InstalledPackageInfoProvider {
                 override fun installed() = error("No reconciliation needed")
                 override fun archiveSignerDigests(apk: File): Set<String>? = null
-            }, FileUpdateArtifactStore(folder.root),
+            }, FileUpdateArtifactStore(folder.root), object : UpdateNotifier {
+                override fun notify(update: AvailableUpdate) = false
+            },
         )
 
         recovery.withActiveSession(update.tag, 41) { error("Callback from an old session") }
@@ -58,5 +60,4 @@ class UpdateInstallRecoveryTest {
             abandonedSessionId = sessionId
         }
     }
-
 }
