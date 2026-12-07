@@ -408,9 +408,8 @@ object PlaytimeRecoveryCommitMapper {
     }
 
     /**
-     * Per-date raw credit owned by a plan. This includes session-shaped and evidence-timed shares
-     * as well as inline dated allocations; pending and long-window plans are corrective and never
-     * enter the fresh-earned exclusion payload.
+     * Per-date raw credit owned by a plan. [appliedSessionActions] already includes the sessions
+     * written for evidence-timed placements. Inline dated allocations supply the remaining credit.
      */
     fun datedCreditByDate(
         plan: PlaytimeAttributionPlan,
@@ -435,7 +434,6 @@ object PlaytimeRecoveryCommitMapper {
         appliedSessionActions.forEach { action ->
             add(Instant.ofEpochMilli(action.startAt).atZone(plan.zone).toLocalDate(), action.addedMinutes)
         }
-        plan.timedPlacements.forEach { placement -> add(placement.date, placement.minutes) }
         if ((plan.residual?.windowDateCount ?: 0) <= INLINE_MAX_DATES) {
             allocationDailyCredit(plan, hiddenAtCredit, goalAtCredit).forEach { (date, credit) ->
                 val current = credits[date]
