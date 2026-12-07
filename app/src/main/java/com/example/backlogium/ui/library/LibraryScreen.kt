@@ -77,6 +77,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -96,6 +97,7 @@ import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.gamification.Gamification
+import com.example.backlogium.ui.components.AchievementProgressBadge
 import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameHeaderBackdrop
 import com.example.backlogium.ui.components.GameHeroCapsule
@@ -125,7 +127,6 @@ import compose.icons.tablericons.PlayerPlay
 import compose.icons.tablericons.PlayerStop
 import compose.icons.tablericons.Search
 import compose.icons.tablericons.TrendingUp
-import compose.icons.tablericons.Trophy
 import compose.icons.tablericons.X
 
 /**
@@ -597,6 +598,8 @@ internal fun LibraryContent(
                 item(key = "library-focus") {
                     SectionHeader(
                         text = stringResource(R.string.library_focus_section),
+                        count = visibleGoalGames.size,
+                        baselineCount = state.focusBaselineCount.takeIf { filters.hasActiveFilters },
                         sort = state.focusSort,
                         direction = state.focusSortDirection,
                         onSortChange = actions.onSetFocusSort,
@@ -630,6 +633,8 @@ internal fun LibraryContent(
                 item(key = "library-backlog") {
                     SectionHeader(
                         text = stringResource(R.string.library_your_games_section),
+                        count = visibleBacklog.size,
+                        baselineCount = state.libraryBaselineCount.takeIf { filters.hasActiveFilters },
                         sort = state.librarySort,
                         direction = state.librarySortDirection,
                         onSortChange = actions.onSetLibrarySort,
@@ -1488,6 +1493,8 @@ private fun SelectionBar(
 @Composable
 private fun SectionHeader(
     text: String,
+    count: Int,
+    baselineCount: Int?,
     sort: LibrarySortKey,
     direction: LibrarySortDirection,
     onSortChange: (LibrarySortKey) -> Unit,
@@ -1499,12 +1506,18 @@ private fun SectionHeader(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
+            Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = if (baselineCount == null) {
+                    pluralStringResource(R.plurals.library_section_count, count, count)
+                } else {
+                    stringResource(R.string.library_section_match_count, count, baselineCount)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         SortControl(
             sort = sort,
             direction = direction,
@@ -1998,10 +2011,8 @@ internal fun LibraryGameCell(
                         completionistMinutes = game.completionistMinutes,
                     )
                 }
-                // The same label the list row carries, including its gold "100% Completed" pill —
-                // a completionist's scan target is the one badge worth the grid cell's last line.
                 if (density.showsAchievementCount) {
-                    AchievementCountLabel(
+                    AchievementProgressBadge(
                         unlocked = game.achievementUnlocked,
                         total = game.achievementTotal,
                         modifier = Modifier.padding(top = 3.dp),
@@ -2459,25 +2470,12 @@ private fun GameIconWithHltbBadge(
     }
 }
 
-/** True once a game's achievement counts show every known achievement unlocked. */
-private fun isGameCompleted(unlocked: Int?, total: Int?): Boolean =
-    total != null && total > 0 && unlocked == total
-
 /** The only row outline left: the selection one. */
 @Composable
 private fun selectionBorder(selected: Boolean): BorderStroke? =
     if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null
 
-/**
- * The row's badge line: achievement counts and contributed XP on **one** line, always.
- *
- * Both halves are pinned to a single line and the achievement side yields first (it ellipsizes,
- * the XP figure does not), because the two together are wide enough to wrap a narrow row into
- * three lines — which is what pushed the card taller than its own icon.
- *
- * The XP badge is deliberately the quietest thing here — plain muted text, no pill or icon — since
- * every row can now also carry a progress bar.
- */
+/** Align the trophy fraction and contributed XP on the first line. */
 @Composable
 private fun GameBadges(
     unlocked: Int?,
@@ -2490,21 +2488,17 @@ private fun GameBadges(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        // fill = false: the achievement badge takes only what it needs, so a game with no
-        // achievement data leaves the XP figure at the left rather than pushed to the far edge.
         if (showAchievementCount) {
-            AchievementCountLabel(
+            AchievementProgressBadge(
                 unlocked = unlocked,
                 total = total,
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
         if (showXpContribution) {
-            if (showAchievementCount && unlocked != null && total != null) {
-                Spacer(Modifier.width(8.dp))
-            }
             XpContributionLabel(xpContributed)
         }
     }
@@ -2544,66 +2538,6 @@ private fun XpContributionLabel(xpContributed: Long) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
-        )
-    }
-}
-
-/**
- * Compact "unlocked / total" achievement badge; shown only once achievement data exists. Once
- * every achievement is unlocked, this becomes a striking gold "100% Completed" pill instead of
- * the plain count, so a fully-completed game is unmistakable at a glance in the list.
- */
-@Composable
-private fun AchievementCountLabel(unlocked: Int?, total: Int?, modifier: Modifier = Modifier) {
-    if (unlocked == null || total == null) return
-    if (isGameCompleted(unlocked, total)) {
-        val completedDescription = stringResource(R.string.library_completed_percent)
-        Row(
-            modifier = modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.primary)
-                .padding(horizontal = 8.dp, vertical = 3.dp)
-                .semantics(mergeDescendants = true) { contentDescription = completedDescription },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = TablerIcons.Trophy,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = stringResource(R.string.library_achievement_percent),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-        return
-    }
-    val description = stringResource(R.string.library_achievements_unlocked, unlocked, total)
-    Row(
-        modifier = modifier.semantics(mergeDescendants = true) {
-            contentDescription = description
-        },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = TablerIcons.Trophy,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(14.dp),
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = stringResource(R.string.library_achievement_value, unlocked, total),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

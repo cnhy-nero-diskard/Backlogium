@@ -15,7 +15,9 @@ import com.example.backlogium.data.local.entity.CloudHistoricalOperation
 import com.example.backlogium.data.credentials.maskApiKey
 import com.example.backlogium.data.hltb.HltbContributionExporter
 import com.example.backlogium.data.hltb.HltbContributionPreparation
+import com.example.backlogium.data.repo.CachedLibraryCounts
 import com.example.backlogium.data.repo.CredentialsRepository
+import com.example.backlogium.data.repo.GameRepository
 import com.example.backlogium.data.repo.HiddenGamesRepository
 import com.example.backlogium.data.repo.CloudConfigurationResult
 import com.example.backlogium.data.repo.CloudPresenceRepository
@@ -338,6 +340,7 @@ data class SettingsUiState(
     val hltbContributionBusy: Boolean = false,
     val hltbContributionMessage: SettingsText? = null,
     val hltbContributionSeverity: SettingsResultSeverity? = null,
+    val cachedLibraryCounts: CachedLibraryCounts? = null,
 ) {
     /** The candidate config, or null while any field is invalid. */
     val candidate: RuleConfig? get() = draft.toConfig(savedConfig)
@@ -361,6 +364,7 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
+    games: GameRepository,
     private val updateRuleConfig: UpdateRuleConfigUseCase,
     private val credentials: CredentialsRepository,
     private val settings: SettingsRepository,
@@ -691,6 +695,8 @@ class SettingsViewModel @Inject constructor(
         )
     }.combine(wishlistRepository.storeCountry) { state, country ->
         state.copy(wishlistStoreCountry = country)
+    }.combine(games.cachedLibraryCounts) { state, counts ->
+        state.copy(cachedLibraryCounts = counts)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

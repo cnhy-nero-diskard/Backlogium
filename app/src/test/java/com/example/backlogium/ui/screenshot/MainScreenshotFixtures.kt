@@ -25,6 +25,7 @@ import coil.fetch.Fetcher
 import coil.request.Options
 import com.example.backlogium.data.agent.DesktopLaunchState
 import com.example.backlogium.data.agent.LaunchAvailability
+import com.example.backlogium.data.repo.CachedLibraryCounts
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.HltbMatchState
 import com.example.backlogium.data.repo.WishlistAvailability
@@ -111,6 +112,8 @@ import java.time.LocalDate
 import com.example.backlogium.domain.UndatedXp
 import com.example.backlogium.domain.XpAccounting
 import kotlinx.coroutines.Dispatchers
+
+internal val screenshotCachedLibraryCounts = CachedLibraryCounts(cached = 357, hidden = 12)
 
 /** Representative states used to cover the five primary destinations and high-risk alternatives. */
 internal enum class MainFixtureKind {
@@ -938,6 +941,7 @@ private fun analyticsState(
         window = window,
         windowBounds = window.resolve(),
         earliestTrackedDate = FIXED_TODAY.minusDays(20),
+        cachedLibraryCounts = screenshotCachedLibraryCounts,
         canStepEarlier = true,
         canStepLater = false,
         isCurrentWindow = true,
