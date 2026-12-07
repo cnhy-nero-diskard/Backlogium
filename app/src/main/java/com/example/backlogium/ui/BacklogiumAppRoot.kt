@@ -78,10 +78,10 @@ import com.example.backlogium.ui.navigation.GameNotificationViewModel
 import com.example.backlogium.ui.updates.AppUpdateSheet
 import com.example.backlogium.ui.updates.AppUpdateViewModel
 import com.example.backlogium.ui.updates.UpdatePreviewRequest
+import com.example.backlogium.ui.updates.WhatsNewSheet
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
@@ -138,7 +138,6 @@ private fun smartCollectionRoute(collectionId: SmartCollectionId) =
 internal fun BacklogiumAppRoot(
     gameNotifications: GameNotificationViewModel,
     updateViewModel: AppUpdateViewModel,
-    onboardingComplete: Flow<Boolean>,
 ) {
     val connectivity: ConnectivityViewModel = hiltViewModel()
     val networkStatus by connectivity.status.collectAsStateWithLifecycle(initialValue = ConnectivityStatus.UNKNOWN)
@@ -146,7 +145,8 @@ internal fun BacklogiumAppRoot(
     val pendingPreview by updateViewModel.pendingPreview.collectAsStateWithLifecycle()
     val previewTag by updateViewModel.previewTag.collectAsStateWithLifecycle()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val onboarded by onboardingComplete.collectAsStateWithLifecycle(initialValue = false)
+    val onboarded by updateViewModel.onboardingComplete.collectAsStateWithLifecycle()
+    val whatsNew by updateViewModel.whatsNew.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     AchievementUnlockFeedback(onOpenGame = { account, appId ->
         gameNotifications.request(GameNotificationTarget(account, appId))
@@ -169,9 +169,11 @@ internal fun BacklogiumAppRoot(
     val atUpdates = currentDestination?.route == "${SettingsGroup.ABOUT.route}?setting={setting}" &&
         backStackEntry?.arguments?.getString("setting") == SettingsSection.UPDATES.name
 
-    LaunchedEffect(canPresentUpdate, pendingPreview, previewTag, atUpdates, updateState.loaded) {
+    LaunchedEffect(canPresentUpdate, pendingPreview, previewTag, atUpdates, updateState.loaded, whatsNew.tag, whatsNew.checked) {
         val request = pendingPreview ?: return@LaunchedEffect
-        if (BuildConfig.DEBUG || !canPresentUpdate || previewTag != null) return@LaunchedEffect
+        if (BuildConfig.DEBUG || !canPresentUpdate || !whatsNew.checked || whatsNew.tag != null || previewTag != null) {
+            return@LaunchedEffect
+        }
         if (request.openAbout && !atUpdates) {
             navController.navigateToSettingsSection(SettingsSection.UPDATES)
         } else {
@@ -486,7 +488,9 @@ internal fun BacklogiumAppRoot(
             }
         }
         val shownTag = previewTag
-        if (!BuildConfig.DEBUG && shownTag != null && updateState.previewUpdate?.tag == shownTag) {
+        if (!BuildConfig.DEBUG && whatsNew.tag != null) {
+            if (canPresentUpdate) WhatsNewSheet(whatsNew, onAcknowledge = updateViewModel::acknowledgeWhatsNew)
+        } else if (!BuildConfig.DEBUG && shownTag != null && updateState.previewUpdate?.tag == shownTag) {
             LaunchedEffect(shownTag) { updateViewModel.previewPresented(shownTag) }
             AppUpdateSheet(
                 state = updateState,

@@ -81,6 +81,7 @@ data class AppUpdateState(
     val announcedTags: Set<String> = emptySet(),
     val installStatus: UpdateInstallStatus = UpdateInstallStatus.Idle,
     val installTarget: AvailableUpdate? = null,
+    val retainedInstalledNotes: ReleaseHistoryEntry? = null,
     val loadingHistoryTag: String? = null,
 )
 

@@ -222,6 +222,9 @@
     <string name="app_update_later">Later</string>
     <string name="app_update_now">Update now</string>
     <string name="app_update_retry">Retry update</string>
+    <string name="whats_new_title">What’s New</string>
+    <string name="whats_new_loading">Loading release notes…</string>
+    <string name="whats_new_done">Done</string>
     <string name="settings_completion_gathered">Gathered %1$s · covers %2$d games</string>
     <string name="settings_completion_none">No completion-times dataset applied yet.</string>
     <string name="settings_completion_checking">Checking…</string>

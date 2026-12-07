@@ -451,7 +451,7 @@ class HltbDatasetRepositoryTest {
     private class FakeReleaseApi(private val releases: List<GitHubReleaseDto>) : GitHubReleaseApi {
         var releaseCalls = 0
 
-        override suspend fun latestRelease(): GitHubReleaseDto = error("unused")
+        override suspend fun releaseByTag(tag: String): GitHubReleaseDto = error("unused")
 
         override suspend fun releases(perPage: Int, page: Int): List<GitHubReleaseDto> {
             releaseCalls++

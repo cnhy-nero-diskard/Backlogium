@@ -2,12 +2,9 @@ package com.example.backlogium.data.updates
 
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.di.ApplicationScope
-import java.io.ByteArrayOutputStream
-import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -17,7 +14,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.ResponseBody
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -117,7 +113,7 @@ class DataStoreAppUpdateRepository @Inject constructor(
                 val retained = before?.releaseHistory.orEmpty().associateBy { it.tag }
                 val history = catalog.releaseHistory(installed.versionCode, offer.versionCode).map { row ->
                     val entry = row.withRetainedNotes(retained[row.tag])
-                    if (row.tag == offer.tag) enrichWithStructuredNotes(entry) else entry
+                    if (row.tag == offer.tag) api.loadStructuredNotes(entry) else entry
                 }
                 offer.withHistory(history).copy(historyComplete = true)
             }
@@ -177,7 +173,7 @@ class DataStoreAppUpdateRepository @Inject constructor(
             if (retry && !offer.historyComplete) check(force = true)
             val current = dataStore.state.first().available?.takeIf { it.tag == tag } ?: return@withLock
             val enriched = current.releaseHistory.map { row ->
-                if (row.needsNotes(retry)) enrichWithStructuredNotes(row) else row
+                if (row.needsNotes(retry)) api.loadStructuredNotes(row) else row
             }.associateBy { it.tag }
             dataStore.updateAvailable(tag) { latest ->
                 latest.withHistory(latest.releaseHistory.map { row ->
@@ -205,47 +201,6 @@ class DataStoreAppUpdateRepository @Inject constructor(
         if (offer == null) return null
         val installed = runCatching { installedPackage.installed() }.getOrNull() ?: return null
         return offer.takeIf { it.versionCode > installed.versionCode }
-    }
-
-    private suspend fun enrichWithStructuredNotes(entry: ReleaseHistoryEntry): ReleaseHistoryEntry {
-        val url = entry.structuredNotesUrl ?: return entry
-        val notes = try {
-            val response = api.structuredNotes(url)
-            if (response.isSuccessful) {
-                response.body()?.let { readBounded(it) }?.let { parseStructuredReleaseNotes(it, entry.tag) }
-            } else {
-                response.errorBody()?.close()
-                null
-            }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            null
-        }
-        return entry.copy(
-            structuredNotes = notes ?: entry.structuredNotes,
-            notesRetryable = notes == null,
-        )
-    }
-
-    private suspend fun readBounded(body: ResponseBody): String? = withContext(Dispatchers.IO) {
-        body.use { responseBody ->
-            if (responseBody.contentLength() > ReleaseNotesContract.MAX_DOWNLOAD_BYTES) return@withContext null
-            responseBody.byteStream().use { input ->
-                val output = ByteArrayOutputStream(ReleaseNotesContract.MAX_DOWNLOAD_BYTES)
-                val buffer = ByteArray(8 * 1024)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    if (count == 0) continue
-                    total += count
-                    if (total > ReleaseNotesContract.MAX_DOWNLOAD_BYTES) return@withContext null
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray().toString(StandardCharsets.UTF_8)
-            }
-        }
     }
 }
 

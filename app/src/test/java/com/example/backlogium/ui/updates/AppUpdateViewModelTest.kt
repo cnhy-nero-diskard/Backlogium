@@ -4,11 +4,14 @@ import com.example.backlogium.data.updates.AppUpdateManager
 import com.example.backlogium.data.updates.AppUpdateRepository
 import com.example.backlogium.data.updates.AppUpdateState
 import com.example.backlogium.data.updates.AvailableUpdate
+import com.example.backlogium.data.updates.InstalledReleaseHighlights
+import com.example.backlogium.data.updates.ReleaseHistoryEntry
 import com.example.backlogium.data.updates.UpdateCheckResult
 import com.example.backlogium.data.updates.UpdateInstallResult
 import com.example.backlogium.data.updates.UpdateInstallStatus
 import com.example.backlogium.data.updates.UpdateProgress
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,13 +31,52 @@ import org.robolectric.RobolectricTestRunner
 class AppUpdateViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun whatsNewWaitsForOnboardingAndBlocksReviewUntilAcknowledgementPersists() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val offer = update()
+            val state = MutableStateFlow(AppUpdateState(available = offer))
+            val setup = MutableStateFlow(UpdateOnboardingState(configured = true, firstRunActive = true))
+            val highlights = FakeHighlights("v1.7.0").apply { allowAcknowledgement = CompletableDeferred() }
+            val viewModel = AppUpdateViewModel(FakeRepository(state), RecordingManager(state), highlights)
+            backgroundScope.launch { viewModel.uiState.collect() }
+            viewModel.observeOnboarding(setup, eligible = true)
+            advanceUntilIdle()
+            assertEquals(false, viewModel.onboardingComplete.value)
+            assertEquals(null, viewModel.whatsNew.value.tag)
+
+            val review = UpdatePreviewRequest(offer.tag, openAbout = true)
+            viewModel.requestPreview(review, eligible = true)
+            setup.value = setup.value.copy(firstRunActive = false)
+            advanceUntilIdle()
+            assertEquals("v1.7.0", viewModel.whatsNew.value.tag)
+            viewModel.presentPendingPreview(review)
+            assertEquals(null, viewModel.previewTag.value)
+
+            viewModel.acknowledgeWhatsNew()
+            advanceUntilIdle()
+            viewModel.presentPendingPreview(review)
+            assertEquals(review, viewModel.pendingPreview.value)
+            highlights.allowAcknowledgement!!.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(null, viewModel.whatsNew.value.tag)
+            viewModel.presentPendingPreview(review)
+            assertEquals(offer.tag, viewModel.previewTag.value)
+            assertEquals(null, viewModel.pendingPreview.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
     fun staleNotificationKeepsTheCurrentOfferAndExplicitReviewStillReopensAfterLater() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val update = update()
             val state = MutableStateFlow(AppUpdateState(available = update))
             val repository = FakeRepository(state)
-            val viewModel = AppUpdateViewModel(repository, RecordingManager(state))
+            val viewModel = AppUpdateViewModel(repository, RecordingManager(state), FakeHighlights())
             backgroundScope.launch { viewModel.uiState.collect() }
             advanceUntilIdle()
 
@@ -72,7 +114,7 @@ class AppUpdateViewModelTest {
         try {
             val state = MutableStateFlow(AppUpdateState())
             val repository = FakeRepository(state)
-            val viewModel = AppUpdateViewModel(repository, RecordingManager(state))
+            val viewModel = AppUpdateViewModel(repository, RecordingManager(state), FakeHighlights())
             viewModel.onColdLaunch()
             advanceUntilIdle()
             assertEquals(emptyList<Boolean>(), repository.checks)
@@ -95,7 +137,7 @@ class AppUpdateViewModelTest {
             val state = MutableStateFlow(AppUpdateState(available = update))
             val repository = FakeRepository(state)
             val manager = RecordingManager(state)
-            val viewModel = AppUpdateViewModel(repository, manager)
+            val viewModel = AppUpdateViewModel(repository, manager, FakeHighlights())
             val collector = backgroundScope.launch { viewModel.uiState.collect() }
             advanceUntilIdle()
 
@@ -165,6 +207,17 @@ class AppUpdateViewModelTest {
 
         override suspend fun decline(tag: String) {
             stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Idle, declinedTag = tag)
+        }
+    }
+
+    private class FakeHighlights(private var tag: String? = null) : InstalledReleaseHighlights {
+        var allowAcknowledgement: CompletableDeferred<Unit>? = null
+        override suspend fun pendingTag(hasPriorSetup: Boolean, onboardingComplete: Boolean) =
+            tag.takeIf { onboardingComplete }
+        override suspend fun notes(tag: String) = ReleaseHistoryEntry(tag, legacyNotes = "Offline notes")
+        override suspend fun acknowledge(tag: String) {
+            allowAcknowledgement?.await()
+            if (this.tag == tag) this.tag = null
         }
     }
 

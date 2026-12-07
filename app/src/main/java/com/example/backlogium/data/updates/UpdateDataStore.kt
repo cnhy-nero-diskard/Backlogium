@@ -77,6 +77,11 @@ class UpdateDataStore internal constructor(
         val INSTALL_TAG = stringPreferencesKey("install_tag")
         val INSTALL_MESSAGE = stringPreferencesKey("install_message")
         val INSTALL_TARGET = stringPreferencesKey("install_target")
+        val INSTALL_BASELINE = longPreferencesKey("installed_version_baseline")
+        val ROLLOUT_OBSERVED = booleanPreferencesKey("installed_release_rollout_observed")
+        val PENDING_INSTALLED_TAG = stringPreferencesKey("pending_installed_tag")
+        val ACKNOWLEDGED_INSTALLED_TAG = stringPreferencesKey("acknowledged_installed_tag")
+        val INSTALLED_NOTES = stringPreferencesKey("installed_release_notes")
     }
 
     override val state: Flow<AppUpdateState> = preferences.data.map(::decode)
@@ -145,10 +150,54 @@ class UpdateDataStore internal constructor(
     override suspend fun clearAvailableThrough(versionCode: Long) {
         preferences.edit { prefs ->
             val pending = prefs[Keys.AVAILABLE_VERSION_CODE]
-            if (pending != null && pending <= versionCode) clearAvailable(prefs)
             val installing = prefs[Keys.INSTALL_TAG]?.let(ReleaseVersion::parse)?.versionCode
+            val installedNotes = (decodeInstallTarget(prefs)?.releaseHistory.orEmpty() +
+                decodeAvailable(prefs)?.releaseHistory.orEmpty()).firstOrNull {
+                ReleaseVersion.parse(it.tag)?.versionCode == versionCode && it.releaseNoteSections().isNotEmpty()
+            }
+            if (installedNotes != null) prefs[Keys.INSTALLED_NOTES] = updateStateJson.encodeToString(installedNotes)
+            if (pending != null && pending <= versionCode) clearAvailable(prefs)
             if (installing != null && installing <= versionCode) clearInstallStatus(prefs)
         }
+    }
+
+    suspend fun observeInstalledRelease(
+        installed: InstalledPackageInfo,
+        hasPriorSetup: Boolean,
+        onboardingComplete: Boolean,
+    ): String? {
+        val tag = installed.releaseTag ?: return null
+        val updated = preferences.edit { prefs ->
+            val baseline = prefs[Keys.INSTALL_BASELINE]
+            if (baseline == null) {
+                if (prefs[Keys.ROLLOUT_OBSERVED] != true) {
+                    prefs[Keys.ROLLOUT_OBSERVED] = true
+                    val replaced = installed.firstInstallTimeMillis > 0 &&
+                        installed.lastUpdateTimeMillis > installed.firstInstallTimeMillis
+                    if (hasPriorSetup && replaced) prefs[Keys.PENDING_INSTALLED_TAG] = tag
+                }
+                if (onboardingComplete) prefs[Keys.INSTALL_BASELINE] = installed.versionCode
+            } else if (installed.versionCode > baseline) {
+                prefs[Keys.INSTALL_BASELINE] = installed.versionCode
+                prefs[Keys.PENDING_INSTALLED_TAG] = tag
+            }
+        }
+        return tag.takeIf {
+            onboardingComplete && updated[Keys.PENDING_INSTALLED_TAG] == tag && updated[Keys.ACKNOWLEDGED_INSTALLED_TAG] != tag
+        }
+    }
+
+    suspend fun acknowledgeInstalledRelease(tag: String) {
+        preferences.edit { prefs ->
+            if (prefs[Keys.PENDING_INSTALLED_TAG] == tag) {
+                prefs[Keys.ACKNOWLEDGED_INSTALLED_TAG] = tag
+                prefs.remove(Keys.PENDING_INSTALLED_TAG)
+            }
+        }
+    }
+
+    suspend fun retainInstalledNotes(notes: ReleaseHistoryEntry) {
+        preferences.edit { it[Keys.INSTALLED_NOTES] = updateStateJson.encodeToString(notes) }
     }
 
     override suspend fun markInstallStarted(update: AvailableUpdate) {
@@ -193,11 +242,18 @@ class UpdateDataStore internal constructor(
             declinedTags = prefs[Keys.DECLINED_TAGS].orEmpty(),
             announcedTags = prefs[Keys.ANNOUNCED_TAGS].orEmpty(),
             installStatus = decodeInstallStatus(prefs),
-            installTarget = prefs[Keys.INSTALL_TARGET]?.let { encoded ->
-                runCatching { updateStateJson.decodeFromString<AvailableUpdate>(encoded) }.getOrNull()
-                    ?.takeIf { it.tag == prefs[Keys.INSTALL_TAG] }
+            installTarget = decodeInstallTarget(prefs),
+            retainedInstalledNotes = prefs[Keys.INSTALLED_NOTES]?.let { encoded ->
+                runCatching { updateStateJson.decodeFromString<ReleaseHistoryEntry>(encoded) }.getOrNull()
+                    ?.validatedNotes()
             },
         )
+
+    private fun decodeInstallTarget(prefs: Preferences): AvailableUpdate? =
+        prefs[Keys.INSTALL_TARGET]?.let { encoded ->
+            runCatching { updateStateJson.decodeFromString<AvailableUpdate>(encoded) }.getOrNull()
+                ?.takeIf { it.tag == prefs[Keys.INSTALL_TAG] }
+        }
 
     private fun decodeAvailable(prefs: Preferences): AvailableUpdate? {
         val tag = prefs[Keys.AVAILABLE_TAG] ?: return null
@@ -208,10 +264,7 @@ class UpdateDataStore internal constructor(
         }
         val history = prefs[Keys.AVAILABLE_HISTORY]?.let { encoded ->
             runCatching { updateStateJson.decodeFromString<List<ReleaseHistoryEntry>>(encoded) }.getOrNull()
-        }.orEmpty().map { row -> row.copy(
-            legacyNotes = sanitizeLegacyReleaseBody(row.legacyNotes),
-            structuredNotes = row.structuredNotes?.validatedFor(row.tag),
-        ) }
+        }.orEmpty().map(ReleaseHistoryEntry::validatedNotes)
         return AvailableUpdate(
             tag = tag,
             versionName = prefs[Keys.AVAILABLE_VERSION_NAME] ?: return null,
@@ -279,3 +332,6 @@ class UpdateDataStore internal constructor(
         const val INSTALL_STATUS_FAILED = "failed"
     }
 }
+
+private fun ReleaseHistoryEntry.validatedNotes(): ReleaseHistoryEntry =
+    copy(legacyNotes = sanitizeLegacyReleaseBody(legacyNotes), structuredNotes = structuredNotes?.validatedFor(tag))

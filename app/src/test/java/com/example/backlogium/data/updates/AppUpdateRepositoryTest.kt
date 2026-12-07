@@ -376,7 +376,7 @@ class AppUpdateRepositoryTest {
         var notesCalls = 0
         var notesResponse: Response<okhttp3.ResponseBody> = Response.success("".toResponseBody())
 
-        override suspend fun latestRelease(): GitHubReleaseDto = error("unused")
+        override suspend fun releaseByTag(tag: String): GitHubReleaseDto = error("unused")
 
         override suspend fun releases(perPage: Int, page: Int): List<GitHubReleaseDto> {
             calls++

@@ -18,9 +18,9 @@
 ## 3. Installed release highlights
 
 - [x] 3.1 Feed the validated structured notes into release assembly and verify the embedded file matches the upload asset and installed tag before publication. Run the release-note tests and inspect a representative APK and its matching digest.
-- [ ] 3.2 Persist the installed-version baseline, rollout detection, and acknowledgment using package and onboarding state. Test a fresh or skipped setup, a pre-feature in-place upgrade, an APK upgrade recorded by Android, an unchanged version, and a downloaded or failed installation.
-- [ ] 3.3 Present the installed release's highlights and full readable notes in What's New. Test offline embedded notes, exact-tag retained structured and legacy fallback, and handling of missing or mismatched notes.
-- [ ] 3.4 Gate the presentation on a suitable foreground session and give What's New priority over a pending update preview. Test outstanding onboarding, rotation, process death before and after acknowledgment, and sequential dismissal and preview without stacking.
+- [x] 3.2 Persist the installed-version baseline, rollout detection, and acknowledgment using package and onboarding state. Test a fresh or skipped setup, a pre-feature in-place upgrade, an APK upgrade recorded by Android, an unchanged version, and a downloaded or failed installation.
+- [x] 3.3 Present the installed release's highlights and full readable notes in What's New. Test offline embedded notes, exact-tag retained structured and legacy fallback, and handling of missing or mismatched notes.
+- [x] 3.4 Gate the presentation on a suitable foreground session and give What's New priority over a pending update preview. Test outstanding onboarding, rotation, process death before and after acknowledgment, and sequential dismissal and preview without stacking.
 
 ## 4. HowLongToBeat dataset availability
 

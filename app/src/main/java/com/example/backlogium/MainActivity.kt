@@ -14,6 +14,7 @@ import com.example.backlogium.ui.BacklogiumAppRoot
 import com.example.backlogium.ui.navigation.GameNotificationViewModel
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.example.backlogium.ui.updates.AppUpdateViewModel
+import com.example.backlogium.ui.updates.UpdateOnboardingState
 import com.example.backlogium.ui.updates.UpdatePreviewRequest
 import com.example.backlogium.work.setup.FirstRunSetupGateway
 import dagger.hilt.android.AndroidEntryPoint
@@ -30,17 +31,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) readNotification(intent)
+        updates.observeOnboarding(combine(credentials.credentialsStateFlow, setup.firstRunSetupActive) { credentials, active ->
+            UpdateOnboardingState(credentials is CredentialsState.Configured, active)
+        })
         updates.onColdLaunch()
-        val onboardingComplete = combine(credentials.credentialsStateFlow, setup.firstRunSetupActive) { credentials, active ->
-            credentials is CredentialsState.Configured && !active
-        }
         enableEdgeToEdge()
         setContent {
             BacklogiumTheme {
                 BacklogiumAppRoot(
                     gameNotifications = gameNotifications,
                     updateViewModel = updates,
-                    onboardingComplete = onboardingComplete,
                 )
             }
         }

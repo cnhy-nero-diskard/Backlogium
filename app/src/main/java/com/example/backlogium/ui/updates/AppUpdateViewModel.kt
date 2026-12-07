@@ -6,6 +6,8 @@ import com.example.backlogium.BuildConfig
 import com.example.backlogium.data.updates.AppUpdateManager
 import com.example.backlogium.data.updates.AppUpdateRepository
 import com.example.backlogium.data.updates.AvailableUpdate
+import com.example.backlogium.data.updates.InstalledReleaseHighlights
+import com.example.backlogium.data.updates.ReleaseHistoryEntry
 import com.example.backlogium.data.updates.UpdateInstallResult
 import com.example.backlogium.data.updates.UpdateInstallStatus
 import com.example.backlogium.data.updates.UpdateProgress
@@ -14,10 +16,13 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -37,6 +42,16 @@ data class UpdatePreviewRequest(
     val automatic: Boolean = false,
 )
 
+data class UpdateOnboardingState(val configured: Boolean, val firstRunActive: Boolean) {
+    val complete: Boolean get() = configured && !firstRunActive
+}
+
+data class InstalledReleaseUiState(
+    val checked: Boolean = false,
+    val tag: String? = null,
+    val notes: ReleaseHistoryEntry? = null,
+)
+
 sealed interface UpdateOperation {
     data object Idle : UpdateOperation
     data class Downloading(val bytesRead: Long, val totalBytes: Long?) : UpdateOperation
@@ -52,6 +67,7 @@ sealed interface UpdateOperation {
 class AppUpdateViewModel @Inject constructor(
     private val repository: AppUpdateRepository,
     private val manager: AppUpdateManager,
+    private val installedHighlights: InstalledReleaseHighlights,
 ) : ViewModel() {
     private val operation = MutableStateFlow<UpdateOperation>(UpdateOperation.Idle)
     private var updateJob: Job? = null
@@ -63,6 +79,12 @@ class AppUpdateViewModel @Inject constructor(
     private val shown = MutableStateFlow<String?>(null)
     val previewTag = shown.asStateFlow()
     private val selectedUpdate = MutableStateFlow<AvailableUpdate?>(null)
+    private val setupComplete = MutableStateFlow(false)
+    val onboardingComplete = setupComplete.asStateFlow()
+    private val installedRelease = MutableStateFlow(InstalledReleaseUiState())
+    val whatsNew = installedRelease.asStateFlow()
+    private var onboardingObserver: Job? = null
+    private var acknowledgement: Job? = null
 
     val uiState: StateFlow<AppUpdateUiState> = combine(repository.state, operation, shown, selectedUpdate) {
             state, current, shownTag, selected ->
@@ -85,6 +107,33 @@ class AppUpdateViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AppUpdateUiState(),
     )
+
+    fun observeOnboarding(status: Flow<UpdateOnboardingState>, eligible: Boolean = !BuildConfig.DEBUG) {
+        if (onboardingObserver != null) return
+        onboardingObserver = viewModelScope.launch {
+            status.distinctUntilChanged().collectLatest { setup ->
+                if (!setup.complete) setupComplete.value = false
+                val tag = if (eligible) installedHighlights.pendingTag(setup.configured, setup.complete) else null
+                if (installedRelease.value.tag != tag || !installedRelease.value.checked) {
+                    installedRelease.value = InstalledReleaseUiState(checked = true, tag = tag)
+                }
+                setupComplete.value = setup.complete
+                if (tag != null && installedRelease.value.notes == null) {
+                    val notes = installedHighlights.notes(tag)
+                    if (installedRelease.value.tag == tag) installedRelease.value = installedRelease.value.copy(notes = notes)
+                }
+            }
+        }
+    }
+
+    fun acknowledgeWhatsNew() {
+        val tag = installedRelease.value.tag ?: return
+        if (acknowledgement?.isActive == true) return
+        acknowledgement = viewModelScope.launch {
+            installedHighlights.acknowledge(tag)
+            if (installedRelease.value.tag == tag) installedRelease.value = InstalledReleaseUiState(checked = true)
+        }
+    }
 
     fun onColdLaunch(eligible: Boolean = !BuildConfig.DEBUG) {
         if (!eligible || startupCheckStarted) return
@@ -111,7 +160,7 @@ class AppUpdateViewModel @Inject constructor(
 
     fun presentPendingPreview(request: UpdatePreviewRequest) {
         val state = uiState.value
-        if (!state.loaded || !pending.compareAndSet(request, null)) return
+        if (!state.loaded || installedRelease.value.tag != null || !pending.compareAndSet(request, null)) return
         val offer = state.available?.takeIf { request.tag == null || request.tag == it.tag }
         if (offer == null) {
             request.tag?.let(repository::releaseForegroundClaim)

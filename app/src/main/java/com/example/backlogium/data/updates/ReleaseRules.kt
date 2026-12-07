@@ -31,7 +31,7 @@ internal fun GitHubReleaseDto.toHistoryEntry(
     previousTag = previousTag,
     legacyNotes = sanitizeLegacyReleaseBody(body.orEmpty()),
     structuredNotesUrl = assets.firstOrNull {
-        it.name == "Backlogium-${version.versionName}-release-notes.json" &&
+        it.name == "Backlogium-${version.tag.removePrefix("v")}-release-notes.json" &&
             it.browserDownloadUrl.isNotBlank()
     }?.browserDownloadUrl,
 )

@@ -89,6 +89,44 @@ class UpdateDataStoreTest {
     }
 
     @Test
+    fun onboardingExitBaselinesAFreshInstallAndLaterAndroidUpgradeStaysPendingUntilAcknowledged() = runTest {
+        val store = UpdateDataStore(preferences)
+        val original = InstalledPackageInfo("1.8.0", 1_008_000, emptySet(), 10, 10)
+        assertEquals(null, store.observeInstalledRelease(original, hasPriorSetup = false, onboardingComplete = false))
+        assertEquals(null, store.observeInstalledRelease(original, hasPriorSetup = true, onboardingComplete = true))
+        val newer = original.copy(versionName = "1.9.0", versionCode = 1_009_000, lastUpdateTimeMillis = 20)
+        assertEquals("v1.9.0", store.observeInstalledRelease(newer, hasPriorSetup = true, onboardingComplete = true))
+        val restarted = UpdateDataStore(preferences)
+        assertEquals("v1.9.0", restarted.observeInstalledRelease(newer, hasPriorSetup = true, onboardingComplete = true))
+        restarted.acknowledgeInstalledRelease("v1.9.0")
+        assertEquals(null, UpdateDataStore(preferences).observeInstalledRelease(
+            newer.copy(lastUpdateTimeMillis = 30), hasPriorSetup = true, onboardingComplete = true,
+        ))
+    }
+
+    @Test
+    fun legacyReplacementIsRecognizedOnlyWithPriorLocalSetupAndWaitsForOnboarding() = runTest {
+        val store = UpdateDataStore(preferences)
+        val installed = InstalledPackageInfo("1.8.0", 1_008_000, emptySet(), 10, 20)
+        assertEquals(null, store.observeInstalledRelease(installed, hasPriorSetup = true, onboardingComplete = false))
+        assertEquals("v1.8.0", store.observeInstalledRelease(installed, hasPriorSetup = true, onboardingComplete = true))
+    }
+
+    @Test
+    fun rolloutWithoutPriorSetupAndFailedInstallerHandoffDoNotQualify() = runTest {
+        val store = UpdateDataStore(preferences)
+        val installed = InstalledPackageInfo("1.8.0", 1_008_000, emptySet(), 10, 20)
+        val target = AvailableUpdate("v1.9.0", "1.9.0", 1_009_000, "Release", "", "app.apk",
+            "https://example.test/app.apk", "https://example.test/app.apk.sha256")
+        assertEquals(null, store.observeInstalledRelease(installed, hasPriorSetup = false, onboardingComplete = false))
+        assertEquals(null, store.observeInstalledRelease(installed, hasPriorSetup = true, onboardingComplete = true))
+        store.markInstallStarted(target)
+        assertEquals(null, store.observeInstalledRelease(installed, hasPriorSetup = true, onboardingComplete = true))
+        store.markInstallFailed(target.tag, "Canceled")
+        assertEquals(null, store.observeInstalledRelease(installed, hasPriorSetup = true, onboardingComplete = true))
+    }
+
+    @Test
     fun structuredPresentationSurvivesStateRoundTripAndLegacyBodyIsSanitized() = runTest {
         val notes = ReleaseNotesPresentation(
             schemaVersion = ReleaseNotesContract.SCHEMA_VERSION,
