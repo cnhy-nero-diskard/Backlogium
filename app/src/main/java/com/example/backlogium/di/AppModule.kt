@@ -38,6 +38,8 @@ import com.example.backlogium.data.updates.AndroidUpdateNotifier
 import com.example.backlogium.data.updates.AppUpdateManager
 import com.example.backlogium.data.updates.FileUpdateArtifactStore
 import com.example.backlogium.data.updates.InstalledPackageInfoProvider
+import com.example.backlogium.data.updates.InstalledReleaseHighlights
+import com.example.backlogium.data.updates.InstalledReleaseRepository
 import com.example.backlogium.data.updates.OkHttpUpdateDownloader
 import com.example.backlogium.data.updates.PackageInstallerUpdateInstaller
 import com.example.backlogium.data.updates.PackageUpdateVerifier
@@ -129,6 +131,10 @@ abstract class AppModule {
     @Binds
     @Singleton
     abstract fun bindUpdateStateStore(impl: UpdateDataStore): UpdateStateStore
+
+    @Binds
+    @Singleton
+    abstract fun bindInstalledReleaseHighlights(impl: InstalledReleaseRepository): InstalledReleaseHighlights
 
     @Binds
     @Singleton

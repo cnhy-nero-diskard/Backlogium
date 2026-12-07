@@ -30,6 +30,17 @@ object ReleaseVersion {
         )
     }
 
+    fun changeSince(tag: String, previousTag: String?): ReleaseChange? {
+        val version = parse(tag)?.versionCode ?: return null
+        val previous = previousTag?.let(::parse)?.versionCode ?: return null
+        return when {
+            previous >= version -> null
+            version / MAJOR_MULTIPLIER != previous / MAJOR_MULTIPLIER -> ReleaseChange.MAJOR
+            version / MINOR_MULTIPLIER != previous / MINOR_MULTIPLIER -> ReleaseChange.MINOR
+            else -> ReleaseChange.PATCH
+        }
+    }
+
     private const val COMPONENT_RADIX = 1_000L
     private const val MAJOR_MULTIPLIER = 1_000_000L
     private const val MINOR_MULTIPLIER = 1_000L

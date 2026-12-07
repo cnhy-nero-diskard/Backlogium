@@ -138,7 +138,10 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           VERSION_NAME: ${{ needs.gate.outputs.version_name }}
           VERSION_CODE: ${{ needs.gate.outputs.version_code }}
-        run: ./gradlew assembleRelease -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
+          RELEASE_NOTES: ${{ steps.notes.outputs.json_path }}
+        run: |
+          ./gradlew assembleRelease -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE" \
+            -PreleaseNotesFile="$RELEASE_NOTES"
 
       - name: Collect APK
         id: apk
@@ -152,6 +155,21 @@ jobs:
           VERSIONED_APK="$RUNNER_TEMP/Backlogium-${{ needs.gate.outputs.version_name }}.apk"
           mv "$APK" "$VERSIONED_APK"
           echo "path=$VERSIONED_APK" >> "$GITHUB_OUTPUT"
+
+      - name: Verify signed APK and embedded notes
+        env:
+          APK: ${{ steps.apk.outputs.path }}
+          RELEASE_NOTES: ${{ steps.notes.outputs.json_path }}
+          VERSION_CODE: ${{ needs.gate.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          APKANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
+          "$APKSIGNER" verify "$APK"
+          test "v$("$APKANALYZER" manifest version-name "$APK")" = "$GITHUB_REF_NAME"
+          test "$("$APKANALYZER" manifest version-code "$APK")" = "$VERSION_CODE"
+          python3 scripts/release_notes.py verify-apk \
+            --apk "$APK" --json-input "$RELEASE_NOTES" --expected-tag "$GITHUB_REF_NAME"
 
       - name: Create APK checksum
         id: checksum

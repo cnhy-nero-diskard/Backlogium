@@ -6,6 +6,8 @@ import com.example.backlogium.data.hltb.HltbDatasetArtifactStore
 import com.example.backlogium.data.hltb.HltbDatasetCodec
 import com.example.backlogium.data.hltb.HltbDatasetConnectivity
 import com.example.backlogium.data.hltb.HltbDatasetEntry
+import com.example.backlogium.data.hltb.HltbDatasetRelease
+import com.example.backlogium.data.hltb.HltbDatasetUpdateStore
 import com.example.backlogium.data.hltb.newestHltbDatasetRelease
 import com.example.backlogium.data.local.dao.HltbDataDao
 import com.example.backlogium.data.local.dao.HltbDatasetDao
@@ -25,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -52,6 +55,7 @@ data class AppliedHltbDataset(
 )
 
 data class HltbDatasetCoverage(
+    val appliedVersion: Long?,
     val gatheredAt: Long?,
     val coveredGameCount: Int,
 )
@@ -84,12 +88,13 @@ sealed interface HltbDatasetCheckResult {
     ) : HltbDatasetCheckResult
 }
 
-/**
- * Explicit dataset discovery, verified acquisition, and atomic application.
- *
- * Merely observing [appliedState] or using [find] reads Room only. [checkAndApply] is the sole
- * release-service entry point, so app startup and offline use never issue an implicit check.
- */
+sealed interface HltbDatasetAvailability {
+    data class Available(val release: HltbDatasetRelease) : HltbDatasetAvailability
+    data class NoUpdate(val appliedVersion: Long?) : HltbDatasetAvailability
+    data class Failed(val failure: HltbDatasetCheckResult.Failed) : HltbDatasetAvailability
+}
+
+/** Metadata discovery and explicit, verified dataset application. */
 @Singleton
 class HltbDatasetRepository @Inject constructor(
     private val releaseApi: GitHubReleaseApi,
@@ -101,6 +106,7 @@ class HltbDatasetRepository @Inject constructor(
     private val hltbDataDao: HltbDataDao,
     private val libraryCatalog: HltbLibraryCatalog,
     private val transaction: DatabaseTransactionScope,
+    private val updates: HltbDatasetUpdateStore,
 ) : HltbDatasetLookup {
     private val checkMutex = Mutex()
 
@@ -114,6 +120,7 @@ class HltbDatasetRepository @Inject constructor(
         libraryCatalog.observeAppIds(),
     ) { applied, libraryAppIds ->
         HltbDatasetCoverage(
+            appliedVersion = applied?.datasetVersion,
             gatheredAt = applied?.gatheredAt,
             coveredGameCount = applied?.coveredAppIds?.count { it in libraryAppIds } ?: 0,
         )
@@ -125,39 +132,88 @@ class HltbDatasetRepository @Inject constructor(
 
     override suspend fun find(appId: Long): HltbData? = datasetDao.getRow(appId)
 
+    val dailyAvailabilityEnabled = updates.dailyEnabled
+
+    val availableVersion: Flow<Long?> = combine(updates.state, appliedState) { saved, applied ->
+        saved.offer?.version?.takeIf { it > (applied?.datasetVersion ?: 0L) }
+    }
+
+    suspend fun checkAvailability(): HltbDatasetAvailability = checkMutex.withLock { discoverAvailability() }
+
+    suspend fun checkDailyAvailability(post: (Long) -> Boolean) {
+        val result = checkMutex.withLock {
+            if (!updates.dailyEnabled.first()) return
+            discoverAvailability()
+        }
+        if (result is HltbDatasetAvailability.Available) announceIfAvailable(result.release.version, post)
+    }
+
+    internal suspend fun announceIfAvailable(version: Long, post: (Long) -> Boolean) = checkMutex.withLock {
+        val state = updates.state.first()
+        if (!state.dailyEnabled || state.offer?.version != version || version.toString() in state.announcedVersions) {
+            return@withLock
+        }
+        val appliedVersion = datasetDao.getState()?.datasetVersion ?: 0L
+        if (version > appliedVersion && post(version)) updates.markAnnounced(version)
+    }
+
+    suspend fun downloadAndApply(
+        version: Long,
+        onProgress: suspend (HltbDatasetProgress) -> Unit = {},
+    ): HltbDatasetCheckResult = checkMutex.withLock {
+        val release = updates.state.first().offer?.takeIf { it.version == version }
+            ?: return@withLock HltbDatasetCheckResult.Failed(
+                HltbDatasetFailureStage.CHECK,
+                "Check again for an available dataset.",
+            )
+        applyOffer(release, onProgress)
+    }
+
     suspend fun checkAndApply(
         onProgress: suspend (HltbDatasetProgress) -> Unit = {},
     ): HltbDatasetCheckResult = checkMutex.withLock {
-        checkAndApplyOnce(onProgress)
+        onProgress(HltbDatasetProgress.Checking)
+        when (val availability = discoverAvailability()) {
+            is HltbDatasetAvailability.Available -> applyOffer(availability.release, onProgress)
+            is HltbDatasetAvailability.NoUpdate -> HltbDatasetCheckResult.UpToDate(datasetDao.getSnapshot().toAppliedState())
+            is HltbDatasetAvailability.Failed -> availability.failure
+        }
     }
 
-    private suspend fun checkAndApplyOnce(
-        onProgress: suspend (HltbDatasetProgress) -> Unit,
-    ): HltbDatasetCheckResult {
-        onProgress(HltbDatasetProgress.Checking)
+    private suspend fun discoverAvailability(): HltbDatasetAvailability {
         if (!connectivity.isOnline()) {
-            return HltbDatasetCheckResult.Failed(
+            return HltbDatasetAvailability.Failed(HltbDatasetCheckResult.Failed(
                 HltbDatasetFailureStage.CHECK,
                 "Dataset check requires a validated internet connection.",
-            )
+            ))
         }
         val release = try {
             releaseApi.allReleases().newestHltbDatasetRelease()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Exception) {
-            return failure.asResult(HltbDatasetFailureStage.CHECK, "Dataset check failed")
-        } ?: return HltbDatasetCheckResult.UpToDate(datasetDao.getSnapshot().toAppliedState())
+            return HltbDatasetAvailability.Failed(failure.asResult(HltbDatasetFailureStage.CHECK, "Dataset check failed"))
+        }
+        val appliedVersion = datasetDao.getState()?.datasetVersion
+        val offer = release?.takeIf { it.version > (appliedVersion ?: 0L) }
+        if (offer != null && offer.declaredSize > MAX_DATASET_BYTES) {
+            return HltbDatasetAvailability.Failed(HltbDatasetCheckResult.Failed(
+                HltbDatasetFailureStage.VERIFICATION,
+                "Dataset exceeds the supported size.",
+            ))
+        }
+        updates.saveOffer(offer)
+        return if (offer != null) HltbDatasetAvailability.Available(offer)
+        else HltbDatasetAvailability.NoUpdate(appliedVersion)
+    }
 
+    private suspend fun applyOffer(
+        release: HltbDatasetRelease,
+        onProgress: suspend (HltbDatasetProgress) -> Unit,
+    ): HltbDatasetCheckResult {
         val current = datasetDao.getState()
         if (current != null && release.version <= current.datasetVersion) {
             return HltbDatasetCheckResult.UpToDate(datasetDao.getSnapshot().toAppliedState())
-        }
-        if (release.declaredSize > MAX_DATASET_BYTES) {
-            return HltbDatasetCheckResult.Failed(
-                HltbDatasetFailureStage.VERIFICATION,
-                "Dataset exceeds the supported size.",
-            )
         }
 
         artifacts.clearStaging()

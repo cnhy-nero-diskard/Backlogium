@@ -1,6 +1,5 @@
 package com.example.backlogium.data.updates
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,10 +7,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
+import com.example.backlogium.data.notifications.canPostToChannel
 import com.example.backlogium.BuildConfig
 import com.example.backlogium.R
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,12 +17,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 const val OPEN_UPDATE_EXTRA = "com.example.backlogium.OPEN_UPDATE"
+const val OPEN_UPDATE_TAG_EXTRA = "com.example.backlogium.OPEN_UPDATE_TAG"
 
 interface UpdateNotifier {
     fun notify(update: AvailableUpdate): Boolean
 
     /** Posts a user-driven PackageInstaller confirmation action when the app is backgrounded. */
     fun notifyInstallConfirmation(confirmation: Intent): Boolean = false
+
+    fun dismissInstallConfirmation() = Unit
 
     /** Posts a tap-to-open notification when a successful install could not relaunch the app directly. */
     fun notifyInstallComplete(versionName: String): Boolean = false
@@ -35,7 +36,6 @@ class AndroidUpdateNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : UpdateNotifier {
     override fun notify(update: AvailableUpdate): Boolean {
-        if (BuildConfig.DEBUG) return false
         if (!canPostNotifications()) return false
 
         return runCatching {
@@ -44,6 +44,7 @@ class AndroidUpdateNotifier @Inject constructor(
             val launchIntent = context.packageManager
                 .getLaunchIntentForPackage(context.packageName)
                 ?.putExtra(OPEN_UPDATE_EXTRA, true)
+                ?.putExtra(OPEN_UPDATE_TAG_EXTRA, update.tag)
                 ?: return false
             val contentIntent = PendingIntent.getActivity(
                 context,
@@ -90,6 +91,10 @@ class AndroidUpdateNotifier @Inject constructor(
         }.getOrDefault(false)
     }
 
+    override fun dismissInstallConfirmation() {
+        NotificationManagerCompat.from(context).cancel(INSTALL_CONFIRMATION_NOTIFICATION_ID)
+    }
+
     override fun notifyInstallComplete(versionName: String): Boolean {
         if (BuildConfig.DEBUG) return false
         if (!canPostNotifications()) return false
@@ -119,12 +124,7 @@ class AndroidUpdateNotifier @Inject constructor(
     }
 
     private fun canPostNotifications(): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED &&
-            NotificationManagerCompat.from(context).areNotificationsEnabled() &&
-            context.getSystemService(NotificationManager::class.java)
-                ?.getNotificationChannel(CHANNEL_ID)
-                ?.importance != NotificationManager.IMPORTANCE_NONE
+        context.canPostToChannel(CHANNEL_ID)
 
     @SuppressLint("MissingPermission")
     private fun postNotification(notificationId: Int, notification: Notification) {

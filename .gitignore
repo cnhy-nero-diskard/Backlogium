@@ -43,6 +43,13 @@ logs/
 .agents/
 .opencode/
 
+# Shared wireless ADB skill (tracked across clients)
+!/.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/adb-wireless/
+
 # Python bytecode from running the release-note tooling tests
 __pycache__/
 

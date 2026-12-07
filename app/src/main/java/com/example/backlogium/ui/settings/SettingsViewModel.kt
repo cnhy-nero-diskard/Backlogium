@@ -41,7 +41,9 @@ import com.example.backlogium.data.repo.PlayerDataProbe
 import com.example.backlogium.data.repo.HistoryImportReadiness
 import com.example.backlogium.data.repo.ProfileRepository
 import com.example.backlogium.data.repo.RemovedSharedGame
+import com.example.backlogium.data.repo.HltbDatasetAvailability
 import com.example.backlogium.data.repo.HltbDatasetCheckResult
+import com.example.backlogium.data.repo.HltbDatasetCoverage
 import com.example.backlogium.data.repo.HltbDatasetProgress
 import com.example.backlogium.data.repo.HltbDatasetRepository
 import com.example.backlogium.data.repo.SettingsRepository
@@ -67,6 +69,7 @@ import com.example.backlogium.work.PresenceServiceStarter
 import com.example.backlogium.work.GenreEnrichmentStatus
 import com.example.backlogium.work.SteamAssetDownloadProgress
 import com.example.backlogium.work.SteamAssetDownloadStatus
+import com.example.backlogium.work.HltbDatasetAvailabilityScheduler
 import com.example.backlogium.work.SyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -318,11 +321,16 @@ data class SettingsUiState(
      */
     val removedSharedGames: List<RemovedSharedGame> = emptyList(),
     val sharedRestoreStatus: Map<Long, SharedRestoreStatus> = emptyMap(),
-    /** Gathered-at time of the currently applied HLTB dataset; null if none has ever been applied. */
+    val hltbDatasetAppliedVersion: Long? = null,
     val hltbDatasetGatheredAt: Long? = null,
     /** How many of the user's owned games the applied dataset covers. */
     val hltbDatasetCoveredGameCount: Int = 0,
+    val hltbDatasetAvailableVersion: Long? = null,
+    val hltbDatasetDailyEnabled: Boolean = false,
     val hltbDatasetCheckInProgress: Boolean = false,
+    val hltbDatasetApplyInProgress: Boolean = false,
+    val hltbDatasetApplyMessage: SettingsText? = null,
+    val hltbDatasetApplySeverity: SettingsResultSeverity? = null,
     val hltbDatasetCheckMessage: SettingsText? = null,
     val hltbDatasetCheckSeverity: SettingsResultSeverity? = null,
     /** True while the contribution-export disclosure awaits the user's confirm/decline. */
@@ -364,6 +372,7 @@ class SettingsViewModel @Inject constructor(
     private val steamAssets: SteamAssetRepository,
     private val sharedGames: FamilySharedGameRepository,
     private val hltbDatasetRepository: HltbDatasetRepository,
+    private val hltbDatasetAvailabilityScheduler: HltbDatasetAvailabilityScheduler,
     private val hltbContributionExporter: HltbContributionExporter,
     hiddenGames: HiddenGamesRepository,
     private val cloudPresence: CloudPresenceRepository,
@@ -394,10 +403,8 @@ class SettingsViewModel @Inject constructor(
     private val manualSharedGameBusy = MutableStateFlow(false)
     private val sharedRestoreStatus = MutableStateFlow<Map<Long, SharedRestoreStatus>>(emptyMap())
     private val manualSharedGameFeedback = MutableStateFlow<ManualImportFeedback?>(null)
-    private val hltbDatasetCheckInProgress = MutableStateFlow(false)
-    private val hltbDatasetCheckMessage = MutableStateFlow<SettingsText?>(null)
-    private val hltbDatasetCheckSeverity = MutableStateFlow<SettingsResultSeverity?>(null)
-    private val hltbDatasetProgress = MutableStateFlow<HltbDatasetProgress?>(null)
+    private val hltbDatasetAction = MutableStateFlow<DatasetAction?>(null)
+    private val hltbDatasetReport = MutableStateFlow<DatasetReport?>(null)
     private val hltbContributionDisclosurePending = MutableStateFlow(false)
     private val hltbContributionBusy = MutableStateFlow(false)
     private val hltbContributionMessage = MutableStateFlow<SettingsText?>(null)
@@ -576,19 +583,12 @@ class SettingsViewModel @Inject constructor(
 
     private val hltbDatasetLocalState = combine(
         hltbDatasetRepository.coverage,
-        hltbDatasetCheckInProgress,
-        combine(hltbDatasetCheckMessage, hltbDatasetProgress, hltbDatasetCheckSeverity) { message, progress, severity ->
-            DatasetCheckLocal(progress?.describe() ?: message, severity)
-        },
-    ) { coverage, checking, message ->
-        HltbDatasetLocal(
-            coverage.gatheredAt,
-            coverage.coveredGameCount,
-            checking,
-            message.message,
-            message.severity,
-        )
-    }
+        hltbDatasetRepository.availableVersion,
+        hltbDatasetRepository.dailyAvailabilityEnabled,
+        hltbDatasetAction,
+        hltbDatasetReport,
+        ::HltbDatasetLocal,
+    )
 
     private val hltbContributionLocalState = combine(
         hltbContributionDisclosurePending,
@@ -638,11 +638,17 @@ class SettingsViewModel @Inject constructor(
         )
     }.combine(hltbLocalState) { state, hltb ->
         state.copy(
-            hltbDatasetGatheredAt = hltb.dataset.gatheredAt,
-            hltbDatasetCoveredGameCount = hltb.dataset.coveredCount,
-            hltbDatasetCheckInProgress = hltb.dataset.checking,
-            hltbDatasetCheckMessage = hltb.dataset.checkMessage,
-            hltbDatasetCheckSeverity = hltb.dataset.checkSeverity,
+            hltbDatasetAppliedVersion = hltb.dataset.coverage.appliedVersion,
+            hltbDatasetGatheredAt = hltb.dataset.coverage.gatheredAt,
+            hltbDatasetCoveredGameCount = hltb.dataset.coverage.coveredGameCount,
+            hltbDatasetAvailableVersion = hltb.dataset.availableVersion,
+            hltbDatasetDailyEnabled = hltb.dataset.dailyEnabled,
+            hltbDatasetCheckInProgress = hltb.dataset.action == DatasetAction.CHECK,
+            hltbDatasetApplyInProgress = hltb.dataset.action == DatasetAction.APPLY,
+            hltbDatasetCheckMessage = hltb.dataset.report?.takeIf { it.action == DatasetAction.CHECK }?.message,
+            hltbDatasetCheckSeverity = hltb.dataset.report?.takeIf { it.action == DatasetAction.CHECK }?.severity,
+            hltbDatasetApplyMessage = hltb.dataset.report?.takeIf { it.action == DatasetAction.APPLY }?.message,
+            hltbDatasetApplySeverity = hltb.dataset.report?.takeIf { it.action == DatasetAction.APPLY }?.severity,
             hltbContributionDisclosurePending = hltb.contribution.disclosurePending,
             hltbContributionBusy = hltb.contribution.busy,
             hltbContributionMessage = hltb.contribution.message,
@@ -1316,45 +1322,67 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Checks the release service for a newer completion-times dataset and applies it if found. */
-    fun checkHltbDataset() {
-        if (hltbDatasetCheckInProgress.value) return
+    fun checkHltbDataset() = runDatasetAction(DatasetAction.CHECK) {
+        when (val result = hltbDatasetRepository.checkAvailability()) {
+            is HltbDatasetAvailability.Available -> Unit
+            is HltbDatasetAvailability.NoUpdate -> {
+                val label = if (result.appliedVersion == null) R.string.settings_completion_unavailable
+                    else R.string.settings_completion_already_up_to_date
+                reportDatasetAction(DatasetAction.CHECK, SettingsText(label), SettingsResultSeverity.SUCCESS)
+            }
+            is HltbDatasetAvailability.Failed -> reportDatasetFailure(DatasetAction.CHECK)
+        }
+    }
+
+    fun applyHltbDataset(version: Long) = runDatasetAction(DatasetAction.APPLY) {
+        val result = hltbDatasetRepository.downloadAndApply(version) { progress ->
+            reportDatasetAction(DatasetAction.APPLY, progress.describe())
+        }
+        when (result) {
+            is HltbDatasetCheckResult.Applied -> reportDatasetAction(
+                DatasetAction.APPLY,
+                SettingsText(
+                    R.plurals.settings_completion_dataset_updated,
+                    listOf(result.gamesGainingLengths),
+                    quantity = result.gamesGainingLengths,
+                ),
+                SettingsResultSeverity.SUCCESS,
+            )
+            is HltbDatasetCheckResult.UpToDate -> reportDatasetAction(
+                DatasetAction.APPLY, SettingsText(R.string.settings_completion_already_up_to_date), SettingsResultSeverity.SUCCESS,
+            )
+            is HltbDatasetCheckResult.Failed -> reportDatasetFailure(DatasetAction.APPLY)
+        }
+    }
+
+    fun setDailyHltbDatasetChecks(enabled: Boolean) {
+        viewModelScope.launch { hltbDatasetAvailabilityScheduler.setEnabled(enabled) }
+    }
+
+    private fun runDatasetAction(action: DatasetAction, block: suspend () -> Unit) {
+        if (!hltbDatasetAction.compareAndSet(null, action)) return
+        hltbDatasetReport.value = null
         viewModelScope.launch {
-            hltbDatasetCheckInProgress.value = true
-            hltbDatasetCheckMessage.value = null
-            hltbDatasetCheckSeverity.value = null
             try {
-                val result = hltbDatasetRepository.checkAndApply { progress ->
-                    hltbDatasetProgress.value = progress
-                }
-                when (result) {
-                    is HltbDatasetCheckResult.Applied -> {
-                        hltbDatasetCheckMessage.value = SettingsText(
-                            R.plurals.settings_completion_dataset_updated,
-                            listOf(result.gamesGainingLengths),
-                            quantity = result.gamesGainingLengths,
-                        )
-                        hltbDatasetCheckSeverity.value = SettingsResultSeverity.SUCCESS
-                    }
-                    is HltbDatasetCheckResult.UpToDate -> {
-                        hltbDatasetCheckMessage.value = SettingsText(R.string.settings_completion_already_up_to_date)
-                        hltbDatasetCheckSeverity.value = SettingsResultSeverity.SUCCESS
-                    }
-                    is HltbDatasetCheckResult.Failed -> {
-                        hltbDatasetCheckMessage.value = SettingsText(R.string.settings_update_check_failed)
-                        hltbDatasetCheckSeverity.value = SettingsResultSeverity.ERROR
-                    }
-                }
+                block()
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (failure: Exception) {
-                hltbDatasetCheckMessage.value = SettingsText(R.string.settings_update_check_failed)
-                hltbDatasetCheckSeverity.value = SettingsResultSeverity.ERROR
+            } catch (_: Exception) {
+                reportDatasetFailure(action)
             } finally {
-                hltbDatasetCheckInProgress.value = false
-                hltbDatasetProgress.value = null
+                hltbDatasetAction.value = null
             }
         }
+    }
+
+    private fun reportDatasetAction(action: DatasetAction, message: SettingsText, severity: SettingsResultSeverity? = null) {
+        hltbDatasetReport.value = DatasetReport(action, message, severity)
+    }
+
+    private fun reportDatasetFailure(action: DatasetAction) {
+        val label = if (action == DatasetAction.CHECK) R.string.settings_update_check_failed
+            else R.string.settings_completion_apply_failed
+        reportDatasetAction(action, SettingsText(label), SettingsResultSeverity.ERROR)
     }
 
     private fun HltbDatasetProgress.describe(): SettingsText = when (this) {
@@ -1741,16 +1769,19 @@ class SettingsViewModel @Inject constructor(
 
     private data class Local(val rule: RuleLocal, val backup: BackupLocal)
 
+    private enum class DatasetAction { CHECK, APPLY }
+
     private data class HltbDatasetLocal(
-        val gatheredAt: Long?,
-        val coveredCount: Int,
-        val checking: Boolean,
-        val checkMessage: SettingsText?,
-        val checkSeverity: SettingsResultSeverity?,
+        val coverage: HltbDatasetCoverage,
+        val availableVersion: Long?,
+        val dailyEnabled: Boolean,
+        val action: DatasetAction?,
+        val report: DatasetReport?,
     )
 
-    private data class DatasetCheckLocal(
-        val message: SettingsText?,
+    private data class DatasetReport(
+        val action: DatasetAction,
+        val message: SettingsText,
         val severity: SettingsResultSeverity?,
     )
 

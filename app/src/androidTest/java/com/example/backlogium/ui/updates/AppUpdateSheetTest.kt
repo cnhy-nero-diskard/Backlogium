@@ -1,211 +1,177 @@
 package com.example.backlogium.ui.updates
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.example.backlogium.BuildConfig
+import com.example.backlogium.data.updates.AvailableUpdate
+import com.example.backlogium.data.updates.ReleaseHistoryEntry
 import com.example.backlogium.data.updates.ReleaseNoteSection
 import com.example.backlogium.data.updates.ReleaseNotesContract
 import com.example.backlogium.data.updates.ReleaseNotesPresentation
-import com.example.backlogium.data.updates.AvailableUpdate
 import com.example.backlogium.ui.theme.BacklogiumTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 class AppUpdateSheetTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
-    fun structuredReleaseShowsNativeSectionsAndValidatedChangelogAction() {
-        composeRule.setContent {
-            BacklogiumTheme {
-                AppUpdateSheet(
-                    state = AppUpdateUiState(available = update(structuredNotes = structuredNotes())),
-                    onUpdate = {},
-                    onLater = {},
-                    onCancel = {},
-                    onDismiss = {},
-                )
-            }
-        }
+    fun oneReleaseShowsAReadableHeadingCapsuleAndValidatedLink() {
+        var opened: String? = null
+        val entry = ReleaseHistoryEntry("v1.8.0", "v1.7.0", structuredNotes = notes())
+        setSheet(AppUpdateUiState(available = update().copy(history = listOf(entry))), onOpenUri = { opened = it })
 
-        composeRule.onNodeWithTag("app-update-product-heading").assertIsDisplayed()
+        composeRule.onNode(hasText("v1.8.0") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("app-update-version-transition")
+            .assertIsDisplayed().assertTextEquals("${BuildConfig.VERSION_NAME} → 1.8.0")
+        composeRule.onNodeWithText("Minor").assertIsDisplayed()
         composeRule.onNodeWithText("Features").assertIsDisplayed()
         composeRule.onNodeWithText("A readable update.").assertIsDisplayed()
-        composeRule.onNodeWithText("View full changelog").assertIsDisplayed()
-        composeRule.onNodeWithText("raw technical detail").assertDoesNotExist()
+        composeRule.onNodeWithText("v1.7.0").assertDoesNotExist()
+        scrollTo("View full changelog")
+        composeRule.onNodeWithText("View full changelog").performClick()
+        composeRule.runOnIdle { assertEquals(notes().fullChangelogUrl, opened) }
+        composeRule.onNodeWithText("Update now").assertIsDisplayed()
     }
 
     @Test
-    fun maintenanceReleaseShowsAnHonestNoChangesMessage() {
-        composeRule.setContent {
+    fun historyShowsDistinctClassificationsAndHonestMissingNotes() {
+        val history = listOf(
+            ReleaseHistoryEntry("v1.8.0", "v1.7.1"),
+            ReleaseHistoryEntry("v1.7.1", "v1.7.0", legacyNotes = "## Changed\n* fix: Keep offline progress by @user"),
+            ReleaseHistoryEntry("v1.7.0"),
+        )
+        setSheet(AppUpdateUiState(available = update().copy(history = history)))
+        composeRule.onNodeWithText("Minor").assertExists()
+        composeRule.onNodeWithText("Patch").assertExists()
+        composeRule.onNodeWithText("Classification unavailable").assertExists()
+        scrollTo("Keep offline progress")
+        composeRule.onNodeWithText("Keep offline progress").assertIsDisplayed()
+        composeRule.onAllNodesWithText("No release notes were provided.").assertCountEquals(2)
+    }
+
+    @Test
+    fun explicitMaintenanceNotesAreReadable() {
+        val maintenance = notes().copy(sections = listOf(
+            ReleaseNoteSection("maintenance", "Maintenance", listOf("Maintenance update with no user-visible changes.")),
+        ))
+        setSheet(AppUpdateUiState(available = update(maintenance)))
+        composeRule.onNodeWithText("Maintenance").assertIsDisplayed()
+        composeRule.onNodeWithText("Maintenance update with no user-visible changes.").assertIsDisplayed()
+    }
+
+    @Test
+    fun scrollingLongNotesAtLargeTextLeavesTheProgressAndCancelInPlace() {
+        val long = notes().copy(sections = listOf(
+            ReleaseNoteSection("features", "Features", (1..12).map { "Last item $it" }),
+        ))
+        setSheet(
+            AppUpdateUiState(available = update(long), operation = UpdateOperation.Downloading(10L, 100L)),
+            fontScale = 1.8f,
+        )
+        composeRule.onNodeWithText("Downloading update · 10%").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel download").assertIsDisplayed()
+        val footer = composeRule.onNodeWithTag("app-update-footer")
+        val footerBounds = footer.getBoundsInRoot()
+        val notes = composeRule.onNodeWithTag("app-update-sheet-content")
+        assertTrue(notes.getBoundsInRoot().bottom + 8.dp <= footerBounds.top)
+        scrollTo("Last item 12")
+        val lastItem = composeRule.onNodeWithText("Last item 12").assertIsDisplayed()
+        assertTrue(lastItem.getBoundsInRoot().bottom <= footerBounds.top)
+        assertEquals(footerBounds, footer.getBoundsInRoot())
+        composeRule.onNodeWithText("Cancel download").assertIsDisplayed()
+    }
+
+    @Test
+    fun unknownDownloadTotalShowsIndeterminateProgressAndCancel() {
+        setSheet(AppUpdateUiState(available = update(), operation = UpdateOperation.Downloading(10L, null)))
+        composeRule.onNodeWithText("Downloading update…").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel download").assertIsDisplayed()
+    }
+
+    @Test
+    fun failureLeavesTheErrorAndRetryVisible() {
+        setSheet(AppUpdateUiState(available = update(), operation = UpdateOperation.Failed("The update failed.")))
+        composeRule.onNodeWithText("The update failed.").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry update").assertIsDisplayed()
+    }
+
+    @Test
+    fun waitingForConfirmationOffersCancellationForThePendingSession() {
+        var canceled: Pair<String, Int>? = null
+        setSheet(
+            AppUpdateUiState(
+                available = update(),
+                operation = UpdateOperation.AwaitingConfirmation("v1.7.1", sessionId = 42),
+            ),
+            onCancelInstall = { tag, sessionId -> canceled = tag to sessionId },
+        )
+        composeRule.onNodeWithText("Confirm the update to v1.7.1 in the Android installer.").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel installation").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals("v1.7.1" to 42, canceled) }
+    }
+
+    private fun setSheet(
+        state: AppUpdateUiState,
+        fontScale: Float = 1f,
+        onOpenUri: (String) -> Unit = {},
+        onCancelInstall: (String, Int) -> Unit = { _, _ -> },
+    ) = composeRule.setContent {
+        val density = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, fontScale),
+            LocalUriHandler provides object : UriHandler {
+                override fun openUri(uri: String) = onOpenUri(uri)
+            },
+        ) {
             BacklogiumTheme {
                 AppUpdateSheet(
-                    state = AppUpdateUiState(available = update(structuredNotes = null, releaseNotes = "")),
-                    onUpdate = {},
-                    onLater = {},
-                    onCancel = {},
-                    onDismiss = {},
+                    state, onUpdate = {}, onLater = {}, onCancel = {}, onCancelInstall = onCancelInstall, onDismiss = {},
                 )
             }
         }
-
-        composeRule.onNodeWithTag("app-update-maintenance-message").assertIsDisplayed()
-        composeRule.onNodeWithText("No release notes were provided.").assertDoesNotExist()
     }
 
-    @Test
-    fun legacyBodyIsSanitized() {
-        // `structuredNotes = null` is what actually selects the legacy path: structured sections
-        // win whenever they are present, so leaving the helper's default in place rendered
-        // "A readable update." and this test never exercised sanitization at all.
-        setSheet(
-            AppUpdateUiState(
-                available = update(
-                    structuredNotes = null,
-                    releaseNotes = "## Changed\n* fix: Keep offline progress by @user\nhttps://example.test",
-                ),
-            ),
-        )
+    private fun scrollTo(text: String) =
+        composeRule.onNodeWithTag("app-update-sheet-content").performScrollToNode(hasText(text))
 
-        scrollTo(hasText("Keep offline progress", substring = true))
-        composeRule.onNodeWithText("Keep offline progress").assertIsDisplayed()
-        composeRule.onNodeWithText("https://example.test").assertDoesNotExist()
-    }
-
-    /**
-     * A long changelog is rendered in full and every item can be scrolled to.
-     *
-     * This is assertable only because the sheet opens fully expanded. At the default partial
-     * height its content column is measured at the sheet's full potential height, so twelve items
-     * ran about a thousand pixels past the bottom of the screen while the column reported a scroll
-     * range of zero — nothing for an inner scroll to move, and the last items reachable only by
-     * dragging the sheet up. `skipPartiallyExpanded` is what gives the column a real viewport to
-     * scroll within.
-     */
-    @Test
-    fun longStructuredContentRemainsScrollable() {
-        setSheet(AppUpdateUiState(available = update(structuredNotes = longNotes())))
-
-        // Nothing is dropped or truncated on the way in.
-        (1..12).forEach { index ->
-            composeRule.onNodeWithText("Last item $index").assertExists()
-        }
-
-        scrollTo(hasText("Last item 12", substring = true))
-        composeRule.onNodeWithText("Last item 12").assertIsDisplayed()
-    }
-
-    /**
-     * The controls the update-review requirement calls for stay reachable even when the notes are
-     * long enough to fill the sheet — the case where a partially expanded sheet would have pushed
-     * them off screen with no way to scroll to them.
-     */
-    @Test
-    fun aLongChangelogStillLeavesTheUpdateControlsReachable() {
-        setSheet(AppUpdateUiState(available = update(structuredNotes = longNotes())))
-
-        scrollTo(hasText("Update"))
-        composeRule.onNodeWithText("Update").assertIsDisplayed()
-    }
-
-    @Test
-    fun downloadingStateKeepsItsCancelControl() {
-        setSheet(
-            AppUpdateUiState(
-                available = update(structuredNotes = structuredNotes()),
-                operation = UpdateOperation.Downloading(10L, 100L),
-            ),
-        )
-
-        scrollTo(hasText("Downloading update", substring = true))
-        composeRule.onNodeWithText("Downloading update", substring = true).assertIsDisplayed()
-        scrollTo(hasText("Cancel"))
-        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
-    }
-
-    @Test
-    fun failureStateSurfacesTheErrorAndKeepsTheUpdateAction() {
-        setSheet(
-            AppUpdateUiState(
-                available = update(structuredNotes = structuredNotes()),
-                operation = UpdateOperation.Failed("The update failed."),
-            ),
-        )
-
-        scrollTo(hasText("The update failed."))
-        composeRule.onNodeWithText("The update failed.").assertIsDisplayed()
-        scrollTo(hasText("Update"))
-        composeRule.onNodeWithText("Update").assertIsDisplayed()
-    }
-
-    /**
-     * One state per test.
-     *
-     * `createComposeRule` permits a single `setContent` per test, so a test that rendered two
-     * states in sequence threw `Cannot call setContent twice per test!` before reaching its second
-     * set of assertions — which also meant those assertions had never actually run.
-     */
-    private fun setSheet(state: AppUpdateUiState) = composeRule.setContent {
-        BacklogiumTheme {
-            AppUpdateSheet(
-                state = state,
-                onUpdate = {},
-                onLater = {},
-                onCancel = {},
-                onDismiss = {},
-            )
-        }
-    }
-
-    /**
-     * The whole sheet — notes, progress, and the action row alike — sits in one vertically
-     * scrolling column, so on a short enough screen any of it can be present but off view.
-     * `assertIsDisplayed` distinguishes those two, so reaching the node first is what makes these
-     * assertions about content rather than about the height of the test device.
-     */
-    private fun scrollTo(matcher: SemanticsMatcher) =
-        composeRule.onNodeWithTag(SHEET_CONTENT).performScrollToNode(matcher)
-
-    private fun update(
-        structuredNotes: ReleaseNotesPresentation? = structuredNotes(),
-        releaseNotes: String = "Legacy fallback",
-    ) = AvailableUpdate(
+    private fun update(structuredNotes: ReleaseNotesPresentation? = null) = AvailableUpdate(
         tag = "v1.8.0",
         versionName = "1.8.0",
         versionCode = 1_008_000L,
         releaseName = "Backlogium 1.8.0",
-        releaseNotes = releaseNotes,
+        releaseNotes = "",
         apkName = "Backlogium-1.8.0.apk",
         apkUrl = "https://example.test/app.apk",
         checksumUrl = "https://example.test/app.sha256",
         structuredNotes = structuredNotes,
+        historyComplete = true,
     )
 
-    private fun structuredNotes() = ReleaseNotesPresentation(
+    private fun notes() = ReleaseNotesPresentation(
         schemaVersion = ReleaseNotesContract.SCHEMA_VERSION,
         tag = "v1.8.0",
-        sections = listOf(
-            ReleaseNoteSection("features", "Features", listOf("A readable update.")),
-            ReleaseNoteSection("maintenance", "Maintenance", emptyList()),
-        ),
+        sections = listOf(ReleaseNoteSection("features", "Features", listOf("A readable update."))),
         fullChangelogUrl = "https://github.com/cnhy-nero-diskard/Backlogium/compare/v1.7.0...v1.8.0",
     )
-
-    private fun longNotes() = structuredNotes().copy(
-        sections = listOf(
-            ReleaseNoteSection(
-                "features",
-                "Features",
-                (1..12).map { "Last item $it" },
-            ),
-        ),
-    )
 }
-
-/** The sheet’s scrolling container, shared by every assertion that has to reach into it. */
-private const val SHEET_CONTENT = "app-update-sheet-content"

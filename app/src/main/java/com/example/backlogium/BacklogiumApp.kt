@@ -31,6 +31,7 @@ import com.example.backlogium.work.CloudRoutineScheduler
 import com.example.backlogium.work.PresenceServiceStarter
 import com.example.backlogium.work.SyncScheduler
 import com.example.backlogium.work.UpdateScheduler
+import com.example.backlogium.work.HltbDatasetAvailabilityScheduler
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -95,6 +96,7 @@ class BacklogiumApp : Application(), Configuration.Provider, ImageLoaderFactory 
 
     @Inject
     lateinit var updateScheduler: UpdateScheduler
+    @Inject lateinit var hltbDatasetAvailabilityScheduler: HltbDatasetAvailabilityScheduler
 
     @Inject
     lateinit var desktopAgent: AgentRepository
@@ -186,6 +188,7 @@ class BacklogiumApp : Application(), Configuration.Provider, ImageLoaderFactory 
         if (!BuildConfig.DEBUG) {
             updateScheduler.ensurePeriodicUpdateCheck()
         }
+        scope.launch { hltbDatasetAvailabilityScheduler.reconcile() }
         backupRepository.get().resumeLegacyBackupMigration()
         scope.launch {
             val ready = runCatching { accountChangeCoordinator.resumeIfPending() }
