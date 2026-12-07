@@ -117,7 +117,7 @@ internal fun CollectionRoulette(
             canSpin = canSpin,
             canMoveNext = operable && pool?.mode == CollectionMode.ORDERED_QUEUE,
             busy = busy,
-            feedback = feedback,
+            feedback = feedback.takeUnless { result.invalidated },
             onSpin = ::spin,
             onOpenGame = { appId ->
                 runAction(R.string.collection_roulette_read_failed) {

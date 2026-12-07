@@ -172,6 +172,19 @@ class CollectionRouletteBehaviorTest {
         }
     }
 
+    @Test fun collectionChangeSupersedesQueueMoveFeedback() {
+        showCollection()
+        openRoulette()
+        inDialog("Move next").performClick()
+        waitForDialogText("Moved to the next slot in the queue.")
+
+        runBlocking { database.hiddenGameDao().upsertAll(listOf(HiddenGame(2, 2))) }
+        waitForDialogText("The collection changed. Spin again if more games are available.")
+        inDialog("Moved to the next slot in the queue.").assertDoesNotExist()
+        inDialog("Open game").assertDoesNotExist()
+        inDialog("Move next").assertDoesNotExist()
+    }
+
     @Test fun entryFollowsOperabilityAndNonQueueResultsHaveNoMoveAction() {
         runBlocking {
             val dao = database.collectionDao()
