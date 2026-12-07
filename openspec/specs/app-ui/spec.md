@@ -2121,9 +2121,11 @@ unlocked-of-total count is shown in the least dense grid, the same distinction S
 
 ### Requirement: History screen
 The system SHALL provide a History screen presenting play history grouped by day, where each day
-expands into the games played that day and each game expands into its timestamped sessions and dated unknown-time allocations. Each day
-SHALL show its total played time, its goal-game time, and whether that day's quest was met. A
-session's start time SHALL be presented as approximate, and its tracked playtime SHALL be presented
+with recorded activity can expand into the games played that day, and each game expands into its
+timestamped sessions and dated unknown-time allocations. Days with credited activity SHALL show
+total played time and goal-game time; recorded progress-only days SHALL show their recorded totals. Quest state SHALL be shown only when recorded daily progress supplies it.
+Unlock-only dates SHALL also appear as evidence-only days with unknown playtime and unavailable
+quest state. A session's start time SHALL be presented as approximate, and its tracked playtime SHALL be presented
 distinctly from that start time — never as a start–end range, since subtracting the two into a
 duration can be misled by a difference that reflects how the tracked-minutes counter updates, not a
 measurement error. Each day SHALL also show thumbnails for achievements
@@ -2132,7 +2134,7 @@ unlocked that day, capped at 5 with any excess collapsed into a count badge.
 #### Scenario: Day-grouped history
 - **WHEN** the History screen is shown and play history exists
 - **THEN** history is presented as a list of days, most recent first, each showing that day's total
-  played time and whether its quest was met
+  played time where known and quest state where recorded
 
 #### Scenario: Expanding a day
 - **WHEN** the user expands a day
@@ -2180,7 +2182,7 @@ unlocked that day, capped at 5 with any excess collapsed into a count badge.
 - **THEN** it is marked as in progress and its playtime is included in its day's total
 
 #### Scenario: Day with achievements unlocked
-- **WHEN** a day has 5 or fewer achievements unlocked across the games played that day
+- **WHEN** a day has 5 or fewer dated achievements unlocked
 - **THEN** its header shows a thumbnail for each unlocked achievement and no overflow badge
 
 #### Scenario: Day with more than 5 achievements unlocked
@@ -2195,6 +2197,7 @@ unlocked that day, capped at 5 with any excess collapsed into a count badge.
 - **WHEN** a day has recorded progress but no timestamped sessions
 - **THEN** the header is shown with its recorded state
 - **AND** it expands into known game allocations when those exist, otherwise offers no activity expansion
+- **AND** any achievement evidence remains inspectable
 
 #### Scenario: Quest state remains authoritative
 - **WHEN** a day's presented total differs from the stored per-day total that determined its quest
@@ -2206,8 +2209,46 @@ unlocked that day, capped at 5 with any excess collapsed into a count badge.
 - **THEN** the session is still listed under a fallback label rather than being omitted
 
 #### Scenario: No history yet
-- **WHEN** no sessions, recovery activity or daily progress exist
+- **WHEN** no sessions, recovery activity, daily progress, or valid dated unlocks exist
 - **THEN** an empty state explains that history appears after playing and syncing
+
+#### Scenario: Unlock-only date
+- **WHEN** a dated unlock has no matching session or recorded daily progress
+- **THEN** its evidence-only day appears with unknown played/Focus minutes and unavailable quest state
+
+#### Scenario: Session day without recorded quest state
+- **WHEN** sessions exist for a date but no daily-progress row records its quest outcome
+- **THEN** its session totals are shown and the quest state is unavailable rather than fabricated
+
+#### Scenario: History preserves proven cloud contributions
+- **WHEN** a visible session has recorded cloud contribution evidence
+- **THEN** its existing contribution badge, focused explanation, and reveal actions remain reachable
+
+### Requirement: History and Home present current-rule XP attribution
+History SHALL present each evidence day's attributed XP with current-rule wording and a reachable undated remainder explanation. Home SHALL use the same projection for today's attributed XP. Unknown minutes SHALL remain unknown even when achievement XP is nonzero. Provenance/confidence qualifiers SHALL not imply historical award dates.
+
+#### Scenario: Daily surfaces agree
+- **WHEN** Home and History show today's attribution over the same inputs
+- **THEN** their attributed XP values agree
+
+#### Scenario: Unknown playtime with achievement credit
+- **WHEN** an evidence-only date contributes achievement XP
+- **THEN** the UI shows that XP beside unknown playtime without implying a played duration
+
+#### Scenario: Undated explanation
+- **WHEN** the player opens the accounting detail
+- **THEN** imported/manual/undated unlock contributions are identified instead of folded into a date
+
+### Requirement: History older-content actions preserve current interaction state
+History SHALL page bounded calendar windows to its complete evidence floor while preserving expansion state, the current-day transition, timeline/list selection, and valid reveal-to-session actions. It SHALL not offer session expansion for an evidence-only day.
+
+#### Scenario: Earlier data loaded
+- **WHEN** the player loads another bounded window
+- **THEN** existing expanded rows and valid cloud-session reveals remain stable
+
+#### Scenario: Midnight transition
+- **WHEN** today advances while History remains open
+- **THEN** the current-day behavior is preserved and no new synthetic quest row appears
 
 ### Requirement: Circular game thumbnails in compact rows
 Where games are represented as small thumbnails in a horizontal row rather than as list rows, the
