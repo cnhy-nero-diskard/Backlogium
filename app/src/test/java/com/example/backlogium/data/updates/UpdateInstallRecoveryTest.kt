@@ -53,16 +53,15 @@ class UpdateInstallRecoveryTest {
         override suspend fun updateAvailable(tag: String, transform: (AvailableUpdate) -> AvailableUpdate) = Unit
         override suspend fun setDeclinedTag(tag: String) = Unit
         override suspend fun recordAnnouncement(tag: String) = Unit
-        override suspend fun clearAvailable() = Unit
         override suspend fun clearAvailableThrough(versionCode: Long) = Unit
-        override suspend fun markInstallStarted(tag: String) = Unit
+        override suspend fun markInstallStarted(update: AvailableUpdate) = Unit
         override suspend fun markInstallPending(tag: String) {
             stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.AwaitingUserAction(tag))
         }
         override suspend fun markInstallFailed(tag: String, message: String) {
             stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Failed(tag, message))
         }
-        override suspend fun clearInstallStatus() {
+        override suspend fun clearInstallStatus(tag: String?) {
             stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Idle)
         }
     }

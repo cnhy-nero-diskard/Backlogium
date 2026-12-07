@@ -45,7 +45,7 @@ fun AppUpdateSheet(
     onDismiss: () -> Unit,
     onRetryHistory: () -> Unit = {},
 ) {
-    val update = state.available ?: return
+    val update = state.previewUpdate ?: return
     val uriHandler = LocalUriHandler.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -172,6 +172,7 @@ private fun UpdateProgressAndActions(
         UpdateOperation.VerifyingDigest -> Text(stringResource(R.string.app_update_verify_download))
         UpdateOperation.VerifyingSigner -> Text(stringResource(R.string.app_update_verify_signature))
         UpdateOperation.Installing -> Text(stringResource(R.string.app_update_open_installer))
+        UpdateOperation.AwaitingConfirmation -> Text(stringResource(R.string.app_update_await_confirmation))
         UpdateOperation.PermissionRequired -> Text(stringResource(R.string.app_update_install_permission))
         is UpdateOperation.Failed -> Text(operation.message, color = MaterialTheme.colorScheme.error)
         UpdateOperation.Idle -> Unit
@@ -184,7 +185,7 @@ private fun UpdateProgressAndActions(
         when (operation) {
             is UpdateOperation.Downloading, UpdateOperation.VerifyingDigest, UpdateOperation.VerifyingSigner ->
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.app_update_cancel_download)) }
-            UpdateOperation.Installing -> Unit
+            UpdateOperation.Installing, UpdateOperation.AwaitingConfirmation -> Unit
             else -> {
                 TextButton(onClick = onLater) { Text(stringResource(R.string.app_update_later)) }
                 Button(onClick = onUpdate) {

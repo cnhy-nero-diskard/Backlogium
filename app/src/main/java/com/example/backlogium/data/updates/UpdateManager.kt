@@ -1,6 +1,11 @@
 package com.example.backlogium.data.updates
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,57 +24,64 @@ class UpdateManager @Inject constructor(
     private val installer: UpdateInstaller,
     private val updateStateStore: UpdateStateStore,
 ) : AppUpdateManager {
+    private val transferMutex = Mutex()
+
     override suspend fun downloadAndInstall(
         update: AvailableUpdate,
         onProgress: (UpdateProgress) -> Unit,
     ): UpdateInstallResult {
-        updateStateStore.clearInstallStatus()
-        if (!installer.canRequestPackageInstalls()) {
-            runCatching { installer.openInstallPermissionSettings() }
-            return UpdateInstallResult.PermissionRequired
+        if (!transferMutex.tryLock()) return UpdateInstallResult.Failed("An update is already in progress.")
+        try {
+            if (updateStateStore.state.first().installStatus.activeTag != null) {
+                return UpdateInstallResult.Failed("Finish the current update in the Android installer first.")
+            }
+            updateStateStore.clearInstallStatus(update.tag)
+            if (!installer.canRequestPackageInstalls()) {
+                runCatching { installer.openInstallPermissionSettings() }
+                return UpdateInstallResult.PermissionRequired
+            }
+            return transfer(update, onProgress)
+        } finally {
+            transferMutex.unlock()
         }
+    }
 
+    private suspend fun transfer(
+        update: AvailableUpdate,
+        onProgress: (UpdateProgress) -> Unit,
+    ): UpdateInstallResult {
+        artifactStore.protect(update)
         val artifact = artifactStore.artifactFile(update)
-        return try {
+        var handedOff = false
+        try {
             downloader.download(update.apkUrl, artifact) { bytesRead, totalBytes ->
                 onProgress(UpdateProgress.Downloading(bytesRead, totalBytes))
             }
             onProgress(UpdateProgress.VerifyingDigest)
             val checksum = downloader.fetchText(update.checksumUrl)
             if (!verifier.hasMatchingDigest(artifact, checksum)) {
-                artifactStore.delete(update)
                 return UpdateInstallResult.Failed("The downloaded update failed its checksum check.")
             }
 
             onProgress(UpdateProgress.VerifyingSigner)
             if (!verifier.hasMatchingSigner(artifact)) {
-                artifactStore.delete(update)
                 return UpdateInstallResult.Failed("The downloaded update was signed by another key.")
             }
 
             onProgress(UpdateProgress.Installing)
-            updateStateStore.markInstallStarted(update.tag)
-            when (val result = installer.install(update, artifact)) {
-                UpdateInstallResult.Started -> result
-                UpdateInstallResult.PermissionRequired -> {
-                    artifactStore.delete(update)
-                    updateStateStore.clearInstallStatus()
-                    result
-                }
-                is UpdateInstallResult.Failed -> {
-                    artifactStore.delete(update)
-                    updateStateStore.clearInstallStatus()
-                    result
-                }
+            updateStateStore.markInstallStarted(update)
+            return withContext(Dispatchers.IO) {
+                installer.install(update, artifact).also { handedOff = it == UpdateInstallResult.Started }
             }
         } catch (cancellation: CancellationException) {
-            artifactStore.delete(update)
-            updateStateStore.clearInstallStatus()
             throw cancellation
         } catch (failure: Exception) {
-            artifactStore.delete(update)
-            updateStateStore.clearInstallStatus()
-            UpdateInstallResult.Failed(failure.message ?: "The update download failed.")
+            return UpdateInstallResult.Failed(failure.message ?: "The update download failed.")
+        } finally {
+            if (!handedOff) {
+                artifactStore.delete(update.tag)
+                withContext(NonCancellable) { updateStateStore.clearInstallStatus(update.tag) }
+            }
         }
     }
 }

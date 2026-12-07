@@ -4,149 +4,85 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.util.Log
 import android.widget.Toast
 import com.example.backlogium.work.ActivityVisibilityTracker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.io.File
 import javax.inject.Inject
 
-/** Bridges PackageInstaller's asynchronous status back to persisted UI state and cleanup. */
+/** Bridges PackageInstaller callbacks to the selected release and its artifact. */
 @AndroidEntryPoint
 class UpdateInstallReceiver : BroadcastReceiver() {
-    @Inject
-    lateinit var updateStateStore: UpdateStateStore
-
-    @Inject
-    lateinit var notifier: UpdateNotifier
-
-    @Inject
-    lateinit var installRecovery: UpdateInstallRecovery
-
-    @Inject
-    lateinit var activityVisibility: ActivityVisibilityTracker
+    @Inject lateinit var updateStateStore: UpdateStateStore
+    @Inject lateinit var notifier: UpdateNotifier
+    @Inject lateinit var installRecovery: UpdateInstallRecovery
+    @Inject lateinit var activityVisibility: ActivityVisibilityTracker
+    @Inject lateinit var installedPackage: InstalledPackageInfoProvider
+    @Inject lateinit var artifactStore: UpdateArtifactStore
 
     override fun onReceive(context: Context, intent: Intent) {
-        val artifact = intent.getStringExtra(INSTALL_ARTIFACT_PATH_EXTRA)?.let(::File)
-        val tag = intent.getStringExtra(INSTALL_UPDATE_TAG_EXTRA).orEmpty()
-        val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
-        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                val confirmation = intent.parcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                if (confirmation == null) {
-                    val message = "Android did not provide an update confirmation screen."
-                    cleanup(artifact)
-                    showFailure(context, tag, message)
-                } else {
-                    val launched = if (isAppVisible()) {
-                        runCatching {
-                            context.startActivity(confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }.isSuccess
+        val tag = intent.getStringExtra(INSTALL_UPDATE_TAG_EXTRA) ?: return
+        val release = ReleaseVersion.parse(tag) ?: return
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                if (status == PackageInstaller.STATUS_SUCCESS) {
+                    artifactStore.delete(tag)
+                    val versionCode = runCatching { installedPackage.installed().versionCode }.getOrNull()
+                    updateStateStore.clearAvailableThrough(versionCode ?: release.versionCode)
+                    relaunch(context, release.versionName)
+                } else if (updateStateStore.state.first().installStatus.activeTag == tag) {
+                    if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                        requestConfirmation(context, intent, tag)
                     } else {
-                        false
-                    }
-                    if (!launched) {
-                        val notified = runCatching {
-                            notifier.notifyInstallConfirmation(confirmation)
-                        }.getOrDefault(false)
-                        if (notified) {
-                            persistStatus { updateStateStore.markInstallPending(tag) }
-                        } else {
-                            cleanup(artifact)
-                            showFailureToast(context, UPDATE_CONFIRMATION_UNAVAILABLE_MESSAGE)
-                            persistStatus {
-                                installRecovery.recoverFromUnavailableNotification(tag, sessionId)
-                            }
-                        }
-                    } else {
-                        persistStatus { updateStateStore.markInstallPending(tag) }
+                        failInstall(
+                            context, tag,
+                            intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.takeIf { it.isNotBlank() }
+                                ?: "The update was not installed.",
+                        )
                     }
                 }
-            }
-
-            PackageInstaller.STATUS_SUCCESS -> {
-                cleanup(artifact)
-                clearAvailableAndRelaunch(context, tag)
-            }
-
-            else -> {
-                cleanup(artifact)
-                val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "The update was not installed."
-                showFailure(context, tag, message)
+            } catch (failure: Exception) {
+                Log.w("UpdateInstallReceiver", "Could not handle installer callback for $tag", failure)
+            } finally {
+                pending.finish()
             }
         }
     }
 
-    private fun showFailure(context: Context, tag: String, message: String) {
-        showFailureToast(context, message)
-        persistStatus {
-            if (tag.isBlank()) {
-                updateStateStore.clearInstallStatus()
-            } else {
-                updateStateStore.markInstallFailed(tag, message)
-            }
+    private suspend fun requestConfirmation(context: Context, intent: Intent, tag: String) {
+        val confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        if (confirmation == null) {
+            failInstall(context, tag, "Android did not provide an update confirmation screen.")
+            return
         }
+        updateStateStore.markInstallPending(tag)
+        if (launchWhileVisible(context, confirmation) || notifier.notifyInstallConfirmation(confirmation)) return
+
+        artifactStore.delete(tag)
+        installRecovery.recoverFromUnavailableNotification(tag, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1))
+        Toast.makeText(context, UPDATE_CONFIRMATION_UNAVAILABLE_MESSAGE, Toast.LENGTH_LONG).show()
     }
 
-    private fun showFailureToast(context: Context, message: String) {
+    private suspend fun failInstall(context: Context, tag: String, message: String) {
+        artifactStore.delete(tag)
+        updateStateStore.markInstallFailed(tag, message)
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
 
-    private fun persistStatus(action: suspend () -> Unit) {
-        val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            runCatching { action() }
-            pendingResult.finish()
-        }
-    }
+    private fun launchWhileVisible(context: Context, intent: Intent): Boolean =
+        activityVisibility.hasResumedActivity && runCatching {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
 
-    private fun isAppVisible(): Boolean =
-        activityVisibility.hasResumedActivity
-
-    private fun cleanup(artifact: File?) {
-        artifact?.delete()
-        artifact?.let { File(it.absolutePath + UPDATE_ARTIFACT_PARTIAL_SUFFIX).delete() }
-    }
-
-    private fun clearAvailableAndRelaunch(context: Context, tag: String) {
-        val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            runCatching {
-                updateStateStore.clearInstallStatus()
-                updateStateStore.clearAvailable()
-            }
-            val launchIntent = context.packageManager
-                .getLaunchIntentForPackage(context.packageName)
-                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            if (launchIntent != null) {
-                // A plain PendingIntent.send() here is a background activity launch: the
-                // system UI that drove the install (not this app) owns the foreground at
-                // this point, and Android blocks BAL from a receiver with no visible window.
-                // Only start the activity directly while this app is actually visible;
-                // otherwise fall back to a tap-to-open notification, which a user tap exempts
-                // from the restriction.
-                val launched = if (isAppVisible()) {
-                    runCatching { context.startActivity(launchIntent) }.isSuccess
-                } else {
-                    false
-                }
-                if (!launched) {
-                    runCatching { notifier.notifyInstallComplete(tag.removePrefix("v")) }
-                }
-            }
-            pendingResult.finish()
-        }
+    private fun relaunch(context: Context, versionName: String) {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP) ?: return
+        if (!launchWhileVisible(context, launch)) notifier.notifyInstallComplete(versionName)
     }
 }
-
-private inline fun <reified T : android.os.Parcelable> Intent.parcelableExtra(key: String): T? =
-    if (android.os.Build.VERSION.SDK_INT >= 33) {
-        getParcelableExtra(key, T::class.java)
-    } else {
-        @Suppress("DEPRECATION")
-        getParcelableExtra(key)
-    }

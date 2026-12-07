@@ -1,102 +1,119 @@
 package com.example.backlogium.data.updates
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import java.io.File
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class UpdateManagerTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val selected = AvailableUpdate("v1.8.0", "1.8.0", 1_008_000L, "Release", "Notes", "app.apk",
+        "https://example.test/app.apk", "https://example.test/app.apk.sha256")
+
     @Test
-    fun digestFailureDeletesArtifactAndNeverInvokesInstaller() = runTest {
-        val root = createTempDir(prefix = "backlogium-update-manager")
-        val update = AvailableUpdate(
-            tag = "v1.8.0",
-            versionName = "1.8.0",
-            versionCode = 1_008_000L,
-            releaseName = "Release",
-            releaseNotes = "Notes",
-            apkName = "app-release.apk",
-            apkUrl = "https://example.test/app.apk",
-            checksumUrl = "https://example.test/app.sha256",
-        )
-        val artifacts = FakeArtifactStore(root, update)
+    fun digestAndSignerRejectionsDeleteTheArtifactBeforeHandoff() = runTest {
         val installer = RecordingInstaller()
-        val manager = UpdateManager(
-            artifactStore = artifacts,
-            downloader = object : UpdateDownloader {
-                override suspend fun download(
-                    url: String,
-                    destination: File,
-                    onProgress: suspend (Long, Long?) -> Unit,
-                ) {
-                    destination.parentFile?.mkdirs()
-                    destination.writeText("corrupt")
-                }
+        val artifact = FileUpdateArtifactStore(folder.root)
+        val state = store()
+        for ((digest, signer) in listOf(false to false, true to false)) {
+            val manager = UpdateManager(
+                artifact, FixtureDownloader(), object : UpdateVerifier {
+                    override suspend fun hasMatchingDigest(apk: File, checksumAsset: String) = digest
+                    override fun hasMatchingSigner(apk: File): Boolean {
+                        check(digest) { "Signer verification must follow digest verification" }
+                        return signer
+                    }
+                }, installer, state,
+            )
 
-                override suspend fun fetchText(url: String): String = "0".repeat(64)
-            },
-            verifier = object : UpdateVerifier {
-                override suspend fun hasMatchingDigest(apk: File, checksumAsset: String) = false
-                override fun hasMatchingSigner(apk: File): Boolean = error("signer must not run")
-            },
-            installer = installer,
-            updateStateStore = FakeUpdateStateStore(),
-        )
-
-        val result = manager.downloadAndInstall(update) { }
-
-        assertTrue(result is UpdateInstallResult.Failed)
-        assertFalse(artifacts.artifact.exists())
-        assertFalse(installer.called)
-        root.deleteRecursively()
+            val result = manager.downloadAndInstall(selected) {}
+            assertTrue(result is UpdateInstallResult.Failed)
+            assertFalse(artifact.artifactFile(selected).exists())
+            assertEquals(emptyList<String>(), installer.installedTags)
+        }
     }
 
-    private class FakeArtifactStore(
-        root: File,
-        update: AvailableUpdate,
-    ) : UpdateArtifactStore {
-        val artifact = File(root, update.artifactFileName)
-        override fun artifactFile(update: AvailableUpdate): File = artifact
-        override fun sweep(keep: AvailableUpdate?) = Unit
-        override fun delete(update: AvailableUpdate) {
-            artifact.delete()
-            File(artifact.absolutePath + UPDATE_ARTIFACT_PARTIAL_SUFFIX).delete()
+    @Test
+    fun cancellingPartialTransferLeavesTheSameReleaseAvailableForRetry() = runTest {
+        val artifact = FileUpdateArtifactStore(folder.root)
+        val state = store()
+        state.recordCheck(1L, selected.tag, selected)
+        val installer = RecordingInstaller()
+        val downloader = FixtureDownloader(pauseFirstTransfer = true)
+        val manager = UpdateManager(artifact, downloader, object : UpdateVerifier {
+            override suspend fun hasMatchingDigest(apk: File, checksumAsset: String) = true
+            override fun hasMatchingSigner(apk: File) = true
+        }, installer, state)
+
+        val first = launch { manager.downloadAndInstall(selected) {} }
+        downloader.firstPart.await()
+        val apk = artifact.artifactFile(selected)
+        val partial = File(apk.path + UPDATE_ARTIFACT_PARTIAL_SUFFIX)
+        assertTrue(partial.exists())
+
+        val newer = selected.copy(tag = "v1.9.0", versionCode = 1_009_000L)
+        state.recordCheck(2L, newer.tag, newer)
+        artifact.sweep(newer)
+        assertTrue(partial.exists())
+
+        first.cancelAndJoin()
+        assertFalse(partial.exists())
+        assertEquals(newer, state.state.first().available)
+        assertEquals(UpdateInstallResult.Started, manager.downloadAndInstall(selected) {})
+        assertEquals(listOf(selected.apkUrl, selected.apkUrl), downloader.downloads)
+        assertEquals(listOf(selected.checksumUrl), downloader.checksums)
+        assertEquals(listOf(selected.tag), installer.installedTags)
+        assertEquals(selected, state.state.first().installTarget)
+    }
+
+    private fun TestScope.store() = UpdateDataStore(
+        PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("updates.preferences_pb") },
+    )
+
+    private class FixtureDownloader(private val pauseFirstTransfer: Boolean = false) : UpdateDownloader {
+        val firstPart = CompletableDeferred<Unit>()
+        val downloads = mutableListOf<String>()
+        val checksums = mutableListOf<String>()
+
+        override suspend fun download(
+            url: String,
+            destination: File,
+            onProgress: suspend (Long, Long?) -> Unit,
+        ) {
+            downloads += url
+            if (pauseFirstTransfer && downloads.size == 1) {
+                File(destination.path + UPDATE_ARTIFACT_PARTIAL_SUFFIX).writeText("partial")
+                firstPart.complete(Unit)
+                awaitCancellation()
+            }
+            destination.writeText("fixture")
+        }
+
+        override suspend fun fetchText(url: String): String {
+            checksums += url
+            return "0".repeat(64)
         }
     }
 
     private class RecordingInstaller : UpdateInstaller {
-        var called = false
-        override fun canRequestPackageInstalls(): Boolean = true
+        val installedTags = mutableListOf<String>()
+        override fun canRequestPackageInstalls() = true
         override fun openInstallPermissionSettings() = Unit
         override fun install(update: AvailableUpdate, artifact: File): UpdateInstallResult {
-            called = true
+            installedTags += update.tag
             return UpdateInstallResult.Started
         }
-
         override fun abandonSession(sessionId: Int) = Unit
-    }
-
-    private class FakeUpdateStateStore : UpdateStateStore {
-        private val stateFlow = MutableStateFlow(AppUpdateState())
-        override val state: Flow<AppUpdateState> = stateFlow
-
-        override suspend fun recordAttempt(atMillis: Long) = Unit
-        override suspend fun recordCheck(
-            atMillis: Long,
-            seenTag: String?,
-            available: AvailableUpdate?,
-        ) = Unit
-        override suspend fun updateAvailable(tag: String, transform: (AvailableUpdate) -> AvailableUpdate) = Unit
-        override suspend fun setDeclinedTag(tag: String) = Unit
-        override suspend fun recordAnnouncement(tag: String) = Unit
-        override suspend fun clearAvailable() = Unit
-        override suspend fun clearAvailableThrough(versionCode: Long) = Unit
-        override suspend fun markInstallStarted(tag: String) = Unit
-        override suspend fun markInstallPending(tag: String) = Unit
-        override suspend fun markInstallFailed(tag: String, message: String) = Unit
-        override suspend fun clearInstallStatus() = Unit
     }
 }

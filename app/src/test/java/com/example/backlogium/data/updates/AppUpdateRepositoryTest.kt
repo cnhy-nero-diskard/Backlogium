@@ -441,18 +441,14 @@ class AppUpdateRepositoryTest {
             stateFlow.value = stateFlow.value.copy(announcedTags = stateFlow.value.announcedTags + tag)
         }
 
-        override suspend fun clearAvailable() {
-            stateFlow.value = stateFlow.value.copy(available = null)
-        }
-
         override suspend fun clearAvailableThrough(versionCode: Long) {
             if (stateFlow.value.available?.versionCode?.let { it <= versionCode } == true) {
-                clearAvailable()
+                stateFlow.value = stateFlow.value.copy(available = null)
             }
         }
 
-        override suspend fun markInstallStarted(tag: String) {
-            stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Started(tag))
+        override suspend fun markInstallStarted(update: AvailableUpdate) {
+            stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Started(update.tag))
         }
 
         override suspend fun markInstallPending(tag: String) {
@@ -467,7 +463,7 @@ class AppUpdateRepositoryTest {
             )
         }
 
-        override suspend fun clearInstallStatus() {
+        override suspend fun clearInstallStatus(tag: String?) {
             stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Idle)
         }
     }
@@ -490,8 +486,9 @@ class AppUpdateRepositoryTest {
 
     private class FakeArtifactStore : UpdateArtifactStore {
         override fun artifactFile(update: AvailableUpdate) = File(update.artifactFileName)
-        override fun sweep(keep: AvailableUpdate?) = Unit
-        override fun delete(update: AvailableUpdate) = Unit
+        override fun protect(update: AvailableUpdate) = Unit
+        override fun sweep(keep: AvailableUpdate?, installingTag: String?) = Unit
+        override fun delete(tag: String) = Unit
     }
 
     private class FakeTime(var now: Long) : TimeProvider {

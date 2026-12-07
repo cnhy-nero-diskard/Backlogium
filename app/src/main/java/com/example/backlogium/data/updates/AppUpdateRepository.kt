@@ -99,7 +99,7 @@ class DataStoreAppUpdateRepository @Inject constructor(
         }
         dataStore.clearAvailableThrough(installed.versionCode)
         val before = saved.available?.takeIf { it.versionCode > installed.versionCode }
-        artifactStore.sweep(before)
+        artifactStore.sweep(before, dataStore.state.first().installStatus.activeTag)
 
         return try {
             val catalog = api.allReleases().publishedAppReleases()
@@ -110,7 +110,7 @@ class DataStoreAppUpdateRepository @Inject constructor(
                     seenTag = null,
                     available = null,
                 )
-                artifactStore.sweep(null)
+                artifactStore.sweep(null, dataStore.state.first().installStatus.activeTag)
                 return UpdateCheckResult.NoUpdate(NoUpdateReason.INVALID_RELEASE)
             }
             val available = newest.release.toAvailableUpdate(installed.versionCode)?.let { offer ->
@@ -126,7 +126,7 @@ class DataStoreAppUpdateRepository @Inject constructor(
                 seenTag = newest.version.tag,
                 available = available,
             )
-            artifactStore.sweep(available)
+            artifactStore.sweep(available, dataStore.state.first().installStatus.activeTag)
             if (available == null) {
                 UpdateCheckResult.NoUpdate(
                     if (newest.version.versionCode <= installed.versionCode) NoUpdateReason.CURRENT_VERSION
@@ -197,7 +197,7 @@ class DataStoreAppUpdateRepository @Inject constructor(
         announcementMutex.withLock {
             dataStore.setDeclinedTag(tag)
             releaseForegroundClaim(tag)
-            dataStore.clearInstallStatus()
+            dataStore.clearInstallStatus(tag)
         }
     }
 

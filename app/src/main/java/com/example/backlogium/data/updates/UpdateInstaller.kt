@@ -11,7 +11,6 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-const val INSTALL_ARTIFACT_PATH_EXTRA = "com.example.backlogium.UPDATE_ARTIFACT_PATH"
 const val INSTALL_UPDATE_TAG_EXTRA = "com.example.backlogium.UPDATE_TAG"
 
 interface UpdateInstaller {
@@ -45,6 +44,7 @@ class PackageInstallerUpdateInstaller @Inject constructor(
             return UpdateInstallResult.PermissionRequired
         }
 
+        var createdSession: Int? = null
         return try {
             val packageInstaller = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -53,6 +53,7 @@ class PackageInstallerUpdateInstaller @Inject constructor(
                     setSize(artifact.length())
                 }
             val sessionId = packageInstaller.createSession(params)
+            createdSession = sessionId
             packageInstaller.openSession(sessionId).use { session ->
                 artifact.inputStream().use { input ->
                     session.openWrite("base.apk", 0L, artifact.length()).use { output ->
@@ -61,12 +62,11 @@ class PackageInstallerUpdateInstaller @Inject constructor(
                     }
                 }
                 val statusIntent = Intent(context, UpdateInstallReceiver::class.java).apply {
-                    putExtra(INSTALL_ARTIFACT_PATH_EXTRA, artifact.absolutePath)
                     putExtra(INSTALL_UPDATE_TAG_EXTRA, update.tag)
                 }
                 val statusPendingIntent = PendingIntent.getBroadcast(
                     context,
-                    update.tag.hashCode(),
+                    sessionId,
                     statusIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
                 )
@@ -76,8 +76,7 @@ class PackageInstallerUpdateInstaller @Inject constructor(
             }
             UpdateInstallResult.Started
         } catch (failure: Exception) {
-            artifact.delete()
-            File(artifact.absolutePath + UPDATE_ARTIFACT_PARTIAL_SUFFIX).delete()
+            createdSession?.let { runCatching { abandonSession(it) } }
             UpdateInstallResult.Failed(failure.message ?: "The update could not be installed.")
         }
     }

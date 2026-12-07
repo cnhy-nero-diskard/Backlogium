@@ -11,39 +11,47 @@ const val UPDATE_ARTIFACT_PARTIAL_SUFFIX = ".part"
 interface UpdateArtifactStore {
     fun artifactFile(update: AvailableUpdate): File
 
-    fun sweep(keep: AvailableUpdate?)
+    fun protect(update: AvailableUpdate)
 
-    fun delete(update: AvailableUpdate)
+    fun sweep(keep: AvailableUpdate?, installingTag: String? = null)
+
+    fun delete(tag: String)
 }
 
 /** Owns the re-obtainable APK outside Android's backup lifecycle. */
 @Singleton
-class FileUpdateArtifactStore @Inject constructor(
-    @ApplicationContext private val context: Context,
+class FileUpdateArtifactStore internal constructor(
+    private val directory: File,
 ) : UpdateArtifactStore {
-    private val directory: File
-        get() = File(context.noBackupFilesDir, DIRECTORY_NAME)
+    @Inject constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, "updates"))
+
+    private val protectedNames = mutableSetOf<String>()
 
     override fun artifactFile(update: AvailableUpdate): File = File(directory, update.artifactFileName)
 
-    override fun sweep(keep: AvailableUpdate?) {
-        sweepUpdateArtifacts(directory, keep?.artifactFileName)
+    @Synchronized
+    override fun protect(update: AvailableUpdate) {
+        protectedNames += update.artifactFileName
     }
 
-    override fun delete(update: AvailableUpdate) {
-        artifactFile(update).delete()
-        File(artifactFile(update).absolutePath + UPDATE_ARTIFACT_PARTIAL_SUFFIX).delete()
+    @Synchronized
+    override fun sweep(keep: AvailableUpdate?, installingTag: String?) {
+        val ownedNames = protectedNames + listOfNotNull(installingTag?.let(::updateArtifactFileName))
+        val keepNames = ownedNames + ownedNames.map { it + UPDATE_ARTIFACT_PARTIAL_SUFFIX } +
+            listOfNotNull(keep?.artifactFileName)
+        directory.listFiles()
+            ?.filter { it.isFile && it.name.startsWith("backlogium-update-") && it.name !in keepNames }
+            ?.forEach { it.delete() }
     }
 
-    private companion object {
-        const val DIRECTORY_NAME = "updates"
+    @Synchronized
+    override fun delete(tag: String) {
+        if (ReleaseVersion.parse(tag) == null) return
+        val name = updateArtifactFileName(tag)
+        File(directory, name).delete()
+        File(directory, name + UPDATE_ARTIFACT_PARTIAL_SUFFIX).delete()
+        protectedNames.remove(name)
     }
 }
 
-internal fun sweepUpdateArtifacts(directory: File, keepName: String?) {
-    directory.listFiles()
-        ?.filter {
-            it.isFile && it.name.startsWith("backlogium-update-") && it.name != keepName
-        }
-        ?.forEach { it.delete() }
-}
+internal fun updateArtifactFileName(tag: String): String = "backlogium-update-${tag.removePrefix("v")}.apk"

@@ -35,17 +35,15 @@ interface UpdateStateStore {
 
     suspend fun recordAnnouncement(tag: String)
 
-    suspend fun clearAvailable()
-
     suspend fun clearAvailableThrough(versionCode: Long)
 
-    suspend fun markInstallStarted(tag: String)
+    suspend fun markInstallStarted(update: AvailableUpdate)
 
     suspend fun markInstallPending(tag: String)
 
     suspend fun markInstallFailed(tag: String, message: String)
 
-    suspend fun clearInstallStatus()
+    suspend fun clearInstallStatus(tag: String? = null)
 }
 
 /** Small, absence-tolerant persistence for the update surface. */
@@ -78,6 +76,7 @@ class UpdateDataStore internal constructor(
         val INSTALL_STATUS = stringPreferencesKey("install_status")
         val INSTALL_TAG = stringPreferencesKey("install_tag")
         val INSTALL_MESSAGE = stringPreferencesKey("install_message")
+        val INSTALL_TARGET = stringPreferencesKey("install_target")
     }
 
     override val state: Flow<AppUpdateState> = preferences.data.map(::decode)
@@ -143,43 +142,44 @@ class UpdateDataStore internal constructor(
         }
     }
 
-    override suspend fun clearAvailable() {
-        preferences.edit(::clearAvailable)
-    }
-
     override suspend fun clearAvailableThrough(versionCode: Long) {
         preferences.edit { prefs ->
             val pending = prefs[Keys.AVAILABLE_VERSION_CODE]
             if (pending != null && pending <= versionCode) clearAvailable(prefs)
+            val installing = prefs[Keys.INSTALL_TAG]?.let(ReleaseVersion::parse)?.versionCode
+            if (installing != null && installing <= versionCode) clearInstallStatus(prefs)
         }
     }
 
-    override suspend fun markInstallStarted(tag: String) {
+    override suspend fun markInstallStarted(update: AvailableUpdate) {
         preferences.edit { prefs ->
             prefs[Keys.INSTALL_STATUS] = INSTALL_STATUS_STARTED
-            prefs[Keys.INSTALL_TAG] = tag
+            prefs[Keys.INSTALL_TAG] = update.tag
+            prefs[Keys.INSTALL_TARGET] = updateStateJson.encodeToString(update)
             prefs.remove(Keys.INSTALL_MESSAGE)
         }
     }
 
     override suspend fun markInstallPending(tag: String) {
         preferences.edit { prefs ->
+            if (decodeInstallStatus(prefs).activeTag != tag) return@edit
             prefs[Keys.INSTALL_STATUS] = INSTALL_STATUS_PENDING
-            prefs[Keys.INSTALL_TAG] = tag
             prefs.remove(Keys.INSTALL_MESSAGE)
         }
     }
 
     override suspend fun markInstallFailed(tag: String, message: String) {
         preferences.edit { prefs ->
+            if (decodeInstallStatus(prefs).activeTag != tag) return@edit
             prefs[Keys.INSTALL_STATUS] = INSTALL_STATUS_FAILED
-            prefs[Keys.INSTALL_TAG] = tag
             prefs[Keys.INSTALL_MESSAGE] = message
         }
     }
 
-    override suspend fun clearInstallStatus() {
-        preferences.edit(::clearInstallStatus)
+    override suspend fun clearInstallStatus(tag: String?) {
+        preferences.edit { prefs ->
+            if (tag == null || prefs[Keys.INSTALL_TAG] == tag) clearInstallStatus(prefs)
+        }
     }
 
     private fun decode(prefs: Preferences): AppUpdateState =
@@ -193,6 +193,10 @@ class UpdateDataStore internal constructor(
             declinedTags = prefs[Keys.DECLINED_TAGS].orEmpty(),
             announcedTags = prefs[Keys.ANNOUNCED_TAGS].orEmpty(),
             installStatus = decodeInstallStatus(prefs),
+            installTarget = prefs[Keys.INSTALL_TARGET]?.let { encoded ->
+                runCatching { updateStateJson.decodeFromString<AvailableUpdate>(encoded) }.getOrNull()
+                    ?.takeIf { it.tag == prefs[Keys.INSTALL_TAG] }
+            },
         )
 
     private fun decodeAvailable(prefs: Preferences): AvailableUpdate? {
@@ -258,6 +262,7 @@ class UpdateDataStore internal constructor(
         prefs.remove(Keys.INSTALL_STATUS)
         prefs.remove(Keys.INSTALL_TAG)
         prefs.remove(Keys.INSTALL_MESSAGE)
+        prefs.remove(Keys.INSTALL_TARGET)
     }
 
     private fun <T> writeNullable(

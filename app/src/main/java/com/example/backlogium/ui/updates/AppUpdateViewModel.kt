@@ -26,7 +26,10 @@ data class AppUpdateUiState(
     val operation: UpdateOperation = UpdateOperation.Idle,
     val loaded: Boolean = false,
     val loadingHistory: Boolean = false,
-)
+    val selectedUpdate: AvailableUpdate? = null,
+) {
+    val previewUpdate: AvailableUpdate? get() = selectedUpdate ?: available
+}
 
 data class UpdatePreviewRequest(
     val tag: String?,
@@ -40,6 +43,7 @@ sealed interface UpdateOperation {
     data object VerifyingDigest : UpdateOperation
     data object VerifyingSigner : UpdateOperation
     data object Installing : UpdateOperation
+    data object AwaitingConfirmation : UpdateOperation
     data object PermissionRequired : UpdateOperation
     data class Failed(val message: String) : UpdateOperation
 }
@@ -58,13 +62,23 @@ class AppUpdateViewModel @Inject constructor(
     val pendingPreview = pending.asStateFlow()
     private val shown = MutableStateFlow<String?>(null)
     val previewTag = shown.asStateFlow()
+    private val selectedUpdate = MutableStateFlow<AvailableUpdate?>(null)
 
-    val uiState: StateFlow<AppUpdateUiState> = combine(repository.state, operation) { state, current ->
+    val uiState: StateFlow<AppUpdateUiState> = combine(repository.state, operation, shown, selectedUpdate) {
+            state, current, shownTag, selected ->
+        val active = selected?.takeIf { shownTag == null || shownTag == it.tag }
+            ?: state.installTarget?.takeIf { it.tag == shownTag }
+        val preview = active ?: state.available
         AppUpdateUiState(
             available = state.available,
-            operation = persistedOperation(state.installStatus, state.available, current),
+            operation = persistedOperation(
+                state.installStatus,
+                preview,
+                if (selected == null || selected.tag == preview?.tag) current else UpdateOperation.Idle,
+            ),
             loaded = true,
-            loadingHistory = state.available != null && state.loadingHistoryTag == state.available.tag,
+            loadingHistory = preview != null && state.loadingHistoryTag == preview.tag,
+            selectedUpdate = active,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -124,8 +138,11 @@ class AppUpdateViewModel @Inject constructor(
         val tag = shown.value ?: return
         when (uiState.value.operation) {
             UpdateOperation.Idle, UpdateOperation.PermissionRequired, is UpdateOperation.Failed -> decline()
-            is UpdateOperation.Downloading, UpdateOperation.VerifyingDigest, UpdateOperation.VerifyingSigner -> cancelDownload()
-            UpdateOperation.Installing -> Unit
+            is UpdateOperation.Downloading, UpdateOperation.VerifyingDigest, UpdateOperation.VerifyingSigner -> {
+                cancelDownload()
+                selectedUpdate.value = null
+            }
+            UpdateOperation.Installing, UpdateOperation.AwaitingConfirmation -> Unit
         }
         shown.value = null
         repository.releaseForegroundClaim(tag)
@@ -145,8 +162,9 @@ class AppUpdateViewModel @Inject constructor(
     }
 
     fun startUpdate() {
-        val update = uiState.value.available ?: return
+        val update = uiState.value.previewUpdate ?: return
         if (updateJob?.isActive == true) return
+        selectedUpdate.value = update
         updateJob = viewModelScope.launch {
             operation.value = UpdateOperation.Downloading(0L, null)
             try {
@@ -176,6 +194,7 @@ class AppUpdateViewModel @Inject constructor(
         viewModelScope.launch {
             repository.decline(tag)
             operation.value = UpdateOperation.Idle
+            selectedUpdate.value = null
         }
     }
 
@@ -208,9 +227,9 @@ class AppUpdateViewModel @Inject constructor(
 
         return when (installStatus) {
             UpdateInstallStatus.Idle -> current
-            is UpdateInstallStatus.Started,
-            is UpdateInstallStatus.AwaitingUserAction,
-            -> if (current == UpdateOperation.Idle) UpdateOperation.Installing else current
+            is UpdateInstallStatus.Started ->
+                if (current == UpdateOperation.Idle) UpdateOperation.Installing else current
+            is UpdateInstallStatus.AwaitingUserAction -> UpdateOperation.AwaitingConfirmation
             is UpdateInstallStatus.Failed -> UpdateOperation.Failed(installStatus.message)
         }
     }

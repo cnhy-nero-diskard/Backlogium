@@ -69,6 +69,26 @@ class UpdateDataStoreTest {
     }
 
     @Test
+    fun installedReleaseClearsOnlyTheObsoleteOfferAndCallbackState() = runTest {
+        val store = UpdateDataStore(preferences)
+        val selected = AvailableUpdate("v1.8.0", "1.8.0", 1_008_000L, "Release", "", "app.apk",
+            "https://example.test/app.apk", "https://example.test/app.apk.sha256")
+        val newer = selected.copy(tag = "v1.9.0", versionName = "1.9.0", versionCode = 1_009_000L)
+        store.markInstallStarted(selected)
+        store.recordCheck(10L, newer.tag, newer)
+        store.markInstallPending(newer.tag)
+        assertEquals(UpdateInstallStatus.Started(selected.tag), store.state.first().installStatus)
+
+        store.markInstallPending(selected.tag)
+        assertEquals(selected, store.state.first().installTarget)
+        store.clearAvailableThrough(selected.versionCode)
+        val state = store.state.first()
+        assertEquals(UpdateInstallStatus.Idle, state.installStatus)
+        assertEquals(null, state.installTarget)
+        assertEquals(newer, state.available)
+    }
+
+    @Test
     fun structuredPresentationSurvivesStateRoundTripAndLegacyBodyIsSanitized() = runTest {
         val notes = ReleaseNotesPresentation(
             schemaVersion = ReleaseNotesContract.SCHEMA_VERSION,

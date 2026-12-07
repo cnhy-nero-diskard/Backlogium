@@ -103,6 +103,16 @@ class AppUpdateViewModelTest {
             advanceUntilIdle()
             assertEquals(UpdateOperation.Installing, viewModel.uiState.value.operation)
 
+            val newer = update.copy(tag = "v1.9.0", versionName = "1.9.0", versionCode = 1_009_000L)
+            state.value = state.value.copy(
+                available = newer,
+                installStatus = UpdateInstallStatus.AwaitingUserAction(update.tag),
+            )
+            advanceUntilIdle()
+            assertEquals(UpdateOperation.AwaitingConfirmation, viewModel.uiState.value.operation)
+            assertEquals(update, viewModel.uiState.value.previewUpdate)
+            assertEquals(newer, viewModel.uiState.value.available)
+
             state.value = state.value.copy(
                 installStatus = UpdateInstallStatus.Failed(update.tag, "Installation canceled."),
             )
@@ -111,11 +121,12 @@ class AppUpdateViewModelTest {
                 UpdateOperation.Failed("Installation canceled."),
                 viewModel.uiState.value.operation,
             )
-            assertEquals(update, viewModel.uiState.value.available)
+            assertEquals(update, viewModel.uiState.value.previewUpdate)
 
             viewModel.startUpdate()
             advanceUntilIdle()
             assertEquals(2, manager.calls)
+            assertEquals(listOf(update.tag, update.tag), manager.tags)
             assertEquals(UpdateOperation.Installing, viewModel.uiState.value.operation)
 
             collector.cancel()
@@ -161,12 +172,14 @@ class AppUpdateViewModelTest {
         private val stateFlow: MutableStateFlow<AppUpdateState>,
     ) : AppUpdateManager {
         var calls = 0
+        val tags = mutableListOf<String>()
 
         override suspend fun downloadAndInstall(
             update: AvailableUpdate,
             onProgress: (UpdateProgress) -> Unit,
         ): UpdateInstallResult {
             calls++
+            tags += update.tag
             stateFlow.value = stateFlow.value.copy(
                 installStatus = UpdateInstallStatus.Started(update.tag),
             )

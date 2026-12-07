@@ -37,6 +37,7 @@ data class ReleaseHistoryEntry(
 }
 
 /** A release that has passed channel, asset, and installed-version checks. */
+@Serializable
 data class AvailableUpdate(
     val tag: String,
     val versionName: String,
@@ -55,7 +56,7 @@ data class AvailableUpdate(
 ) {
     /** A stable, private filename; an asset name is never used as a filesystem path. */
     val artifactFileName: String
-        get() = "backlogium-update-${tag.removePrefix("v")}.apk"
+        get() = updateArtifactFileName(tag)
 
     val releaseHistory: List<ReleaseHistoryEntry>
         get() = history.ifEmpty {
@@ -79,6 +80,7 @@ data class AppUpdateState(
     val declinedTags: Set<String> = emptySet(),
     val announcedTags: Set<String> = emptySet(),
     val installStatus: UpdateInstallStatus = UpdateInstallStatus.Idle,
+    val installTarget: AvailableUpdate? = null,
     val loadingHistoryTag: String? = null,
 )
 
@@ -94,6 +96,13 @@ sealed interface UpdateInstallStatus {
     data class AwaitingUserAction(val tag: String) : UpdateInstallStatus
     data class Failed(val tag: String, val message: String) : UpdateInstallStatus
 }
+
+internal val UpdateInstallStatus.activeTag: String?
+    get() = when (this) {
+        is UpdateInstallStatus.Started -> tag
+        is UpdateInstallStatus.AwaitingUserAction -> tag
+        else -> null
+    }
 
 sealed interface UpdateCheckResult {
     val update: AvailableUpdate?
