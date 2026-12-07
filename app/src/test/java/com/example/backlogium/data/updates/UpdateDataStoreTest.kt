@@ -1,32 +1,71 @@
 package com.example.backlogium.data.updates
 
-import java.io.File
-import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.RobolectricTestRunner
+import org.junit.rules.TemporaryFolder
 
-@RunWith(RobolectricTestRunner::class)
 class UpdateDataStoreTest {
-    private val context: Context = RuntimeEnvironment.getApplication()
-    private lateinit var dataStoreFile: File
+    @get:Rule val folder = TemporaryFolder()
+    private val job = Job()
+    private lateinit var preferences: DataStore<Preferences>
 
     @Before
     fun setUp() {
-        dataStoreFile = File(context.filesDir, "datastore/app_updates.preferences_pb")
-        dataStoreFile.delete()
+        preferences = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) {
+            folder.root.resolve("app_updates.preferences_pb")
+        }
     }
 
     @After
-    fun tearDown() {
-        dataStoreFile.delete()
+    fun tearDown() = runBlocking { job.cancelAndJoin() }
+
+    @Test
+    fun legacyCheckTimeMigratesToAnAttemptAndKeepsTheOfferAndDeferral() = runTest {
+        preferences.edit { prefs ->
+            prefs[longPreferencesKey("last_check_at")] = 100L
+            prefs[stringPreferencesKey("declined_tag")] = "v1.8.0"
+            prefs[stringPreferencesKey("available_tag")] = "v1.8.0"
+            prefs[stringPreferencesKey("available_version_name")] = "1.8.0"
+            prefs[longPreferencesKey("available_version_code")] = 1_008_000L
+            prefs[stringPreferencesKey("available_release_name")] = "Backlogium 1.8.0"
+            prefs[stringPreferencesKey("available_release_notes")] = "Offline notes"
+            prefs[stringPreferencesKey("available_apk_name")] = "app.apk"
+            prefs[stringPreferencesKey("available_apk_url")] = "https://example.test/app.apk"
+            prefs[stringPreferencesKey("available_checksum_url")] = "https://example.test/app.apk.sha256"
+        }
+
+        val store = UpdateDataStore(preferences)
+        val migrated = store.state.first()
+        assertEquals(100L, migrated.lastAttemptAtMillis)
+        assertEquals(null, migrated.lastCheckAtMillis)
+        assertEquals(null, migrated.lastCheckOutcome)
+        assertEquals("v1.8.0", migrated.declinedTag)
+        assertEquals("Offline notes", migrated.available?.releaseHistory?.single()?.legacyNotes)
+
+        store.recordCheck(200L, "v1.8.0", null)
+        store.recordAttempt(300L)
+        val confirmed = store.state.first()
+        assertEquals(300L, confirmed.lastAttemptAtMillis)
+        assertEquals(200L, confirmed.lastCheckAtMillis)
+        assertEquals(UpdateCheckOutcome.NO_UPDATE, confirmed.lastCheckOutcome)
+        assertEquals(null, confirmed.available)
     }
 
     @Test
@@ -54,7 +93,7 @@ class UpdateDataStoreTest {
             ),
             historyComplete = true,
         )
-        val store = UpdateDataStore(context)
+        val store = UpdateDataStore(preferences)
 
         store.recordCheck(1L, update.tag, update)
 

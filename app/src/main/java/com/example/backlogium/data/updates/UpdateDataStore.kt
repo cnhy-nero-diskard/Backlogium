@@ -1,6 +1,7 @@
 package com.example.backlogium.data.updates
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -33,6 +34,8 @@ interface UpdateStateStore {
 
     suspend fun clearAvailable()
 
+    suspend fun clearAvailableThrough(versionCode: Long)
+
     suspend fun markInstallStarted(tag: String)
 
     suspend fun markInstallPending(tag: String)
@@ -44,11 +47,15 @@ interface UpdateStateStore {
 
 /** Small, absence-tolerant persistence for the update surface. */
 @Singleton
-class UpdateDataStore @Inject constructor(
-    @ApplicationContext private val context: Context,
+class UpdateDataStore internal constructor(
+    private val preferences: DataStore<Preferences>,
 ) : UpdateStateStore {
+    @Inject constructor(@ApplicationContext context: Context) : this(context.updateDataStore)
+
     private object Keys {
-        val LAST_CHECK_AT = longPreferencesKey("last_check_at")
+        val LAST_ATTEMPT_AT = longPreferencesKey("last_check_at")
+        val LAST_SUCCESSFUL_CHECK_AT = longPreferencesKey("last_successful_check_at")
+        val LAST_CHECK_OUTCOME = stringPreferencesKey("last_check_outcome")
         val LAST_SEEN_TAG = stringPreferencesKey("last_seen_tag")
         val DECLINED_TAG = stringPreferencesKey("declined_tag")
         val AVAILABLE_TAG = stringPreferencesKey("available_tag")
@@ -68,10 +75,10 @@ class UpdateDataStore @Inject constructor(
         val INSTALL_MESSAGE = stringPreferencesKey("install_message")
     }
 
-    override val state: Flow<AppUpdateState> = context.updateDataStore.data.map(::decode)
+    override val state: Flow<AppUpdateState> = preferences.data.map(::decode)
 
     override suspend fun recordAttempt(atMillis: Long) {
-        context.updateDataStore.edit { it[Keys.LAST_CHECK_AT] = atMillis }
+        preferences.edit { it[Keys.LAST_ATTEMPT_AT] = atMillis }
     }
 
     override suspend fun recordCheck(
@@ -79,8 +86,11 @@ class UpdateDataStore @Inject constructor(
         seenTag: String?,
         available: AvailableUpdate?,
     ) {
-        context.updateDataStore.edit { prefs ->
-            prefs[Keys.LAST_CHECK_AT] = atMillis
+        preferences.edit { prefs ->
+            prefs[Keys.LAST_ATTEMPT_AT] = atMillis
+            prefs[Keys.LAST_SUCCESSFUL_CHECK_AT] = atMillis
+            prefs[Keys.LAST_CHECK_OUTCOME] =
+                if (available == null) UpdateCheckOutcome.NO_UPDATE.name else UpdateCheckOutcome.AVAILABLE.name
             writeNullable(prefs, Keys.LAST_SEEN_TAG, seenTag)
             if (available == null) {
                 clearAvailable(prefs)
@@ -91,7 +101,7 @@ class UpdateDataStore @Inject constructor(
     }
 
     override suspend fun updateAvailable(tag: String, transform: (AvailableUpdate) -> AvailableUpdate) {
-        context.updateDataStore.edit { prefs ->
+        preferences.edit { prefs ->
             val current = decodeAvailable(prefs)
             if (current?.tag == tag) writeAvailable(prefs, transform(current))
         }
@@ -115,15 +125,22 @@ class UpdateDataStore @Inject constructor(
     }
 
     override suspend fun setDeclinedTag(tag: String) {
-        context.updateDataStore.edit { it[Keys.DECLINED_TAG] = tag }
+        preferences.edit { it[Keys.DECLINED_TAG] = tag }
     }
 
     override suspend fun clearAvailable() {
-        context.updateDataStore.edit(::clearAvailable)
+        preferences.edit(::clearAvailable)
+    }
+
+    override suspend fun clearAvailableThrough(versionCode: Long) {
+        preferences.edit { prefs ->
+            val pending = prefs[Keys.AVAILABLE_VERSION_CODE]
+            if (pending != null && pending <= versionCode) clearAvailable(prefs)
+        }
     }
 
     override suspend fun markInstallStarted(tag: String) {
-        context.updateDataStore.edit { prefs ->
+        preferences.edit { prefs ->
             prefs[Keys.INSTALL_STATUS] = INSTALL_STATUS_STARTED
             prefs[Keys.INSTALL_TAG] = tag
             prefs.remove(Keys.INSTALL_MESSAGE)
@@ -131,7 +148,7 @@ class UpdateDataStore @Inject constructor(
     }
 
     override suspend fun markInstallPending(tag: String) {
-        context.updateDataStore.edit { prefs ->
+        preferences.edit { prefs ->
             prefs[Keys.INSTALL_STATUS] = INSTALL_STATUS_PENDING
             prefs[Keys.INSTALL_TAG] = tag
             prefs.remove(Keys.INSTALL_MESSAGE)
@@ -139,7 +156,7 @@ class UpdateDataStore @Inject constructor(
     }
 
     override suspend fun markInstallFailed(tag: String, message: String) {
-        context.updateDataStore.edit { prefs ->
+        preferences.edit { prefs ->
             prefs[Keys.INSTALL_STATUS] = INSTALL_STATUS_FAILED
             prefs[Keys.INSTALL_TAG] = tag
             prefs[Keys.INSTALL_MESSAGE] = message
@@ -147,13 +164,15 @@ class UpdateDataStore @Inject constructor(
     }
 
     override suspend fun clearInstallStatus() {
-        context.updateDataStore.edit(::clearInstallStatus)
+        preferences.edit(::clearInstallStatus)
     }
 
     private fun decode(prefs: Preferences): AppUpdateState =
         AppUpdateState(
             available = decodeAvailable(prefs),
-            lastCheckAtMillis = prefs[Keys.LAST_CHECK_AT],
+            lastAttemptAtMillis = prefs[Keys.LAST_ATTEMPT_AT],
+            lastCheckAtMillis = prefs[Keys.LAST_SUCCESSFUL_CHECK_AT],
+            lastCheckOutcome = UpdateCheckOutcome.entries.firstOrNull { it.name == prefs[Keys.LAST_CHECK_OUTCOME] },
             lastSeenTag = prefs[Keys.LAST_SEEN_TAG],
             declinedTag = prefs[Keys.DECLINED_TAG],
             installStatus = decodeInstallStatus(prefs),

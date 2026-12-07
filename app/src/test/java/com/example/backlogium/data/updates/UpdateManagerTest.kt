@@ -92,6 +92,7 @@ class UpdateManagerTest {
         override suspend fun updateAvailable(tag: String, transform: (AvailableUpdate) -> AvailableUpdate) = Unit
         override suspend fun setDeclinedTag(tag: String) = Unit
         override suspend fun clearAvailable() = Unit
+        override suspend fun clearAvailableThrough(versionCode: Long) = Unit
         override suspend fun markInstallStarted(tag: String) = Unit
         override suspend fun markInstallPending(tag: String) = Unit
         override suspend fun markInstallFailed(tag: String, message: String) = Unit

@@ -2,6 +2,7 @@ package com.example.backlogium.ui.updates
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.backlogium.BuildConfig
 import com.example.backlogium.data.updates.AppUpdateManager
 import com.example.backlogium.data.updates.AppUpdateRepository
 import com.example.backlogium.data.updates.AvailableUpdate
@@ -41,6 +42,7 @@ class AppUpdateViewModel @Inject constructor(
 ) : ViewModel() {
     private val operation = MutableStateFlow<UpdateOperation>(UpdateOperation.Idle)
     private var updateJob: Job? = null
+    private var startupCheckStarted = false
 
     val uiState: StateFlow<AppUpdateUiState> = combine(repository.state, operation) { state, current ->
         AppUpdateUiState(
@@ -52,6 +54,12 @@ class AppUpdateViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AppUpdateUiState(),
     )
+
+    fun onColdLaunch(eligible: Boolean = !BuildConfig.DEBUG) {
+        if (!eligible || startupCheckStarted) return
+        startupCheckStarted = true
+        viewModelScope.launch { repository.check(force = true) }
+    }
 
     fun startUpdate() {
         val update = uiState.value.available ?: return

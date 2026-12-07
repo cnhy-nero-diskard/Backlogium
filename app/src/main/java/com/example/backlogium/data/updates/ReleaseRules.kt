@@ -76,8 +76,8 @@ object UpdateCheckPolicy {
     const val AUTOMATIC_GUARD_MILLIS = 20L * 60L * 60L * 1_000L
 
     /** Manual checks always run; the periodic worker uses the 20-hour guard. */
-    fun shouldRun(lastCheckAtMillis: Long?, nowMillis: Long, force: Boolean): Boolean {
-        if (force || lastCheckAtMillis == null) return true
-        return nowMillis - lastCheckAtMillis >= AUTOMATIC_GUARD_MILLIS
+    fun shouldRun(lastAttemptAtMillis: Long?, nowMillis: Long, force: Boolean): Boolean {
+        if (force || lastAttemptAtMillis == null) return true
+        return nowMillis - lastAttemptAtMillis >= AUTOMATIC_GUARD_MILLIS
     }
 }

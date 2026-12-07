@@ -10,16 +10,19 @@ import com.example.backlogium.data.updates.OPEN_UPDATE_EXTRA
 import com.example.backlogium.ui.BacklogiumAppRoot
 import com.example.backlogium.ui.navigation.GameNotificationViewModel
 import com.example.backlogium.ui.theme.BacklogiumTheme
+import com.example.backlogium.ui.updates.AppUpdateViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val gameNotifications: GameNotificationViewModel by viewModels()
+    private val updates: AppUpdateViewModel by viewModels()
     private val openUpdateRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updates.onColdLaunch()
         if (savedInstanceState == null) GameNotificationIntent.read(intent)?.let(gameNotifications::request)
         enableEdgeToEdge()
         setContent {

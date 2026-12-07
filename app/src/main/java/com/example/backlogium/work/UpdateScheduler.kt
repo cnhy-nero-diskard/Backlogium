@@ -7,6 +7,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.example.backlogium.BuildConfig
+import com.example.backlogium.data.updates.UpdateCheckPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -17,11 +18,11 @@ import javax.inject.Singleton
 class UpdateScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    fun ensurePeriodicUpdateCheck() {
-        if (BuildConfig.DEBUG) return
+    fun ensurePeriodicUpdateCheck(eligible: Boolean = !BuildConfig.DEBUG) {
+        if (!eligible) return
         val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(
-            UpdateCheckPolicyHours.PERIOD_HOURS,
-            TimeUnit.HOURS,
+            UpdateCheckPolicy.AUTOMATIC_INTERVAL_MILLIS,
+            TimeUnit.MILLISECONDS,
         ).setConstraints(
             Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -33,9 +34,5 @@ class UpdateScheduler @Inject constructor(
             ExistingPeriodicWorkPolicy.KEEP,
             request,
         )
-    }
-
-    private object UpdateCheckPolicyHours {
-        const val PERIOD_HOURS = 24L
     }
 }

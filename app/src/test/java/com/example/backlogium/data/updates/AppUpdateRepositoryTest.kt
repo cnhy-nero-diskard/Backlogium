@@ -5,12 +5,14 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,7 +34,9 @@ class AppUpdateRepositoryTest {
             val store = FakeUpdateStateStore(
                 AppUpdateState(
                     available = existing,
+                    lastAttemptAtMillis = 1_000L,
                     lastCheckAtMillis = 1_000L,
+                    lastCheckOutcome = UpdateCheckOutcome.AVAILABLE,
                     lastSeenTag = existing.tag,
                     declinedTag = null,
                 ),
@@ -43,7 +47,9 @@ class AppUpdateRepositoryTest {
             val result = repository.check(force = true)
 
             assertTrue(result is UpdateCheckResult.Failed)
-            assertEquals(time.now, store.state.first().lastCheckAtMillis)
+            assertEquals(time.now, store.state.first().lastAttemptAtMillis)
+            assertEquals(1_000L, store.state.first().lastCheckAtMillis)
+            assertEquals(UpdateCheckOutcome.AVAILABLE, store.state.first().lastCheckOutcome)
             assertEquals(existing, store.state.first().available)
             assertEquals(1, api.calls)
         }
@@ -53,7 +59,7 @@ class AppUpdateRepositoryTest {
     fun automaticCadenceSkipsRecentRunAndManualCheckBypassesIt() = runTest {
         val time = FakeTime(now = 100L * 60L * 60L * 1_000L)
         val store = FakeUpdateStateStore(
-            AppUpdateState(lastCheckAtMillis = time.now - 19L * 60L * 60L * 1_000L),
+            AppUpdateState(lastAttemptAtMillis = time.now - 19L * 60L * 60L * 1_000L),
         )
         val api = FakeReleaseApi().apply { response = release("v0.0.1") }
         val repository = repository(api, store, time)
@@ -65,11 +71,51 @@ class AppUpdateRepositoryTest {
         assertTrue(repository.check(force = false) is UpdateCheckResult.NoUpdate)
         assertEquals(1, api.calls)
         assertEquals(time.now, store.state.first().lastCheckAtMillis)
+        assertEquals(UpdateCheckOutcome.NO_UPDATE, store.state.first().lastCheckOutcome)
 
         time.now += 1L * 60L * 60L * 1_000L
         assertTrue(repository.check(force = true) is UpdateCheckResult.NoUpdate)
         assertEquals(2, api.calls)
         assertEquals(time.now, store.state.first().lastCheckAtMillis)
+    }
+
+    @Test
+    fun overlappingImmediateAndDueChecksShareTheSameRequestAndRecentAttempt() = runTest {
+        val time = FakeTime(now = 10_000L)
+        val store = FakeUpdateStateStore()
+        val api = FakeReleaseApi().apply {
+            response = release("v1.8.0")
+            catalogGate = CompletableDeferred()
+        }
+        val repository = repository(api, store, time)
+        val startup = async { repository.check(force = true) }
+        store.state.first { it.lastAttemptAtMillis == time.now }
+        val manual = async { repository.check(force = true) }
+        val worker = async { repository.check(force = false) }
+        launch { api.catalogGate!!.complete(Unit) }.join()
+
+        val result = startup.await()
+        assertTrue(result is UpdateCheckResult.Available)
+        assertEquals(result, manual.await())
+        assertEquals(result, worker.await())
+        assertEquals(1, api.calls)
+        assertTrue(repository.check(force = false) is UpdateCheckResult.SkippedRecent)
+        assertEquals(1, api.calls)
+    }
+
+    @Test
+    fun offlineLaunchHidesAndClearsTheOfferMadeObsoleteByAnAndroidUpgrade() = runTest {
+        val offer = release("v1.8.0").toAvailableUpdate(1L)!!
+        val store = FakeUpdateStateStore(AppUpdateState(available = offer))
+        val installed = FakeInstalledPackageInfoProvider(offer.versionCode)
+        val api = FakeReleaseApi().apply { failure = IOException("offline") }
+        val repository = repository(api, store, FakeTime(10_000L), installed = installed)
+
+        assertEquals(null, repository.state.first().available)
+        assertEquals(null, (repository.check(force = true) as UpdateCheckResult.Failed).update)
+        assertEquals(null, store.state.first().available)
+        assertEquals(null, store.state.first().lastCheckAtMillis)
+        assertEquals(10_000L, store.state.first().lastAttemptAtMillis)
     }
 
     @Test
@@ -81,15 +127,16 @@ class AppUpdateRepositoryTest {
         val repository = repository(api, store, time, notifier)
 
         val first = repository.check(force = true)
+        repository.notifyAvailable("v1.8.0")
         repository.decline("v1.8.0")
         val second = repository.check(force = true)
+        repository.notifyAvailable("v1.8.0")
 
         assertTrue(first is UpdateCheckResult.Available)
         assertTrue(second is UpdateCheckResult.Available)
         assertEquals(1, notifier.tags.size)
         assertEquals("v1.8.0", notifier.tags.single())
-        assertFalse((second as UpdateCheckResult.Available).notificationPosted)
-        assertEquals((first as UpdateCheckResult.Available).update, second.update)
+        assertEquals(first, second)
     }
 
     @Test
@@ -229,18 +276,20 @@ class AppUpdateRepositoryTest {
         assertEquals(1, api.calls)
     }
 
-    private fun repository(
+    private fun TestScope.repository(
         api: FakeReleaseApi,
         store: FakeUpdateStateStore,
         time: FakeTime,
         notifier: RecordingNotifier = RecordingNotifier(),
+        installed: FakeInstalledPackageInfoProvider = FakeInstalledPackageInfoProvider(1L),
     ) = DataStoreAppUpdateRepository(
         api = api,
         dataStore = store,
-        installedPackage = FakeInstalledPackageInfoProvider(versionCode = 1L),
+        installedPackage = installed,
         notifier = notifier,
         artifactStore = FakeArtifactStore(),
         time = time,
+        scope = backgroundScope,
     )
 
     private fun release(tag: String, includeStructuredNotes: Boolean = false) = GitHubReleaseDto(
@@ -269,6 +318,7 @@ class AppUpdateRepositoryTest {
         var failure: Throwable? = null
         var failOnPage: Int? = null
         var notesGate: CompletableDeferred<Unit>? = null
+        var catalogGate: CompletableDeferred<Unit>? = null
         var notesCalls = 0
         var notesResponse: Response<okhttp3.ResponseBody> = Response.success("".toResponseBody())
 
@@ -276,6 +326,7 @@ class AppUpdateRepositoryTest {
 
         override suspend fun releases(perPage: Int, page: Int): List<GitHubReleaseDto> {
             calls++
+            catalogGate?.await()
             failure?.let { throw it }
             if (page == failOnPage) throw IOException("Page unavailable")
             return (responses ?: listOf(response))
@@ -310,12 +361,14 @@ class AppUpdateRepositoryTest {
         override val state: Flow<AppUpdateState> = stateFlow
 
         override suspend fun recordAttempt(atMillis: Long) {
-            stateFlow.value = stateFlow.value.copy(lastCheckAtMillis = atMillis)
+            stateFlow.value = stateFlow.value.copy(lastAttemptAtMillis = atMillis)
         }
 
         override suspend fun recordCheck(atMillis: Long, seenTag: String?, available: AvailableUpdate?) {
             stateFlow.value = stateFlow.value.copy(
+                lastAttemptAtMillis = atMillis,
                 lastCheckAtMillis = atMillis,
+                lastCheckOutcome = if (available == null) UpdateCheckOutcome.NO_UPDATE else UpdateCheckOutcome.AVAILABLE,
                 lastSeenTag = seenTag,
                 available = available,
             )
@@ -332,6 +385,12 @@ class AppUpdateRepositoryTest {
 
         override suspend fun clearAvailable() {
             stateFlow.value = stateFlow.value.copy(available = null)
+        }
+
+        override suspend fun clearAvailableThrough(versionCode: Long) {
+            if (stateFlow.value.available?.versionCode?.let { it <= versionCode } == true) {
+                clearAvailable()
+            }
         }
 
         override suspend fun markInstallStarted(tag: String) {

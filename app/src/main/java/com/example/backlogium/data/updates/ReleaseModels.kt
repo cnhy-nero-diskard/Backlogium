@@ -70,12 +70,17 @@ data class AvailableUpdate(
 
 data class AppUpdateState(
     val available: AvailableUpdate? = null,
+    val lastAttemptAtMillis: Long? = null,
+    /** The last completed catalog check. Failed attempts do not advance it. */
     val lastCheckAtMillis: Long? = null,
+    val lastCheckOutcome: UpdateCheckOutcome? = null,
     val lastSeenTag: String? = null,
     val declinedTag: String? = null,
     val installStatus: UpdateInstallStatus = UpdateInstallStatus.Idle,
     val loadingHistoryTag: String? = null,
 )
+
+enum class UpdateCheckOutcome { AVAILABLE, NO_UPDATE }
 
 /** Persisted PackageInstaller lifecycle state shared with the UI process. */
 sealed interface UpdateInstallStatus {
@@ -90,7 +95,6 @@ sealed interface UpdateCheckResult {
 
     data class Available(
         override val update: AvailableUpdate,
-        val notificationPosted: Boolean,
     ) : UpdateCheckResult
 
     data class NoUpdate(

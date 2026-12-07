@@ -28,6 +28,27 @@ import org.robolectric.RobolectricTestRunner
 class AppUpdateViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun coldLaunchChecksImmediatelyOnlyOnceAndSkipsDevelopmentBuilds() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val state = MutableStateFlow(AppUpdateState())
+            val repository = FakeRepository(state)
+            val viewModel = AppUpdateViewModel(repository, RecordingManager(state))
+            viewModel.onColdLaunch()
+            advanceUntilIdle()
+            assertEquals(emptyList<Boolean>(), repository.checks)
+
+            viewModel.onColdLaunch(eligible = true)
+            viewModel.onColdLaunch(eligible = true)
+            advanceUntilIdle()
+            assertEquals(listOf(true), repository.checks)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
     fun persistedPackageInstallerFailureLeavesUpdateAvailableForRetry() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -79,11 +100,15 @@ class AppUpdateViewModelTest {
         private val stateFlow: MutableStateFlow<AppUpdateState>,
     ) : AppUpdateRepository {
         override val state: Flow<AppUpdateState> = stateFlow
+        val checks = mutableListOf<Boolean>()
 
-        override suspend fun check(force: Boolean): UpdateCheckResult =
-            UpdateCheckResult.SkippedRecent(stateFlow.value.available)
+        override suspend fun check(force: Boolean): UpdateCheckResult {
+            checks += force
+            return UpdateCheckResult.SkippedRecent(stateFlow.value.available)
+        }
 
         override suspend fun loadHistory(tag: String, retry: Boolean) = Unit
+        override suspend fun notifyAvailable(tag: String) = Unit
 
         override suspend fun decline(tag: String) {
             stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Idle)
