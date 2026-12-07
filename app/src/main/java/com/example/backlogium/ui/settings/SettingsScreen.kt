@@ -82,6 +82,7 @@ import com.example.backlogium.domain.BackupEntry
 import com.example.backlogium.domain.CloudPresenceHistoricalStartChoice
 import com.example.backlogium.domain.steamStoreCountry
 import com.example.backlogium.gamification.QuestMode
+import com.example.backlogium.ui.components.CachedLibrarySummary
 import com.example.backlogium.ui.util.HapticIntent
 import com.example.backlogium.ui.util.UiFormat
 import com.example.backlogium.ui.util.playIfNotSilent
@@ -537,6 +538,11 @@ internal fun SettingsDetailScreen(
                 }
                 SettingsGroup.STORAGE -> SettingsLink(SettingsGroup.BACKUPS) { onOpen(SettingsGroup.BACKUPS, null) }
                 SettingsGroup.PRIVACY -> {
+                    state.cachedLibraryCounts?.let { counts ->
+                        Card(Modifier.fillMaxWidth()) {
+                            CachedLibrarySummary(counts, Modifier.padding(16.dp))
+                        }
+                    }
                     for ((label, description, target) in listOf(
                         Triple(R.string.settings_privacy_account, R.string.settings_privacy_account_info, SettingsSection.ACCOUNT),
                         Triple(R.string.settings_privacy_notifications, R.string.settings_privacy_notifications_info, SettingsSection.PROGRESS_ALERTS),

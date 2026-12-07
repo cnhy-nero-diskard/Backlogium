@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -95,12 +96,21 @@ fun LazyListScope.wishlistSection(
 
     item(key = "wishlist-header") {
         if (searching) {
-            Text(
-                text = "Wishlist results",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
+            Column(Modifier.padding(vertical = 8.dp).semantics(mergeDescendants = true) { heading() }) {
+                Text(
+                    text = "Wishlist results",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                val count = state.entries.size
+                if (count > 0) {
+                    Text(
+                        text = pluralStringResource(R.plurals.library_wishlist_match_count, count, count),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         } else WishlistSectionHeader(
             expanded = state.expanded,
             count = state.entries.size,

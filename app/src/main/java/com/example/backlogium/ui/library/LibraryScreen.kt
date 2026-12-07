@@ -77,6 +77,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -597,6 +598,8 @@ internal fun LibraryContent(
                 item(key = "library-focus") {
                     SectionHeader(
                         text = stringResource(R.string.library_focus_section),
+                        count = visibleGoalGames.size,
+                        baselineCount = state.focusBaselineCount.takeIf { filters.hasActiveFilters },
                         sort = state.focusSort,
                         direction = state.focusSortDirection,
                         onSortChange = actions.onSetFocusSort,
@@ -630,6 +633,8 @@ internal fun LibraryContent(
                 item(key = "library-backlog") {
                     SectionHeader(
                         text = stringResource(R.string.library_your_games_section),
+                        count = visibleBacklog.size,
+                        baselineCount = state.libraryBaselineCount.takeIf { filters.hasActiveFilters },
                         sort = state.librarySort,
                         direction = state.librarySortDirection,
                         onSortChange = actions.onSetLibrarySort,
@@ -1488,6 +1493,8 @@ private fun SelectionBar(
 @Composable
 private fun SectionHeader(
     text: String,
+    count: Int,
+    baselineCount: Int?,
     sort: LibrarySortKey,
     direction: LibrarySortDirection,
     onSortChange: (LibrarySortKey) -> Unit,
@@ -1499,12 +1506,18 @@ private fun SectionHeader(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
+            Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = if (baselineCount == null) {
+                    pluralStringResource(R.plurals.library_section_count, count, count)
+                } else {
+                    stringResource(R.string.library_section_match_count, count, baselineCount)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         SortControl(
             sort = sort,
             direction = direction,

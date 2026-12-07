@@ -414,6 +414,22 @@
     <string name="library_steam_not_configured_message">Open Steam account in Settings to load your library.</string>
     <string name="library_focus_section">Focus</string>
     <string name="library_your_games_section">Your games</string>
+    <plurals name="library_section_count">
+        <item quantity="one">%1$d game</item>
+        <item quantity="other">%1$d games</item>
+    </plurals>
+    <string name="library_section_match_count">%1$d of %2$d shown</string>
+    <plurals name="library_wishlist_match_count">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
+    <string name="cached_library_title">Cached library · All time</string>
+    <plurals name="cached_library_entries">
+        <item quantity="one">%1$d cached entry</item>
+        <item quantity="other">%1$d cached entries</item>
+    </plurals>
+    <string name="cached_library_visibility">%1$d visible · %2$d hidden</string>
+    <string name="cached_library_scope">Includes owned and Family Shared library entries. Wishlist has its own count.</string>
     <string name="library_tools">Library tools</string>
     <string name="library_tools_subtitle">Less-frequent display and enrichment actions</string>
     <string name="library_filters">Filters</string>

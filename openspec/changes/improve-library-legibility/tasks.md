@@ -7,9 +7,9 @@
 
 ## 2. Count presentation
 
-- [ ] 2.1 Add actual displayed/baseline section counts without duplicating Library filters; verify independent sorts, active search/filter, omitted empty sections, and recovery controls.
-- [ ] 2.2 Add scoped all-time summary in Analytics and Data & privacy; verify the same snapshot/count definition and clear distinction from selected-period activity.
-- [ ] 2.3 Verify no Home count or new wishlist/search behavior is introduced and no cached total is derived solely from already-hidden/filtered lists.
+- [x] 2.1 Add actual displayed/baseline section counts without duplicating Library filters; verify independent sorts, active search/filter, omitted empty sections, and recovery controls.
+- [x] 2.2 Add scoped all-time summary in Analytics and Data & privacy; verify the same snapshot/count definition and clear distinction from selected-period activity.
+- [x] 2.3 Verify no Home count or new wishlist/search behavior is introduced and no cached total is derived solely from already-hidden/filtered lists.
 
 ## 3. Acceptance
 

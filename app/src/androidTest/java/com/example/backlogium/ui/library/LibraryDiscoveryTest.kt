@@ -84,6 +84,7 @@ class LibraryDiscoveryTest {
             compose.runOnIdle { library.value = library.value.copy(density = density) }
             scrollTo("wishlist-header")
             compose.onNodeWithText("Wishlist results").assertIsDisplayed()
+            compose.onNodeWithText("1 match").assertIsDisplayed()
             capture("${density.name}-wishlist-results")
             compose.onNodeWithContentDescription("Open Portal wanted on Steam").performClick()
             compose.runOnIdle {
@@ -229,6 +230,7 @@ class LibraryDiscoveryTest {
                 )
             }
             scrollTo("library-focus")
+            compose.onNodeWithText("2 games").assertIsDisplayed()
             compose.onAllNodesWithText("Name").onFirst().performClick()
             compose.onNodeWithText("First seen by Backlogium, not the Steam purchase date. Undated games stay last.").assertIsDisplayed()
             capture("${density.name}-added-sort-menu")
@@ -239,6 +241,7 @@ class LibraryDiscoveryTest {
             }
             compose.onNodeWithContentDescription("Sorted newest first; tap for oldest first").performClick()
             scrollTo("library-backlog")
+            compose.onNodeWithText("3 games").assertIsDisplayed()
             compose.onNodeWithText("Name").performClick()
             compose.onNode(hasText("Added recently") and hasAnyAncestor(isPopup())).performClick()
             compose.runOnIdle {
@@ -248,6 +251,50 @@ class LibraryDiscoveryTest {
                 assertEquals(LibrarySortDirection.DESCENDING, library.value.librarySortDirection)
             }
         }
+    }
+
+    @Test fun sectionCountsUseActualMatchesAndLeaveEmptySectionsOut() {
+        val unfiltered = LibraryUiState(
+            loading = false,
+            libraryEmpty = false,
+            goalGames = listOf(
+                GoalGameUi(10, "Portal Focus", "", playtimeForever = 0),
+                GoalGameUi(11, "Hades", "", playtimeForever = 0),
+            ),
+            backlog = listOf(
+                BacklogGameUi(20, "Portal Shared", "", playtimeForever = 0, isFamilyShared = true),
+                BacklogGameUi(21, "Celeste", "", playtimeForever = 0),
+                BacklogGameUi(22, "Tunic", "", playtimeForever = 0),
+            ),
+        )
+        fun filter(filters: LibraryFilters) {
+            library.value = unfiltered.copy(
+                filters = filters,
+                goalGames = unfiltered.goalGames.filterByLibraryFilters(filters),
+                backlog = unfiltered.backlog.filterByLibraryFilters(filters),
+            )
+        }
+        wishlist.value = WishlistUiState()
+        filter(LibraryFilters(query = "portal"))
+        showLibrary()
+
+        scrollTo("library-focus")
+        compose.onNodeWithText("1 of 2 shown").assertIsDisplayed()
+        scrollTo("library-backlog")
+        compose.onNodeWithText("1 of 3 shown").assertIsDisplayed()
+
+        compose.runOnIdle { filter(LibraryFilters(query = "portal", familySharedOnly = true)) }
+        scrollTo("library-backlog")
+        compose.onNodeWithText("Focus").assertDoesNotExist()
+        compose.onNodeWithText("1 of 3 shown").assertIsDisplayed()
+
+        compose.runOnIdle { filter(LibraryFilters(query = "celeste", familySharedOnly = true)) }
+        scrollTo("library-no-matches")
+        compose.onNodeWithText("Focus").assertDoesNotExist()
+        compose.onNodeWithText("Your games").assertDoesNotExist()
+        compose.onNodeWithText("No games match the active filters").assertIsDisplayed()
+        compose.onNodeWithText("Clear all").performClick()
+        compose.runOnIdle { assertEquals(LibraryFilters(), library.value.filters) }
     }
 
     private fun capture(name: String) {

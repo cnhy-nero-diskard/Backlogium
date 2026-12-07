@@ -210,6 +210,8 @@ data class LibraryUiState(
     val libraryEmpty: Boolean = true,
     val batchProgress: HltbSelectionProgress? = null,
     val batchLog: List<HltbLogEntry> = emptyList(),
+    val focusBaselineCount: Int = goalGames.size,
+    val libraryBaselineCount: Int = backlog.size,
 ) {
     val query: String get() = filters.query
 
@@ -264,23 +266,22 @@ class LibraryViewModel @Inject constructor(
     private var selectionLookupJob: Job? = null
 
     private val content = combine(
-        gameRepository.goalGames,
-        gameRepository.backlog,
-        // Folded to one flow so the outer combine keeps its 5-arity overload: the 6-flow
-        // overload does not resolve here and falls back to the untyped vararg combine.
+        gameRepository.library,
         combine(hltbRepository.reviewQueue, hltbRepository.matchCenterQueue, ::Pair),
         credentials.credentialsStateFlow,
         liveStatusRepository.nowPlaying,
-    ) { goals, backlog, queues, credState, nowPlaying ->
+    ) { games, queues, credState, nowPlaying ->
         val (reviewQueue, matchCenterQueue) = queues
-        val goalIds = goals.mapTo(HashSet()) { it.appId }
+        val (goals, backlog) = games.partition(LibraryGame::isGoal)
+        // Preserve the batch tool's Focus-name, then backlog-playtime order.
+        val batchGames = goals.sortedBy(LibraryGame::name) + backlog.sortedWith(
+            compareByDescending(LibraryGame::playtimeForever).thenBy(LibraryGame::name),
+        )
         LibraryContent(
             configured = credState is CredentialsState.Configured,
             goals = goals,
-            // Drop any game already shown as a goal: goalGames and backlog come from two
-            // independent Room queries that can momentarily both contain a just-tagged game,
-            // and a duplicate appId across LazyColumn items crashes Compose.
-            backlog = backlog.filterNot { it.appId in goalIds },
+            backlog = backlog,
+            batchGames = batchGames.map { LibraryBatchGame(it.appId, it.name, it.hltbMatchState) },
             reviewCount = reviewQueue.size,
             matchCenterCount = matchCenterQueue.size,
             hltbCandidatesByAppId = reviewQueue.associate { it.appId to it.candidates },
@@ -363,9 +364,9 @@ class LibraryViewModel @Inject constructor(
             configured = content.configured,
             goalGames = goals,
             backlog = backlog,
-            allGames = (content.goals + content.backlog).map {
-                LibraryBatchGame(it.appId, it.name, it.hltbMatchState)
-            },
+            allGames = content.batchGames,
+            focusBaselineCount = content.goals.size,
+            libraryBaselineCount = content.backlog.size,
             reviewCount = content.reviewCount,
             matchCenterCount = content.matchCenterCount,
             hltbCandidatesByAppId = content.hltbCandidatesByAppId,
@@ -649,11 +650,12 @@ class LibraryViewModel @Inject constructor(
     }
 }
 
-/** The two Room-backed lists plus the two screen-wide facts, before any per-row derivation. */
+/** The unfiltered partitions of one visible library snapshot. */
 private data class LibraryContent(
     val configured: Boolean,
     val goals: List<LibraryGame>,
     val backlog: List<LibraryGame>,
+    val batchGames: List<LibraryBatchGame>,
     val reviewCount: Int,
     val matchCenterCount: Int,
     val hltbCandidatesByAppId: Map<Long, List<HltbCandidate>>,
