@@ -13,6 +13,6 @@
 
 ## 3. Acceptance
 
-- [ ] 3.1 Verify count/density invariants with focused domain/UI checks; run applicable tests and Android lint.
-- [ ] 3.2 Inspect device states at narrow width and large font with TalkBack/color-vision/reduced-motion considerations; verify labels and bars remain distinguishable.
-- [ ] 3.3 Record/verify affected visual baselines and run strict OpenSpec validation; document coordination with separate #167 search/recency work.
+- [x] 3.1 Verify count/density invariants with focused domain/UI checks; run applicable tests and Android lint.
+- [x] 3.2 Inspect device states at narrow width and large font with TalkBack/color-vision/reduced-motion considerations; verify labels and bars remain distinguishable.
+- [x] 3.3 Record/verify affected visual baselines and run strict OpenSpec validation; document coordination with separate #167 search/recency work.

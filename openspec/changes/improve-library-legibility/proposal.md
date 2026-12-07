@@ -24,4 +24,4 @@ None.
 
 Planning only; no acquisition/achievement fetching, storage migration, or classification of what counts as a purchased game. Implementation affects shared game-cell presentation and a repository/domain count summary. Do not reopen the newer Library layout/density redesign.
 
-Recovered from #84 at `5c1296e`, reconciled against master `d46a711c`. Related to #167 and #174, but keyword preservation, wishlist search, and acquisition sorting remain separate unresolved work. Counts must follow those changes if implemented later; this draft does not implement them.
+Recovered from #84 at `5c1296e` and reconciled against master `d46a711c`. The implementation follows the Library's existing query retention, cached wishlist results, and Added recently ordering. Focus and Your games counts come from the displayed results and their visible baselines. Wishlist results show their own match count. [Library search and ordering issue #167](https://github.com/cnhy-nero-diskard/Backlogium/issues/167)

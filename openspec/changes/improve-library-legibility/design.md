@@ -2,7 +2,7 @@
 
 See proposal.md. GameListDensity already models a strict field subset, with ACHIEVEMENT_COUNT on LIST and GRID but absent from COMPACT_GRID. Existing game cells retain HLTB progress, the completed indicator, recency badge, artwork loading, and per-game XP where the density permits it. Hidden games, family-shared games, and a separate wishlist already exist.
 
-LibraryScreen.SectionHeader currently renders a title and per-section sort control without a count. The current Library query targets ordinary library sections; wishlist-search expansion is tracked separately in #167. Settings uses task-oriented nested groups including Data & privacy.
+LibraryScreen.SectionHeader originally rendered a title and per-section sort control without a count. Library search retains its visit context and presents cached wishlist-only matches in their own section. Added recently orders by the app's first observation, with undated entries last. Settings hosts the Data & privacy route on the Privacy & permissions page.
 
 ## Goals / Non-Goals
 
@@ -39,7 +39,7 @@ Avoid direct Room reads in UI. If the existing visible Library flow lacks hidden
 - Two bars can crowd a grid → keep the established density contract and verify real cell states before accepting layout.
 - Achievement hues already carry tier meaning → use a named semantic progress token and icon/shape rather than asserting a game has that rarity.
 - Counts invite “owned games” disputes → explicitly name cached ordinary entries, shared inclusion, hidden scope, and separate wishlist.
-- Other #167 changes affect search → derive headers from actual section projections rather than duplicated filtering logic.
+- Search and sort rules can evolve → derive headers from the existing section projections and keep the baseline independent of transient filters.
 
 ## Migration Plan
 
