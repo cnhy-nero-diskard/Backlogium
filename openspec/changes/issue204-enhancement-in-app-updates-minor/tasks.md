@@ -31,6 +31,6 @@
 
 ## 5. End-to-end verification
 
-- [ ] 5.1 On a signed release test build, exercise daily notification posting and tap-through, cold startup, Later, the Settings banner, download progress, system confirmation, and successful cleanup. Verify the notification-denied path still leaves a reachable offer.
-- [ ] 5.2 Install the first supporting signed APK over a pre-feature build through Android, launch offline, and verify that What's New appears once with its packaged notes. Compare a fresh install, a same-version reinstall after acknowledgment, and an eligible newer update queued behind What's New.
-- [ ] 5.3 Verify the daily dataset notification opens Completion times and that applied coverage changes only after an explicit verified download. Run the affected Android integration checks on a device targeted according to the repository's emulator and ADB instructions.
+- [x] 5.1 On a signed release test build, exercise daily notification posting and tap-through, cold startup, Later, the Settings banner, download progress, system confirmation, and successful cleanup. Verify the notification-denied path still leaves a reachable offer.
+- [x] 5.2 Install the first supporting signed APK over a pre-feature build through Android, launch offline, and verify that What's New appears once with its packaged notes. Compare a fresh install, a same-version reinstall after acknowledgment, and an eligible newer update queued behind What's New.
+- [x] 5.3 Verify the daily dataset notification opens Completion times and that applied coverage changes only after an explicit verified download. Run the affected Android integration checks on a device targeted according to the repository's emulator and ADB instructions.
