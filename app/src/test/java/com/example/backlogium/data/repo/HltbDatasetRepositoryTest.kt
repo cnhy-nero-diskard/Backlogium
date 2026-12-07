@@ -1,5 +1,6 @@
 package com.example.backlogium.data.repo
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.example.backlogium.data.backup.DatabaseTransactionScope
 import com.example.backlogium.data.hltb.HLTB_DATASET_ASSET_NAME
 import com.example.backlogium.data.hltb.HLTB_DATASET_CHECKSUM_ASSET_NAME
@@ -9,6 +10,7 @@ import com.example.backlogium.data.hltb.HltbDataset
 import com.example.backlogium.data.hltb.HltbDatasetArtifactStore
 import com.example.backlogium.data.hltb.HltbDatasetCodec
 import com.example.backlogium.data.hltb.HltbDatasetConnectivity
+import com.example.backlogium.data.hltb.HltbDatasetUpdateStore
 import com.example.backlogium.data.local.dao.HltbDataDao
 import com.example.backlogium.data.local.dao.HltbDatasetDao
 import com.example.backlogium.data.local.dao.HltbDatasetSnapshotRow
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.TestScope
 import okhttp3.ResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -42,6 +45,96 @@ import org.junit.Test
 import retrofit2.Response
 
 class HltbDatasetRepositoryTest {
+    @Test
+    fun discoveryOnlyReadsMetadataAndExplicitApplyPreservesManualMatches() = runTest {
+        val current = payload(10, 2_000L, "[1,10]", "[10,120,null,null,null]")
+        val manual = row(1L, 77L, HltbMatchStatus.RESOLVED, HltbDataOrigin.MANUAL, main = 300)
+        val harness = harness(
+            releasePayload = current,
+            releases = listOf(
+                GitHubReleaseDto(tagName = "v999.0.0"),
+                release(9, current),
+                release(10, current),
+                release(11, current).copy(assets = emptyList()),
+            ),
+            rows = listOf(manual),
+            libraryIds = setOf(1),
+        )
+        try {
+            val available = harness.repository.checkAvailability() as HltbDatasetAvailability.Available
+            assertEquals(10L, available.release.version)
+            assertEquals(10L, harness.repository.availableVersion.first())
+            assertNull(harness.dataset.state.value)
+            assertEquals(0, harness.downloader.downloadCalls)
+
+            harness.api.failure = IOException("offline")
+            assertTrue(harness.repository.checkAvailability() is HltbDatasetAvailability.Failed)
+            assertEquals(10L, harness.repository.availableVersion.first())
+            assertEquals(0, harness.downloader.downloadCalls)
+
+            assertTrue(harness.repository.downloadAndApply(10) is HltbDatasetCheckResult.Applied)
+            assertEquals(1, harness.downloader.downloadCalls)
+            assertEquals(10L, harness.dataset.state.value?.datasetVersion)
+            assertEquals(manual, harness.hltb.rows.getValue(1L))
+            assertNull(harness.repository.availableVersion.first())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun dailyDiscoveryIsQuietWhenDisabledDeniedOrCurrentAndDeduplicatesSuccessAcrossRepositories() = runTest {
+        val payload = payload(2, 2_000L, "[1,10]", "[10,100,null,null,null]")
+        val harness = harness(releasePayload = payload)
+        try {
+            harness.repository.checkDailyAvailability { error("Disabled checks stay quiet") }
+            assertEquals(0, harness.api.releaseCalls)
+            harness.updates.setDailyEnabled(true)
+
+            val delivered = mutableListOf<Long>()
+            harness.repository.checkDailyAvailability { false }
+            assertEquals(2L, harness.repository.availableVersion.first())
+            assertTrue(harness.updates.state.first().announcedVersions.isEmpty())
+            harness.api.failure = IOException("rate-limited")
+            harness.repository.checkDailyAvailability { error("Failed checks stay quiet") }
+            harness.api.failure = null
+
+            fun post(version: Long): Boolean = delivered.add(version)
+            harness.repository.checkDailyAvailability(::post)
+            harness.reopen().checkDailyAvailability(::post)
+            assertEquals(listOf(2L), delivered)
+            assertEquals(0, harness.downloader.downloadCalls)
+
+            assertTrue(harness.repository.downloadAndApply(2L) is HltbDatasetCheckResult.Applied)
+            harness.repository.checkDailyAvailability { error("Current datasets stay quiet") }
+            assertNull(harness.repository.availableVersion.first())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun workerSkipsACandidateAppliedWhileItsAnnouncementWaited() = runTest {
+        val payload = payload(2, 2_000L, "[1,10]", "[10,100,null,null,null]")
+        val harness = harness(releasePayload = payload, pauseDownload = true)
+        try {
+            harness.updates.setDailyEnabled(true)
+            val candidate = harness.repository.checkAvailability() as HltbDatasetAvailability.Available
+            val applying = async { harness.repository.downloadAndApply(candidate.release.version) }
+            harness.downloader.started.await()
+            val posting = async {
+                harness.repository.announceIfAvailable(candidate.release.version) {
+                    error("The worker's candidate was already applied")
+                }
+            }
+            harness.downloader.resume.complete(Unit)
+            assertTrue(applying.await() is HltbDatasetCheckResult.Applied)
+            posting.await()
+        } finally {
+            harness.close()
+        }
+    }
+
     @Test
     fun applyingDatasetIsAtomicAndHonorsEveryPrecedenceRule() = runTest {
         val gatheredAt = 2_000L
@@ -349,7 +442,7 @@ class HltbDatasetRepositoryTest {
         }
     }
 
-    private fun harness(
+    private fun TestScope.harness(
         releasePayload: String,
         currentPayload: String? = null,
         rows: List<HltbData> = emptyList(),
@@ -370,7 +463,9 @@ class HltbDatasetRepositoryTest {
         val downloader = FakeDownloader(releasePayload, downloadFailure, pauseDownload)
         val artifacts = FakeArtifacts(root)
         val transaction = SnapshotTransactionScope(hltbDao, datasetDao)
-        val repository = HltbDatasetRepository(
+        val preferences = PreferenceDataStoreFactory.create(scope = backgroundScope) { root.resolve("updates.preferences_pb") }
+        val updates = HltbDatasetUpdateStore(preferences)
+        fun repository(store: HltbDatasetUpdateStore) = HltbDatasetRepository(
             releaseApi = api,
             downloader = downloader,
             verifier = FakeVerifier(digestMatches),
@@ -380,8 +475,11 @@ class HltbDatasetRepositoryTest {
             hltbDataDao = hltbDao,
             libraryCatalog = HltbLibraryCatalog { libraryIds.mapTo(mutableSetOf()) { it.toLong() } },
             transaction = transaction,
+            updates = store,
         )
-        return Harness(repository, api, downloader, datasetDao, hltbDao, root)
+        return Harness(repository(updates), api, downloader, datasetDao, hltbDao, updates, root) {
+            repository(HltbDatasetUpdateStore(preferences))
+        }
     }
 
     private fun payload(
@@ -441,7 +539,9 @@ class HltbDatasetRepositoryTest {
         val downloader: FakeDownloader,
         val dataset: FakeHltbDatasetDao,
         val hltb: FakeHltbDataDao,
+        val updates: HltbDatasetUpdateStore,
         val root: File,
+        val reopen: () -> HltbDatasetRepository,
     ) {
         fun close() {
             root.deleteRecursively()
@@ -450,11 +550,13 @@ class HltbDatasetRepositoryTest {
 
     private class FakeReleaseApi(private val releases: List<GitHubReleaseDto>) : GitHubReleaseApi {
         var releaseCalls = 0
+        var failure: Exception? = null
 
         override suspend fun releaseByTag(tag: String): GitHubReleaseDto = error("unused")
 
         override suspend fun releases(perPage: Int, page: Int): List<GitHubReleaseDto> {
             releaseCalls++
+            failure?.let { throw it }
             return releases.drop((page - 1) * perPage).take(perPage)
         }
 

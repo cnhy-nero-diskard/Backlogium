@@ -1,6 +1,5 @@
 package com.example.backlogium.data.updates
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,10 +7,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
+import com.example.backlogium.data.notifications.canPostToChannel
 import com.example.backlogium.BuildConfig
 import com.example.backlogium.R
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -120,12 +118,7 @@ class AndroidUpdateNotifier @Inject constructor(
     }
 
     private fun canPostNotifications(): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED &&
-            NotificationManagerCompat.from(context).areNotificationsEnabled() &&
-            context.getSystemService(NotificationManager::class.java)
-                ?.getNotificationChannel(CHANNEL_ID)
-                ?.importance != NotificationManager.IMPORTANCE_NONE
+        context.canPostToChannel(CHANNEL_ID)
 
     @SuppressLint("MissingPermission")
     private fun postNotification(notificationId: Int, notification: Notification) {

@@ -225,6 +225,9 @@
     <string name="whats_new_title">What’s New</string>
     <string name="whats_new_loading">Loading release notes…</string>
     <string name="whats_new_done">Done</string>
+    <string name="hltb_update_channel">Completion times updates</string>
+    <string name="hltb_update_title">Completion times dataset v%1$d is available</string>
+    <string name="hltb_update_body">Open Completion times to review and download it.</string>
     <string name="settings_completion_gathered">Gathered %1$s · covers %2$d games</string>
     <string name="settings_completion_none">No completion-times dataset applied yet.</string>
     <string name="settings_completion_checking">Checking…</string>

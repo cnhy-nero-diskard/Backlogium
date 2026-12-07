@@ -1,10 +1,12 @@
 package com.example.backlogium.data.hltb
 
 import com.example.backlogium.data.updates.GitHubReleaseDto
+import kotlinx.serialization.Serializable
 
 const val HLTB_DATASET_ASSET_NAME = "hltb-dataset.json"
 const val HLTB_DATASET_CHECKSUM_ASSET_NAME = "hltb-dataset.json.sha256"
 
+@Serializable
 data class HltbDatasetRelease(
     val tag: String,
     val version: Long,

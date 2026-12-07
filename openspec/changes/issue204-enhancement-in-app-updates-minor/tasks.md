@@ -24,9 +24,9 @@
 
 ## 4. HowLongToBeat dataset availability
 
-- [ ] 4.1 Reuse dataset release selection for a metadata-only check and keep explicit download and setup on the verified apply path. Test numeric dataset versions independently of app versions, an unapplied baseline, unavailable metadata, and preservation of manually matched entries after apply.
-- [ ] 4.2 Add the saved off-by-default preference and one network-constrained daily schedule. Test enabling, disabling, reconciling after restart, and ordinary startup with the preference off.
-- [ ] 4.3 Post a dataset notification once per successfully announced version. Test denial, offline and failed checks, no change, restart deduplication, and a manual apply that makes a worker's candidate obsolete.
+- [x] 4.1 Reuse dataset release selection for a metadata-only check and keep explicit download and setup on the verified apply path. Test numeric dataset versions independently of app versions, an unapplied baseline, unavailable metadata, and preservation of manually matched entries after apply.
+- [x] 4.2 Add the saved off-by-default preference and one network-constrained daily schedule. Test enabling, disabling, reconciling after restart, and ordinary startup with the preference off.
+- [x] 4.3 Post a dataset notification once per successfully announced version. Test denial, offline and failed checks, no change, restart deduplication, and a manual apply that makes a worker's candidate obsolete.
 - [ ] 4.4 Route dataset notification taps to Completion times and expose the check, preference, and explicit Download and apply actions with local status. Verify cold and warm navigation, no asset transfer on tap, and the affected Settings inventory and visual baselines.
 
 ## 5. End-to-end verification
