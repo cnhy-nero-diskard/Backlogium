@@ -122,14 +122,13 @@ private fun ReleaseHistoryCard(entry: ReleaseHistoryEntry, isTarget: Boolean, ur
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     entry.tag,
-                    modifier = Modifier.semantics { heading() },
+                    modifier = Modifier.align(Alignment.CenterVertically).semantics { heading() },
                     style = if (isTarget) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                 )
-                ReleaseChangeLabel(entry.change)
+                ReleaseChangeLabel(entry.change, Modifier.align(Alignment.CenterVertically))
             }
             ReleaseNotesContent(entry, uriHandler)
         }
@@ -137,7 +136,7 @@ private fun ReleaseHistoryCard(entry: ReleaseHistoryEntry, isTarget: Boolean, ur
 }
 
 @Composable
-private fun ReleaseChangeLabel(change: ReleaseChange?) {
+private fun ReleaseChangeLabel(change: ReleaseChange?, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val (label, container, content) = when (change) {
         ReleaseChange.MAJOR -> Triple(R.string.app_update_change_major, colors.tertiaryContainer, colors.onTertiaryContainer)
@@ -145,7 +144,7 @@ private fun ReleaseChangeLabel(change: ReleaseChange?) {
         ReleaseChange.PATCH -> Triple(R.string.app_update_change_patch, colors.secondaryContainer, colors.onSecondaryContainer)
         null -> Triple(R.string.app_update_change_unknown, colors.surfaceVariant, colors.onSurfaceVariant)
     }
-    Surface(color = container, contentColor = content, shape = RoundedCornerShape(percent = 50)) {
+    Surface(modifier = modifier, color = container, contentColor = content, shape = RoundedCornerShape(percent = 50)) {
         Text(stringResource(label), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium)
     }
