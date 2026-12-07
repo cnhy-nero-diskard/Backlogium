@@ -10,7 +10,6 @@ import com.example.backlogium.work.ActivityVisibilityTracker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -27,6 +26,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val tag = intent.getStringExtra(INSTALL_UPDATE_TAG_EXTRA) ?: return
         val release = ReleaseVersion.parse(tag) ?: return
+        val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val pending = goAsync()
         CoroutineScope(Dispatchers.Main).launch {
@@ -36,15 +36,17 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                     val versionCode = runCatching { installedPackage.installed().versionCode }.getOrNull()
                     updateStateStore.clearAvailableThrough(versionCode ?: release.versionCode)
                     relaunch(context, release.versionName)
-                } else if (updateStateStore.state.first().installStatus.activeTag == tag) {
-                    if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                        requestConfirmation(context, intent, tag)
-                    } else {
-                        failInstall(
-                            context, tag,
-                            intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.takeIf { it.isNotBlank() }
-                                ?: "The update was not installed.",
-                        )
+                } else {
+                    installRecovery.withActiveSession(tag, sessionId) {
+                        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                            requestConfirmation(context, intent, tag, sessionId)
+                        } else {
+                            failInstall(
+                                context, tag,
+                                intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.takeIf { it.isNotBlank() }
+                                    ?: "The update was not installed.",
+                            )
+                        }
                     }
                 }
             } catch (failure: Exception) {
@@ -55,7 +57,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun requestConfirmation(context: Context, intent: Intent, tag: String) {
+    private suspend fun requestConfirmation(context: Context, intent: Intent, tag: String, sessionId: Int) {
         val confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
         if (confirmation == null) {
             failInstall(context, tag, "Android did not provide an update confirmation screen.")
@@ -65,7 +67,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         if (launchWhileVisible(context, confirmation) || notifier.notifyInstallConfirmation(confirmation)) return
 
         artifactStore.delete(tag)
-        installRecovery.recoverFromUnavailableNotification(tag, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1))
+        installRecovery.recoverFromUnavailableNotification(tag, sessionId)
         Toast.makeText(context, UPDATE_CONFIRMATION_UNAVAILABLE_MESSAGE, Toast.LENGTH_LONG).show()
     }
 

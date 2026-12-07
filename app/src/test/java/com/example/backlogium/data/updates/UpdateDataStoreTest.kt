@@ -74,16 +74,18 @@ class UpdateDataStoreTest {
         val selected = AvailableUpdate("v1.8.0", "1.8.0", 1_008_000L, "Release", "", "app.apk",
             "https://example.test/app.apk", "https://example.test/app.apk.sha256")
         val newer = selected.copy(tag = "v1.9.0", versionName = "1.9.0", versionCode = 1_009_000L)
-        store.markInstallStarted(selected)
+        store.markInstallStarted(selected, sessionId = 42)
         store.recordCheck(10L, newer.tag, newer)
         store.markInstallPending(newer.tag)
         assertEquals(UpdateInstallStatus.Started(selected.tag), store.state.first().installStatus)
 
         store.markInstallPending(selected.tag)
         assertEquals(selected, store.state.first().installTarget)
+        assertEquals(42, UpdateDataStore(preferences).state.first().installSessionId)
         store.clearAvailableThrough(selected.versionCode)
         val state = store.state.first()
         assertEquals(UpdateInstallStatus.Idle, state.installStatus)
+        assertEquals(null, state.installSessionId)
         assertEquals(null, state.installTarget)
         assertEquals(newer, state.available)
     }
@@ -120,7 +122,7 @@ class UpdateDataStoreTest {
             "https://example.test/app.apk", "https://example.test/app.apk.sha256")
         assertEquals(null, store.observeInstalledRelease(installed, hasPriorSetup = false, onboardingComplete = false))
         assertEquals(null, store.observeInstalledRelease(installed, hasPriorSetup = true, onboardingComplete = true))
-        store.markInstallStarted(target)
+        store.markInstallStarted(target, sessionId = 42)
         assertEquals(null, store.observeInstalledRelease(installed, hasPriorSetup = true, onboardingComplete = true))
         store.markInstallFailed(target.tag, "Canceled")
         assertEquals(null, store.observeInstalledRelease(installed, hasPriorSetup = true, onboardingComplete = true))

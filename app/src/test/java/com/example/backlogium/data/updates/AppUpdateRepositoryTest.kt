@@ -449,8 +449,11 @@ class AppUpdateRepositoryTest {
             }
         }
 
-        override suspend fun markInstallStarted(update: AvailableUpdate) {
-            stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Started(update.tag))
+        override suspend fun markInstallStarted(update: AvailableUpdate, sessionId: Int) {
+            stateFlow.value = stateFlow.value.copy(
+                installStatus = UpdateInstallStatus.Started(update.tag),
+                installSessionId = sessionId,
+            )
         }
 
         override suspend fun markInstallPending(tag: String) {
@@ -462,11 +465,12 @@ class AppUpdateRepositoryTest {
         override suspend fun markInstallFailed(tag: String, message: String) {
             stateFlow.value = stateFlow.value.copy(
                 installStatus = UpdateInstallStatus.Failed(tag, message),
+                installSessionId = null,
             )
         }
 
         override suspend fun clearInstallStatus(tag: String?) {
-            stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Idle)
+            stateFlow.value = stateFlow.value.copy(installStatus = UpdateInstallStatus.Idle, installSessionId = null)
         }
     }
 

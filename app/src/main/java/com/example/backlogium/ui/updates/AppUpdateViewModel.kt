@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.updates
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.backlogium.BuildConfig
@@ -12,6 +13,7 @@ import com.example.backlogium.data.updates.UpdateInstallResult
 import com.example.backlogium.data.updates.UpdateInstallStatus
 import com.example.backlogium.data.updates.UpdateProgress
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.Serializable
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 data class AppUpdateUiState(
     val available: AvailableUpdate? = null,
@@ -40,7 +43,7 @@ data class UpdatePreviewRequest(
     val tag: String?,
     val openAbout: Boolean = false,
     val automatic: Boolean = false,
-)
+) : Serializable
 
 data class UpdateOnboardingState(val configured: Boolean, val firstRunActive: Boolean) {
     val complete: Boolean get() = configured && !firstRunActive
@@ -68,18 +71,18 @@ class AppUpdateViewModel @Inject constructor(
     private val repository: AppUpdateRepository,
     private val manager: AppUpdateManager,
     private val installedHighlights: InstalledReleaseHighlights,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val operation = MutableStateFlow<UpdateOperation>(UpdateOperation.Idle)
     private var updateJob: Job? = null
     private var startupCheckStarted = false
-    private var wantsStartupPreview = true
+    private var wantsStartupPreview: Boolean
+        get() = savedState[WANTS_STARTUP_PREVIEW] ?: true
+        set(value) { savedState[WANTS_STARTUP_PREVIEW] = value }
     private var historyJob: Job? = null
-    private val pending = MutableStateFlow<UpdatePreviewRequest?>(null)
-    val pendingPreview = pending.asStateFlow()
-    private val pendingDataset = MutableStateFlow<Long?>(null)
-    val pendingDatasetSettings = pendingDataset.asStateFlow()
-    private val shown = MutableStateFlow<String?>(null)
-    val previewTag = shown.asStateFlow()
+    val pendingPreview = savedState.getStateFlow<UpdatePreviewRequest?>(PENDING_PREVIEW, null)
+    val pendingDatasetSettings = savedState.getStateFlow<Long?>(PENDING_DATASET, null)
+    val previewTag = savedState.getStateFlow<String?>(SHOWN_PREVIEW, null)
     private val selectedUpdate = MutableStateFlow<AvailableUpdate?>(null)
     private val setupComplete = MutableStateFlow(false)
     val onboardingComplete = setupComplete.asStateFlow()
@@ -88,7 +91,7 @@ class AppUpdateViewModel @Inject constructor(
     private var onboardingObserver: Job? = null
     private var acknowledgement: Job? = null
 
-    val uiState: StateFlow<AppUpdateUiState> = combine(repository.state, operation, shown, selectedUpdate) {
+    val uiState: StateFlow<AppUpdateUiState> = combine(repository.state, operation, previewTag, selectedUpdate) {
             state, current, shownTag, selected ->
         val active = selected?.takeIf { shownTag == null || shownTag == it.tag }
             ?: state.installTarget?.takeIf { it.tag == shownTag }
@@ -109,6 +112,10 @@ class AppUpdateViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AppUpdateUiState(),
     )
+
+    init {
+        previewTag.value?.let { loadHistory(it) }
+    }
 
     fun observeOnboarding(status: Flow<UpdateOnboardingState>, eligible: Boolean = !BuildConfig.DEBUG) {
         if (onboardingObserver != null) return
@@ -141,13 +148,22 @@ class AppUpdateViewModel @Inject constructor(
         if (!eligible || startupCheckStarted) return
         startupCheckStarted = true
         viewModelScope.launch {
+            try {
+                manager.reconcileInstall()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                Timber.w(failure, "Could not reconcile the Android installer session")
+            }
             if (!wantsStartupPreview) {
                 repository.check(force = true)
                 return@launch
             }
             val tag = repository.checkForStartup() ?: return@launch
-            if (!wantsStartupPreview || !pending.compareAndSet(null, UpdatePreviewRequest(tag, automatic = true))) {
+            if (!wantsStartupPreview || pendingPreview.value != null || previewTag.value != null) {
                 repository.releaseForegroundClaim(tag)
+            } else {
+                savedState[PENDING_PREVIEW] = UpdatePreviewRequest(tag, automatic = true)
             }
         }
     }
@@ -155,33 +171,34 @@ class AppUpdateViewModel @Inject constructor(
     fun requestPreview(request: UpdatePreviewRequest, eligible: Boolean = !BuildConfig.DEBUG) {
         if (!eligible) return
         wantsStartupPreview = false
-        pending.value?.takeIf { it.automatic && it.tag != request.tag }
+        pendingPreview.value?.takeIf { it.automatic && it.tag != request.tag }
             ?.tag?.let(repository::releaseForegroundClaim)
-        pending.value = request
+        savedState[PENDING_PREVIEW] = request
     }
 
     fun requestDatasetSettings(version: Long) {
         wantsStartupPreview = false
-        val automatic = pending.value?.takeIf { it.automatic }
-        if (automatic != null && pending.compareAndSet(automatic, null)) {
+        pendingPreview.value?.takeIf { it.automatic }?.let { automatic ->
+            savedState[PENDING_PREVIEW] = null
             automatic.tag?.let(repository::releaseForegroundClaim)
         }
-        pendingDataset.value = version
+        savedState[PENDING_DATASET] = version
     }
 
     fun finishDatasetNavigation(version: Long) {
-        pendingDataset.compareAndSet(version, null)
+        if (pendingDatasetSettings.value == version) savedState[PENDING_DATASET] = null
     }
 
     fun presentPendingPreview(request: UpdatePreviewRequest) {
         val state = uiState.value
-        if (!state.loaded || installedRelease.value.tag != null || !pending.compareAndSet(request, null)) return
+        if (!state.loaded || installedRelease.value.tag != null || pendingPreview.value != request) return
+        savedState[PENDING_PREVIEW] = null
         val offer = state.available?.takeIf { request.tag == null || request.tag == it.tag }
         if (offer == null) {
             request.tag?.let(repository::releaseForegroundClaim)
             return
         }
-        shown.value = offer.tag
+        savedState[SHOWN_PREVIEW] = offer.tag
         loadHistory(offer.tag)
     }
 
@@ -190,7 +207,7 @@ class AppUpdateViewModel @Inject constructor(
     }
 
     fun retryHistory() {
-        shown.value?.let { loadHistory(it, retry = true) }
+        previewTag.value?.let { loadHistory(it, retry = true) }
     }
 
     private fun loadHistory(tag: String, retry: Boolean = false) {
@@ -199,7 +216,7 @@ class AppUpdateViewModel @Inject constructor(
     }
 
     fun dismissPreview() {
-        val tag = shown.value ?: return
+        val tag = previewTag.value ?: return
         when (uiState.value.operation) {
             UpdateOperation.Idle, UpdateOperation.PermissionRequired, is UpdateOperation.Failed -> decline()
             is UpdateOperation.Downloading, UpdateOperation.VerifyingDigest, UpdateOperation.VerifyingSigner -> {
@@ -208,21 +225,22 @@ class AppUpdateViewModel @Inject constructor(
             }
             UpdateOperation.Installing, UpdateOperation.AwaitingConfirmation -> Unit
         }
-        shown.value = null
+        savedState[SHOWN_PREVIEW] = null
         repository.releaseForegroundClaim(tag)
         historyJob?.cancel()
     }
 
     fun clearObsoletePreview(tag: String) {
-        if (shown.compareAndSet(tag, null)) {
+        if (previewTag.value == tag) {
+            savedState[SHOWN_PREVIEW] = null
             repository.releaseForegroundClaim(tag)
             historyJob?.cancel()
         }
     }
 
     override fun onCleared() {
-        pending.value?.tag?.let(repository::releaseForegroundClaim)
-        shown.value?.let(repository::releaseForegroundClaim)
+        pendingPreview.value?.tag?.let(repository::releaseForegroundClaim)
+        previewTag.value?.let(repository::releaseForegroundClaim)
     }
 
     fun startUpdate() {
@@ -254,7 +272,7 @@ class AppUpdateViewModel @Inject constructor(
     }
 
     fun decline() {
-        val tag = shown.value ?: uiState.value.available?.tag ?: return
+        val tag = previewTag.value ?: uiState.value.available?.tag ?: return
         viewModelScope.launch {
             repository.decline(tag)
             operation.value = UpdateOperation.Idle
@@ -296,5 +314,12 @@ class AppUpdateViewModel @Inject constructor(
             is UpdateInstallStatus.AwaitingUserAction -> UpdateOperation.AwaitingConfirmation
             is UpdateInstallStatus.Failed -> UpdateOperation.Failed(installStatus.message)
         }
+    }
+
+    private companion object {
+        const val PENDING_PREVIEW = "pendingUpdatePreview"
+        const val PENDING_DATASET = "pendingDatasetSettings"
+        const val SHOWN_PREVIEW = "shownUpdatePreviewTag"
+        const val WANTS_STARTUP_PREVIEW = "wantsStartupUpdatePreview"
     }
 }

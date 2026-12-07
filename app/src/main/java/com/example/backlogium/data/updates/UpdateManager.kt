@@ -3,13 +3,15 @@ package com.example.backlogium.data.updates
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 interface AppUpdateManager {
+    suspend fun reconcileInstall()
+
     suspend fun downloadAndInstall(
         update: AvailableUpdate,
         onProgress: (UpdateProgress) -> Unit,
@@ -23,8 +25,13 @@ class UpdateManager @Inject constructor(
     private val verifier: UpdateVerifier,
     private val installer: UpdateInstaller,
     private val updateStateStore: UpdateStateStore,
+    private val installRecovery: UpdateInstallRecovery,
 ) : AppUpdateManager {
     private val transferMutex = Mutex()
+
+    override suspend fun reconcileInstall() {
+        transferMutex.withLock { installRecovery.hasActiveSession() }
+    }
 
     override suspend fun downloadAndInstall(
         update: AvailableUpdate,
@@ -32,7 +39,7 @@ class UpdateManager @Inject constructor(
     ): UpdateInstallResult {
         if (!transferMutex.tryLock()) return UpdateInstallResult.Failed("An update is already in progress.")
         try {
-            if (updateStateStore.state.first().installStatus.activeTag != null) {
+            if (installRecovery.hasActiveSession()) {
                 return UpdateInstallResult.Failed("Finish the current update in the Android installer first.")
             }
             updateStateStore.clearInstallStatus(update.tag)
@@ -69,9 +76,12 @@ class UpdateManager @Inject constructor(
             }
 
             onProgress(UpdateProgress.Installing)
-            updateStateStore.markInstallStarted(update)
             return withContext(Dispatchers.IO) {
-                installer.install(update, artifact).also { handedOff = it == UpdateInstallResult.Started }
+                val result = installer.install(update, artifact) { sessionId ->
+                    updateStateStore.markInstallStarted(update, sessionId)
+                }
+                handedOff = result == UpdateInstallResult.Started
+                result
             }
         } catch (cancellation: CancellationException) {
             throw cancellation

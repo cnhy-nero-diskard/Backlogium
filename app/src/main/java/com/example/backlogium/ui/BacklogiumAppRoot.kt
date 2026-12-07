@@ -190,9 +190,9 @@ internal fun BacklogiumAppRoot(
             updateViewModel.presentPendingPreview(request)
         }
     }
-    LaunchedEffect(previewTag, updateState.previewUpdate) {
+    LaunchedEffect(previewTag, updateState.loaded, updateState.previewUpdate) {
         val tag = previewTag ?: return@LaunchedEffect
-        if (updateState.previewUpdate?.tag != tag) updateViewModel.clearObsoletePreview(tag)
+        if (updateState.loaded && updateState.previewUpdate?.tag != tag) updateViewModel.clearObsoletePreview(tag)
     }
 
     LaunchedEffect(gameNotifications, navController, settingsViewModel) {
@@ -500,7 +500,9 @@ internal fun BacklogiumAppRoot(
         val shownTag = previewTag
         if (!BuildConfig.DEBUG && whatsNew.tag != null) {
             if (canPresentUpdate) WhatsNewSheet(whatsNew, onAcknowledge = updateViewModel::acknowledgeWhatsNew)
-        } else if (!BuildConfig.DEBUG && shownTag != null && updateState.previewUpdate?.tag == shownTag) {
+        } else if (!BuildConfig.DEBUG && onboarded && whatsNew.checked &&
+            shownTag != null && updateState.previewUpdate?.tag == shownTag
+        ) {
             LaunchedEffect(shownTag) { updateViewModel.previewPresented(shownTag) }
             AppUpdateSheet(
                 state = updateState,

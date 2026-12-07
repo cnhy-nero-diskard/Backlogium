@@ -1,5 +1,8 @@
 package com.example.backlogium.ui.updates
 
+import android.os.Bundle
+import android.os.Parcel
+import androidx.lifecycle.SavedStateHandle
 import com.example.backlogium.data.updates.AppUpdateManager
 import com.example.backlogium.data.updates.AppUpdateRepository
 import com.example.backlogium.data.updates.AppUpdateState
@@ -10,6 +13,7 @@ import com.example.backlogium.data.updates.UpdateCheckResult
 import com.example.backlogium.data.updates.UpdateInstallResult
 import com.example.backlogium.data.updates.UpdateInstallStatus
 import com.example.backlogium.data.updates.UpdateProgress
+import java.io.Serializable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +42,7 @@ class AppUpdateViewModelTest {
             val state = MutableStateFlow(AppUpdateState(available = offer))
             val setup = MutableStateFlow(UpdateOnboardingState(configured = true, firstRunActive = true))
             val highlights = FakeHighlights("v1.7.0").apply { allowAcknowledgement = CompletableDeferred() }
-            val viewModel = AppUpdateViewModel(FakeRepository(state), RecordingManager(state), highlights)
+            val viewModel = AppUpdateViewModel(FakeRepository(state), RecordingManager(state), highlights, SavedStateHandle())
             backgroundScope.launch { viewModel.uiState.collect() }
             viewModel.observeOnboarding(setup, eligible = true)
             advanceUntilIdle()
@@ -76,7 +80,7 @@ class AppUpdateViewModelTest {
             val update = update()
             val state = MutableStateFlow(AppUpdateState(available = update))
             val repository = FakeRepository(state)
-            val viewModel = AppUpdateViewModel(repository, RecordingManager(state), FakeHighlights())
+            val viewModel = AppUpdateViewModel(repository, RecordingManager(state), FakeHighlights(), SavedStateHandle())
             backgroundScope.launch { viewModel.uiState.collect() }
             advanceUntilIdle()
 
@@ -114,7 +118,8 @@ class AppUpdateViewModelTest {
         try {
             val state = MutableStateFlow(AppUpdateState())
             val repository = FakeRepository(state)
-            val viewModel = AppUpdateViewModel(repository, RecordingManager(state), FakeHighlights())
+            val manager = RecordingManager(state)
+            val viewModel = AppUpdateViewModel(repository, manager, FakeHighlights(), SavedStateHandle())
             viewModel.onColdLaunch()
             advanceUntilIdle()
             assertEquals(emptyList<Boolean>(), repository.checks)
@@ -123,6 +128,7 @@ class AppUpdateViewModelTest {
             viewModel.onColdLaunch(eligible = true)
             advanceUntilIdle()
             assertEquals(listOf(true), repository.checks)
+            assertEquals(1, manager.reconciliations)
         } finally {
             Dispatchers.resetMain()
         }
@@ -137,7 +143,7 @@ class AppUpdateViewModelTest {
             val state = MutableStateFlow(AppUpdateState(available = update))
             val repository = FakeRepository(state)
             val manager = RecordingManager(state)
-            val viewModel = AppUpdateViewModel(repository, manager, FakeHighlights())
+            val viewModel = AppUpdateViewModel(repository, manager, FakeHighlights(), SavedStateHandle())
             val collector = backgroundScope.launch { viewModel.uiState.collect() }
             advanceUntilIdle()
 
@@ -177,6 +183,80 @@ class AppUpdateViewModelTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun notificationPreviewSurvivesRecreationBeforeAndAfterAnnouncementUntilDismissed() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val offer = update()
+            val state = MutableStateFlow(AppUpdateState(available = offer))
+            val repository = FakeRepository(state)
+            val manager = RecordingManager(state)
+            val saved = SavedStateHandle()
+            val request = UpdatePreviewRequest(offer.tag, openAbout = true)
+            AppUpdateViewModel(repository, manager, FakeHighlights(), saved).requestPreview(request, eligible = true)
+
+            val pendingState = saved.roundTrip()
+            val pending = AppUpdateViewModel(repository, manager, FakeHighlights(), pendingState)
+            backgroundScope.launch { pending.uiState.collect() }
+            advanceUntilIdle()
+            assertEquals(request, pending.pendingPreview.value)
+            pending.presentPendingPreview(request)
+            pending.previewPresented(offer.tag)
+            advanceUntilIdle()
+            assertEquals(setOf(offer.tag), state.value.announcedTags)
+
+            val shownState = pendingState.roundTrip()
+            val shown = AppUpdateViewModel(repository, manager, FakeHighlights(), shownState)
+            backgroundScope.launch { shown.uiState.collect() }
+            advanceUntilIdle()
+            assertEquals(null, shown.pendingPreview.value)
+            assertEquals(offer.tag, shown.previewTag.value)
+            assertEquals(offer, shown.uiState.value.previewUpdate)
+            shown.dismissPreview()
+            advanceUntilIdle()
+
+            val dismissed = AppUpdateViewModel(repository, manager, FakeHighlights(), shownState.roundTrip())
+            dismissed.onColdLaunch(eligible = true)
+            advanceUntilIdle()
+            assertEquals(null, dismissed.pendingPreview.value)
+            assertEquals(null, dismissed.previewTag.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun datasetNavigationSurvivesRecreationUntilItsDestinationIsReached() {
+        val state = MutableStateFlow(AppUpdateState())
+        val repository = FakeRepository(state)
+        val manager = RecordingManager(state)
+        val saved = SavedStateHandle()
+        AppUpdateViewModel(repository, manager, FakeHighlights(), saved).requestDatasetSettings(12)
+
+        val restored = saved.roundTrip()
+        val viewModel = AppUpdateViewModel(repository, manager, FakeHighlights(), restored)
+        assertEquals(12L, viewModel.pendingDatasetSettings.value)
+        viewModel.finishDatasetNavigation(12)
+        val consumed = AppUpdateViewModel(repository, manager, FakeHighlights(), restored.roundTrip())
+        assertEquals(null, consumed.pendingDatasetSettings.value)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun SavedStateHandle.roundTrip(): SavedStateHandle {
+        val bundle = Bundle()
+        keys().forEach { key -> bundle.putSerializable(key, get<Serializable>(key)) }
+        val parcel = Parcel.obtain()
+        return try {
+            parcel.writeBundle(bundle)
+            parcel.setDataPosition(0)
+            val restored = requireNotNull(parcel.readBundle(javaClass.classLoader))
+            SavedStateHandle(restored.keySet().associateWith { restored.get(it) })
+        } finally {
+            parcel.recycle()
+        }
+    }
+
     private fun update() = AvailableUpdate(
         tag = "v1.8.0",
         versionName = "1.8.0",
@@ -202,7 +282,9 @@ class AppUpdateViewModelTest {
         override suspend fun checkForStartup(): String? = check(force = true).update?.tag
         override suspend fun loadHistory(tag: String, retry: Boolean) = Unit
         override suspend fun notifyAvailable(tag: String) = Unit
-        override suspend fun previewPresented(tag: String) = Unit
+        override suspend fun previewPresented(tag: String) {
+            stateFlow.value = stateFlow.value.copy(announcedTags = stateFlow.value.announcedTags + tag)
+        }
         override fun releaseForegroundClaim(tag: String) = Unit
 
         override suspend fun decline(tag: String) {
@@ -225,7 +307,12 @@ class AppUpdateViewModelTest {
         private val stateFlow: MutableStateFlow<AppUpdateState>,
     ) : AppUpdateManager {
         var calls = 0
+        var reconciliations = 0
         val tags = mutableListOf<String>()
+
+        override suspend fun reconcileInstall() {
+            reconciliations++
+        }
 
         override suspend fun downloadAndInstall(
             update: AvailableUpdate,

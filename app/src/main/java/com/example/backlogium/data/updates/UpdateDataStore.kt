@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -37,7 +38,7 @@ interface UpdateStateStore {
 
     suspend fun clearAvailableThrough(versionCode: Long)
 
-    suspend fun markInstallStarted(update: AvailableUpdate)
+    suspend fun markInstallStarted(update: AvailableUpdate, sessionId: Int)
 
     suspend fun markInstallPending(tag: String)
 
@@ -75,6 +76,7 @@ class UpdateDataStore internal constructor(
         val AVAILABLE_CHECKSUM_URL = stringPreferencesKey("available_checksum_url")
         val INSTALL_STATUS = stringPreferencesKey("install_status")
         val INSTALL_TAG = stringPreferencesKey("install_tag")
+        val INSTALL_SESSION_ID = intPreferencesKey("install_session_id")
         val INSTALL_MESSAGE = stringPreferencesKey("install_message")
         val INSTALL_TARGET = stringPreferencesKey("install_target")
         val INSTALL_BASELINE = longPreferencesKey("installed_version_baseline")
@@ -199,10 +201,11 @@ class UpdateDataStore internal constructor(
         preferences.edit { it[Keys.INSTALLED_NOTES] = updateStateJson.encodeToString(notes) }
     }
 
-    override suspend fun markInstallStarted(update: AvailableUpdate) {
+    override suspend fun markInstallStarted(update: AvailableUpdate, sessionId: Int) {
         preferences.edit { prefs ->
             prefs[Keys.INSTALL_STATUS] = INSTALL_STATUS_STARTED
             prefs[Keys.INSTALL_TAG] = update.tag
+            prefs[Keys.INSTALL_SESSION_ID] = sessionId
             prefs[Keys.INSTALL_TARGET] = updateStateJson.encodeToString(update)
             prefs.remove(Keys.INSTALL_MESSAGE)
         }
@@ -221,6 +224,7 @@ class UpdateDataStore internal constructor(
             if (decodeInstallStatus(prefs).activeTag != tag) return@edit
             prefs[Keys.INSTALL_STATUS] = INSTALL_STATUS_FAILED
             prefs[Keys.INSTALL_MESSAGE] = message
+            prefs.remove(Keys.INSTALL_SESSION_ID)
         }
     }
 
@@ -241,6 +245,7 @@ class UpdateDataStore internal constructor(
             declinedTags = prefs[Keys.DECLINED_TAGS].orEmpty(),
             announcedTags = prefs[Keys.ANNOUNCED_TAGS].orEmpty(),
             installStatus = decodeInstallStatus(prefs),
+            installSessionId = prefs[Keys.INSTALL_SESSION_ID],
             installTarget = decodeInstallTarget(prefs),
             retainedInstalledNotes = prefs[Keys.INSTALLED_NOTES]?.let { encoded ->
                 runCatching { updateStateJson.decodeFromString<ReleaseHistoryEntry>(encoded) }.getOrNull()
@@ -313,6 +318,7 @@ class UpdateDataStore internal constructor(
     private fun clearInstallStatus(prefs: MutablePreferences) {
         prefs.remove(Keys.INSTALL_STATUS)
         prefs.remove(Keys.INSTALL_TAG)
+        prefs.remove(Keys.INSTALL_SESSION_ID)
         prefs.remove(Keys.INSTALL_MESSAGE)
         prefs.remove(Keys.INSTALL_TARGET)
     }

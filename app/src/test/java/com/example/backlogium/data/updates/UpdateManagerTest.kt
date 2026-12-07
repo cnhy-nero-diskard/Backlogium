@@ -1,6 +1,8 @@
 package com.example.backlogium.data.updates
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -34,7 +36,7 @@ class UpdateManagerTest {
                         check(digest) { "Signer verification must follow digest verification" }
                         return signer
                     }
-                }, installer, state,
+                }, installer, state, recovery(state, installer, artifact),
             )
 
             val result = manager.downloadAndInstall(selected) {}
@@ -51,10 +53,9 @@ class UpdateManagerTest {
         state.recordCheck(1L, selected.tag, selected)
         val installer = RecordingInstaller()
         val downloader = FixtureDownloader(pauseFirstTransfer = true)
-        val manager = UpdateManager(artifact, downloader, object : UpdateVerifier {
-            override suspend fun hasMatchingDigest(apk: File, checksumAsset: String) = true
-            override fun hasMatchingSigner(apk: File) = true
-        }, installer, state)
+        val manager = UpdateManager(
+            artifact, downloader, AcceptingVerifier, installer, state, recovery(state, installer, artifact),
+        )
 
         val first = launch { manager.downloadAndInstall(selected) {} }
         downloader.firstPart.await()
@@ -77,9 +78,70 @@ class UpdateManagerTest {
         assertEquals(selected, state.state.first().installTarget)
     }
 
-    private fun TestScope.store() = UpdateDataStore(
-        PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("updates.preferences_pb") },
-    )
+    @Test
+    fun startupMakesLegacyStartedStateWithoutASessionRetryable() = runTest {
+        val preferences = preferences()
+        preferences.edit { prefs ->
+            prefs[stringPreferencesKey("install_status")] = "started"
+            prefs[stringPreferencesKey("install_tag")] = selected.tag
+        }
+        val state = UpdateDataStore(preferences)
+        val artifact = FileUpdateArtifactStore(folder.root)
+        artifact.artifactFile(selected).writeText("orphaned APK")
+        state.recordCheck(1L, selected.tag, selected)
+        val installer = RecordingInstaller()
+        val manager = UpdateManager(
+            artifact, FixtureDownloader(), AcceptingVerifier, installer, state, recovery(state, installer, artifact),
+        )
+
+        manager.reconcileInstall()
+
+        assertTrue(state.state.first().installStatus is UpdateInstallStatus.Failed)
+        assertEquals(selected, state.state.first().available)
+        assertFalse(artifact.artifactFile(selected).exists())
+        assertEquals(UpdateInstallResult.Started, manager.downloadAndInstall(selected) {})
+        assertEquals(42, state.state.first().installSessionId)
+    }
+
+    @Test
+    fun aSealedSessionBlocksNewTransfersUntilItExpires() = runTest {
+        val state = store()
+        state.markInstallStarted(selected, sessionId = 11)
+        val installer = RecordingInstaller().apply { sealedSessionId = 11 }
+        val artifact = FileUpdateArtifactStore(folder.root)
+        val recovery = recovery(state, installer, artifact)
+        val manager = UpdateManager(artifact, FixtureDownloader(), AcceptingVerifier, installer, state, recovery)
+        val newer = selected.copy(tag = "v1.9.0", versionName = "1.9.0", versionCode = 1_009_000L)
+
+        assertTrue(manager.downloadAndInstall(newer) {} is UpdateInstallResult.Failed)
+        assertEquals(emptyList<String>(), installer.installedTags)
+        assertEquals(UpdateInstallStatus.Started(selected.tag), state.state.first().installStatus)
+
+        installer.sealedSessionId = null
+        assertEquals(UpdateInstallResult.Started, manager.downloadAndInstall(newer) {})
+        assertEquals(listOf(newer.tag), installer.installedTags)
+        assertEquals(42, state.state.first().installSessionId)
+    }
+
+    private fun TestScope.preferences() = PreferenceDataStoreFactory.create(scope = backgroundScope) {
+        folder.root.resolve("updates.preferences_pb")
+    }
+
+    private fun TestScope.store() = UpdateDataStore(preferences())
+
+    private fun recovery(
+        state: UpdateStateStore,
+        installer: UpdateInstaller,
+        artifact: UpdateArtifactStore,
+    ) = UpdateInstallRecovery(state, installer, object : InstalledPackageInfoProvider {
+        override fun installed() = InstalledPackageInfo("1.7.0", 1_007_000L, emptySet())
+        override fun archiveSignerDigests(apk: File): Set<String>? = null
+    }, artifact)
+
+    private object AcceptingVerifier : UpdateVerifier {
+        override suspend fun hasMatchingDigest(apk: File, checksumAsset: String) = true
+        override fun hasMatchingSigner(apk: File) = true
+    }
 
     private class FixtureDownloader(private val pauseFirstTransfer: Boolean = false) : UpdateDownloader {
         val firstPart = CompletableDeferred<Unit>()
@@ -108,12 +170,20 @@ class UpdateManagerTest {
 
     private class RecordingInstaller : UpdateInstaller {
         val installedTags = mutableListOf<String>()
+        var sealedSessionId: Int? = null
         override fun canRequestPackageInstalls() = true
         override fun openInstallPermissionSettings() = Unit
-        override fun install(update: AvailableUpdate, artifact: File): UpdateInstallResult {
+        override suspend fun install(
+            update: AvailableUpdate,
+            artifact: File,
+            onSessionCreated: suspend (Int) -> Unit,
+        ): UpdateInstallResult {
+            onSessionCreated(42)
+            sealedSessionId = 42
             installedTags += update.tag
             return UpdateInstallResult.Started
         }
+        override fun hasSealedSession(sessionId: Int) = sealedSessionId == sessionId
         override fun abandonSession(sessionId: Int) = Unit
     }
 }
