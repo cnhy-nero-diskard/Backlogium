@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,8 +58,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -117,6 +120,8 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.math.abs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.contentDescription
@@ -147,6 +152,8 @@ fun CollectionScreen(
     LaunchedEffect(viewModel.collectionId) { memberActions.open(viewModel.collectionId) }
     LaunchedEffect(removal.committed) { if (removal.committed > 0) viewModel.refreshEditor() }
     var showEditor by rememberSaveable { mutableStateOf(viewModel.collectionId == 0L) }
+    var restoringOverview by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var showActions by remember { mutableStateOf(false) }
     var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
     var selectedGameAppId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -171,9 +178,20 @@ fun CollectionScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
+                enabled = !restoringOverview && (state.isNew || !showEditor || !state.saving),
                 onClick = {
                     if (!state.isNew && showEditor) {
-                        showEditor = false
+                        if (restoringOverview) return@IconButton
+                        restoringOverview = true
+                        scope.launch {
+                            try {
+                                val version = viewModel.discardEditorChanges() ?: return@launch
+                                snapshotFlow { state.draftVersion }.first { it >= version }
+                                showEditor = false
+                            } finally {
+                                restoringOverview = false
+                            }
+                        }
                     } else {
                         onDone()
                     }
@@ -192,7 +210,7 @@ fun CollectionScreen(
             )
             if (!state.isNew) {
                 Box {
-                    IconButton(onClick = { showActions = true }, enabled = !state.saving) {
+                    IconButton(onClick = { showActions = true }, enabled = !state.saving && !restoringOverview) {
                         Icon(
                             imageVector = if (showingOverview) {
                                 TablerIcons.DotsVertical
@@ -247,22 +265,31 @@ fun CollectionScreen(
                 Text(stringResource(R.string.collection_retry_delete))
             }
         }
-        if (state.loading) {
+        if (state.loading || restoringOverview) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
         } else {
             if (showingOverview) {
-                CollectionOverview(
-                    state = state,
-                    onCustomize = { showEditor = true },
-                    onDeadlineChanged = viewModel::changeDeadline,
-                    onDensityChanged = viewModel::setDensity,
-                    onOpenGameDetail = openGameDetail,
-                    removal = removal,
-                    onRemoveMember = { appId -> memberActions.remove(appId,
-                        state.members.find { it.appId == appId }?.name ?: "Game", state.name) },
-                )
+                CollectionRoulette(
+                    collectionId = state.collectionId,
+                    memberActions = memberActions,
+                    operable = removal.ready && !state.saving && !finish.busy,
+                    onOpenGame = openGameDetail,
+                    onQueueMoved = viewModel::refreshEditor,
+                ) { onPickGame ->
+                    CollectionOverview(
+                        state = state,
+                        onCustomize = { showEditor = true },
+                        onDeadlineChanged = viewModel::changeDeadline,
+                        onDensityChanged = viewModel::setDensity,
+                        onOpenGameDetail = openGameDetail,
+                        removal = removal,
+                        onRemoveMember = { appId -> memberActions.remove(appId,
+                            state.members.find { it.appId == appId }?.name ?: "Game", state.name) },
+                        onPickGame = onPickGame,
+                    )
+                }
             } else {
                 CollectionForm(state = state, viewModel = viewModel)
             }
@@ -315,7 +342,7 @@ fun CollectionScreen(
 /** Read-only collection surface: members and their useful local metrics come before editing. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CollectionOverview(
+internal fun CollectionOverview(
     state: CollectionUiState,
     onCustomize: () -> Unit,
     onDeadlineChanged: (LocalDate) -> Unit,
@@ -323,6 +350,7 @@ private fun CollectionOverview(
     onOpenGameDetail: (Long) -> Unit,
     removal: MemberRemovalState,
     onRemoveMember: (Long) -> Unit,
+    onPickGame: (() -> Unit)?,
 ) {
     val accentColor = state.accent?.let {
         MaterialTheme.colorScheme.collectionAccentColor(it)
@@ -416,6 +444,18 @@ private fun CollectionOverview(
                             modifier = Modifier.weight(1f),
                         )
                     }
+                }
+            }
+        }
+
+        if (onPickGame != null) {
+            item(key = "collection-roulette") {
+                OutlinedButton(
+                    onClick = onPickGame,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary),
+                ) {
+                    Text(stringResource(R.string.collection_roulette_pick))
                 }
             }
         }
