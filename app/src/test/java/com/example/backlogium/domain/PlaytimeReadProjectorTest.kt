@@ -203,6 +203,65 @@ class PlaytimeReadProjectorTest {
     }
 
     @Test
+    fun `active placement changes estimated share without changing credited quantity`() {
+        val appId = 1L
+        val observed = listOf(
+            share("local", appId, sessionId = 5, minutes = 50).copy(evidenceQuality = "LOCAL"),
+            share("cloud", appId, sessionId = null, minutes = 40).copy(evidenceQuality = "CLOUD"),
+        )
+        val fallback = datedAllocation("remaining", appId, day, 30, PlaytimeAllocationMethod.SINGLE_DAY_ESTIMATE)
+        fun total(shares: List<TimedShareCredit>, allocations: List<DatedAllocationCredit>) =
+            PlaytimeReadProjector.datedCreditedTotals(
+                sessions = listOf(session(5, appId, 50)),
+                timedShares = shares,
+                allocations = allocations,
+                recipes = emptyList(),
+                zone = zone,
+                startDateInclusive = day,
+                endDateExclusive = day.plusDays(1),
+            ).single()
+
+        val estimated = total(observed, listOf(fallback))
+        val revised = total(
+            observed + share("remaining", appId, sessionId = null, minutes = 30).copy(evidenceQuality = "CLOUD_ADJUSTED"),
+            emptyList(),
+        )
+
+        assertEquals(120L, estimated.minutes)
+        assertEquals(estimated.minutesByGame, revised.minutesByGame)
+        val originalEvidence = estimated.provenanceByGame.getValue(appId)
+        assertEquals(PlaytimeProvenance(120, 50, 40, estimatedMinutes = 30), originalEvidence)
+        assertEquals(
+            originalEvidence.copy(cloudAdjustedMinutes = 30, estimatedMinutes = 0),
+            revised.provenanceByGame.getValue(appId),
+        )
+    }
+
+    @Test
+    fun `legacy quantity evidence follows the session independently of library ownership`() {
+        val shared = session(1, 9, 20).copy(
+            cloudContribution = SessionCloudContribution(recoveredSharedPlay = ContributionState.FULL),
+        )
+        val legacy = session(2, 9, 15)
+        val active = session(3, 9, 45)
+        val shares = listOf(share("steam", 9, sessionId = 3, minutes = 45).copy(evidenceQuality = "LOCAL"))
+        val totals = PlaytimeReadProjector.datedCreditedTotals(
+            sessions = listOf(shared, legacy, active),
+            timedShares = shares,
+            allocations = emptyList(),
+            recipes = emptyList(),
+            zone = zone,
+            startDateInclusive = day,
+            endDateExclusive = day.plusDays(1),
+        ).single()
+        assertEquals(80L, totals.minutes)
+        assertEquals(
+            PlaytimeProvenance(steamMinutes = 45, localTimedMinutes = 45, hasSharedCloudPlay = true, hasUnknownSource = true),
+            totals.provenanceByGame.getValue(9),
+        )
+    }
+
+    @Test
     fun `recipe tail derives bounded exact shares after the materialized cursor`() {
         // R = 105 over four eligible dates -> 27/26/26/26; cursor materialized the first date.
         val recipe = RecipeCredit(
