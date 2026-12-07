@@ -32,10 +32,49 @@ class ReleaseRulesTest {
     }
 
     @Test
-    fun declineSuppressesOnlyTheSameTag() {
-        assertFalse(shouldNotifyForUpdate("v1.8.0", "v1.8.0"))
-        assertTrue(shouldNotifyForUpdate("v1.9.0", "v1.8.0"))
-        assertTrue(shouldNotifyForUpdate("v1.8.0", null))
+    fun historyUsesNumericPredecessorsAndIncludesPublishedReleasesWithoutInstallAssets() {
+        val catalog = listOf(
+            release("v2.1.0", includeApk = false),
+            release("v1.21.1"),
+            release("v2.10.0", draft = true),
+            release("v2.0.0"),
+            release("v3.0.0", prerelease = true),
+            release("v1.22.0", includeChecksum = false),
+            release("v1.21.0"),
+            release("v2.1.0"),
+            release("v1.21.9"),
+            release("hltb-dataset-v99"),
+        ).publishedAppReleases()
+
+        assertEquals("v2.1.0", catalog.first().release.toAvailableUpdate(1L)?.tag)
+        val history = catalog.releaseHistory(1_021_000L, 2_001_000L)
+        assertEquals(listOf("v2.1.0", "v2.0.0", "v1.22.0", "v1.21.9", "v1.21.1"), history.map { it.tag })
+        assertEquals(
+            listOf(ReleaseChange.MINOR, ReleaseChange.MAJOR, ReleaseChange.MINOR, ReleaseChange.PATCH, ReleaseChange.PATCH),
+            history.map { it.change },
+        )
+        assertEquals("v1.21.0", history.last().previousTag)
+    }
+
+    @Test
+    fun oneNewerReleaseRemainsVisibleWithOrWithoutAKnownPredecessor() {
+        val current = release("v1.9.0")
+        val next = release("v1.10.0")
+        val withPredecessor = listOf(current, next).publishedAppReleases().releaseHistory(1_009_000L, 1_010_000L)
+        val withoutPredecessor = listOf(next).publishedAppReleases().releaseHistory(1_009_000L, 1_010_000L)
+        assertEquals("v1.10.0", withPredecessor.single().tag)
+        assertEquals(ReleaseChange.MINOR, withPredecessor.single().change)
+        assertNull(withoutPredecessor.single().change)
+    }
+
+    @Test
+    fun savedDeferralsAndAnnouncementsAreScopedToTheirVersions() {
+        val older = release("v1.8.0").toAvailableUpdate(1L)
+        val newer = release("v1.9.0").toAvailableUpdate(1L)
+        assertFalse(AppUpdateState(available = older, declinedTag = "v1.8.0").canAnnounce("v1.8.0"))
+        val state = AppUpdateState(available = newer, declinedTags = setOf("v1.8.0"), announcedTags = setOf("v1.7.0"))
+        assertTrue(state.canAnnounce("v1.9.0"))
+        assertFalse(state.copy(available = older).canAnnounce("v1.8.0"))
     }
 
     @Test

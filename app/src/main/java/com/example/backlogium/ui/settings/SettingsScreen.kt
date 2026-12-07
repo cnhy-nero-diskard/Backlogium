@@ -54,12 +54,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -98,6 +101,7 @@ import compose.icons.tablericons.Pencil
 import compose.icons.tablericons.Tool
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 
@@ -206,6 +210,8 @@ internal fun SettingsGraphScreen(
                 onManualSharedGameInputChanged = viewModel::onManualSharedGameInputChanged,
                 onImportManualSharedGame = viewModel::importManualSharedGame,
                 onCheckHltbDataset = viewModel::checkHltbDataset,
+                onApplyHltbDataset = viewModel::applyHltbDataset,
+                onDailyHltbDatasetChecksChanged = viewModel::setDailyHltbDatasetChecks,
                 onRequestContributionExport = viewModel::onRequestContributionExport,
                 onDismissContributionDisclosure = viewModel::onDismissContributionDisclosure,
                 onConfirmContributionDisclosure = viewModel::onConfirmContributionDisclosure,
@@ -304,6 +310,8 @@ data class SettingsActions(
     val onManualSharedGameInputChanged: (String) -> Unit = {},
     val onImportManualSharedGame: () -> Unit = {},
     val onCheckHltbDataset: () -> Unit = {},
+    val onApplyHltbDataset: (Long) -> Unit = {},
+    val onDailyHltbDatasetChecksChanged: (Boolean) -> Unit = {},
     val onRequestContributionExport: () -> Unit = {},
     val onDismissContributionDisclosure: () -> Unit = {},
     val onConfirmContributionDisclosure: () -> Unit = {},
@@ -438,6 +446,7 @@ internal fun SettingsDetailScreen(
                                 state = state.appUpdateState,
                                 checking = state.updateCheckInProgress,
                                 message = state.updateCheckMessage,
+                                failed = state.updateCheckSeverity == SettingsResultSeverity.ERROR,
                                 onCheck = actions.onCheckForUpdates,
                                 onOpenUpdate = onOpenUpdate,
                             )
@@ -485,16 +494,7 @@ internal fun SettingsDetailScreen(
                         }
                         SettingsSection.CLOUD_PRESENCE -> CloudPresenceCard(state, actions)
                         SettingsSection.COMPLETION_TIMES -> {
-                            CompletionTimesCard(
-                                gatheredAt = state.hltbDatasetGatheredAt,
-                                coveredGameCount = state.hltbDatasetCoveredGameCount,
-                                checking = state.hltbDatasetCheckInProgress,
-                                checkMessage = state.hltbDatasetCheckMessage,
-                                contributionBusy = state.hltbContributionBusy,
-                                contributionMessage = state.hltbContributionMessage,
-                                onCheck = actions.onCheckHltbDataset,
-                                onRequestContributionExport = actions.onRequestContributionExport,
-                            )
+                            CompletionTimesCard(state, actions)
                         }
                         SettingsSection.OFFLINE_STEAM_ASSETS -> {
                             OfflineSteamAssetsCard(
@@ -1019,6 +1019,7 @@ private fun UpdateCard(
     state: AppUpdateState,
     checking: Boolean,
     message: SettingsText?,
+    failed: Boolean,
     onCheck: () -> Unit,
     onOpenUpdate: () -> Unit,
 ) {
@@ -1046,9 +1047,10 @@ private fun UpdateCard(
                 OutlinedButton(onClick = onOpenUpdate, modifier = Modifier.settingsControl(SettingsControl.REVIEW_UPDATE)) {
                     Text(stringResource(R.string.settings_update_review))
                 }
-            } else if (message != null) {
+            }
+            if (message != null && (failed || state.available == null)) {
                 Text(message.resolveText(), style = MaterialTheme.typography.bodySmall)
-            } else if (state.lastCheckAtMillis != null) {
+            } else if (state.available == null && state.lastCheckAtMillis != null) {
                 Text(stringResource(R.string.settings_update_none), style = MaterialTheme.typography.bodySmall)
             }
             Button(onClick = onCheck, enabled = !checking, modifier = Modifier.settingsControl(SettingsControl.CHECK_UPDATE)) {
@@ -1082,22 +1084,22 @@ private fun MatchCenterCard(onOpenReview: () -> Unit) {
     }
 }
 
-/**
- * The state of the applied shared HowLongToBeat dataset and the two operations it offers: an
- * explicit check for a newer one, and producing a contribution file. Deliberately offers no
- * control that looks up HowLongToBeat across the library — that sweep no longer exists.
- */
 @Composable
-private fun CompletionTimesCard(
-    gatheredAt: Long?,
-    coveredGameCount: Int,
-    checking: Boolean,
-    checkMessage: SettingsText?,
-    contributionBusy: Boolean,
-    contributionMessage: SettingsText?,
-    onCheck: () -> Unit,
-    onRequestContributionExport: () -> Unit,
-) {
+private fun CompletionTimesCard(state: SettingsUiState, actions: SettingsActions) {
+    val appliedVersion = state.hltbDatasetAppliedVersion
+    val availableVersion = state.hltbDatasetAvailableVersion?.takeIf { it > (appliedVersion ?: 0L) }
+    val busy = state.hltbDatasetCheckInProgress || state.hltbDatasetApplyInProgress
+    val announcedVersion = availableVersion?.takeUnless {
+        busy || state.hltbDatasetCheckMessage != null || state.hltbDatasetApplyMessage != null
+    }
+    var showAvailability by remember(announcedVersion) { mutableStateOf(announcedVersion != null) }
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(announcedVersion) {
+        if (announcedVersion != null) {
+            delay(accessibility?.calculateRecommendedTimeoutMillis(5_000L, containsText = true) ?: 5_000L)
+            showAvailability = false
+        }
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1108,32 +1110,81 @@ private fun CompletionTimesCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.settings_completion_dataset_title), style = MaterialTheme.typography.titleMedium)
-            if (gatheredAt != null) {
-                Text(
-                    text = stringResource(
-                        R.string.settings_completion_gathered,
-                        UiFormat.dateTime(gatheredAt),
-                        coveredGameCount,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            if (appliedVersion != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(R.string.settings_completion_installed_version, appliedVersion),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    state.hltbDatasetGatheredAt?.let { gatheredAt ->
+                        Text(
+                            text = stringResource(
+                                R.string.settings_completion_gathered,
+                                UiFormat.dateTime(gatheredAt),
+                                state.hltbDatasetCoveredGameCount,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             } else {
                 Text(
                     text = stringResource(R.string.settings_completion_none),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            checkMessage?.let { message ->
+            state.hltbDatasetCheckMessage?.let { message ->
                 Text(message.resolveText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            OutlinedButton(onClick = onCheck, enabled = !checking, modifier = Modifier.settingsControl(SettingsControl.DATASET)) {
-                if (checking) {
+            OutlinedButton(
+                onClick = actions.onCheckHltbDataset,
+                enabled = !busy,
+                modifier = Modifier.settingsControl(SettingsControl.DATASET),
+            ) {
+                if (state.hltbDatasetCheckInProgress) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(stringResource(if (checking) R.string.settings_completion_checking else R.string.settings_completion_check))
+                Text(stringResource(
+                    if (state.hltbDatasetCheckInProgress) R.string.settings_completion_checking else R.string.settings_completion_check,
+                ))
+            }
+            availableVersion?.let { version ->
+                Column {
+                    Button(
+                        onClick = { actions.onApplyHltbDataset(version) },
+                        enabled = !busy,
+                        modifier = Modifier.settingsControl(SettingsControl.APPLY_DATASET),
+                    ) {
+                        Text(stringResource(R.string.settings_completion_apply_version, version))
+                    }
+                    AnimatedVisibility(visible = showAvailability) {
+                        Text(
+                            stringResource(R.string.settings_completion_offer, version),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            state.hltbDatasetApplyMessage?.let { message ->
+                Text(message.resolveText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
+            HorizontalDivider()
+            SettingsSwitch(
+                label = stringResource(R.string.settings_completion_daily),
+                checked = state.hltbDatasetDailyEnabled,
+                modifier = Modifier.settingsControl(SettingsControl.DAILY_DATASET),
+                onChanged = actions.onDailyHltbDatasetChecksChanged,
+            )
+            Text(
+                stringResource(R.string.settings_completion_daily_detail),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             HorizontalDivider()
 
             Text(
@@ -1141,13 +1192,17 @@ private fun CompletionTimesCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            contributionMessage?.let { message ->
+            state.hltbContributionMessage?.let { message ->
                 Text(message.resolveText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            OutlinedButton(onClick = onRequestContributionExport, enabled = !contributionBusy, modifier = Modifier.settingsControl(SettingsControl.CONTRIBUTE)) {
+            OutlinedButton(
+                onClick = actions.onRequestContributionExport,
+                enabled = !state.hltbContributionBusy,
+                modifier = Modifier.settingsControl(SettingsControl.CONTRIBUTE),
+            ) {
                 Text(
                     stringResource(
-                        if (contributionBusy) R.string.settings_completion_preparing
+                        if (state.hltbContributionBusy) R.string.settings_completion_preparing
                         else R.string.settings_completion_export,
                     ),
                 )

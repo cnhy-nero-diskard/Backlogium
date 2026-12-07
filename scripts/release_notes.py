@@ -12,6 +12,7 @@ import html
 import json
 import re
 import sys
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Sequence
@@ -526,6 +527,27 @@ def _validate_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def verify_apk_notes(apk: Path, asset: Path, expected_tag: str) -> None:
+    if asset.stat().st_size > MAX_JSON_BYTES:
+        raise ValueError("structured notes exceed the size bound")
+    release_notes = asset.read_bytes()
+    errors = validate_payload(json.loads(release_notes), expected_tag=expected_tag)
+    if errors:
+        raise ValueError("; ".join(errors))
+    with zipfile.ZipFile(apk) as archive:
+        entries = [entry for entry in archive.infolist() if entry.filename == "assets/release-notes.json"]
+        if len(entries) != 1:
+            raise ValueError("APK must contain one release-notes asset")
+        if entries[0].file_size != len(release_notes) or archive.read(entries[0]) != release_notes:
+            raise ValueError("APK release notes differ from the upload asset")
+
+
+def _verify_apk_command(args: argparse.Namespace) -> int:
+    verify_apk_notes(Path(args.apk), Path(args.json_input), args.expected_tag)
+    print("APK release notes match the validated upload asset")
+    return 0
+
+
 def _check_command(args: argparse.Namespace) -> int:
     body = Path(args.body_file).read_text(encoding="utf-8")
     errors, warnings = check_release_note(body=body, title=args.title or None)
@@ -560,6 +582,12 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--expected-tag", required=True)
     validate.set_defaults(handler=_validate_command)
 
+    verify_apk = subparsers.add_parser("verify-apk", help="verify the APK contains its release notes")
+    verify_apk.add_argument("--apk", required=True)
+    verify_apk.add_argument("--json-input", required=True)
+    verify_apk.add_argument("--expected-tag", required=True)
+    verify_apk.set_defaults(handler=_verify_apk_command)
+
     check = subparsers.add_parser(
         "check", help="audit one pull request's release-note metadata before it merges"
     )
@@ -573,7 +601,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.handler(args)
-    except (OSError, ValueError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
 

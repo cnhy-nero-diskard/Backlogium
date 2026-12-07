@@ -44,10 +44,10 @@ fun sanitizeLegacyReleaseBody(body: String): String = body
     .take(ReleaseNotesContract.MAX_LEGACY_ITEMS)
     .joinToString("\n")
 
-fun AvailableUpdate.releaseNoteSections(): List<ReleaseNoteSection> {
-    val structured = structuredNotes?.sections?.filter { it.items.isNotEmpty() }.orEmpty()
+fun ReleaseHistoryEntry.releaseNoteSections(): List<ReleaseNoteSection> {
+    val structured = structuredNotes?.validatedFor(tag)?.sections?.filter { it.items.isNotEmpty() }.orEmpty()
     if (structured.isNotEmpty()) return structured
-    val legacyItems = sanitizeLegacyReleaseBody(releaseNotes)
+    val legacyItems = sanitizeLegacyReleaseBody(legacyNotes)
         .lineSequence()
         .filter { it.isNotBlank() }
         .toList()
@@ -59,9 +59,10 @@ fun AvailableUpdate.releaseNoteSections(): List<ReleaseNoteSection> {
 }
 
 fun AvailableUpdate.releaseSummary(): String =
-    structuredNotes?.summary()
-        ?: releaseNoteSections().asSequence().flatMap { it.items.asSequence() }.firstOrNull()
-        ?: "Maintenance update with no user-visible changes."
+    structuredNotes?.firstUserFacingItem()
+        ?: structuredNotes?.sections?.firstOrNull { it.key == "maintenance" }?.items?.firstOrNull()
+        ?: sanitizeLegacyReleaseBody(releaseNotes).lineSequence().firstOrNull { it.isNotBlank() }
+        ?: "Tap to review the release."
 
-fun AvailableUpdate.validatedFullChangelogUrl(): String? =
+fun ReleaseHistoryEntry.validatedFullChangelogUrl(): String? =
     structuredNotes?.fullChangelogUrl?.takeIf { isValidFullChangelogUrl(it, tag) }

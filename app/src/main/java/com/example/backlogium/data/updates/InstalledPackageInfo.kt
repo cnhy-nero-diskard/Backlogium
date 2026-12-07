@@ -12,7 +12,12 @@ data class InstalledPackageInfo(
     val versionName: String,
     val versionCode: Long,
     val signerDigests: Set<String>,
-)
+    val firstInstallTimeMillis: Long = 0L,
+    val lastUpdateTimeMillis: Long = 0L,
+) {
+    val releaseTag: String?
+        get() = "v$versionName".takeIf { ReleaseVersion.parse(it)?.versionCode == versionCode }
+}
 
 interface InstalledPackageInfoProvider {
     fun installed(): InstalledPackageInfo
@@ -38,6 +43,8 @@ class AndroidInstalledPackageInfoProvider @Inject constructor(
             versionCode = packageInfo.longVersionCode,
             signerDigests = packageInfo.signingInfo.signerDigestsOrNull()
                 ?: error("Installed package has no signing certificate"),
+            firstInstallTimeMillis = packageInfo.firstInstallTime,
+            lastUpdateTimeMillis = packageInfo.lastUpdateTime,
         )
     }
 

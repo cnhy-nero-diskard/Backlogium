@@ -68,6 +68,8 @@ internal enum class SettingsControl(val section: SettingsSection, @StringRes val
     CLOUD_RANGE_CONTINUE(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_continue, R.string.settings_find_cloud_range_continue),
     CLOUD_RANGE_CHANGE_DATES(SettingsSection.CLOUD_HISTORY, R.string.settings_cloud_range_change_dates),
     DATASET(SettingsSection.COMPLETION_TIMES, R.string.settings_completion_check),
+    APPLY_DATASET(SettingsSection.COMPLETION_TIMES, R.string.settings_completion_apply),
+    DAILY_DATASET(SettingsSection.COMPLETION_TIMES, R.string.settings_completion_daily),
     CONTRIBUTE(SettingsSection.COMPLETION_TIMES, R.string.settings_completion_export),
     AUTO_SNAPSHOT(SettingsSection.DATA_BACKUP, R.string.settings_backup_automatic_title),
     BACKUP_FOLDER(SettingsSection.DATA_BACKUP, R.string.settings_backup_folder, R.string.settings_find_backup_folder),
@@ -116,6 +118,7 @@ internal enum class SettingsControl(val section: SettingsSection, @StringRes val
         SHARE_BACKUP -> state.backups.entries.isNotEmpty() && !state.backupBusy
         BACKUP_FOLDER -> !state.backupBusy
         REVIEW_UPDATE -> state.appUpdateState.available != null
+        APPLY_DATASET -> state.hltbDatasetAvailableVersion != null
         else -> true
     }
 }

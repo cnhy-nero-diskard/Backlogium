@@ -1,14 +1,19 @@
 package com.example.backlogium.data.updates
 
 import com.example.backlogium.domain.TimeProvider
-import java.io.ByteArrayOutputStream
-import java.nio.charset.StandardCharsets
+import com.example.backlogium.di.ApplicationScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.ResponseBody
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,6 +21,16 @@ interface AppUpdateRepository {
     val state: Flow<AppUpdateState>
 
     suspend fun check(force: Boolean): UpdateCheckResult
+
+    suspend fun checkForStartup(): String?
+
+    suspend fun loadHistory(tag: String, retry: Boolean = false)
+
+    suspend fun notifyAvailable(tag: String)
+
+    suspend fun previewPresented(tag: String)
+
+    fun releaseForegroundClaim(tag: String)
 
     suspend fun decline(tag: String)
 }
@@ -28,117 +43,182 @@ class DataStoreAppUpdateRepository @Inject constructor(
     private val notifier: UpdateNotifier,
     private val artifactStore: UpdateArtifactStore,
     private val time: TimeProvider,
+    @ApplicationScope private val scope: CoroutineScope,
 ) : AppUpdateRepository {
-    override val state: Flow<AppUpdateState> = dataStore.state
+    private val discoveryMutex = Mutex()
+    private var discovery: Deferred<UpdateCheckResult>? = null
+    private val announcementMutex = Mutex()
+    private var startupInProgress = 0
+    private val foregroundTag = MutableStateFlow<String?>(null)
+    private val historyMutex = Mutex()
+    private val loadingHistoryTag = MutableStateFlow<String?>(null)
+    override val state: Flow<AppUpdateState> = combine(dataStore.state, loadingHistoryTag) { state, tag ->
+        state.copy(available = eligibleOffer(state.available), loadingHistoryTag = tag)
+    }
 
     override suspend fun check(force: Boolean): UpdateCheckResult {
-        val before = dataStore.state.first()
-        val now = time.nowMillis()
-        if (!UpdateCheckPolicy.shouldRun(before.lastCheckAtMillis, now, force)) {
-            return UpdateCheckResult.SkippedRecent(before.available)
+        val request = discoveryMutex.withLock {
+            discovery?.takeUnless { it.isCompleted }?.let { return@withLock it }
+            val before = dataStore.state.first()
+            val now = time.nowMillis()
+            if (!UpdateCheckPolicy.shouldRun(before.lastAttemptAtMillis, now, force)) {
+                return UpdateCheckResult.SkippedRecent(eligibleOffer(before.available))
+            }
+            scope.async { discover(before, now) }.also { discovery = it }
         }
+        return request.await()
+    }
 
-        artifactStore.sweep(before.available)
+    override suspend fun checkForStartup(): String? {
+        announcementMutex.withLock { startupInProgress++ }
+        try {
+            val result = check(force = true) as? UpdateCheckResult.Available ?: return null
+            val tag = result.update.tag
+            return announcementMutex.withLock {
+                if (!state.first().canAnnounce(tag) || foregroundTag.value == tag) return@withLock null
+                foregroundTag.value = tag
+                tag
+            }
+        } finally {
+            withContext(NonCancellable) { announcementMutex.withLock { startupInProgress-- } }
+        }
+    }
+
+    private suspend fun discover(saved: AppUpdateState, now: Long): UpdateCheckResult {
+        dataStore.recordAttempt(now)
         val installed = try {
             installedPackage.installed()
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
-            dataStore.recordAttempt(now)
-            return UpdateCheckResult.Failed(failure, before.available)
+            return UpdateCheckResult.Failed(failure)
         }
+        dataStore.clearAvailableThrough(installed.versionCode)
+        val before = saved.available?.takeIf { it.versionCode > installed.versionCode }
+        artifactStore.sweep(before, dataStore.state.first().installStatus.activeTag)
 
         return try {
-            val response = api.allReleases().newestAppRelease()
-            if (response == null) {
+            val catalog = api.allReleases().publishedAppReleases()
+            val newest = catalog.firstOrNull()
+            if (newest == null) {
                 dataStore.recordCheck(
-                    atMillis = now,
+                    atMillis = time.nowMillis(),
                     seenTag = null,
                     available = null,
                 )
-                artifactStore.sweep(null)
+                artifactStore.sweep(null, dataStore.state.first().installStatus.activeTag)
                 return UpdateCheckResult.NoUpdate(NoUpdateReason.INVALID_RELEASE)
             }
-            val parsed = ReleaseVersion.parse(response.tagName)
-            val available = response.toAvailableUpdate(installed.versionCode)
-                ?.let { enrichWithStructuredNotes(it) }
-            val reason = when {
-                response.draft || response.prerelease -> NoUpdateReason.DRAFT_OR_PRERELEASE
-                parsed == null -> NoUpdateReason.INVALID_RELEASE
-                parsed.versionCode <= installed.versionCode -> NoUpdateReason.CURRENT_VERSION
-                else -> NoUpdateReason.MISSING_ASSET
+            val available = newest.release.toAvailableUpdate(installed.versionCode)?.let { offer ->
+                val retained = before?.releaseHistory.orEmpty().associateBy { it.tag }
+                val history = catalog.releaseHistory(installed.versionCode, offer.versionCode).map { row ->
+                    val entry = row.withRetainedNotes(retained[row.tag])
+                    if (row.tag == offer.tag) api.loadStructuredNotes(entry) else entry
+                }
+                offer.withHistory(history).copy(historyComplete = true)
             }
             dataStore.recordCheck(
-                atMillis = now,
-                seenTag = response.tagName.takeIf { it.isNotBlank() },
+                atMillis = time.nowMillis(),
+                seenTag = newest.version.tag,
                 available = available,
             )
-            artifactStore.sweep(available)
+            artifactStore.sweep(available, dataStore.state.first().installStatus.activeTag)
             if (available == null) {
-                UpdateCheckResult.NoUpdate(reason)
+                UpdateCheckResult.NoUpdate(
+                    if (newest.version.versionCode <= installed.versionCode) NoUpdateReason.CURRENT_VERSION
+                    else NoUpdateReason.MISSING_ASSET,
+                )
             } else {
-                val shouldNotify = shouldNotifyForUpdate(available.tag, before.declinedTag)
-                val posted = shouldNotify && notifier.notify(available)
-                UpdateCheckResult.Available(available, notificationPosted = posted)
+                UpdateCheckResult.Available(available)
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Exception) {
-            // A failed request changes only the attempt timestamp; an already discovered update
-            // remains available offline and can still be applied from Settings.
-            dataStore.recordAttempt(now)
-            UpdateCheckResult.Failed(failure, before.available)
+            before?.let { offer ->
+                dataStore.updateAvailable(offer.tag) { it.copy(historyComplete = false) }
+            }
+            UpdateCheckResult.Failed(failure, dataStore.state.first().available)
+        }
+    }
+
+    override suspend fun notifyAvailable(tag: String) = announcementMutex.withLock {
+        if (startupInProgress > 0 || foregroundTag.value == tag) return@withLock
+        val current = state.first()
+        if (current.canAnnounce(tag) && notifier.notify(requireNotNull(current.available))) {
+            dataStore.recordAnnouncement(tag)
+        }
+    }
+
+    override suspend fun previewPresented(tag: String) {
+        announcementMutex.withLock {
+            val current = state.first()
+            if (current.available?.tag == tag && tag !in current.announcedTags) {
+                dataStore.recordAnnouncement(tag)
+            }
+            releaseForegroundClaim(tag)
+        }
+    }
+
+    override fun releaseForegroundClaim(tag: String) {
+        foregroundTag.compareAndSet(tag, null)
+    }
+
+    override suspend fun loadHistory(tag: String, retry: Boolean) = historyMutex.withLock {
+        val offer = dataStore.state.first().available?.takeIf { it.tag == tag } ?: return@withLock
+        if (offer.releaseHistory.none { it.needsNotes(retry) } && !(retry && !offer.historyComplete)) {
+            return@withLock
+        }
+        loadingHistoryTag.value = tag
+        try {
+            if (retry && !offer.historyComplete) check(force = true)
+            val current = dataStore.state.first().available?.takeIf { it.tag == tag } ?: return@withLock
+            val enriched = current.releaseHistory.map { row ->
+                if (row.needsNotes(retry)) api.loadStructuredNotes(row) else row
+            }.associateBy { it.tag }
+            dataStore.updateAvailable(tag) { latest ->
+                latest.withHistory(latest.releaseHistory.map { row ->
+                    val loaded = enriched[row.tag]?.takeIf { it.structuredNotesUrl == row.structuredNotesUrl }
+                    if (loaded != null) row.copy(
+                        structuredNotes = loaded.structuredNotes ?: row.structuredNotes,
+                        notesRetryable = loaded.notesRetryable,
+                    ) else row
+                })
+            }
+        } finally {
+            loadingHistoryTag.value = null
         }
     }
 
     override suspend fun decline(tag: String) {
-        dataStore.setDeclinedTag(tag)
-        dataStore.clearInstallStatus()
-    }
-
-    private suspend fun enrichWithStructuredNotes(update: AvailableUpdate): AvailableUpdate {
-        val url = update.structuredNotesUrl ?: return update
-        return try {
-            val response = api.structuredNotes(url)
-            if (!response.isSuccessful) return update
-            val body = response.body() ?: return update
-            if (body.contentLength() > ReleaseNotesContract.MAX_DOWNLOAD_BYTES) return update
-            val raw = readBounded(body) ?: return update
-            val notes = parseStructuredReleaseNotes(raw, update.tag) ?: return update
-            update.copy(structuredNotes = notes)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            // Notes are presentation enhancement only; APK/checksum availability is unchanged.
-            update
+        announcementMutex.withLock {
+            dataStore.setDeclinedTag(tag)
+            releaseForegroundClaim(tag)
+            dataStore.clearInstallStatus(tag)
         }
     }
 
-    private suspend fun readBounded(body: ResponseBody): String? = withContext(Dispatchers.IO) {
-        body.use { responseBody ->
-            responseBody.byteStream().use { input ->
-                val output = ByteArrayOutputStream(ReleaseNotesContract.MAX_DOWNLOAD_BYTES)
-                val buffer = ByteArray(8 * 1024)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    if (count == 0) continue
-                    total += count
-                    if (total > ReleaseNotesContract.MAX_DOWNLOAD_BYTES) return@withContext null
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray().toString(StandardCharsets.UTF_8)
-            }
-        }
+    private fun eligibleOffer(offer: AvailableUpdate?): AvailableUpdate? {
+        if (offer == null) return null
+        val installed = runCatching { installedPackage.installed() }.getOrNull() ?: return null
+        return offer.takeIf { it.versionCode > installed.versionCode }
     }
 }
 
-private fun Iterable<GitHubReleaseDto>.newestAppRelease(): GitHubReleaseDto? =
-    asSequence()
-        .filterNot { it.draft || it.prerelease }
-        .mapNotNull { release ->
-            ReleaseVersion.parse(release.tagName)?.let { version -> release to version }
-        }
-        .maxByOrNull { (_, version) -> version.versionCode }
-        ?.first
+private fun ReleaseHistoryEntry.needsNotes(retry: Boolean): Boolean =
+    structuredNotesUrl != null && if (notesRetryable) retry else structuredNotes == null
+
+private fun ReleaseHistoryEntry.withRetainedNotes(retained: ReleaseHistoryEntry?): ReleaseHistoryEntry =
+    copy(
+        legacyNotes = legacyNotes.ifBlank { retained?.legacyNotes.orEmpty() },
+        structuredNotes = retained?.structuredNotes,
+        notesRetryable = retained?.notesRetryable == true && structuredNotesUrl == retained.structuredNotesUrl,
+    )
+
+private fun AvailableUpdate.withHistory(entries: List<ReleaseHistoryEntry>): AvailableUpdate {
+    val target = entries.first { it.tag == tag }
+    return copy(
+        releaseNotes = target.legacyNotes,
+        structuredNotes = target.structuredNotes,
+        history = entries,
+    )
+}

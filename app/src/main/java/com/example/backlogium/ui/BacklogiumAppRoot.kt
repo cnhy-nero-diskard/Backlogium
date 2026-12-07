@@ -10,12 +10,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,6 +52,8 @@ import com.example.backlogium.ui.navigation.Destination
 import com.example.backlogium.ui.navigation.NavigationViewport
 import com.example.backlogium.ui.navigation.AppBottomNavigation
 import com.example.backlogium.ui.navigation.navigateToSettingsTab
+import com.example.backlogium.ui.navigation.navigateToSettingsSection
+import com.example.backlogium.ui.navigation.isAtSettingsSection
 import com.example.backlogium.ui.navigation.navigateToTopLevelDestination
 import com.example.backlogium.ui.navigation.rememberNavigationBackdrop
 import com.example.backlogium.ui.onboarding.OnboardingScreen
@@ -73,12 +78,11 @@ import com.example.backlogium.GameNotificationTarget
 import com.example.backlogium.ui.navigation.GameNotificationViewModel
 import com.example.backlogium.ui.updates.AppUpdateSheet
 import com.example.backlogium.ui.updates.AppUpdateViewModel
+import com.example.backlogium.ui.updates.UpdatePreviewRequest
+import com.example.backlogium.ui.updates.WhatsNewSheet
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 
 /**
@@ -134,17 +138,17 @@ private fun smartCollectionRoute(collectionId: SmartCollectionId) =
 @Composable
 internal fun BacklogiumAppRoot(
     gameNotifications: GameNotificationViewModel,
-    initialOpenUpdate: Boolean = false,
-    openUpdateRequests: Flow<Unit> = emptyFlow(),
+    updateViewModel: AppUpdateViewModel,
 ) {
     val connectivity: ConnectivityViewModel = hiltViewModel()
     val networkStatus by connectivity.status.collectAsStateWithLifecycle(initialValue = ConnectivityStatus.UNKNOWN)
-    val updateViewModel: AppUpdateViewModel = hiltViewModel()
     val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
-    var updateSheetVisible by remember { mutableStateOf(initialOpenUpdate) }
-    LaunchedEffect(openUpdateRequests) {
-        openUpdateRequests.collect { updateSheetVisible = true }
-    }
+    val pendingPreview by updateViewModel.pendingPreview.collectAsStateWithLifecycle()
+    val pendingDataset by updateViewModel.pendingDatasetSettings.collectAsStateWithLifecycle()
+    val previewTag by updateViewModel.previewTag.collectAsStateWithLifecycle()
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val onboarded by updateViewModel.onboardingComplete.collectAsStateWithLifecycle()
+    val whatsNew by updateViewModel.whatsNew.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     AchievementUnlockFeedback(onOpenGame = { account, appId ->
         gameNotifications.request(GameNotificationTarget(account, appId))
@@ -160,6 +164,36 @@ internal fun BacklogiumAppRoot(
         navController.settingsGraphBackStackEntryOrNull()
     }
     val settingsViewModel = settingsGraphEntry?.let { hiltViewModel<SettingsViewModel>(it) }
+    val settingsState = settingsViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val foregroundReady = lifecycleState == Lifecycle.State.RESUMED &&
+        currentDestination != null && currentDestination.route !in setOf(ROUTE_ONBOARDING, ROUTE_SETUP) &&
+        settingsState?.let { !it.dirty && !it.hasInvalidField } != false
+    val canPresentUpdate = onboarded && foregroundReady
+    LaunchedEffect(
+        foregroundReady, onboarded, pendingPreview, pendingDataset,
+        previewTag, backStackEntry, updateState.loaded, whatsNew.tag, whatsNew.checked,
+    ) {
+        if (!foregroundReady || !whatsNew.checked || whatsNew.tag != null || previewTag != null) return@LaunchedEffect
+        pendingDataset?.let { version ->
+            if (backStackEntry.isAtSettingsSection(SettingsSection.COMPLETION_TIMES)) {
+                updateViewModel.finishDatasetNavigation(version)
+            } else {
+                navController.navigateToSettingsSection(SettingsSection.COMPLETION_TIMES)
+            }
+            return@LaunchedEffect
+        }
+        val request = pendingPreview ?: return@LaunchedEffect
+        if (BuildConfig.DEBUG || !canPresentUpdate) return@LaunchedEffect
+        if (request.openAbout && !backStackEntry.isAtSettingsSection(SettingsSection.UPDATES)) {
+            navController.navigateToSettingsSection(SettingsSection.UPDATES)
+        } else {
+            updateViewModel.presentPendingPreview(request)
+        }
+    }
+    LaunchedEffect(previewTag, updateState.loaded, updateState.previewUpdate) {
+        val tag = previewTag ?: return@LaunchedEffect
+        if (updateState.loaded && updateState.previewUpdate?.tag != tag) updateViewModel.clearObsoletePreview(tag)
+    }
 
     LaunchedEffect(gameNotifications, navController, settingsViewModel) {
         val canLeaveDraft = settingsViewModel?.uiState?.map { !it.dirty && !it.hasInvalidField } ?: flowOf(true)
@@ -296,6 +330,9 @@ internal fun BacklogiumAppRoot(
                             state = settings?.state ?: SettingsUiState(),
                             onOpenGroup = { group -> navController.navigate(group.route) },
                             onSearch = { navController.navigate(SettingsRoutes.SEARCH) },
+                            onOpenUpdate = { tag ->
+                                updateViewModel.requestPreview(UpdatePreviewRequest(tag, openAbout = true))
+                            },
                         )
                     }
                     composable(SettingsRoutes.SEARCH) {
@@ -340,7 +377,11 @@ internal fun BacklogiumAppRoot(
                                         onBack = { navController.popBackStack() },
                                         onEditCredentials = { navController.navigate(ROUTE_ONBOARDING) },
                                         onOpenSetup = { navController.navigate(ROUTE_SETUP) },
-                                        onOpenUpdate = { updateSheetVisible = true },
+                                        onOpenUpdate = {
+                                            settings.state.appUpdateState.available?.tag?.let { tag ->
+                                                updateViewModel.requestPreview(UpdatePreviewRequest(tag))
+                                            }
+                                        },
                                         onOpenHiddenGames = { navController.navigate(ROUTE_HIDDEN_GAMES) },
                                         onOpenReview = { navController.navigate(hltbReviewRoute(null)) },
                                         onOpenDiagnostics = { navController.navigate(ROUTE_DIAGNOSTICS) },
@@ -456,19 +497,21 @@ internal fun BacklogiumAppRoot(
                 }
             }
         }
-        if (!BuildConfig.DEBUG && updateSheetVisible && updateState.available != null) {
+        val shownTag = previewTag
+        if (!BuildConfig.DEBUG && whatsNew.tag != null) {
+            if (canPresentUpdate) WhatsNewSheet(whatsNew, onAcknowledge = updateViewModel::acknowledgeWhatsNew)
+        } else if (!BuildConfig.DEBUG && onboarded && whatsNew.checked &&
+            shownTag != null && updateState.previewUpdate?.tag == shownTag
+        ) {
+            LaunchedEffect(shownTag) { updateViewModel.previewPresented(shownTag) }
             AppUpdateSheet(
                 state = updateState,
                 onUpdate = updateViewModel::startUpdate,
-                onLater = {
-                    updateViewModel.decline()
-                    updateSheetVisible = false
-                },
+                onLater = updateViewModel::dismissPreview,
                 onCancel = updateViewModel::cancelDownload,
-                onDismiss = {
-                    updateViewModel.cancelDownload()
-                    updateSheetVisible = false
-                },
+                onCancelInstall = updateViewModel::cancelPendingInstall,
+                onDismiss = updateViewModel::dismissPreview,
+                onRetryHistory = updateViewModel::retryHistory,
             )
         }
     }
