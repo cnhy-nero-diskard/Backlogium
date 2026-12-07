@@ -2,11 +2,11 @@
 
 - [x] 1.1 Inventory displayed remote/tracked/derived figures and source inputs; verify each Analytics, History, lifetime, and Personal Pace figure has one classification.
 - [x] 1.2 Expose existing source evidence through domain/UI models without Room imports; verify shared→owned conversion, mixed cloud/local, and legacy unknown rows do not gain false Steam-only claims.
-- [ ] 1.3 Implement localized figure-specific explanations; verify quest counts/tier counts are inferred and raw remote percentages/timestamps name their source.
+- [x] 1.3 Implement localized figure-specific explanations; verify quest counts/tier counts are inferred and raw remote percentages/timestamps name their source.
 
 ## 2. Presentation
 
-- [ ] 2.1 Build compact source markers and accessible shared explanations; verify TalkBack associates a figure, qualifier, and explanation action.
+- [x] 2.1 Build compact source markers and accessible shared explanations; verify TalkBack associates a figure, qualifier, and explanation action.
 - [ ] 2.2 Wire Analytics and History including the time-of-day caveat; verify current period/start-date attribution and proven cloud session badges remain intact.
 - [ ] 2.3 Wire lifetime detail and collection Personal Pace; verify learning, missing HLTB, reliable forecast, manual estimate, and deadline states explain all relevant inputs.
 - [ ] 2.4 Verify localized copy, large fonts, narrow screens, reduced motion, and screenshot readability with representative renders.
