@@ -102,7 +102,7 @@ class DataStoreAppUpdateRepository @Inject constructor(
             val newest = catalog.firstOrNull()
             if (newest == null) {
                 dataStore.recordCheck(
-                    atMillis = now,
+                    atMillis = time.nowMillis(),
                     seenTag = null,
                     available = null,
                 )
@@ -118,7 +118,7 @@ class DataStoreAppUpdateRepository @Inject constructor(
                 offer.withHistory(history).copy(historyComplete = true)
             }
             dataStore.recordCheck(
-                atMillis = now,
+                atMillis = time.nowMillis(),
                 seenTag = newest.version.tag,
                 available = available,
             )

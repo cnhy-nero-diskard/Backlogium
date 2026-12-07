@@ -92,6 +92,7 @@ class AppUpdateRepositoryTest {
         store.state.first { it.lastAttemptAtMillis == time.now }
         val manual = async { repository.check(force = true) }
         val worker = async { repository.check(force = false) }
+        time.now += 1_000L
         launch { api.catalogGate!!.complete(Unit) }.join()
 
         val result = startup.await()
@@ -99,6 +100,8 @@ class AppUpdateRepositoryTest {
         assertEquals(result, manual.await())
         assertEquals(result, worker.await())
         assertEquals(1, api.calls)
+        assertEquals(10_000L, store.state.first().lastAttemptAtMillis)
+        assertEquals(11_000L, store.state.first().lastCheckAtMillis)
         assertTrue(repository.check(force = false) is UpdateCheckResult.SkippedRecent)
         assertEquals(1, api.calls)
     }
@@ -420,7 +423,6 @@ class AppUpdateRepositoryTest {
 
         override suspend fun recordCheck(atMillis: Long, seenTag: String?, available: AvailableUpdate?) {
             stateFlow.value = stateFlow.value.copy(
-                lastAttemptAtMillis = atMillis,
                 lastCheckAtMillis = atMillis,
                 lastCheckOutcome = if (available == null) UpdateCheckOutcome.NO_UPDATE else UpdateCheckOutcome.AVAILABLE,
                 lastSeenTag = seenTag,

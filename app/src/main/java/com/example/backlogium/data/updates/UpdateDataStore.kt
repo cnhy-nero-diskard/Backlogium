@@ -96,7 +96,6 @@ class UpdateDataStore internal constructor(
         available: AvailableUpdate?,
     ) {
         preferences.edit { prefs ->
-            prefs[Keys.LAST_ATTEMPT_AT] = atMillis
             prefs[Keys.LAST_SUCCESSFUL_CHECK_AT] = atMillis
             prefs[Keys.LAST_CHECK_OUTCOME] =
                 if (available == null) UpdateCheckOutcome.NO_UPDATE.name else UpdateCheckOutcome.AVAILABLE.name
