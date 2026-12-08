@@ -49,6 +49,11 @@ change.
 - [ ] 7.3 On a device (run-on-device), open the profile online, then in airplane mode, and confirm every figure renders from local data with the last-sync time. Toggle identity, relaunch, and confirm it stays hidden while the shell header still shows the name. Record the device and Android version in the PR.
 - [ ] 7.4 Verify `openspec validate issue170-feature-player-profile-minor --strict` passes and every spec scenario maps to a test from groups 1–6 or a check in 7.2–7.3.
 
+## 8. Review follow-up: polish and the Steam profile link
+
+- [x] 8.1 Declutter the profile: state each period once in its section heading, put each provenance marker on the line of the figure it qualifies, show the last-sync line under the name, and show quest progress as a bar. Keep every figure's value, unit, period, and provenance in its accessibility description. Update the Compose tests and re-record the profile goldens, and confirm the hero and freshness line still fill the first compact viewport.
+- [x] 8.2 Add the top-bar Steam profile action: resolve `SteamRoutes.profileUrl` from the credentials at tap time (never through the UI state), open it as an `https` link so the Steam app handles it when installed, and offer no action when not connected. Verify with ViewModel and Compose tests that the action opens the active account's profile URL, is absent when not connected, and that no SteamID or URL appears in any state's text or semantics.
+
 ## Workflow follow-up
 
 - Open the PR with `make-pr`, linking #170. Its body should state that it closes #170, and note the screenshot-framing verification from 7.2.

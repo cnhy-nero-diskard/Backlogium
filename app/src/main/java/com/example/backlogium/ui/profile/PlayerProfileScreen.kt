@@ -28,9 +28,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -45,14 +47,17 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import com.example.backlogium.R
+import com.example.backlogium.domain.PlaytimeProvenance
 import com.example.backlogium.gamification.QuestMode
 import com.example.backlogium.ui.analytics.analyticsRarityLabel
-import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceDisclosureLayout
 import com.example.backlogium.ui.components.ProvenanceFigure
+import com.example.backlogium.ui.theme.rarityHalo
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
 import compose.icons.tablericons.AlertTriangle
 import compose.icons.tablericons.ArrowLeft
+import compose.icons.tablericons.BrandSteam
 import compose.icons.tablericons.ChevronRight
 import compose.icons.tablericons.CircleCheck
 import compose.icons.tablericons.Clock
@@ -63,6 +68,7 @@ import compose.icons.tablericons.Refresh
 import compose.icons.tablericons.User
 import java.math.RoundingMode
 import java.text.NumberFormat
+import kotlinx.coroutines.launch
 
 private val HERO_AVATAR_SIZE = 64.dp
 
@@ -73,13 +79,22 @@ fun PlayerProfileScreen(
     viewModel: PlayerProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    PlayerProfileContent(state, onBack, viewModel::setIdentityVisible, onOpenGame)
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    PlayerProfileContent(
+        state, onBack, viewModel::setIdentityVisible, onOpenGame,
+        onOpenSteamProfile = {
+            // An https link, as Game detail's store link: Android hands it to the Steam app when
+            // that app is installed and claims it, and to a browser otherwise.
+            scope.launch { viewModel.steamProfileUrl()?.let { runCatching { uriHandler.openUri(it) } } }
+        },
+    )
 }
 
 /**
  * The profile, top to bottom in the order a screenshot crops it: the hero and the freshness line
- * fill the first viewport, and every card below states its own period, so a cropped card still
- * reads truthfully on its own.
+ * fill the first viewport, and every section below names its own period in its heading, so a
+ * cropped section still reads truthfully on its own.
  */
 @Composable
 internal fun PlayerProfileContent(
@@ -88,12 +103,15 @@ internal fun PlayerProfileContent(
     onIdentityVisibleChange: (Boolean) -> Unit,
     onOpenGame: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSteamProfile: () -> Unit = {},
 ) {
     Column(modifier.fillMaxSize()) {
+        val ready = state as? PlayerProfileUiState.Ready
         ProfileTopBar(
-            identityVisible = (state as? PlayerProfileUiState.Ready)?.identityVisible,
+            identityVisible = ready?.identityVisible,
             onBack = onBack,
             onIdentityVisibleChange = onIdentityVisibleChange,
+            onOpenSteamProfile = onOpenSteamProfile.takeIf { ready != null },
         )
         when (state) {
             PlayerProfileUiState.Loading -> Unit
@@ -119,12 +137,13 @@ internal fun PlayerProfileContent(
     }
 }
 
-/** Back, title, and — once there is a profile to show — the identity visibility toggle. */
+/** Back, title, and — once there is a profile to show — Steam and the identity toggle. */
 @Composable
 private fun ProfileTopBar(
     identityVisible: Boolean?,
     onBack: () -> Unit,
     onIdentityVisibleChange: (Boolean) -> Unit,
+    onOpenSteamProfile: (() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
@@ -138,6 +157,11 @@ private fun ProfileTopBar(
             Modifier.weight(1f).semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
         )
+        if (onOpenSteamProfile != null) {
+            IconButton(onClick = onOpenSteamProfile, modifier = Modifier.testTag("profile-steam-link")) {
+                Icon(TablerIcons.BrandSteam, stringResource(R.string.profile_steam_link))
+            }
+        }
         if (identityVisible != null) {
             IconToggleButton(
                 checked = identityVisible,
@@ -155,24 +179,23 @@ private fun ProfileTopBar(
 
 @Composable
 private fun ProfileHeroSection(hero: ProfileHero, freshness: ProfileFreshness) {
-    Column(Modifier.fillMaxWidth().testTag("profile-hero"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("profile-hero"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             HeroAvatar(hero.avatarUrl)
             Spacer(Modifier.width(16.dp))
-            Text(
-                text = hero.personaName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.profile_neutral_name),
-                modifier = Modifier.weight(1f).testTag("profile-name"),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = hero.personaName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.profile_neutral_name),
+                    modifier = Modifier.testTag("profile-name"),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                FreshnessLine(freshness)
+            }
         }
-        hero.progression?.let { progression ->
-            LevelFigure(progression)
-            StreakFigure(progression)
-        }
-        FreshnessLine(freshness)
+        hero.progression?.let { ProgressionCard(it) }
     }
 }
 
@@ -209,68 +232,6 @@ private fun HeroAvatarFallback() {
 }
 
 @Composable
-private fun LevelFigure(progression: ProfileProgression) {
-    val level = stringResource(R.string.profile_level, UiFormat.count(progression.level))
-    val into = UiFormat.count(progression.xpIntoLevel)
-    val next = UiFormat.count(progression.xpForNext)
-    val total = UiFormat.count(progression.totalXp)
-    ProvenanceDisclosure(
-        figure = ProvenanceFigure.XP,
-        title = level,
-        value = stringResource(R.string.profile_xp_progress_spoken, into, next, total),
-        qualifier = stringResource(
-            if (progression.includesImportedHistory) R.string.profile_all_time_imported else R.string.profile_all_time,
-        ),
-        modifier = Modifier.fillMaxWidth().testTag("profile-level"),
-    ) {
-        Text(level, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        LinearProgressIndicator(
-            progress = { progression.xpFraction },
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clearAndSetSemantics { },
-        )
-        Text(
-            stringResource(R.string.profile_xp_progress, into, next, total),
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-}
-
-/**
- * Home's streak wording: while today's quest is unmet the count reads as an intact "N-day streak"
- * that today has not extended yet, never as "N days" that would imply today already counts.
- */
-@Composable
-private fun StreakFigure(progression: ProfileProgression) {
-    val current = if (progression.todayCounted) {
-        pluralStringResource(R.plurals.home_streak_days, progression.currentStreak, UiFormat.count(progression.currentStreak))
-    } else {
-        stringResource(R.string.home_streak_pending, UiFormat.count(progression.currentStreak))
-    }
-    val longest = pluralStringResource(
-        R.plurals.profile_longest_days, progression.longestStreak, UiFormat.count(progression.longestStreak),
-    )
-    ProvenanceDisclosure(
-        figure = ProvenanceFigure.STREAKS,
-        title = stringResource(R.string.profile_streak),
-        value = stringResource(R.string.profile_streak_spoken, current, longest),
-        qualifier = stringResource(R.string.profile_all_time),
-        modifier = Modifier.fillMaxWidth().testTag("profile-streak"),
-    ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(TablerIcons.Flame, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(6.dp))
-                Text(current, style = MaterialTheme.typography.titleMedium)
-            }
-            Text(longest, Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
 private fun FreshnessLine(freshness: ProfileFreshness) {
     val (icon, text) = when (freshness) {
         ProfileFreshness.NeverSynced -> TablerIcons.Refresh to stringResource(R.string.profile_never_synced)
@@ -280,22 +241,150 @@ private fun FreshnessLine(freshness: ProfileFreshness) {
             TablerIcons.AlertTriangle to stringResource(R.string.profile_sync_failed, UiFormat.dateTime(freshness.lastSuccessAt))
     }
     Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }.testTag("profile-freshness"),
+        Modifier.semantics(mergeDescendants = true) { }.testTag("profile-freshness"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(icon, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(6.dp))
         Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+/**
+ * One figure: its headline with the provenance marker on the same line, then an optional caption.
+ * The whole figure opens the explanation, and [spoken] carries value, unit, period, and any
+ * meaning-changing qualifier together, since the period may be stated only by the section heading.
+ * [inline] lays the figure out at its own width, for figures that sit side by side.
+ */
 @Composable
-private fun ProfileCard(title: String, tag: String, period: String? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun ProfileFigure(
+    figure: ProvenanceFigure,
+    title: String,
+    spoken: String,
+    modifier: Modifier = Modifier,
+    evidence: PlaytimeProvenance? = null,
+    inline: Boolean = false,
+    headline: @Composable () -> Unit,
+    caption: @Composable ColumnScope.() -> Unit = {},
+) {
+    ProvenanceDisclosureLayout(figure, title, description = spoken, evidence = evidence) { action, marker ->
+        Column(modifier.then(action), verticalArrangement = Arrangement.Center) {
+            // A flow, not a row: when the value and its marker cannot share a line (narrow tiles,
+            // large type), the marker drops beneath the value instead of squeezing it.
+            FlowRow(
+                if (inline) Modifier else Modifier.fillMaxWidth(),
+                horizontalArrangement = if (inline) Arrangement.spacedBy(8.dp) else Arrangement.SpaceBetween,
+            ) {
+                Box(Modifier.align(Alignment.CenterVertically).padding(end = 8.dp)) { headline() }
+                marker?.let { Box(Modifier.align(Alignment.CenterVertically)) { it() } }
+            }
+            caption()
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun spoken(title: String, period: String, value: String) =
+    stringResource(R.string.profile_spoken, title, period, value)
+
+/** All-time Backlogium progression: the period is the card's heading, not each figure's marker. */
+@Composable
+private fun ProgressionCard(progression: ProfileProgression) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SectionLabel(stringResource(R.string.profile_all_time))
+            val allTime = stringResource(R.string.profile_all_time_spoken)
+            LevelFigure(progression, allTime)
+            StreakFigure(progression, allTime)
+        }
+    }
+}
+
+@Composable
+private fun LevelFigure(progression: ProfileProgression, period: String) {
+    val level = stringResource(R.string.profile_level, UiFormat.count(progression.level))
+    val into = UiFormat.count(progression.xpIntoLevel)
+    val next = UiFormat.count(progression.xpForNext)
+    val total = UiFormat.count(progression.totalXp)
+    val imported = progression.includesImportedHistory
+    val xp = stringResource(R.string.profile_xp_progress_spoken, into, next, total)
+    val importedSpoken = stringResource(R.string.profile_imported_history_spoken)
+    ProfileFigure(
+        figure = ProvenanceFigure.XP,
+        title = level,
+        spoken = spoken(level, period, if (imported) stringResource(R.string.profile_spoken_qualified, xp, importedSpoken) else xp),
+        modifier = Modifier.fillMaxWidth().testTag("profile-level"),
+        headline = { Text(level, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) },
+    ) {
+        LinearProgressIndicator(
+            progress = { progression.xpFraction },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics { },
+        )
+        Text(
+            stringResource(R.string.profile_xp_progress, into, next, total),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (imported) {
+            Text(stringResource(R.string.profile_imported_history), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/**
+ * Home's streak wording: while today's quest is unmet the count reads as an intact "N-day streak"
+ * that today has not extended yet, never as "N days" that would imply today already counts.
+ */
+@Composable
+private fun StreakFigure(progression: ProfileProgression, period: String) {
+    val current = if (progression.todayCounted) {
+        pluralStringResource(R.plurals.home_streak_days, progression.currentStreak, UiFormat.count(progression.currentStreak))
+    } else {
+        stringResource(R.string.home_streak_pending, UiFormat.count(progression.currentStreak))
+    }
+    val longest = pluralStringResource(
+        R.plurals.profile_longest_days, progression.longestStreak, UiFormat.count(progression.longestStreak),
+    )
+    val title = stringResource(R.string.profile_streak)
+    ProfileFigure(
+        figure = ProvenanceFigure.STREAKS,
+        title = title,
+        spoken = spoken(title, period, stringResource(R.string.profile_spoken_qualified, current, longest)),
+        modifier = Modifier.fillMaxWidth().testTag("profile-streak"),
+        headline = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(TablerIcons.Flame, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(6.dp))
+                Text(current, style = MaterialTheme.typography.titleMedium)
+            }
+        },
+    ) {
+        Text(longest, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A card whose heading names its period, with an optional trailing detail such as the dates. */
+@Composable
+private fun ProfileCard(title: String, tag: String, detail: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth().testTag(tag)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            period?.let {
-                Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Figures already reserve a 48dp touch target, so the gaps between them stay small.
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                detail?.let {
+                    Text(it, Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             content()
         }
@@ -304,13 +393,14 @@ private fun ProfileCard(title: String, tag: String, period: String? = null, cont
 
 @Composable
 private fun AwaitingFirstSync() {
-    Text(stringResource(R.string.profile_after_first_sync), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(R.string.profile_after_first_sync), style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
 private fun QuestCard(quest: ProfileQuest?) {
-    val today = stringResource(R.string.profile_today)
-    ProfileCard(stringResource(R.string.profile_todays_quest), "profile-quest") {
+    val heading = stringResource(R.string.profile_todays_quest)
+    ProfileCard(heading, "profile-quest") {
         if (quest == null) {
             AwaitingFirstSync()
             return@ProfileCard
@@ -323,48 +413,55 @@ private fun QuestCard(quest: ProfileQuest?) {
             },
         )
         // The outcome applies the quest rules (Inferred); the minutes are credited play (Tracked).
-        ProvenanceDisclosure(
+        ProfileFigure(
             figure = ProvenanceFigure.QUEST,
-            title = stringResource(R.string.profile_todays_quest),
-            value = status,
-            qualifier = today,
+            title = heading,
+            spoken = stringResource(R.string.provenance_accessibility, heading, status),
             modifier = Modifier.fillMaxWidth().testTag("profile-quest-status"),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    if (quest.met) TablerIcons.CircleCheck else TablerIcons.Clock,
-                    null,
-                    Modifier.size(20.dp),
-                    tint = if (quest.met) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(status, style = MaterialTheme.typography.bodyLarge)
-            }
-        }
+            headline = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (quest.met) TablerIcons.CircleCheck else TablerIcons.Clock,
+                        null,
+                        Modifier.size(20.dp),
+                        tint = if (quest.met) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(status, style = MaterialTheme.typography.bodyLarge)
+                }
+            },
+        )
         val focus = quest.mode == QuestMode.GOAL_ONLY
-        val playedTitle = stringResource(if (focus) R.string.profile_focus_played_today else R.string.profile_played_today)
         val played = stringResource(
-            R.string.profile_minutes_of_goal,
+            if (focus) R.string.profile_focus_of_goal else R.string.profile_played_of_goal,
             UiFormat.localizedMinutes(quest.minutesPlayed),
             UiFormat.localizedMinutes(quest.goalMinutes),
         )
-        ProvenanceDisclosure(
+        val playedTitle = stringResource(R.string.profile_played_today)
+        ProfileFigure(
             figure = if (focus) ProvenanceFigure.CURRENT_FOCUS else ProvenanceFigure.PLAYTIME,
             title = playedTitle,
-            value = played,
-            qualifier = today,
+            spoken = stringResource(R.string.provenance_accessibility, playedTitle, played),
             modifier = Modifier.fillMaxWidth().testTag("profile-quest-minutes"),
+            headline = { Text(played, style = MaterialTheme.typography.bodyMedium) },
         ) {
-            Text("$playedTitle · $played", style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(
+                progress = {
+                    if (quest.goalMinutes > 0) (quest.minutesPlayed.toFloat() / quest.goalMinutes).coerceIn(0f, 1f) else 0f
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics { },
+            )
         }
     }
 }
 
 @Composable
 private fun ActivityCard(activity: ProfileActivity?) {
-    val title = stringResource(R.string.profile_last_30_days)
-    val period = activity?.let { UiFormat.dateRange(it.start, it.endInclusive) }
-    ProfileCard(title, "profile-activity", period) {
+    ProfileCard(
+        stringResource(R.string.profile_last_30_days),
+        "profile-activity",
+        detail = activity?.let { UiFormat.dateRange(it.start, it.endInclusive) },
+    ) {
         if (activity == null) {
             AwaitingFirstSync()
             return@ProfileCard
@@ -373,6 +470,7 @@ private fun ActivityCard(activity: ProfileActivity?) {
             Text(
                 stringResource(R.string.profile_tracking_began, UiFormat.date(activity.start)),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (!activity.hasActivity) {
@@ -380,43 +478,53 @@ private fun ActivityCard(activity: ProfileActivity?) {
                 style = MaterialTheme.typography.bodyMedium)
             return@ProfileCard
         }
-        val window = stringResource(R.string.profile_last_30_days)
+        val period = stringResource(R.string.profile_last_30_days_spoken)
         val minutes = UiFormat.localizedMinutes(activity.trackedMinutes)
-        ProvenanceDisclosure(
+        val trackedTitle = stringResource(R.string.profile_tracked_play)
+        val trackedValue = if (activity.includesSharedPlay) {
+            stringResource(R.string.profile_spoken_qualified, minutes, stringResource(R.string.profile_includes_shared))
+        } else {
+            minutes
+        }
+        ProfileFigure(
             figure = if (activity.includesSharedPlay) ProvenanceFigure.SHARED_PLAYTIME else ProvenanceFigure.PLAYTIME,
-            title = stringResource(R.string.profile_tracked_play),
-            value = minutes,
-            qualifier = if (activity.includesSharedPlay) {
-                stringResource(R.string.profile_last_30_days_shared)
-            } else {
-                window
-            },
+            title = trackedTitle,
+            spoken = spoken(trackedTitle, period, trackedValue),
             evidence = activity.provenance,
             modifier = Modifier.fillMaxWidth().testTag("profile-tracked"),
+            headline = { Text(minutes, style = MaterialTheme.typography.titleLarge) },
         ) {
-            Text(stringResource(R.string.profile_tracked_play), style = MaterialTheme.typography.labelLarge)
-            Text(minutes, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                stringResource(if (activity.includesSharedPlay) R.string.profile_tracked_shared else R.string.profile_tracked_play),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DayCountFigure(
-                ProvenanceFigure.ACTIVITY, R.string.profile_active_days, activity.activeDays, window,
+                ProvenanceFigure.ACTIVITY, R.string.profile_active_days, activity.activeDays, period,
                 Modifier.weight(1f).testTag("profile-active-days"),
             )
             DayCountFigure(
-                ProvenanceFigure.QUEST, R.string.profile_quests_met, activity.questMetDays, window,
+                ProvenanceFigure.QUEST, R.string.profile_quests_met, activity.questMetDays, period,
                 Modifier.weight(1f).testTag("profile-quests-met"),
             )
         }
     }
 }
 
+/** A day count: the number as the headline and its label beneath, which carries the unit. */
 @Composable
 private fun DayCountFigure(figure: ProvenanceFigure, titleRes: Int, days: Int, period: String, modifier: Modifier) {
     val title = stringResource(titleRes)
-    val value = pluralStringResource(R.plurals.profile_days, days, UiFormat.count(days))
-    ProvenanceDisclosure(figure, title, modifier, value = value, qualifier = period) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
-        Text(value, style = MaterialTheme.typography.titleMedium)
+    ProfileFigure(
+        figure = figure,
+        title = title,
+        spoken = spoken(title, period, pluralStringResource(R.plurals.profile_days, days, UiFormat.count(days))),
+        modifier = modifier,
+        headline = { Text(UiFormat.count(days), style = MaterialTheme.typography.titleLarge) },
+    ) {
+        Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -431,19 +539,21 @@ private fun HighlightsCard(highlights: ProfileHighlights?, onOpenGame: (Long) ->
             )
             else -> {
                 highlights.rarest?.let { rarest ->
-                    Text(stringResource(R.string.profile_rarest), style = MaterialTheme.typography.labelLarge)
+                    SectionLabel(stringResource(R.string.profile_rarest))
                     UnlockRow(rarest, detail = null, tag = "profile-rarest", onOpenGame = onOpenGame)
-                    RarestQualifiers(rarest)
+                    RarestFacts(rarest)
                 }
-                if (highlights.rarest != null && highlights.recent.isNotEmpty()) HorizontalDivider()
+                if (highlights.rarest != null && highlights.recent.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                }
                 if (highlights.recent.isNotEmpty()) {
-                    // One disclosure for the list: every date here comes from the same Steam report.
-                    ProvenanceDisclosure(
-                        figure = ProvenanceFigure.UNLOCK_DATE,
-                        title = stringResource(R.string.profile_recent),
-                        qualifier = stringResource(R.string.profile_unlock_dates),
-                    ) {
-                        Text(stringResource(R.string.profile_recent), style = MaterialTheme.typography.labelLarge)
+                    // One marker for the list: every date here comes from the same Steam report.
+                    val title = stringResource(R.string.profile_recent)
+                    ProvenanceDisclosureLayout(ProvenanceFigure.UNLOCK_DATE, title, description = title) { action, marker ->
+                        Row(Modifier.fillMaxWidth().then(action), verticalAlignment = Alignment.CenterVertically) {
+                            SectionLabel(title, Modifier.weight(1f))
+                            marker?.invoke()
+                        }
                     }
                     highlights.recent.forEachIndexed { index, unlock ->
                         UnlockRow(
@@ -487,23 +597,28 @@ private fun UnlockRow(unlock: ProfileUnlock, detail: String?, tag: String, onOpe
 
 /** The recorded percent is Steam's report at sync (Observed); the tier is Backlogium's (Inferred). */
 @Composable
-private fun RarestQualifiers(unlock: ProfileUnlock) {
+private fun RarestFacts(unlock: ProfileUnlock) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        unlock.recordedPercent?.let { percent ->
-            val title = stringResource(R.string.profile_recorded_percent)
-            val value = stringResource(R.string.profile_percent_of_players, formatRecordedPercent(percent))
-            ProvenanceDisclosure(ProvenanceFigure.EARNED_PERCENT, title, Modifier.testTag("profile-rarest-percent"), value = value) {
-                Text(value, style = MaterialTheme.typography.bodyMedium)
-                Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
         unlock.tier?.let { tier ->
             val title = stringResource(R.string.profile_rarity_tier)
             val value = analyticsRarityLabel(tier)
-            ProvenanceDisclosure(ProvenanceFigure.RARITY_TIERS, title, Modifier.testTag("profile-rarest-tier"), value = value) {
-                Text(value, style = MaterialTheme.typography.bodyMedium)
-                Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            ProfileFigure(
+                ProvenanceFigure.RARITY_TIERS, title, stringResource(R.string.provenance_accessibility, title, value),
+                Modifier.testTag("profile-rarest-tier"), inline = true,
+                headline = {
+                    Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.rarityHalo(tier))
+                },
+            )
+        }
+        unlock.recordedPercent?.let { percent ->
+            val title = stringResource(R.string.profile_recorded_percent)
+            val value = stringResource(R.string.profile_percent_of_players, formatRecordedPercent(percent))
+            ProfileFigure(
+                ProvenanceFigure.EARNED_PERCENT, title, stringResource(R.string.provenance_accessibility, title, value),
+                Modifier.testTag("profile-rarest-percent"), inline = true,
+                headline = { Text(value, style = MaterialTheme.typography.bodyMedium) },
+            )
         }
     }
 }

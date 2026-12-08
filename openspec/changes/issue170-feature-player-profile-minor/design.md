@@ -166,6 +166,34 @@ this phone, so an account switch does not reset it.
 - **A Settings ▸ Privacy control.** It would be far from where the player sees its effect. It can
   be added to Settings search later without spec change if requested.
 
+### Open the Steam profile from the top bar
+
+Added after the first build, on review feedback. A Steam-brand icon button in the top bar, beside
+the identity toggle, opens `https://steamcommunity.com/profiles/<id64>` (`SteamRoutes.profileUrl`).
+It follows Game detail's store link: an `https` URL that Android hands to the Steam app when it is
+installed and claims the link, and to a browser otherwise. A `steam://` scheme would simply fail
+for anyone without the app.
+
+The SteamID still never enters `PlayerProfileUiState`. The ViewModel resolves the URL from the
+credentials only when the button is tapped, so neither the rendered text nor the accessibility tree
+can carry it, and the "identifiers absent in every state" test keeps holding. The button is shown
+whatever the identity toggle says: an icon reveals nothing in a screenshot, and hiding identity is
+about the picture, not about losing a way to Steam.
+
+*Alternative rejected:* a labelled "View on Steam" pill under the name. It is more discoverable but
+adds a line to the hero, which the same review called cluttered, and the brand glyph in an app bar
+already reads as "open in Steam".
+
+### Periods are stated once per section
+
+Also from review: one provenance line under every figure, each repeating its period, made the
+cards read as small print. Each figure keeps its own marker, but on the same line as the figure.
+The period is stated once, in the heading of the section that holds it: "All time" over the
+progression, "Today's quest", and "Last 30 days" with its dates. A cropped section still states its
+period, which is what the screenshot rule needs. The accessibility description still carries the
+period for every figure. Meaning-changing qualifiers (imported history, family-shared play) stay
+visible as a caption under the figure they change.
+
 ### Achievement highlights
 
 - **Rarest:** the minimum `rarityPercent` from `unlockedRarityDetails`, after hidden-game

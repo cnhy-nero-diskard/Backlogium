@@ -49,6 +49,7 @@ class PlayerProfileScreenTest {
     private var fontScale by mutableStateOf(1f)
     private val identityChanges = mutableListOf<Boolean>()
     private val openedGames = mutableListOf<Long>()
+    private var steamOpens = 0
 
     private var contentSet = false
 
@@ -65,7 +66,7 @@ class PlayerProfileScreenTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 BacklogiumTheme {
                     PlayerProfileContent(state, onBack = {}, onIdentityVisibleChange = { identityChanges += it },
-                        onOpenGame = { openedGames += it })
+                        onOpenGame = { openedGames += it }, onOpenSteamProfile = { steamOpens++ })
                 }
             }
         }
@@ -84,13 +85,15 @@ class PlayerProfileScreenTest {
 
         compose.onNodeWithText("Fixture Player").assertExists()
         with(figure("profile-level")) {
-            assertEquals("Backlogium level 14. 620 of 900 XP toward the next level, 12,345 XP total", spoken)
-            assertEquals("Inferred · All time", marker)
+            assertEquals("Backlogium level 14, all time. 620 of 900 XP toward the next level, 12,345 XP total", spoken)
+            assertEquals("Inferred", marker)
         }
         with(figure("profile-streak")) {
-            assertEquals("Streak. 12 days, Longest: 31 days", spoken)
-            assertEquals("Inferred · All time", marker)
+            assertEquals("Streak, all time. 12 days, Longest: 31 days", spoken)
+            assertEquals("Inferred", marker)
         }
+        // The period is stated once, as the progression section's heading.
+        compose.onNodeWithText("All time").assertExists()
         compose.onNodeWithTag("profile-freshness", useUnmergedTree = false)
             .assertTextContains("Last synced")
         compose.onNodeWithContentDescription("Show my Steam name and avatar").assertIsOn()
@@ -99,13 +102,14 @@ class PlayerProfileScreenTest {
     @Test fun importedHistoryQualifiesTheLevelInTextAndSemantics() {
         show(PlayerProfileFixtures.sharedAndImported())
 
-        assertEquals("Inferred · All time · includes imported Steam history", figure("profile-level").marker)
+        assertTrue(figure("profile-level").spoken.endsWith("12,345 XP total, includes imported Steam history"))
+        compose.onNodeWithText("Includes imported Steam history").assertExists()
     }
 
     @Test fun anUnmetQuestKeepsHomesIntactStreakWording() {
         show(PlayerProfileFixtures.sparse())
 
-        assertTrue(figure("profile-streak").spoken.startsWith("Streak. 3-day streak"))
+        assertTrue(figure("profile-streak").spoken.startsWith("Streak, all time. 3-day streak"))
     }
 
     @Test fun everyLevelNumberIsTheBacklogiumLevel() {
@@ -165,11 +169,11 @@ class PlayerProfileScreenTest {
 
         with(figure("profile-quest-status")) {
             assertEquals("Today’s quest. Complete", spoken)
-            assertEquals("Inferred · Today", marker)
+            assertEquals("Inferred", marker)
         }
         with(figure("profile-quest-minutes")) {
-            assertEquals("Played today. 45 mins of 1 hr", spoken)
-            assertEquals("Tracked · Today", marker)
+            assertEquals("Played today. 45 mins of 1 hr played", spoken)
+            assertEquals("Tracked", marker)
         }
     }
 
@@ -187,23 +191,27 @@ class PlayerProfileScreenTest {
         val activity = PlayerProfileFixtures.activity
         compose.onNodeWithText(UiFormat.dateRange(activity.start, activity.endInclusive)).assertExists()
         with(figure("profile-tracked")) {
-            assertEquals("Tracked play. 14 hrs 20 mins", spoken)
-            assertEquals("Tracked · Last 30 days", marker)
+            assertEquals("Tracked play, last 30 days. 14 hrs 20 mins", spoken)
+            assertEquals("Tracked", marker)
         }
         with(figure("profile-active-days")) {
-            assertEquals("Active days. 18 days", spoken)
-            assertEquals("Inferred · Last 30 days", marker)
+            assertEquals("Active days, last 30 days. 18 days", spoken)
+            assertEquals("Inferred", marker)
         }
         with(figure("profile-quests-met")) {
-            assertEquals("Quests met. 9 days", spoken)
-            assertEquals("Inferred · Last 30 days", marker)
+            assertEquals("Quests met, last 30 days. 9 days", spoken)
+            assertEquals("Inferred", marker)
         }
     }
 
     @Test fun sharedPlayInTheWindowIsNamedInTheTotalsQualifier() {
         show(PlayerProfileFixtures.sharedAndImported())
 
-        assertEquals("Tracked · Last 30 days · includes family-shared play", figure("profile-tracked").marker)
+        with(figure("profile-tracked")) {
+            assertEquals("Tracked play, last 30 days. 14 hrs 20 mins, includes family-shared play", spoken)
+            assertEquals("Tracked", marker)
+        }
+        compose.onNodeWithText("Tracked play · includes family-shared play").assertExists()
     }
 
     @Test fun emptySectionsExplainThemselvesInsteadOfShowingZeros() {
@@ -228,6 +236,18 @@ class PlayerProfileScreenTest {
             assertEquals("Rarity tier. Epic", spoken)
             assertEquals("Inferred", marker)
         }
+    }
+
+    // 8.2 — the Steam profile action
+
+    @Test fun theSteamActionIsOfferedOnAConnectedProfileAndNamesNoIdentifier() {
+        show(PlayerProfileFixtures.populated(identityVisible = false))
+
+        compose.onNodeWithContentDescription("View my profile on Steam").performClick()
+        assertEquals(1, steamOpens)
+
+        show(PlayerProfileUiState.NotConnected)
+        compose.onNodeWithTag("profile-steam-link").assertDoesNotExist()
     }
 
     // 4.3 — highlights open their game

@@ -193,6 +193,19 @@ class PlayerProfileViewModelTest {
         )
     }
 
+    @Test fun theSteamProfileLinkFollowsTheActiveAccountAndIsAbsentWithoutOne() = runBlocking {
+        env.configure(ACCOUNT)
+        env.seedProfile(ACCOUNT)
+        val viewModel = env.profileViewModel()
+        viewModel.uiState.ready()
+
+        assertEquals("https://steamcommunity.com/profiles/$ACCOUNT", viewModel.steamProfileUrl())
+        env.configure(OTHER_ACCOUNT)
+        assertEquals("https://steamcommunity.com/profiles/$OTHER_ACCOUNT", viewModel.steamProfileUrl())
+        env.unconfigure()
+        assertNull(viewModel.steamProfileUrl())
+    }
+
     @Test fun crossingMidnightMovesTheQuestAndTheThirtyDays() = runBlocking {
         val day = env.today
         env.nowMillis = day.plusDays(1).atStartOfDay(env.zone).toInstant().toEpochMilli() - 500L

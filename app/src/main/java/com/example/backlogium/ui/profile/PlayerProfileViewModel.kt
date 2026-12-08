@@ -3,6 +3,7 @@ package com.example.backlogium.ui.profile
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.backlogium.data.hltb.SteamRoutes
 import com.example.backlogium.data.repo.AchievementInsightsRepository
 import com.example.backlogium.data.repo.CredentialsStateSource
 import com.example.backlogium.data.repo.CredentialsState
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -152,6 +154,13 @@ class PlayerProfileViewModel @Inject constructor(
     fun setIdentityVisible(visible: Boolean) {
         viewModelScope.launch { settings.setProfileIdentityVisible(visible) }
     }
+
+    /**
+     * The active account's Steam Community profile, resolved only when the player asks to open
+     * it. Keeping it out of [uiState] keeps the SteamID out of everything the screen renders and
+     * announces; null when no valid account is configured.
+     */
+    suspend fun steamProfileUrl(): String? = account.first()?.let(SteamRoutes::profileUrl)
 
     private fun playerProfileState(
         account: String,

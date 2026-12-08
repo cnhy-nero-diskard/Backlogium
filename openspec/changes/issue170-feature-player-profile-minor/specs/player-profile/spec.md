@@ -58,7 +58,7 @@ At default font scale on a compact phone-sized window, the profile's first viewp
 - **THEN** content reflows and scrolls, and no label, unit, period, or qualifier is truncated
 
 ### Requirement: The profile presents no Steam account figures or identifiers
-The profile SHALL NOT show the Steam level, owned-game count, Steam lifetime playtime, SteamID, Steam Community profile URL, API key, or any other credential or account identifier. These Steam account figures remain in Settings.
+The profile SHALL NOT show the Steam level, owned-game count, Steam lifetime playtime, SteamID, Steam Community profile URL, API key, or any other credential or account identifier. These Steam account figures remain in Settings. The profile SHALL offer one action that opens the active account's Steam Community profile, in the Steam app when it is installed and claims the link and in a browser otherwise; the action SHALL be labelled without the SteamID or URL.
 
 #### Scenario: Steam account figures absent
 - **WHEN** the profile is shown for an account with a synced Steam level and library
@@ -67,6 +67,14 @@ The profile SHALL NOT show the Steam level, owned-game count, Steam lifetime pla
 #### Scenario: Identifiers absent in every state
 - **WHEN** the profile is shown in any state, including with identity visible
 - **THEN** no SteamID, profile URL, or credential appears in its visible text or accessibility semantics
+
+#### Scenario: Opening the Steam profile
+- **WHEN** the player activates the Steam profile action on a connected profile
+- **THEN** the active account's Steam Community profile opens in the Steam app, or in a browser when the Steam app does not handle the link
+
+#### Scenario: No Steam profile action without an account
+- **WHEN** the profile shows the not-connected state
+- **THEN** no Steam profile action is offered
 
 ### Requirement: Identity visibility preference
 The profile SHALL offer a persisted preference that controls whether the Steam persona name and avatar appear on it. The preference SHALL be enabled by default. When it is disabled, the profile SHALL show a neutral name and the neutral avatar fallback. The preference SHALL affect only the profile.
@@ -88,7 +96,11 @@ The profile SHALL offer a persisted preference that controls whether the Steam p
 - **THEN** the shell profile header still shows the persona name and avatar
 
 ### Requirement: Every profile figure declares its scope
-Each profile figure SHALL state, in visible text next to it and in its accessibility semantics, its period (today, last 30 days, or all time), its unit, and its provenance using the shared Observed, Tracked, and Inferred vocabulary. A qualifier that changes a figure's meaning SHALL be visible without any interaction.
+Each profile figure SHALL state its unit and provenance, using the shared Observed, Tracked, and Inferred vocabulary, in visible text beside it, and its period (today, last 30 days, or all time) beside it or in the heading of its section. A qualifier that changes a figure's meaning SHALL be visible without any interaction.
+
+#### Scenario: Cropped section
+- **WHEN** one profile section is cropped from a screenshot on its own
+- **THEN** the crop still shows the period of every figure in it
 
 #### Scenario: All-time progression
 - **WHEN** the level, XP, and streaks are shown
@@ -224,7 +236,7 @@ The profile SHALL show data only for the currently configured Steam account. If 
 - **THEN** the profile shows a not-connected state, and none of the previous account's identity or figures
 
 ### Requirement: Opening the profile triggers no work
-Opening or viewing the profile SHALL NOT start a sync, recompute, network request, or data write. Changing the identity visibility preference SHALL write only that preference.
+Opening or viewing the profile SHALL NOT start a sync, recompute, network request, or data write. Changing the identity visibility preference SHALL write only that preference. Only the player's own activation of the Steam profile action leaves the app.
 
 #### Scenario: Viewing the profile
 - **WHEN** the player opens the profile and scrolls through it
