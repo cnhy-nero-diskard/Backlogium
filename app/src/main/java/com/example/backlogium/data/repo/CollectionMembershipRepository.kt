@@ -2,10 +2,17 @@ package com.example.backlogium.data.repo
 
 import com.example.backlogium.data.backup.DatabaseTransactionScope
 import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.data.local.dao.CollectionRouletteRow
+import com.example.backlogium.domain.CollectionMode
 import com.example.backlogium.domain.CollectionPicker
 import com.example.backlogium.domain.CollectionPickerTarget
+import com.example.backlogium.domain.CollectionRouletteMember
+import com.example.backlogium.domain.CollectionRoulettePool
+import com.example.backlogium.domain.MoveNextResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -48,6 +55,31 @@ class CollectionMembershipRepository @Inject constructor(
         }
     }
 
+    internal fun observeRoulettePool(collectionId: Long): Flow<CollectionRoulettePool?> =
+        database.collectionDao().observeRouletteRows(collectionId)
+            .map { it.toRoulettePool() }
+            .distinctUntilChanged()
+
+    internal suspend fun roulettePool(collectionId: Long): CollectionRoulettePool? =
+        database.collectionDao().getRouletteRows(collectionId).toRoulettePool()
+
+    internal suspend fun moveNext(collectionId: Long, appId: Long, steamId: String): MoveNextResult = transaction.run {
+        identity.check(steamId)
+        val pool = roulettePool(collectionId)?.takeIf { it.mode == CollectionMode.ORDERED_QUEUE }
+            ?: return@run MoveNextResult.INELIGIBLE
+        val eligibleIds = pool.eligible.mapTo(mutableSetOf()) { it.appId }
+        if (appId !in eligibleIds) return@run MoveNextResult.INELIGIBLE
+
+        val dao = database.collectionDao()
+        val memberIds = dao.getMembers(collectionId).map { it.appId }
+        val visibleUnfinished = memberIds.filter { it in eligibleIds }
+        if (visibleUnfinished.first() == appId) return@run MoveNextResult.ALREADY_NEXT
+
+        val nextOrder = (listOf(appId) + visibleUnfinished.filterNot { it == appId }).iterator()
+        dao.reorderMembers(collectionId, memberIds.map { if (it in eligibleIds) nextOrder.next() else it })
+        MoveNextResult.MOVED
+    }
+
     private suspend fun checkTarget(collectionId: Long, appId: Long, steamId: String) {
         identity.check(steamId)
         require(database.collectionDao().getById(collectionId) != null) {
@@ -57,4 +89,11 @@ class CollectionMembershipRepository @Inject constructor(
             "Game is no longer available. Refresh and retry."
         }
     }
+}
+
+private fun List<CollectionRouletteRow>.toRoulettePool(): CollectionRoulettePool? {
+    val mode = firstOrNull()?.mode ?: return null
+    return CollectionRoulettePool.from(mode, mapNotNull { row ->
+        row.appId?.let { CollectionRouletteMember(it, row.visibleName, row.done) }
+    })
 }

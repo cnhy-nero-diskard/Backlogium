@@ -3,7 +3,6 @@ package com.example.backlogium.data.local.dao
 import androidx.room.Dao
 import androidx.room.Query
 import com.example.backlogium.domain.ContributionCredit
-import com.example.backlogium.domain.SessionCredit
 import kotlinx.coroutines.flow.Flow
 
 /** Narrow reads for the daily XP ledger. Recovery placement reads share the canonical session DAO. */
@@ -22,7 +21,7 @@ interface DailyXpDao {
     suspend fun readGameOffsets(): List<DailyXpGameOffset>
 
     @Query("SELECT id, appId, startAt, minutes, open, endAt FROM sessions WHERE $VISIBLE_XP_APP ORDER BY id")
-    suspend fun readSessions(): List<SessionCredit>
+    suspend fun readSessions(): List<DailyXpSession>
 
     @Query(
         "SELECT appId, authorizedMinutes FROM playtime_contributions " +
@@ -57,6 +56,15 @@ data class DailyXpProfile(
 )
 
 data class DailyXpGameOffset(val appId: Long, val minutes: Long)
+
+data class DailyXpSession(
+    val id: Long,
+    val appId: Long,
+    val startAt: Long,
+    val minutes: Int,
+    val open: Boolean,
+    val endAt: Long?,
+)
 
 data class DailyXpUnlock(val apiName: String, val snapshotPercent: Double?, val unlockedAt: Long?)
 

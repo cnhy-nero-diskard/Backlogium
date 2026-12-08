@@ -28,6 +28,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
 import compose.icons.tablericons.CircleCheck
@@ -57,10 +59,12 @@ internal fun CorePlayInsights(state: AnalyticsUiState, snapshot: AnalyticsOvervi
                 AnalyticsMetric(
                     stringResource(R.string.analytics_games_played), UiFormat.count(state.variety.distinctGames),
                     TablerIcons.DeviceGamepad, Modifier.weight(1f).fillMaxHeight(),
+                    provenance = ProvenanceFigure.ACTIVITY,
                 )
                 if (snapshot.activeDays > 0) AnalyticsMetric(
                     stringResource(R.string.analytics_daily_average), UiFormat.minutes(snapshot.averageMinutes),
                     TablerIcons.Clock, Modifier.weight(1f).fillMaxHeight().testTag("analytics-daily-average"),
+                    provenance = ProvenanceFigure.ACTIVITY,
                 ) {
                     if (snapshot.estimatedMinutes > 0) AnalyticsDetailNote(
                         stringResource(
@@ -98,10 +102,12 @@ internal fun CorePlayInsights(state: AnalyticsUiState, snapshot: AnalyticsOvervi
                             stringResource(R.string.analytics_hits_of_attempts, UiFormat.count(quest.metDays), UiFormat.count(quest.availableDays)),
                             Modifier.testTag("analytics-active-quest-results"),
                             caption = stringResource(R.string.analytics_quest_result_days),
+                            provenance = ProvenanceFigure.QUEST,
                         )
                     }
                     if (quest.unavailableDays > 0) {
-                        AnalyticsDetailRow(stringResource(R.string.analytics_missing_quest_results), UiFormat.count(quest.unavailableDays))
+                        AnalyticsDetailRow(stringResource(R.string.analytics_missing_quest_results), UiFormat.count(quest.unavailableDays),
+                            provenance = ProvenanceFigure.QUEST)
                     }
                 }
             }
@@ -109,9 +115,8 @@ internal fun CorePlayInsights(state: AnalyticsUiState, snapshot: AnalyticsOvervi
                 AnalyticsDetailRow(
                     stringResource(R.string.analytics_family_shared_observed),
                     UiFormat.localizedMinutes(snapshot.familySharedMinutes),
-                    caption = state.familySharedEstimatedMinutes.takeIf { it > 0 }?.let {
-                        stringResource(R.string.analytics_period_estimate_caption, UiFormat.localizedMinutes(it.toLong()))
-                    },
+                    provenance = ProvenanceFigure.SHARED_PLAYTIME,
+                    evidence = state.familySharedProvenance,
                 )
             }
             state.comparison?.let { ComparisonDetails(it) }
@@ -156,10 +161,13 @@ private fun FocusAndQuestMetrics(state: AnalyticsUiState) {
             else stringResource(R.string.analytics_focus_unavailable),
             TablerIcons.Target,
             Modifier.weight(1f).fillMaxHeight().testTag("analytics-focus-share"),
+            provenance = ProvenanceFigure.FOCUS_SHARE,
         ) {
             if (focus.visibleMinutes > 0) {
                 AnalyticsMeter(focusFraction.toFloat(), trackColor = MaterialTheme.colorScheme.surface)
                 AnalyticsDetailNote(stringResource(R.string.analytics_focus_share, UiFormat.count(focus.minutes), UiFormat.count(focus.visibleMinutes)))
+                ProvenanceDisclosure(ProvenanceFigure.CURRENT_FOCUS, stringResource(R.string.analytics_current_focus),
+                    value = UiFormat.localizedMinutes(focus.minutes))
             }
         }
         AnalyticsMetric(
@@ -169,6 +177,7 @@ private fun FocusAndQuestMetrics(state: AnalyticsUiState) {
             } else stringResource(R.string.analytics_window_quest_unavailable),
             TablerIcons.CircleCheck,
             Modifier.weight(1f).fillMaxHeight().testTag("analytics-quest-results"),
+            provenance = ProvenanceFigure.QUEST,
         ) {
             if (available > 0) {
                 AnalyticsMeter(state.questMetDaysCount.toFloat() / available, trackColor = MaterialTheme.colorScheme.surface)
@@ -205,8 +214,13 @@ private fun ComparisonDetails(comparison: AnalyticsComparison) {
                     UiFormat.dateRange(bounds.start, bounds.endInclusive),
                     UiFormat.minutes(facts.minutes),
                     caption = caption,
+                    provenance = ProvenanceFigure.PLAYTIME,
+                    evidence = facts.provenance,
                 )
-                AnalyticsMeter(facts.minutes.toFloat() / max)
+                AnalyticsMeter(
+                    facts.minutes.toFloat() / max,
+                    estimated = facts.estimatedMinutes.toFloat() / max,
+                )
             }
         comparison.minutesChangePercent?.let { change ->
             val number = NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 }
@@ -214,6 +228,7 @@ private fun ComparisonDetails(comparison: AnalyticsComparison) {
                 stringResource(R.string.analytics_minutes_change),
                 number.format(change / 100),
                 caption = if (includesEstimates) stringResource(R.string.analytics_comparison_estimate_note) else null,
+                provenance = ProvenanceFigure.COMPARISON,
             )
         }
     }

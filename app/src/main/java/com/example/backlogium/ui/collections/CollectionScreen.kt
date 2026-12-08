@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,13 +58,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.example.backlogium.R
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.FocusRequester
@@ -96,6 +101,7 @@ import com.example.backlogium.ui.gamedetail.GameDetailScreen
 import com.example.backlogium.ui.theme.collectionAccentColor
 import com.example.backlogium.ui.theme.deadlineWarning
 import com.example.backlogium.ui.util.UiFormat
+import java.text.NumberFormat
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ArrowBack
 import compose.icons.tablericons.Check
@@ -117,6 +123,8 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.math.abs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.contentDescription
@@ -147,6 +155,8 @@ fun CollectionScreen(
     LaunchedEffect(viewModel.collectionId) { memberActions.open(viewModel.collectionId) }
     LaunchedEffect(removal.committed) { if (removal.committed > 0) viewModel.refreshEditor() }
     var showEditor by rememberSaveable { mutableStateOf(viewModel.collectionId == 0L) }
+    var restoringOverview by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var showActions by remember { mutableStateOf(false) }
     var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
     var selectedGameAppId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -171,9 +181,20 @@ fun CollectionScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
+                enabled = !restoringOverview && (state.isNew || !showEditor || !state.saving),
                 onClick = {
                     if (!state.isNew && showEditor) {
-                        showEditor = false
+                        if (restoringOverview) return@IconButton
+                        restoringOverview = true
+                        scope.launch {
+                            try {
+                                val version = viewModel.discardEditorChanges() ?: return@launch
+                                snapshotFlow { state.draftVersion }.first { it >= version }
+                                showEditor = false
+                            } finally {
+                                restoringOverview = false
+                            }
+                        }
                     } else {
                         onDone()
                     }
@@ -192,7 +213,7 @@ fun CollectionScreen(
             )
             if (!state.isNew) {
                 Box {
-                    IconButton(onClick = { showActions = true }, enabled = !state.saving) {
+                    IconButton(onClick = { showActions = true }, enabled = !state.saving && !restoringOverview) {
                         Icon(
                             imageVector = if (showingOverview) {
                                 TablerIcons.DotsVertical
@@ -247,22 +268,31 @@ fun CollectionScreen(
                 Text(stringResource(R.string.collection_retry_delete))
             }
         }
-        if (state.loading) {
+        if (state.loading || restoringOverview) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
         } else {
             if (showingOverview) {
-                CollectionOverview(
-                    state = state,
-                    onCustomize = { showEditor = true },
-                    onDeadlineChanged = viewModel::changeDeadline,
-                    onDensityChanged = viewModel::setDensity,
-                    onOpenGameDetail = openGameDetail,
-                    removal = removal,
-                    onRemoveMember = { appId -> memberActions.remove(appId,
-                        state.members.find { it.appId == appId }?.name ?: "Game", state.name) },
-                )
+                CollectionRoulette(
+                    collectionId = state.collectionId,
+                    memberActions = memberActions,
+                    operable = removal.ready && !state.saving && !finish.busy,
+                    onOpenGame = openGameDetail,
+                    onQueueMoved = viewModel::refreshEditor,
+                ) { onPickGame ->
+                    CollectionOverview(
+                        state = state,
+                        onCustomize = { showEditor = true },
+                        onDeadlineChanged = viewModel::changeDeadline,
+                        onDensityChanged = viewModel::setDensity,
+                        onOpenGameDetail = openGameDetail,
+                        removal = removal,
+                        onRemoveMember = { appId -> memberActions.remove(appId,
+                            state.members.find { it.appId == appId }?.name ?: "Game", state.name) },
+                        onPickGame = onPickGame,
+                    )
+                }
             } else {
                 CollectionForm(state = state, viewModel = viewModel)
             }
@@ -315,7 +345,7 @@ fun CollectionScreen(
 /** Read-only collection surface: members and their useful local metrics come before editing. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CollectionOverview(
+internal fun CollectionOverview(
     state: CollectionUiState,
     onCustomize: () -> Unit,
     onDeadlineChanged: (LocalDate) -> Unit,
@@ -323,6 +353,7 @@ private fun CollectionOverview(
     onOpenGameDetail: (Long) -> Unit,
     removal: MemberRemovalState,
     onRemoveMember: (Long) -> Unit,
+    onPickGame: (() -> Unit)?,
 ) {
     val accentColor = state.accent?.let {
         MaterialTheme.colorScheme.collectionAccentColor(it)
@@ -373,12 +404,13 @@ private fun CollectionOverview(
             item {
                 PacingDeadlinePlanCard(
                     banner = banner,
+                    hasFamilySharedMembers = hasFamilySharedMembers,
                     onChangeDeadline = { showDeadlinePicker = true },
                 )
             }
         } else if (collectionModePacingSectionVisible(state.mode)) {
             item {
-                ModePacingCard(banner = banner)
+                ModePacingCard(banner = banner, hasFamilySharedMembers = hasFamilySharedMembers)
             }
         }
 
@@ -416,6 +448,18 @@ private fun CollectionOverview(
                             modifier = Modifier.weight(1f),
                         )
                     }
+                }
+            }
+        }
+
+        if (onPickGame != null) {
+            item(key = "collection-roulette") {
+                OutlinedButton(
+                    onClick = onPickGame,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary),
+                ) {
+                    Text(stringResource(R.string.collection_roulette_pick))
                 }
             }
         }
@@ -535,8 +579,9 @@ private fun CollectionDescription(description: String) {
 
 /** Deadline pacing detail driven entirely by the domain's confidence and action eligibility. */
 @Composable
-private fun PacingDeadlinePlanCard(
+internal fun PacingDeadlinePlanCard(
     banner: CollectionBanner,
+    hasFamilySharedMembers: Boolean,
     onChangeDeadline: () -> Unit,
 ) {
     val deadlineColor = deadlineUrgencyColor(banner.daysRemaining)
@@ -647,6 +692,7 @@ private fun PacingDeadlinePlanCard(
                 )
                 else -> Unit
             }
+            PaceDisclosure(banner, hasFamilySharedMembers)
             if (collectionDeadlineActionVisible(banner)) {
                 OutlinedButton(onClick = onChangeDeadline) { Text("Change deadline") }
             }
@@ -695,20 +741,13 @@ private fun deadlineCountdown(daysRemaining: Long?): String = when {
 }
 
 @Composable
-private fun ModePacingCard(banner: CollectionBanner) {
+private fun ModePacingCard(banner: CollectionBanner, hasFamilySharedMembers: Boolean) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Personal Pace", style = MaterialTheme.typography.titleSmall)
-            banner.recentTrackedPaceMinutes?.let { pace ->
-                Text(
-                    text = "Recent tracked pace: about ${UiFormat.minutes(pace.toInt())} per active day.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(stringResource(R.string.provenance_personal_pace), style = MaterialTheme.typography.titleSmall)
             collectionPacingStateLabel(banner.pacingState)?.let { stateLabel ->
                 Text(
                     text = stateLabel,
@@ -718,6 +757,13 @@ private fun ModePacingCard(banner: CollectionBanner) {
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
+                )
+            }
+            banner.recentTrackedPaceMinutes?.let { pace ->
+                Text(
+                    text = stringResource(R.string.provenance_recent_pace, UiFormat.localizedMinutes(pace.toInt())),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             when (banner.pacingState) {
@@ -771,8 +817,43 @@ private fun ModePacingCard(banner: CollectionBanner) {
                 )
                 null -> Unit
             }
+            PaceDisclosure(banner, hasFamilySharedMembers)
         }
     }
+}
+
+@Composable
+private fun PaceDisclosure(banner: CollectionBanner, hasFamilySharedMembers: Boolean) {
+    val deadline = banner.mode == CollectionMode.DEADLINE_GOAL
+    val basis = if (deadline) banner.timeBasis else CollectionTimeBasis.COMPLETIONIST
+    val basisName = stringResource(when (basis) {
+        CollectionTimeBasis.MAIN_STORY -> R.string.provenance_main_story
+        CollectionTimeBasis.MAIN_EXTRA -> R.string.provenance_main_extra
+        CollectionTimeBasis.COMPLETIONIST -> R.string.provenance_completionist
+        CollectionTimeBasis.ALL_STYLES -> R.string.provenance_all_styles
+    })
+    val details = buildList {
+        add(stringResource(R.string.provenance_pace_basis, basisName))
+        if (hasFamilySharedMembers) add(stringResource(R.string.provenance_pace_shared))
+        banner.remainingMinutes?.let {
+            add(stringResource(R.string.provenance_pace_work, UiFormat.localizedMinutes(it)))
+        }
+        banner.recentTrackedPaceMinutes?.let {
+            add(stringResource(R.string.provenance_recent_pace, UiFormat.localizedMinutes(it.toInt())))
+        }
+        banner.pacingForecast?.let {
+            val range = UiFormat.dateRange(it.startDate, it.endDate)
+            val number = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
+            add(stringResource(R.string.provenance_pace_capacity, range,
+                number.format(it.expectedActiveDays), UiFormat.localizedMinutes(it.expectedGamingMinutes.toLong())))
+        }
+    }
+    ProvenanceDisclosure(
+        if (deadline) ProvenanceFigure.DEADLINE_PACE else ProvenanceFigure.PACE,
+        stringResource(if (deadline) R.string.provenance_deadline_forecast else R.string.provenance_personal_pace),
+        value = collectionPacingStateLabel(banner.pacingState),
+        details = details,
+    )
 }
 
 @Composable

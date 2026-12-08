@@ -4451,3 +4451,59 @@ Analytics and Settings Data & privacy SHALL expose a shared all-time count of di
 #### Scenario: Home
 - **WHEN** Home displays its current progress/collection content
 - **THEN** this change adds no library-scale count there
+
+### Requirement: Custom collection overview offers optional roulette
+An operable custom collection overview SHALL offer roulette when at least two members satisfy persistent eligibility. Home teasers, collection management forms, derived collections, and archived/inoperable collections SHALL not offer it. Existing overview information/actions SHALL remain usable.
+
+#### Scenario: Operable shortlist
+- **WHEN** a custom overview has at least two eligible visible games
+- **THEN** a labelled random-choice action is available
+
+#### Scenario: Derived or inoperable collection
+- **WHEN** the collection is derived, archived, or otherwise inoperable
+- **THEN** roulette is absent
+
+#### Scenario: Overview remains functional
+- **WHEN** roulette is dismissed
+- **THEN** the normal member/detail/management flow remains usable
+
+### Requirement: Roulette result communicates the actual decision and next step
+The result SHALL show the selected game's identity, actual sampled count, relevant exclusion explanation, accessible detail/re-spin/dismiss actions, and an explicit queue action only where applicable. It SHALL use collection-consistent styling without milestone/recommendation claims, and SHALL explain membership invalidation.
+
+#### Scenario: Sample disclosure
+- **WHEN** a re-spin excludes the previous result
+- **THEN** the displayed count and explanation describe the actual pool rather than all persistent members
+
+#### Scenario: Open detail
+- **WHEN** a valid selected game is opened
+- **THEN** normal game detail navigation occurs without changing goals or queue order
+
+#### Scenario: Queue write fails
+- **WHEN** the explicit Move next mutation fails
+- **THEN** failure is shown and no committed-success haptic is emitted
+
+### Requirement: Analytics and History use figure-specific provenance
+Analytics SHALL classify period/per-game recorded totals as Tracked, calculated ranking/session/timing/quest/tier summaries as Inferred, and unmodified remote values as Observed. History SHALL distinguish approximate starts, recorded amounts, and remote unlock dates using the shared explanation. Existing cloud contribution presentation SHALL remain available.
+
+#### Scenario: Analytics time pattern
+- **WHEN** the time-of-day figure appears
+- **THEN** its inline qualifier and reachable explanation describe estimated start-based placement
+
+#### Scenario: History mixed evidence
+- **WHEN** History shows a shared or timing-assisted session
+- **THEN** the mechanism is conservative/evidence-aware and existing contribution detail remains reachable
+
+#### Scenario: All-time versus selected period
+- **WHEN** a library-wide summary sits near period figures
+- **THEN** each figure states its actual scope
+
+### Requirement: Collection pacing explanation names its complete mechanism
+Collection Personal Pace presentation SHALL integrate provenance with current confidence states and explain tracked pace/frequency, remaining HLTB work, and applicable deadline/capacity. It SHALL preserve the existing conditional deadline action and absence of Personal Pace on basic lists.
+
+#### Scenario: Deadline explanation opened
+- **WHEN** the player requests the derivation of a reliable deadline forecast
+- **THEN** all applicable inputs are named instead of only a generic session disclaimer
+
+#### Scenario: Missing or learning state
+- **WHEN** the overview cannot make a definitive forecast
+- **THEN** its existing confidence state remains the leading message

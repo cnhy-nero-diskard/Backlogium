@@ -402,6 +402,7 @@ class SyncSchedulerTest {
         val context = RuntimeEnvironment.getApplication()
         val generation = AccountChangeMarkerStore(context).activeGeneration.first()!!
         HeldOperationProgressWorker.gate = CompletableDeferred()
+        HeldOperationProgressWorker.progressReady = CompletableDeferred()
         val request = OneTimeWorkRequestBuilder<HeldOperationProgressWorker>()
             .addTag("setup-account:$generation")
             .setInputData(workDataOf(
@@ -412,6 +413,7 @@ class SyncSchedulerTest {
         workManager.enqueue(request).await()
 
         try {
+            HeldOperationProgressWorker.progressReady.await()
             val operation = scheduler.operationForWork(request.id.toString())
                 .first { it?.status == OperationStatus.RUNNING }!!
             val stageId = SetupStageRegistry.STAGE_LIBRARY_SYNC

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToKey
 import coil.ImageLoader
 import coil.compose.LocalImageLoader
 import coil.intercept.Interceptor
@@ -108,6 +109,7 @@ class HistoryScreenRegressionTest {
             composeRule.onNodeWithText("First Steps").assertIsDisplayed()
             composeRule.onNodeWithText("App 99").assertIsDisplayed()
             composeRule.onAllNodesWithText("Approximate start", substring = true).assertCountEquals(0)
+            composeRule.onNode(hasScrollToIndexAction()).performScrollToKey("day-${progress.date}")
             composeRule.onNodeWithText("Total Gametime · 0 mins").assertIsDisplayed()
             composeRule.onNodeWithText("Quest not met").assertIsDisplayed()
             composeRule.waitUntil { policies.isNotEmpty() }

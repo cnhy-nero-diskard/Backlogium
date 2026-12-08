@@ -37,7 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
+import com.example.backlogium.domain.PlaytimeProvenance
 import com.example.backlogium.gamification.RarityTier
+import com.example.backlogium.ui.components.ProvenanceDisclosureLayout
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.theme.rarityHalo
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ChevronDown
@@ -81,22 +84,28 @@ internal fun AnalyticsMetric(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    provenance: ProvenanceFigure? = null,
     detail: @Composable () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.surfaceVariant)
-            .padding(10.dp)
-            .semantics(mergeDescendants = true) { },
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(icon, contentDescription = null, Modifier.size(18.dp), tint = colors.primary)
-        val type = MaterialTheme.typography
-        Text(value, style = if (compact) type.titleMedium else type.titleLarge, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-        detail()
+    ProvenanceDisclosureLayout(provenance, label) { action, marker ->
+        Column(
+            modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surfaceVariant)
+                .padding(10.dp)
+                .then(action),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(icon, contentDescription = null, Modifier.size(18.dp), tint = colors.primary)
+            val type = MaterialTheme.typography
+            Text(value, style = if (compact) type.titleMedium else type.titleLarge, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            detail()
+            if (marker != null) {
+                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { marker() }
+            }
+        }
     }
 }
 
@@ -176,29 +185,36 @@ internal fun AnalyticsDetailRow(
     caption: String? = null,
     dot: Color? = null,
     icon: ImageVector? = null,
+    provenance: ProvenanceFigure? = null,
+    evidence: PlaytimeProvenance? = null,
 ) {
-    Row(
-        modifier.fillMaxWidth().semantics(mergeDescendants = true) { },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        if (dot != null) Box(Modifier.align(Alignment.CenterVertically).size(8.dp).background(dot, CircleShape))
-        if (icon != null) Icon(
-            icon, contentDescription = null, Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            caption?.let { AnalyticsDetailNote(it) }
-        }
-        if (value != null) {
-            Text(
-                value,
-                modifier = Modifier.widthIn(max = 120.dp),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.End,
+    ProvenanceDisclosureLayout(provenance, label, evidence = evidence) { action, marker ->
+        Row(
+            modifier.fillMaxWidth().then(action),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            if (dot != null) Box(Modifier.align(Alignment.CenterVertically).size(8.dp).background(dot, CircleShape))
+            if (icon != null) Icon(
+                icon, contentDescription = null, Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium)
+                caption?.let { AnalyticsDetailNote(it) }
+                if (marker != null) {
+                    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { marker() }
+                }
+            }
+            if (value != null) {
+                Text(
+                    value,
+                    modifier = Modifier.widthIn(max = 120.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End,
+                )
+            }
         }
     }
 }
