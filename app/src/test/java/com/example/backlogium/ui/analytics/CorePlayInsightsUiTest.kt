@@ -1,5 +1,8 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowBounds
+import com.example.backlogium.domain.AnalyticsWindowLength
+import com.example.backlogium.domain.AnalyticsWindow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity

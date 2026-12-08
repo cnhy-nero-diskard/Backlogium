@@ -5,10 +5,10 @@
 Land this group as its own commit before any profile code. No rendered pixel or computed value may
 change.
 
-- [ ] 1.1 Move Home's today-quest derivation (`homeDayFields` plus the `observeDay` account/date/zone keying) out of `ui/home` into a domain-level function that `HomeViewModel` calls. Verify `HomeDayFieldsTest` (moved alongside it if needed) and the Home ViewModel tests pass unchanged.
-- [ ] 1.2 Move Home's level computation (`Gamification.levelState` over `config.coercedToSafeCeilings()`) into a shared helper that `HomeViewModel` calls, and verify the existing Home level/XP tests pass unchanged.
-- [ ] 1.3 Extract the Analytics path that turns a window into a `DatedActivityLedgerSnapshot` and then into tracked minutes, active days, and quest-met days into a use case. It takes the account, zone, today, and window (or plain `LocalDate` bounds, clipped to the earliest tracked date as `resolveActivityBounds` does). Make `AnalyticsViewModel` delegate to it. Verify `AnalyticsWindowTest`, `AnalyticsQuestOutcomeTest`, `AnalyticsOverviewSnapshotTest`, and `AnalyticsHeadlineTest` pass unchanged.
-- [ ] 1.4 Confirm the extraction moved no pixel: `:app:verifyRoborazziDebug` with the CI screenshot classes passes with no re-record, and the repository-boundary grep in CLAUDE.md reports nothing beyond the documented `HomeViewModel` breach.
+- [x] 1.1 Move Home's today-quest derivation (`homeDayFields` plus the `observeDay` account/date/zone keying) out of `ui/home` into a domain-level function that `HomeViewModel` calls. Verify `HomeDayFieldsTest` (moved alongside it if needed) and the Home ViewModel tests pass unchanged.
+- [x] 1.2 Move Home's level computation (`Gamification.levelState` over `config.coercedToSafeCeilings()`) into a shared helper that `HomeViewModel` calls, and verify the existing Home level/XP tests pass unchanged.
+- [x] 1.3 Extract the Analytics path that turns a window into a `DatedActivityLedgerSnapshot` and then into tracked minutes, active days, and quest-met days into a use case. It takes the account, zone, today, and window (or plain `LocalDate` bounds, clipped to the earliest tracked date as `resolveActivityBounds` does). Make `AnalyticsViewModel` delegate to it. Verify `AnalyticsWindowTest`, `AnalyticsQuestOutcomeTest`, `AnalyticsOverviewSnapshotTest`, and `AnalyticsHeadlineTest` pass unchanged.
+- [x] 1.4 Confirm the extraction moved no pixel: `:app:verifyRoborazziDebug` with the CI screenshot classes passes with no re-record, and the repository-boundary grep in CLAUDE.md reports nothing beyond the documented `HomeViewModel` breach.
 
 ## 2. Identity visibility preference
 

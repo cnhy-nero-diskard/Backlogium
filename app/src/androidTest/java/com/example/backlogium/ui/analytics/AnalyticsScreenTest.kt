@@ -1,5 +1,8 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowBounds
+import com.example.backlogium.domain.AnalyticsWindowLength
+import com.example.backlogium.domain.AnalyticsWindow
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height

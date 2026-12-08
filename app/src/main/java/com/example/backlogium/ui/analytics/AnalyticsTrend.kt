@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowLength
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures

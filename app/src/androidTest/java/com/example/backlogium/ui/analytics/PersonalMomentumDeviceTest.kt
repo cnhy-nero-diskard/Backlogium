@@ -1,5 +1,7 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowLength
+import com.example.backlogium.domain.AnalyticsWindow
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState

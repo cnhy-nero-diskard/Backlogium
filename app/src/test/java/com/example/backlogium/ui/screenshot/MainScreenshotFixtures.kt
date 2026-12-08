@@ -1,5 +1,8 @@
 package com.example.backlogium.ui.screenshot
 
+import com.example.backlogium.domain.AnalyticsWindowBounds
+import com.example.backlogium.domain.AnalyticsWindowLength
+import com.example.backlogium.domain.AnalyticsWindow
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -51,9 +54,6 @@ import com.example.backlogium.ui.analytics.AnalyticsHeadline
 import com.example.backlogium.ui.analytics.AnalyticsPeriodFacts
 import com.example.backlogium.ui.analytics.AnalyticsRarityAchievement
 import com.example.backlogium.ui.analytics.AnalyticsUiState
-import com.example.backlogium.ui.analytics.AnalyticsWindow
-import com.example.backlogium.ui.analytics.AnalyticsWindowBounds
-import com.example.backlogium.ui.analytics.AnalyticsWindowLength
 import com.example.backlogium.ui.analytics.derivePlayMix
 import com.example.backlogium.domain.DatedCreditedTotal
 import com.example.backlogium.ui.analytics.RarityBreakdown

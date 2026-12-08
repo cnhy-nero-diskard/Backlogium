@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowBounds
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.PlaySession
 import com.example.backlogium.domain.DatedCreditedTotal

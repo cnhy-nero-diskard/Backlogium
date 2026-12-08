@@ -1,5 +1,7 @@
 package com.example.backlogium.data.repo
 
+import com.example.backlogium.domain.AnalyticsWindowLength
+import com.example.backlogium.domain.AnalyticsWindow
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.example.backlogium.data.local.BacklogiumDatabase
@@ -25,8 +27,6 @@ import com.example.backlogium.domain.UnknownTimeMaterializer
 import com.example.backlogium.domain.PlaytimeActivity
 import com.example.backlogium.domain.PlaytimeAllocationMethod
 import com.example.backlogium.domain.DatedPlayTotal
-import com.example.backlogium.ui.analytics.AnalyticsWindow
-import com.example.backlogium.ui.analytics.AnalyticsWindowLength
 import com.example.backlogium.ui.analytics.deriveAchievementActivity
 import com.example.backlogium.ui.analytics.deriveAnalyticsComparison
 import com.example.backlogium.ui.analytics.deriveClockMatrix

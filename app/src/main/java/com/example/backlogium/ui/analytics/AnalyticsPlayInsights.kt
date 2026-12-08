@@ -1,5 +1,7 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowBounds
+import com.example.backlogium.domain.AnalyticsWindow
 import com.example.backlogium.domain.DatedCreditedTotal
 import com.example.backlogium.domain.PlaytimeProvenance
 import com.example.backlogium.domain.sumProvenance

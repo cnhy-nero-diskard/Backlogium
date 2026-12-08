@@ -1,14 +1,14 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowBounds
+import com.example.backlogium.domain.AnalyticsWindowLength
+import com.example.backlogium.domain.AnalyticsWindow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.backlogium.data.repo.AchievementEvidenceSnapshot
-import com.example.backlogium.data.repo.AnalyticsEvidenceBounds
 import com.example.backlogium.data.repo.CachedLibraryCounts
 import com.example.backlogium.data.repo.CredentialsRepository
 import com.example.backlogium.data.repo.CredentialsState
-import com.example.backlogium.data.repo.DatedActivityLedgerSnapshot
-import com.example.backlogium.data.repo.DayProgress
 import com.example.backlogium.data.repo.GameRepository
 import com.example.backlogium.data.repo.LibraryGame
 import com.example.backlogium.domain.GameSource
@@ -25,10 +25,10 @@ import com.example.backlogium.domain.PlaytimeAllocationMethod
 import com.example.backlogium.domain.PlaytimeProvenance
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.sumProvenance
+import com.example.backlogium.domain.WindowActivityDay
+import com.example.backlogium.domain.WindowActivityUseCase
 import com.example.backlogium.gamification.Gamification
 import com.example.backlogium.gamification.RarityTier
-import com.example.backlogium.ui.history.HistoryWindowBounds
-import com.example.backlogium.ui.history.historyWindowBounds
 import com.example.backlogium.ui.history.HistoryAllocationUi
 import com.example.backlogium.ui.history.toHistoryAllocationUi
 import com.example.backlogium.ui.history.recoveryShares
@@ -42,7 +42,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -349,7 +348,8 @@ private data class AnalyticsInputs(
     val comparison: AnalyticsComparison?,
     val history: Map<Long, com.example.backlogium.data.repo.RecordedActivityBounds>,
     val library: List<LibraryGame>,
-    val dailyProgress: List<DayProgress>,
+    /** The represented days, derived by the use case the player profile shares. */
+    val days: List<WindowActivityDay>,
     val profile: PlayerStats?,
     val allocations: List<HistoryAllocationUi> = emptyList(),
     val pendingDateUnknownMinutes: Int = 0,
@@ -396,9 +396,6 @@ private data class ResolvedAnalyticsWindow(
     val zone: ZoneId,
     val window: AnalyticsWindow,
     val today: LocalDate,
-    /** Bounded query dates; the ledger snapshot applies its own canonical-history floor. */
-    val activityBounds: AnalyticsWindowBounds?,
-    val epochBounds: HistoryWindowBounds?,
     val earliestTrackedDate: LocalDate?,
     val canStepEarlier: Boolean,
     val canStepLater: Boolean,
@@ -420,6 +417,7 @@ class AnalyticsViewModel @Inject constructor(
     private val credentials: CredentialsRepository,
     private val currentDate: CurrentDateProvider,
     private val time: TimeProvider,
+    private val windowActivity: WindowActivityUseCase,
 ) : ViewModel() {
 
     private val initialToday = time.today()
@@ -482,21 +480,10 @@ class AnalyticsViewModel @Inject constructor(
         today: LocalDate,
         zone: ZoneId = time.zone(),
     ): ResolvedAnalyticsWindow {
-        // Query the bounded selected period in full; the coherent ledger snapshot supplies the
-        // canonical floor used to clip displayed dates and validate comparisons.
-        val activityBounds = window.resolveActivityBounds(today)
         return ResolvedAnalyticsWindow(
             zone = zone,
             window = window,
             today = today,
-            activityBounds = activityBounds,
-            epochBounds = activityBounds?.let { bounds ->
-                historyWindowBounds(
-                    start = bounds.start,
-                    endInclusive = bounds.endInclusive,
-                    zone = zone,
-                )
-            },
             earliestTrackedDate = earliest,
             canStepEarlier = window.canStepEarlier(earliest),
             canStepLater = window.canStepLater(today),
@@ -573,50 +560,23 @@ class AnalyticsViewModel @Inject constructor(
     private val inputs: Flow<AnalyticsInputs> = combine(
         credentials.steamIdFlow.distinctUntilChanged(), resolvedWindow,
     ) { account, resolved -> account to resolved }.flatMapLatest { (account, resolved) ->
-        // A current calendar month/year is only elapsed-to-date, so compare the same elapsed
-        // subrange in the prior period rather than a full month/year against a partial one.
-        // When the elapsed day-count does not fit in the prior period, or tracking began inside
-        // either range, omit the previous-period headline and fall back.
-        val comparisonBounds = resolved.window.comparablePreviousBounds(resolved.today)
-        val ledgerSnapshotFlow: Flow<DatedActivityLedgerSnapshot> = resolved.activityBounds?.let { bounds ->
-            val sessionBounds = requireNotNull(resolved.epochBounds)
-            val evidenceStart = minOf(bounds.start, comparisonBounds?.start ?: bounds.start)
-            sessionRepository.datedActivityLedgerSnapshot(
-                zone = resolved.zone,
-                startDateInclusive = bounds.start,
-                endDateExclusive = bounds.endInclusive.plusDays(1),
-                historyBefore = bounds.start,
-                previousStartDateInclusive = comparisonBounds?.start,
-                previousEndDateExclusive = comparisonBounds?.endInclusive?.plusDays(1),
-                analyticsEvidenceBounds = AnalyticsEvidenceBounds(
-                    sessionStartInclusiveMillis = sessionBounds.startInclusiveMillis,
-                    sessionEndExclusiveMillis = sessionBounds.endExclusiveMillis,
-                    achievementAccount = account,
-                    achievementStartInclusiveMillis = evidenceStart.atStartOfDay(resolved.zone).toInstant().toEpochMilli(),
-                    achievementEndExclusiveMillis = bounds.endInclusive.plusDays(1)
-                        .atStartOfDay(resolved.zone).toInstant().toEpochMilli(),
-                ),
-            )
-        } ?: flowOf(DatedActivityLedgerSnapshot(emptyList(), emptyMap(), emptyList()))
+        // Query the bounded selected period in full; the coherent ledger snapshot supplies the
+        // canonical floor used to clip displayed dates and validate comparisons.
         combine(
-            ledgerSnapshotFlow,
-            profileRepository.dailyProgress,
+            windowActivity.observe(account, resolved.zone, resolved.today, resolved.window, withInsights = true),
             profileRepository.profile,
             sessionRepository.pendingDateUnknownQuantity,
-        ) { current, dailyProgress, profile, pending ->
-            val ledger = current
+        ) { activity, profile, pending ->
+            val ledger = activity.ledger
             AnalyticsInputs(
                 zone = resolved.zone,
                 account = account,
-                evidence = current.evidence,
+                evidence = ledger.evidence,
                 previousTotals = ledger.previous,
                 window = resolved.window,
-                activityBounds = resolved.window.resolveActivityBounds(
-                    resolved.today,
-                    ledger.earliestCanonicalActivityDate,
-                ),
-                earliestTrackedDate = ledger.earliestCanonicalActivityDate,
-                sessions = current.sessions,
+                activityBounds = activity.bounds,
+                earliestTrackedDate = activity.earliestTrackedDate,
+                sessions = ledger.sessions,
                 datedTotals = ledger.selected,
                 comparison = deriveAnalyticsComparison(
                     window = resolved.window,
@@ -626,8 +586,8 @@ class AnalyticsViewModel @Inject constructor(
                     previousTotals = ledger.previous,
                 ),
                 history = ledger.history,
-                library = current.library,
-                dailyProgress = dailyProgress,
+                library = ledger.library,
+                days = activity.days,
                 profile = profile,
                 allocations = ledger.allocations
                     .filter { it.method != PlaytimeAllocationMethod.EVIDENCE_INFORMED }
@@ -654,23 +614,15 @@ class AnalyticsViewModel @Inject constructor(
         val periodBounds = inputs.window.resolve()
         // Keep the old snapshot and its exact query bounds together while a new window loads.
         val dataBounds = inputs.activityBounds
-        val dates = dataBounds?.dates().orEmpty()
         val gamesById = inputs.library.associateBy { it.appId }
         val totalsByDate = inputs.datedTotals.associateBy { it.date }
-        val progressByDate = inputs.dailyProgress.mapNotNull { progress ->
-            runCatching { LocalDate.parse(progress.date) }
-                .getOrNull()
-                ?.let { date -> date to progress }
-        }.toMap()
-        val dailyMinutes = dates.map { date ->
-            val provenance = totalsByDate[date]?.provenanceByGame?.values.orEmpty().sumProvenance()
+        val dailyMinutes = inputs.days.map { day ->
             AnalyticsDay(
-                date = date,
-                minutes = totalsByDate[date]?.minutes
-                    ?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0,
-                estimatedMinutes = provenance.estimatedMinutes.analyticsMinutes(),
-                questMet = progressByDate[date]?.questMet,
-                provenance = provenance,
+                date = day.date,
+                minutes = day.minutes,
+                estimatedMinutes = day.provenance.estimatedMinutes.analyticsMinutes(),
+                questMet = day.questMet,
+                provenance = day.provenance,
             )
         }
 

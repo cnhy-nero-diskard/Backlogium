@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowLength
 import java.time.LocalDate
 
 /** Grouped bars retain the represented portion of each calendar week or month. */
