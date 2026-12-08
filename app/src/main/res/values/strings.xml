@@ -1381,4 +1381,53 @@
     <string name="activity_difference_details">Totals differ · View details</string>
     <string name="activity_focus_details">Includes Focus play · View details</string>
     <string name="home_personal_best">Personal best</string>
+
+    <!-- Player profile: every figure states its period, unit, and provenance beside it. -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_header_open">Open your profile</string>
+    <string name="profile_back">Back</string>
+    <string name="profile_identity_toggle">Show my Steam name and avatar</string>
+    <string name="profile_neutral_name">Steam player</string>
+    <string name="profile_not_connected">Connect a Steam account in Settings to see your profile.</string>
+    <string name="profile_level">Backlogium level %1$s</string>
+    <string name="profile_xp_progress">%1$s / %2$s XP to next level · %3$s XP total</string>
+    <string name="profile_xp_progress_spoken">%1$s of %2$s XP toward the next level, %3$s XP total</string>
+    <string name="profile_all_time">All time</string>
+    <string name="profile_all_time_imported">All time · includes imported Steam history</string>
+    <string name="profile_streak">Streak</string>
+    <plurals name="profile_longest_days">
+        <item quantity="one">Longest: %1$s day</item>
+        <item quantity="other">Longest: %1$s days</item>
+    </plurals>
+    <string name="profile_streak_spoken">%1$s, %2$s</string>
+    <string name="profile_synced_at">Last synced %1$s</string>
+    <string name="profile_sync_failed">Latest sync failed · figures from %1$s</string>
+    <string name="profile_never_synced">Figures appear after the first sync</string>
+    <string name="profile_after_first_sync">Appears after the first sync.</string>
+    <string name="profile_today">Today</string>
+    <string name="profile_todays_quest">Today’s quest</string>
+    <string name="profile_played_today">Played today</string>
+    <string name="profile_focus_played_today">Focus play today</string>
+    <string name="profile_minutes_of_goal">%1$s of %2$s</string>
+    <string name="profile_last_30_days">Last 30 days</string>
+    <string name="profile_last_30_days_shared">Last 30 days · includes family-shared play</string>
+    <string name="profile_tracking_began">Tracking began %1$s</string>
+    <string name="profile_tracked_play">Tracked play</string>
+    <string name="profile_active_days">Active days</string>
+    <string name="profile_quests_met">Quests met</string>
+    <plurals name="profile_days">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <string name="profile_no_activity">No tracked play in the last 30 days. Play appears here once Backlogium credits a session.</string>
+    <string name="profile_highlights">Achievement highlights</string>
+    <string name="profile_no_unlocks">No confirmed unlocks yet. Highlights appear once a sync saves an achievement you have unlocked.</string>
+    <string name="profile_rarest">Rarest unlock</string>
+    <string name="profile_recent">Recent unlocks</string>
+    <string name="profile_unlock_in_game">%1$s · %2$s</string>
+    <string name="profile_open_game">Open %1$s</string>
+    <string name="profile_recorded_percent">Unlock rate recorded at sync</string>
+    <string name="profile_percent_of_players">%1$s of players</string>
+    <string name="profile_rarity_tier">Rarity tier</string>
+    <string name="profile_unlock_dates">Unlock dates</string>
 </resources>

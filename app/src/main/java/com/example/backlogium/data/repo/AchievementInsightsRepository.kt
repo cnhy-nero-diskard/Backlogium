@@ -39,6 +39,8 @@ internal suspend fun com.example.backlogium.data.local.dao.AchievementInsightsDa
     unsupportedUnlocks(account),
     unsupportedCompletions(account),
     lifetimeRarity(account).map {
-        UnlockedAchievementRarity(it.appId, it.gameName, it.displayName?.takeIf(String::isNotBlank) ?: it.apiName, it.rarityPercent)
+        UnlockedAchievementRarity(
+            it.appId, it.gameName, it.displayName?.takeIf(String::isNotBlank) ?: it.apiName, it.rarityPercent, it.apiName,
+        )
     },
 )

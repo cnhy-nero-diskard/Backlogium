@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,7 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
+import com.example.backlogium.R
 import com.example.backlogium.data.repo.LivePresence
+import com.example.backlogium.ui.shell.ProfileHeaderUiState
 import com.example.backlogium.ui.shell.ProfileHeaderViewModel
 import com.example.backlogium.ui.theme.playingIndicator
 import com.example.backlogium.ui.util.rememberReducedMotion
@@ -51,6 +58,8 @@ import compose.icons.tablericons.User
 private const val FALLBACK_NAME = "Steam player"
 
 private val AVATAR_SIZE = 36.dp
+
+internal const val PROFILE_HEADER_TAG = "profile-header"
 
 /** One full turn of the sync glyph; slow enough to read as "working", not as "urgent". */
 private const val SYNC_SPIN_MILLIS = 1200
@@ -68,15 +77,32 @@ private const val SYNC_SPIN_MILLIS = 1200
  * (the game detail screen's header-art wash) shows through it rather than being cut off at its
  * bottom edge — the header stays laid out identically either way. [onHome] hides only the running
  * game's name because Home's now-playing panel immediately below already identifies it.
+ *
+ * [onOpenProfile] makes the whole strip one button that opens the player profile. The affordance
+ * is deliberately semantic only — ripple, button role, and click label, with no chevron — because
+ * an avatar in the app bar already reads as "this is you", and a visible cue would change every
+ * tab's pixels for a convention the strip already carries. Opening it is navigation, so it is
+ * silent under the shared haptic vocabulary.
  */
 @Composable
 fun ProfileHeader(
     viewModel: ProfileHeaderViewModel = hiltViewModel(),
     transparent: Boolean = false,
     onHome: Boolean = false,
+    onOpenProfile: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    ProfileHeaderStrip(state, transparent, onHome, onOpenProfile)
+}
 
+/** The header's rendering, separate from its ViewModel so its semantics can be tested directly. */
+@Composable
+internal fun ProfileHeaderStrip(
+    state: ProfileHeaderUiState,
+    transparent: Boolean = false,
+    onHome: Boolean = false,
+    onOpenProfile: (() -> Unit)? = null,
+) {
     if (!state.visible) return
 
     // contentColor is spelled out rather than left to Surface's default: Surface only infers it
@@ -89,9 +115,24 @@ fun ProfileHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag(PROFILE_HEADER_TAG)
                 // The app is edge-to-edge and Scaffold hands the top inset to whatever occupies
                 // `topBar`, so the header consumes it here (as TopAppBar would).
                 .windowInsetsPadding(WindowInsets.statusBars)
+                .heightIn(min = 48.dp)
+                .then(
+                    if (onOpenProfile == null) {
+                        Modifier
+                    } else {
+                        // clickable merges the row, so a screen reader hears one button carrying
+                        // the persona name and presence line currently shown.
+                        Modifier.clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.profile_header_open),
+                            onClick = onOpenProfile,
+                        )
+                    },
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
