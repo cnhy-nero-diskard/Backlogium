@@ -55,12 +55,8 @@ data class PlaySession(
 )
 
 /** A fact is unknown for migrated rows, not evidence of an absence of cloud contribution. */
-enum class ContributionState { UNKNOWN, NONE, FULL, PARTIAL }
-
-data class SessionCloudContribution(
-    val recoveredSharedPlay: ContributionState = ContributionState.UNKNOWN,
-    val timingInformedSteamPlay: ContributionState = ContributionState.UNKNOWN,
-)
+typealias ContributionState = com.example.backlogium.domain.ContributionState
+typealias SessionCloudContribution = com.example.backlogium.domain.SessionCloudContribution
 
 /**
  * Read access to synthesized play sessions and canonical dated activity.
@@ -1076,10 +1072,12 @@ internal fun Session.toDomain() = PlaySession(
     minutes = minutes,
     open = open,
     endAt = endAt,
-    cloudContribution = SessionCloudContribution(
-        recoveredSharedPlay = recoveredSharedPlay.toDomain(),
-        timingInformedSteamPlay = timingInformedSteamPlay.toDomain(),
-    ),
+    cloudContribution = cloudContribution(),
+)
+
+private fun Session.cloudContribution() = SessionCloudContribution(
+    recoveredSharedPlay = recoveredSharedPlay.toDomain(),
+    timingInformedSteamPlay = timingInformedSteamPlay.toDomain(),
 )
 
 private fun RecoveredSharedPlayState?.toDomain(): ContributionState =
@@ -1088,7 +1086,7 @@ private fun RecoveredSharedPlayState?.toDomain(): ContributionState =
 private fun TimingInformedSteamPlayState?.toDomain(): ContributionState =
     this?.let { ContributionState.valueOf(it.name) } ?: ContributionState.UNKNOWN
 
-internal fun Session.toCredit() = SessionCredit(id, appId, startAt, minutes, open, endAt)
+internal fun Session.toCredit() = SessionCredit(id, appId, startAt, minutes, open, endAt, cloudContribution())
 
 internal fun PlaytimeContribution.toCredit() = ContributionCredit(appId, authorizedMinutes)
 

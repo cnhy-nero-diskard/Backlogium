@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
 import compose.icons.tablericons.Check
@@ -85,6 +87,7 @@ internal fun AnalyticsSessionCard(state: AnalyticsUiState) {
                     TablerIcons.TrendingUp, Modifier.weight(1f).fillMaxHeight(), compact = true,
                 )
             }
+            ProvenanceDisclosure(ProvenanceFigure.SESSIONS, stringResource(R.string.analytics_session_insights))
         }
 
         if (matrix.cells.isEmpty()) {
@@ -121,6 +124,7 @@ private fun SessionLengthChart(sessions: SessionInsights) {
             AnalyticsDetailRow(stringResource(label), UiFormat.count(count))
             AnalyticsMeter(count.toFloat() / max)
         }
+        ProvenanceDisclosure(ProvenanceFigure.SESSIONS, stringResource(R.string.analytics_session_lengths))
     }
 }
 
@@ -144,7 +148,9 @@ private fun SessionClockMatrix(state: AnalyticsUiState) {
             )
         }
     }
-    AnalyticsDetailNote(stringResource(R.string.analytics_session_start_attribution))
+    ProvenanceDisclosure(ProvenanceFigure.TIME_OF_DAY, stringResource(R.string.analytics_clock_title)) {
+        AnalyticsDetailNote(stringResource(R.string.analytics_session_start_attribution))
+    }
     if (textValues) {
         AnalyticsDetailNote(stringResource(R.string.analytics_clock_basis, state.insightsZone.id))
         val ranges = listOf(R.string.analytics_clock_morning_hours, R.string.analytics_clock_afternoon_hours,

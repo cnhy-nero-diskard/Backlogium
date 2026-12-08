@@ -38,6 +38,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.domain.MomentumAvailability
 import com.example.backlogium.domain.MomentumCandidate
 import com.example.backlogium.domain.MomentumKind
@@ -69,6 +71,7 @@ internal fun PersonalMomentumCard(state: MomentumUiState, onOpenGame: (Long) -> 
             )
         }
         if (result != null) {
+            ProvenanceDisclosure(ProvenanceFigure.MOMENTUM, stringResource(R.string.momentum_title))
             val weeks = result.weeks
             val showYear = weeks.baselineStart.year != result.key.today.year
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

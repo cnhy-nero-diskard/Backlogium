@@ -135,6 +135,8 @@ data class GameSummaryUi(
     val liveMonitorEnabled: Boolean = false,
     /** Whether the optional cloud presence reader is configured as a second observer. */
     val cloudPresenceConfigured: Boolean = false,
+    val steamSyncedAt: Long? = null,
+    val hltbSavedAt: Long? = null,
 ) {
     /** True when any HLTB length resolved. Gates the whole block: no zeros, no placeholders. */
     val hasHltb: Boolean
@@ -649,6 +651,8 @@ internal fun Content.toSummary(rows: List<AchievementUi>, activePlayers: Int?): 
         },
         liveMonitorEnabled = liveMonitorEnabled,
         cloudPresenceConfigured = cloudPresenceConfigured,
+        steamSyncedAt = game.steamSyncedAt,
+        hltbSavedAt = game.hltbSavedAt,
     )
 }
 

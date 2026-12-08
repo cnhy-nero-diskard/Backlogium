@@ -37,7 +37,11 @@ sealed interface PlaytimeActivity {
         val fundedShares: List<SessionFundedShare>,
         val fundedMinutes: Long,
         val unlinkedMinutes: Long,
-    ) : PlaytimeActivity
+        val unlinkedProvenance: PlaytimeProvenance = PlaytimeProvenance.legacy(unlinkedMinutes),
+    ) : PlaytimeActivity {
+        val provenance: PlaytimeProvenance
+            get() = fundedShares.fold(unlinkedProvenance) { total, share -> total + share.provenance }
+    }
 
     /**
      * Day-level unknown-time activity: credited minutes on one frozen local date, method and
@@ -70,6 +74,8 @@ sealed interface PlaytimeActivity {
         val evidenceQuality: String? = null,
     ) : PlaytimeActivity {
         val minutes: Long get() = selectedDayMinutes
+        val provenance: PlaytimeProvenance
+            get() = PlaytimeProvenance.allocatedSteam(minutes, method, evidenceQuality)
     }
 
     /** Pending date-unknown quantity: counts once in cumulative XP, never a dated quest or habit. */
@@ -89,7 +95,10 @@ data class SessionFundedShare(
     val frozenZone: String? = null,
     /** Credit-time Focus eligibility; null is reserved for legacy/test projections. */
     val goalAtCredit: Boolean? = null,
-)
+    val evidenceQuality: String? = null,
+) {
+    val provenance: PlaytimeProvenance get() = PlaytimeProvenance.timedSteam(minutes, evidenceQuality)
+}
 
 /**
  * One dated unknown-time allocation as the History/Analytics leaves view it (recover-missed-
@@ -109,6 +118,7 @@ data class CreditedAllocation(
     val windowTotalMinutes: Int,
     val goalAtCredit: Boolean?,
     val contributionId: String = placementId,
+    val provenance: PlaytimeProvenance = PlaytimeProvenance.allocatedSteam(minutes.toLong(), method),
 )
 
 /** Honest recovery-availability vocabulary disclosed alongside dated rows (tasks 7.4). */
@@ -119,6 +129,7 @@ data class DatedCreditedTotal(
     val date: LocalDate,
     val minutes: Long,
     val minutesByGame: Map<Long, Long>,
+    val provenanceByGame: Map<Long, PlaytimeProvenance> = emptyMap(),
 )
 
 /**

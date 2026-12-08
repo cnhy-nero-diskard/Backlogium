@@ -149,8 +149,7 @@ class HistoryClarityDeviceTest {
         val share = rule.onNodeWithContentDescription("1 hr of 1 hr 30 mins recorded this day")
             .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo]
         assertEquals(2f / 3f, share.current, 0.001f)
-        rule.onNodeWithTag(historyDayTestTag(today.toString()))
-            .onChildren().filterToOne(hasText("Totals differ · View details")).performClick()
+        rule.onNodeWithText("Totals differ · View details").performScrollTo().performClick()
         rule.onNodeWithText("Stored daily minutes: 110").assertExists()
         rule.onNodeWithText("Close").performClick()
     }
@@ -179,6 +178,7 @@ class HistoryClarityDeviceTest {
         rule.onNodeWithText("Primary Game").performClick()
         rule.onNodeWithTag(historyAllocationTestTag("mixed")).performScrollTo().assertIsDisplayed()
         screenshot("mixed")
+        rule.onNode(hasScrollToIndexAction()).performScrollToKey("day-${day.date}")
         rule.onNodeWithTag(historyDayTestTag(day.date)).performClick()
         rule.onNodeWithTag(historyDayTestTag(day.date)).assert(hasStateDescription("Collapsed"))
         screenshot("collapsed")
@@ -234,14 +234,16 @@ class HistoryClarityDeviceTest {
         rule.waitForIdle()
         screenshot(name)
         if (!sparse) {
-            rule.onNodeWithTag(historyDayTestTag(today.minusDays(1).toString())).performScrollTo().performClick()
-            rule.onNode(hasScrollAction()).performScrollToKey("games-${today.minusDays(1)}")
+            val previousDate = today.minusDays(1)
+            rule.onNode(hasScrollToIndexAction()).performScrollToKey("day-$previousDate")
+            rule.onNodeWithTag(historyDayTestTag(previousDate.toString())).performClick()
+            rule.onNode(hasScrollToIndexAction()).performScrollToKey("games-$previousDate")
             rule.onAllNodesWithText("Primary Game").onLast().performClick()
             rule.onNodeWithTag(historySessionTestTag(4)).performScrollTo().assertIsDisplayed()
             rule.waitForIdle()
             screenshot("$name-overnight")
         } else {
-            rule.onNodeWithTag(historyDayTestTag(today.minusDays(8).toString())).performScrollTo()
+            rule.onNode(hasScrollToIndexAction()).performScrollToKey("day-${today.minusDays(8)}")
             screenshot("$name-progress-only")
         }
     }

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.platform.LocalDensity
@@ -322,7 +323,8 @@ class HistoryScreenTest {
         composeRule.waitForIdle()
 
         val gameNode = composeRule.onNode(
-            hasContentDescription("Test Game, 45 mins played"),
+            hasContentDescription("Test Game", substring = true) and
+                (hasStateDescription("Collapsed") or hasStateDescription("Expanded")),
         )
         gameNode.performScrollTo().assertIsDisplayed()
         gameNode.assert(hasStateDescription("Collapsed"))
@@ -378,7 +380,8 @@ class HistoryScreenTest {
         composeRule.onNodeWithTag(historyDayTestTag(TODAY)).assert(hasStateDescription("Expanded"))
         listOf(1, 2).forEach { offset ->
             val date = LocalDate.parse(TODAY).minusDays(offset.toLong()).toString()
-            composeRule.onNodeWithTag(historyDayTestTag(date)).performScrollTo().performClick()
+            composeRule.onNode(hasScrollToIndexAction()).performScrollToKey("day-$date")
+            composeRule.onNodeWithTag(historyDayTestTag(date)).performClick()
             composeRule.onNodeWithTag(historyDayTestTag(date)).assert(hasStateDescription("Expanded"))
         }
         composeRule.onNodeWithTag(historySessionTestTag(targetSession.id)).assertDoesNotExist()
@@ -552,11 +555,13 @@ class HistoryScreenTest {
         composeRule.waitForIdle()
 
         // Today auto-expands; expand the game to reveal the allocation leaf.
-        composeRule.onNode(hasContentDescription("Estimated game", substring = true))
+        composeRule.onNode(hasContentDescription("Estimated game", substring = true) and hasStateDescription("Collapsed"))
             .performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag(historyAllocationTestTag("leaf-1")).assertIsDisplayed()
+        val allocationTag = historyAllocationTestTag("leaf-1")
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag(allocationTag))
+        composeRule.onNodeWithTag(allocationTag).assertIsDisplayed()
         composeRule.onNodeWithText("1 hr 10 mins · exact session times unavailable").assertIsDisplayed()
 
         // No clock boundary may be fabricated for unknown-time play: the visible leaf text is
@@ -686,10 +691,12 @@ class HistoryScreenTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNode(hasContentDescription("Font size target", substring = true))
+        composeRule.onNode(hasContentDescription("Font size target", substring = true) and hasStateDescription("Collapsed"))
             .performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(historyAllocationTestTag("font-1")).assertIsDisplayed()
+        val allocationTag = historyAllocationTestTag("font-1")
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag(allocationTag))
+        composeRule.onNodeWithTag(allocationTag).assertIsDisplayed()
         composeRule.onNodeWithText("exact session times unavailable", substring = true)
             .assertIsDisplayed()
         composeRule.onNode(

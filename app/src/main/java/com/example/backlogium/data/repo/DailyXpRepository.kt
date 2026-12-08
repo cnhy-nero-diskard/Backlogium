@@ -7,6 +7,7 @@ import com.example.backlogium.di.ApplicationScope
 import com.example.backlogium.domain.DailyXpLedger
 import com.example.backlogium.domain.DailyXpSeries
 import com.example.backlogium.domain.DatedXpUnlock
+import com.example.backlogium.domain.SessionCredit
 import com.example.backlogium.domain.XpAccounting
 import com.example.backlogium.domain.attributeDailyXp
 import com.example.backlogium.gamification.AchievementInput
@@ -84,7 +85,9 @@ class DailyXpRepository @Inject constructor(
         val sessionDao = database.sessionDao()
         val hidden = sessionDao.hiddenAppIdsSnapshot().toSet()
         val offsets = dao.readGameOffsets().associate { it.appId to it.minutes }
-        val sessions = dao.readSessions()
+        val sessions = dao.readSessions().map {
+            SessionCredit(it.id, it.appId, it.startAt, it.minutes, it.open, it.endAt)
+        }
         val contributions = dao.readContributions(profile.steamId)
         val playingApps = buildSet {
             addAll(offsets.keys)

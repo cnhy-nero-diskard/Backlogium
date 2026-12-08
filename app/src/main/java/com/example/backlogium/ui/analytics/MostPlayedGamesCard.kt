@@ -23,7 +23,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
+import com.example.backlogium.domain.PlaytimeProvenance
+import com.example.backlogium.domain.sumProvenance
 import com.example.backlogium.ui.components.GameIcon
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.components.RecoveryExplanationControl
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
@@ -54,7 +58,9 @@ internal fun MostPlayedGamesCard(state: AnalyticsUiState) {
 
     AnalyticsPanel {
         AnalyticsCardTitle(stringResource(R.string.analytics_most_played), TablerIcons.DeviceGamepad)
-        AnalyticsDetailNote(stringResource(R.string.analytics_share_basis))
+        ProvenanceDisclosure(ProvenanceFigure.PLAY_MIX, stringResource(R.string.analytics_most_played)) {
+            AnalyticsDetailNote(stringResource(R.string.analytics_share_basis))
+        }
         rows.forEachIndexed { index, (share, minutesText, shareText) ->
             if (index > 0) HorizontalDivider(color = colors.surfaceVariant)
             val game = games[share.appId]
@@ -66,7 +72,13 @@ internal fun MostPlayedGamesCard(state: AnalyticsUiState) {
             val estimatedShares = if (share.appId == null) {
                 state.estimatedSharesByGame.filterKeys { it !in games }.values.flatten()
             } else state.estimatedSharesByGame[share.appId].orEmpty()
-            val estimated = game?.estimatedMinutes?.toLong() ?: estimatedShares.sumOf { it.shareMinutes.toLong() }
+            val evidence = when {
+                game != null -> game.provenance
+                share.appId == null && state.provenanceByGame.isNotEmpty() ->
+                    state.provenanceByGame.filterKeys { it !in games }.values.sumProvenance()
+                else -> PlaytimeProvenance(estimatedMinutes = estimatedShares.sumOf { it.shareMinutes.toLong() })
+            }
+            val estimated = evidence.estimatedMinutes
             val fraction = (share.percent / 100).toFloat()
             val estimatedFraction = if (share.minutes > 0) fraction * estimated / share.minutes else 0f
             Column(
@@ -84,14 +96,8 @@ internal fun MostPlayedGamesCard(state: AnalyticsUiState) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(name, style = MaterialTheme.typography.titleSmall)
                         if (game?.isFamilyShared == true) AnalyticsDetailNote(stringResource(R.string.analytics_family_sharing))
-                        if (estimated > 0) {
-                            AnalyticsDetailNote(
-                                if (estimated == share.minutes) stringResource(R.string.analytics_estimated_label)
-                                else stringResource(R.string.analytics_estimated_portion, UiFormat.minutes(estimated)),
-                            )
-                        }
                     }
-                    if (estimated > 0 && estimatedShares.isNotEmpty()) {
+                    if (estimatedShares.isNotEmpty()) {
                         RecoveryExplanationControl(
                             estimatedShares,
                             Modifier.testTag("analytics-rank-estimate-${share.appId ?: "remaining"}"),
@@ -108,6 +114,7 @@ internal fun MostPlayedGamesCard(state: AnalyticsUiState) {
                     Text(shareText, Modifier.width(shareWidth), style = shareStyle,
                         color = colors.onSurfaceVariant, textAlign = TextAlign.End)
                 }
+                ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, name, value = minutesText, evidence = evidence)
             }
         }
     }

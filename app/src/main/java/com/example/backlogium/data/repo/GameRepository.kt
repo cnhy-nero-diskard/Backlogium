@@ -97,6 +97,8 @@ data class LibraryGame(
     /** First recorded observation by Backlogium; baseline and legacy games remain undated. */
     val firstSeenAt: Long? = null,
     val artworkVariant: com.example.backlogium.domain.GameArtworkVariant? = null,
+    val steamSyncedAt: Long? = null,
+    val hltbSavedAt: Long? = null,
 )
 
 /** All-time counts of cached owned and family-shared entries in the ordinary library. */
@@ -263,6 +265,8 @@ private fun Game.toDomain(
     source = source,
     manualSharedMinutes = manualSharedMinutes,
     firstSeenAt = firstSeenAt,
+    steamSyncedAt = lastSyncedAt.takeIf { it > 0 },
+    hltbSavedAt = hltb?.fetchedAt?.takeIf { it > 0 },
 )
 
 /** Storage → domain status mapping; a missing row is an explicit lack of dataset coverage. */

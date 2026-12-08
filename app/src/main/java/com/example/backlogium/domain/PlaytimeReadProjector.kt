@@ -15,6 +15,7 @@ data class SessionCredit(
     val minutes: Int,
     val open: Boolean,
     val endAt: Long? = null,
+    val cloudContribution: SessionCloudContribution = SessionCloudContribution(),
 )
 
 /**
@@ -175,10 +176,12 @@ object PlaytimeReadProjector {
                             creditedDate = creditedDate,
                             frozenZone = it.frozenZone,
                             goalAtCredit = it.goalAtCredit,
+                            evidenceQuality = it.evidenceQuality,
                         )
                     },
                     fundedMinutes = funded,
                     unlinkedMinutes = session.minutes.toLong() - funded,
+                    unlinkedProvenance = PlaytimeProvenance.legacy(session.minutes.toLong() - funded, session.cloudContribution),
                 )
             }
             .filter { activity ->
@@ -382,10 +385,13 @@ object PlaytimeReadProjector {
         allTimedSharesForRemainder: List<TimedShareCredit> = timedShares,
     ): List<DatedCreditedTotal> {
         val minutesByDate = sortedMapOf<LocalDate, MutableMap<Long, Long>>()
-        fun add(date: LocalDate, appId: Long, minutes: Long) {
+        val provenanceByDate = mutableMapOf<LocalDate, MutableMap<Long, PlaytimeProvenance>>()
+        fun add(date: LocalDate, appId: Long, minutes: Long, provenance: PlaytimeProvenance) {
             if (date < startDateInclusive || date >= endDateExclusive || minutes <= 0) return
             minutesByDate.getOrPut(date) { mutableMapOf() }
                 .merge(appId, minutes, ::checkedAdd)
+            provenanceByDate.getOrPut(date) { mutableMapOf() }
+                .merge(appId, provenance, PlaytimeProvenance::plus)
         }
 
         // 1) Unlinked legacy remainder follows the session's own start-date attribution.
@@ -398,24 +404,32 @@ object PlaytimeReadProjector {
             require(funded <= session.minutes.toLong()) {
                 "overfunded session ${session.id}: $funded funded share(s) exceed its ${session.minutes} minutes"
             }
-            add(sessionDate(session.startAt, zone), session.appId, session.minutes.toLong() - funded)
+            val unlinked = session.minutes.toLong() - funded
+            add(sessionDate(session.startAt, zone), session.appId, unlinked,
+                PlaytimeProvenance.legacy(unlinked, session.cloudContribution))
         }
         // 2) Every funded timed share lands on its frozen credited date exactly once (hosted + detached).
         for (share in timedShares) {
             val frozenDate = requireNotNull(share.creditedDate) {
                 "funded share ${share.contributionId} has no frozen credited date"
             }
-            add(frozenDate, share.appId, share.minutes)
+            add(frozenDate, share.appId, share.minutes,
+                PlaytimeProvenance.timedSteam(share.minutes, share.evidenceQuality))
         }
         // 3) Dated allocations and the unmaterialized recipe tail. Detached timed shares were
         // already credited exactly once by loop 2, so they are not added again here.
         val recipeTotals = recipes.filterNot { it.pending }.associate { it.contributionId to it.residualTotalMinutes }
-        for (allocation in allocationActivities(allocations, recipeTotals)) add(allocation.date, allocation.appId, allocation.minutes)
+        for (allocation in allocationActivities(allocations, recipeTotals)) {
+            add(allocation.date, allocation.appId, allocation.minutes, allocation.provenance)
+        }
         for (allocation in recipeActivities(recipes, startDateInclusive, endDateExclusive)) {
-            add(allocation.date, allocation.appId, allocation.minutes)
+            add(allocation.date, allocation.appId, allocation.minutes, allocation.provenance)
         }
         return minutesByDate.map { (date, byGame) ->
-            DatedCreditedTotal(date = date, minutes = byGame.values.sum(), minutesByGame = byGame)
+            DatedCreditedTotal(
+                date = date, minutes = byGame.values.sum(), minutesByGame = byGame,
+                provenanceByGame = provenanceByDate.getValue(date),
+            )
         }
     }
 
@@ -596,6 +610,7 @@ object PlaytimeReadProjector {
         windowEndDate = windowDateEnd,
         windowTotalMinutes = residualWindowTotalMinutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         goalAtCredit = goalAtCredit,
+        provenance = provenance,
     )
 
     private fun windowDate(epochMillis: Long, zone: String?): LocalDate? {

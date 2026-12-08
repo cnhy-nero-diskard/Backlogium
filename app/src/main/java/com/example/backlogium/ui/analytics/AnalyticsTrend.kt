@@ -51,6 +51,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
+import com.example.backlogium.domain.sumProvenance
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecoveryExplanationControl
 import com.example.backlogium.ui.util.UiFormat
@@ -152,15 +155,16 @@ internal fun AnalyticsTrendInspector(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val colors = MaterialTheme.colorScheme
         if (showPlot) {
+            val plotTitle = stringResource(when (length) {
+                AnalyticsWindowLength.ONE_YEAR -> R.string.analytics_monthly_playtime
+                AnalyticsWindowLength.NINETY_DAYS -> R.string.analytics_weekly_playtime
+                else -> R.string.analytics_daily_playtime
+            })
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                AnalyticsCardTitle(stringResource(when (length) {
-                    AnalyticsWindowLength.ONE_YEAR -> R.string.analytics_monthly_playtime
-                    AnalyticsWindowLength.NINETY_DAYS -> R.string.analytics_weekly_playtime
-                    else -> R.string.analytics_daily_playtime
-                }), TablerIcons.ChartBar, Modifier.align(Alignment.CenterVertically))
+                AnalyticsCardTitle(plotTitle, TablerIcons.ChartBar, Modifier.align(Alignment.CenterVertically))
                 if (!grouped) {
                     FilterChip(
                         modifier = Modifier.align(Alignment.CenterVertically).testTag(TAG_ANALYTICS_CHART_OPTIONS),
@@ -184,6 +188,8 @@ internal fun AnalyticsTrendInspector(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, plotTitle,
+                    modifier = Modifier.align(Alignment.CenterVertically))
                 if (buckets.any { it.estimatedMinutes > 0 }) {
                     Row(
                         modifier = Modifier.align(Alignment.CenterVertically),
@@ -224,15 +230,15 @@ internal fun AnalyticsTrendInspector(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AnalyticsStepButton(true, stringResource(R.string.analytics_previous_group), previous != null,
                         Modifier.testTag(TAG_ANALYTICS_PREVIOUS_BUCKET)) { previous?.let(selectBucket) }
-                    Column(Modifier.weight(1f).testTag(TAG_ANALYTICS_TREND_BUCKET)
-                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                    val evidence = days.filter { it.date >= bucket.start && it.date <= bucket.endInclusive }
+                        .map { it.provenance }.sumProvenance()
+                    ProvenanceDisclosure(
+                        ProvenanceFigure.PLAYTIME, bucketDescription,
+                        modifier = Modifier.weight(1f).testTag(TAG_ANALYTICS_TREND_BUCKET)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        evidence = evidence,
+                    ) {
                         Text(bucketDescription, style = MaterialTheme.typography.labelLarge)
-                        if (bucket.estimatedMinutes > 0) {
-                            Text(
-                                stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(bucket.estimatedMinutes)),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
                     }
                     AnalyticsStepButton(false, stringResource(R.string.analytics_next_group), next != null,
                         Modifier.testTag(TAG_ANALYTICS_NEXT_BUCKET)) { next?.let(selectBucket) }
@@ -267,36 +273,38 @@ internal fun AnalyticsTrendInspector(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    minutes,
-                    Modifier.align(Alignment.CenterVertically),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Row(
+                ProvenanceDisclosure(
+                    ProvenanceFigure.PLAYTIME,
+                    stringResource(R.string.provenance_day_playtime),
                     modifier = Modifier.align(Alignment.CenterVertically),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    value = minutes,
+                    evidence = day.provenance,
                 ) {
-                    Icon(
-                        when (day.questMet) {
-                            true -> TablerIcons.CircleCheck
-                            false -> TablerIcons.X
-                            null -> if (state.questThreshold > 0) TablerIcons.Help else TablerIcons.CircleMinus
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = if (day.questMet == true) colors.primary else colors.onSurfaceVariant,
-                    )
-                    AnalyticsDetailNote(goal)
+                    Text(minutes, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
-                if (day.estimatedMinutes > 0) {
+                ProvenanceDisclosure(
+                    ProvenanceFigure.QUEST, goal, modifier = Modifier.align(Alignment.CenterVertically),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            when (day.questMet) {
+                                true -> TablerIcons.CircleCheck
+                                false -> TablerIcons.X
+                                null -> if (state.questThreshold > 0) TablerIcons.Help else TablerIcons.CircleMinus
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = if (day.questMet == true) colors.primary else colors.onSurfaceVariant,
+                        )
+                        AnalyticsDetailNote(goal)
+                    }
+                }
+                if (!state.estimatedSharesByDate[day.date].isNullOrEmpty()) {
                     RecoveryExplanationControl(
                         shares = state.estimatedSharesByDate[day.date].orEmpty(),
                         modifier = Modifier.align(Alignment.CenterVertically)
                             .testTag(TAG_ANALYTICS_CHART_ESTIMATE_HELP),
-                        label = if (day.estimatedMinutes == day.minutes) stringResource(R.string.analytics_estimated_label)
-                        else stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(day.estimatedMinutes)),
+                        label = stringResource(R.string.analytics_estimate_explanation_short),
                     )
                 }
             }
@@ -314,16 +322,9 @@ internal fun AnalyticsTrendInspector(
                     Text(game.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Column(horizontalAlignment = Alignment.End) {
                         val amount = UiFormat.localizedMinutes(game.minutes)
-                        val fullyEstimated = game.estimatedMinutes > 0 && game.estimatedMinutes == game.minutes
-                        Text(
-                            if (fullyEstimated) stringResource(R.string.analytics_estimated_portion, amount) else amount,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (game.estimatedMinutes > 0 && !fullyEstimated) {
+                        ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, game.name, value = amount, evidence = game.provenance) {
                             Text(
-                                stringResource(R.string.analytics_estimated_portion, UiFormat.localizedMinutes(game.estimatedMinutes)),
-                                style = MaterialTheme.typography.labelSmall,
+                                amount, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }

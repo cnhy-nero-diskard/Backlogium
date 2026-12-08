@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.backlogium.R
+import com.example.backlogium.domain.sumProvenance
+import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.util.UiFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -115,6 +118,12 @@ internal fun AnalyticsActivityCalendar(
                     stringResource(R.string.analytics_calendar_dot_legend),
                     modifier = Modifier.padding(horizontal = 12.dp),
                     style = MaterialTheme.typography.bodySmall,
+                )
+                ProvenanceDisclosure(
+                    ProvenanceFigure.PLAYTIME,
+                    stringResource(R.string.analytics_activity_calendar),
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    evidence = days.filter { YearMonth.from(it.date) == month }.map { it.provenance }.sumProvenance(),
                 )
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(horizontal = 8.dp)) {
                     Text(stringResource(android.R.string.cancel))
