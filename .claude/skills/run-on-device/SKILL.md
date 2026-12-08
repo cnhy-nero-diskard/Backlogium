@@ -84,10 +84,13 @@ a hang to the user.
 ### 3. Launch on device
 
 ```powershell
-C:\Users\cnhyn\AppData\Local\Android\Sdk\platform-tools\adb.exe shell monkey -p com.example.backlogium.debug 1
+C:\Users\cnhyn\AppData\Local\Android\Sdk\platform-tools\adb.exe shell am start -W -n com.example.backlogium.debug/com.example.backlogium.MainActivity
 ```
 
-Confirm `Events injected: 1` in the output.
+Confirm `Status: ok` in the output.
+
+Do not launch with `adb shell monkey`, even for a single event: it turns the
+device's rotation lock off when it exits (issue #164).
 
 ### 4. Report
 
@@ -98,4 +101,4 @@ Summarize: build directory, branch, `BUILD SUCCESSFUL`, `Installed on <device>`,
 - **Run everything inside the target worktree.** Never switch branches in the original repo.
 - **Do not launch if the build failed.** Stop and report the error.
 - **Only commit log files if intended.** `build_install*.log` are build artifacts; prefer to leave them untracked.
-- **Verify before reporting success.** Confirm the `installDebug` task and the monkey `Events injected` line actually appear in the output.
+- **Verify before reporting success.** Confirm the `installDebug` task and the launch `Status: ok` line actually appear in the output.
