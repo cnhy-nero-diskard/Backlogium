@@ -14,6 +14,7 @@ import com.example.backlogium.data.repo.RoomCloudHistoricalStore
 import com.example.backlogium.data.repo.AccountChangeCoordinator
 import com.example.backlogium.data.repo.AccountChangeGateway
 import com.example.backlogium.data.repo.CredentialsProvider
+import com.example.backlogium.data.repo.CredentialsStateSource
 import com.example.backlogium.data.repo.CredentialsRepository
 import com.example.backlogium.data.repo.OnboardingCredentialsGateway
 import com.example.backlogium.data.repo.DataStoreProgressMarksStore
@@ -185,6 +186,10 @@ abstract class AppModule {
     @Binds
     @Singleton
     abstract fun bindCredentialsProvider(impl: CredentialsRepository): CredentialsProvider
+
+    @Binds
+    @Singleton
+    abstract fun bindCredentialsStateSource(impl: CredentialsRepository): CredentialsStateSource
 
     @Binds
     @Singleton

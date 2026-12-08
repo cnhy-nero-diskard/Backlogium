@@ -7,7 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.backlogium.data.repo.AchievementEvidenceSnapshot
 import com.example.backlogium.data.repo.CachedLibraryCounts
-import com.example.backlogium.data.repo.CredentialsRepository
+import com.example.backlogium.data.repo.CredentialsStateSource
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.GameRepository
 import com.example.backlogium.data.repo.LibraryGame
@@ -414,7 +414,7 @@ class AnalyticsViewModel @Inject constructor(
     games: GameRepository,
     private val profileRepository: ProfileRepository,
     private val settings: SettingsRepository,
-    private val credentials: CredentialsRepository,
+    private val credentials: CredentialsStateSource,
     private val currentDate: CurrentDateProvider,
     private val time: TimeProvider,
     private val windowActivity: WindowActivityUseCase,

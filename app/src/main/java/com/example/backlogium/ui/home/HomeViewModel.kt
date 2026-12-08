@@ -12,7 +12,7 @@ import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.data.repo.AchievementRepository
 import com.example.backlogium.data.repo.AchievementCountSummary
 import com.example.backlogium.data.repo.CollectionRepository
-import com.example.backlogium.data.repo.CredentialsRepository
+import com.example.backlogium.data.repo.CredentialsStateSource
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.DailyXpRepository
 import com.example.backlogium.data.repo.DayProgress
@@ -244,7 +244,7 @@ data class HomeCollectionGame(
 class HomeViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val liveStatusRepository: LiveStatusRepository,
-    private val credentials: CredentialsRepository,
+    private val credentials: CredentialsStateSource,
     private val settings: SettingsRepository,
     private val currentDate: CurrentDateProvider,
     private val collectionRepository: CollectionRepository,
