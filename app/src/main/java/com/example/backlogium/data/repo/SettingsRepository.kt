@@ -172,6 +172,15 @@ interface SettingsRepository : SessionEndOutbox {
 
     suspend fun setLiveMonitorEnabled(enabled: Boolean)
 
+    /**
+     * Whether the player profile shows the Steam persona name and avatar. Device-wide rather than
+     * per account, and read only by the profile. Old test doubles default to shown.
+     */
+    val profileIdentityVisible: Flow<Boolean>
+        get() = flowOf(true)
+
+    suspend fun setProfileIdentityVisible(visible: Boolean) = Unit
+
     /** The resumable cloud presence watermark; old test doubles default to no position. */
     val cloudReadPosition: Flow<String?>
         get() = flowOf(null)
@@ -469,6 +478,11 @@ class DataStoreSettingsRepository @Inject constructor(
         settings.setAchievementWatch(value)
 
     override val liveMonitorEnabled: Flow<Boolean> = settings.liveMonitorEnabledFlow
+
+    override val profileIdentityVisible: Flow<Boolean> = settings.profileIdentityVisibleFlow
+
+    override suspend fun setProfileIdentityVisible(visible: Boolean) =
+        settings.setProfileIdentityVisible(visible)
 
     override suspend fun setLiveMonitorEnabled(enabled: Boolean) =
         settings.setLiveMonitorEnabled(enabled)
