@@ -260,6 +260,19 @@ internal fun AboutTheseNumbers(
 ) {
     val shown = sections.consolidated()
     if (shown.isEmpty()) return
+    AboutPanelAction(label, modifier) { ProvenanceSections(shown) }
+}
+
+/**
+ * The shared action and panel chrome behind every screen's explanation, including the profile's
+ * "About stats", whose sections are written for the profile rather than drawn from the inventory.
+ */
+@Composable
+internal fun AboutPanelAction(
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     var open by rememberSaveable { mutableStateOf(false) }
     TextButton(
         onClick = { open = true },
@@ -268,29 +281,23 @@ internal fun AboutTheseNumbers(
     ) {
         Text(label)
     }
-    if (open) AboutTheseNumbersPanel(label, shown) { open = false }
-}
-
-@Composable
-internal fun AboutTheseNumbersPanel(
-    title: String,
-    sections: List<ProvenanceSection>,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("about-these-numbers-panel"),
-        title = { Text(title) },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) { ProvenanceSections(sections) }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.provenance_close)) }
-        },
-    )
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            modifier = Modifier.testTag("about-these-numbers-panel"),
+            title = { Text(label) },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    content = content,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { open = false }) { Text(stringResource(R.string.provenance_close)) }
+            },
+        )
+    }
 }
 
 /** The panel body, also embedded where a screen already has a details dialog of its own. */

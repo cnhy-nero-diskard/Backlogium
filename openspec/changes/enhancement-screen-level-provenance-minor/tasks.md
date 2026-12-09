@@ -13,7 +13,7 @@
 - [x] 2.3 Analytics: replace the disclosures in `AnalyticsScreen`, `AnalyticsDetailLayout`, `AnalyticsTrend`, `AnalyticsSessionCard`, `AnalyticsGenreInsights`, `AnalyticsActivityCalendar`, `AdvancedPlayInsightsCard`, `CorePlayInsights`, `MostPlayedGamesCard` and `PersonalMomentumCard`. Add one action with one section per present card, including the period evidence mix from `playtimeProvenance`. Verify that `CorePlayInsightsUiTest` and `AnalyticsPlayInsightsTest` are updated and pass and that the Analytics goldens are re-recorded.
 - [x] 2.4 Collection pace: replace the PACE and DEADLINE_PACE disclosures, keep the confidence state leading, and move the deadline/capacity inputs into the card's panel. Verify that the collection goldens are re-recorded and that the deadline derivation still names HLTB remaining work, tracked pace and time until the deadline.
 - [x] 2.5 Today's quest (`DailyActivityDetails`): replace its 4 disclosures and add a "How these were recorded" section to the existing details action. Do not add a new action. Verify that the Home goldens are re-recorded.
-- [ ] 2.6 Player profile: re-implement `ProfileStatsAction` on `AboutTheseNumbers` with the label "About stats". Verify that the profile goldens show no diff and that `PlayerProfileReconciliationTest` passes.
+- [x] 2.6 Player profile: re-implement `ProfileStatsAction` on `AboutTheseNumbers` with the label "About stats". Verify that the profile goldens show no diff and that `PlayerProfileReconciliationTest` passes.
 
 ## 3. Remove the marker
 
