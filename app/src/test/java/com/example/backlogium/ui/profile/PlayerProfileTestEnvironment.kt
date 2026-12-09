@@ -2,6 +2,7 @@ package com.example.backlogium.ui.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -70,12 +71,16 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.robolectric.RuntimeEnvironment
 
@@ -221,8 +226,12 @@ internal class PlayerProfileTestEnvironment(
     val achievementInsights = AchievementInsightsRepository(db)
 
     private val viewModels = ViewModelStore()
+    private val viewModelJobs = mutableListOf<Job>()
     private val keys = AtomicInteger()
-    private fun <T : ViewModel> T.retained(): T = also { viewModels.put("vm-${keys.incrementAndGet()}", it) }
+    private fun <T : ViewModel> T.retained(): T = also {
+        viewModels.put("vm-${keys.incrementAndGet()}", it)
+        viewModelJobs += it.viewModelScope.coroutineContext.job
+    }
 
     fun profileViewModel() = PlayerProfileViewModel(
         profileRepository = profile,
@@ -360,7 +369,11 @@ internal class PlayerProfileTestEnvironment(
 
     fun close() {
         viewModels.clear()
-        scope.cancel()
+        // Let cancelled collectors finish before the test resets Dispatchers.Main.
+        runBlocking {
+            viewModelJobs.joinAll()
+            scope.coroutineContext.job.cancelAndJoin()
+        }
         db.close()
         WorkManagerTestInitHelper.closeWorkDatabase()
     }

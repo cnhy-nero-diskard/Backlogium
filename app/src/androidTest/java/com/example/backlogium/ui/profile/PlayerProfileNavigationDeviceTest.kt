@@ -74,12 +74,15 @@ class PlayerProfileShellDeviceTest {
 
     /** Past the notification permission prompt and any first-run takeover, with the header shown. */
     private fun reachShell() {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        var lastBack = 0L
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        val appPackage = instrumentation.targetContext.packageName
+        var lastBack = System.currentTimeMillis()
         compose.waitUntil(60_000) {
             val root = automation.rootInActiveWindow
+            val activePackage = root?.packageName?.toString()
             when {
-                root?.packageName?.toString()?.endsWith("permissioncontroller") == true -> {
+                root != null && activePackage?.endsWith("permissioncontroller") == true -> {
                     root.findAccessibilityNodeInfosByViewId("com.android.permissioncontroller:id/permission_deny_button")
                         .firstOrNull()?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     false
@@ -87,7 +90,7 @@ class PlayerProfileShellDeviceTest {
                 compose.exists(tabMatcher("Library")) -> compose.exists(SemanticsMatcher.expectValue(
                     androidx.compose.ui.semantics.SemanticsProperties.TestTag, PROFILE_HEADER_TAG,
                 ))
-                else -> {
+                activePackage == appPackage -> {
                     // A pushed first-run route (setup or onboarding) hides the tabs; Back leaves it.
                     if (System.currentTimeMillis() - lastBack > 3_000) {
                         deviceBack()
@@ -95,6 +98,7 @@ class PlayerProfileShellDeviceTest {
                     }
                     false
                 }
+                else -> false
             }
         }
     }
