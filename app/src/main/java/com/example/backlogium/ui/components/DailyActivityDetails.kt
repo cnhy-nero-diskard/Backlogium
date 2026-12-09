@@ -29,31 +29,43 @@ internal fun DailyActivityDetails(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val visible = stringResource(R.string.activity_recorded_total, UiFormat.count(activity.recordedMinutes))
-                if (provenance == null) Text(visible)
-                else ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, visible, evidence = provenance) { Text(visible) }
+                QualifiedText(ProvenanceFigure.PLAYTIME, visible, evidence = provenance)
                 val stored = activity.storedMinutes?.let { stringResource(R.string.activity_stored_total, UiFormat.count(it)) }
-                if (stored == null) Text(stringResource(R.string.activity_stored_unavailable))
-                else if (provenance == null) Text(stored)
-                else ProvenanceDisclosure(ProvenanceFigure.STORED_PLAYTIME, stored) { Text(stored) }
+                Text(stored ?: stringResource(R.string.activity_stored_unavailable))
                 val focus = activity.storedFocusMinutes?.let { stringResource(R.string.activity_stored_focus_total, UiFormat.count(it)) }
-                if (focus == null) Text(stringResource(R.string.activity_focus_unavailable))
-                else if (provenance == null) Text(focus)
-                else ProvenanceDisclosure(ProvenanceFigure.STORED_FOCUS, focus) { Text(focus) }
-                val difference = activity.differenceMinutes
-                if (difference != null && difference != 0L) {
-                    val comparison = stringResource(
+                Text(focus ?: stringResource(R.string.activity_focus_unavailable))
+                val difference = activity.differenceMinutes?.takeIf { it != 0L }
+                if (difference != null) {
+                    Text(stringResource(
                         if (difference > 0) R.string.activity_credit_difference else R.string.activity_recorded_difference,
                         UiFormat.count(abs(difference)),
-                    )
-                    if (provenance == null) Text(comparison)
-                    else ProvenanceDisclosure(ProvenanceFigure.DAILY_DIFFERENCE, comparison) { Text(comparison) }
+                    ))
                 }
                 if (activity.games.isEmpty() && activity.storedMinutes != null) {
                     Text(stringResource(R.string.activity_allocation_unavailable))
                 }
                 Text(stringResource(R.string.activity_measurement_explanation))
+                // This dialog is already the day's explanation action, so it hosts the provenance
+                // sections itself rather than opening a second dialog from a marker.
+                ProvenanceSections(dailyActivityProvenanceSections(activity, provenance))
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.activity_close)) } },
     )
 }
+
+/** How the day's figures were recorded, listing only the figures the dialog shows. */
+internal fun dailyActivityProvenanceSections(
+    activity: DailyActivity,
+    provenance: PlaytimeProvenance?,
+): List<ProvenanceSection> = listOf(
+    ProvenanceSection(
+        R.string.provenance_section_recorded,
+        buildList {
+            add(ProvenanceEntry(ProvenanceFigure.PLAYTIME, provenance))
+            if (activity.storedMinutes != null) add(ProvenanceEntry(ProvenanceFigure.STORED_PLAYTIME))
+            if (activity.storedFocusMinutes != null) add(ProvenanceEntry(ProvenanceFigure.STORED_FOCUS))
+            if ((activity.differenceMinutes ?: 0L) != 0L) add(ProvenanceEntry(ProvenanceFigure.DAILY_DIFFERENCE))
+        },
+    ),
+)
