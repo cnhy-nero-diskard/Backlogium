@@ -346,7 +346,7 @@ private fun HeroAvatar(avatarUrl: String?) {
 @Composable
 private fun HeroAvatarFallback() {
     Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant).testTag("profile-avatar-fallback"),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

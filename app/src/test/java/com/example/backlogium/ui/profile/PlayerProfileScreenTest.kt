@@ -26,6 +26,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import coil.ImageLoader
+import coil.compose.LocalImageLoader
+import coil.intercept.Interceptor
+import coil.request.ErrorResult
 import com.example.backlogium.ui.screenshot.NARROW_SCREEN_QUALIFIERS
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
@@ -39,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * What the profile says, in visible text and to a screen reader, for each state the ViewModel can
@@ -299,6 +304,33 @@ class PlayerProfileScreenTest {
                 assertTrue("$tag at $bounds leaves $viewport", bounds.top >= viewport.top && bounds.bottom <= viewport.bottom)
             }
         }
+    }
+
+    @Test fun aFailedAvatarLoadShowsTheThemedFallback() {
+        // Every other fixture has no avatar URL; this one has a URL whose load fails.
+        val attempted = AtomicInteger()
+        val failing = ImageLoader.Builder(compose.activity).components {
+            add(Interceptor { chain ->
+                attempted.incrementAndGet()
+                ErrorResult(null, chain.request, IllegalStateException("Avatar unreachable"))
+            })
+        }.build()
+        val populated = PlayerProfileFixtures.populated() as PlayerProfileUiState.Ready
+        val withAvatar = populated.copy(hero = populated.hero.copy(avatarUrl = "https://avatars.invalid/fixture.jpg"))
+
+        compose.setContent {
+            CompositionLocalProvider(LocalImageLoader provides failing) {
+                BacklogiumTheme {
+                    PlayerProfileContent(withAvatar, onBack = {}, onIdentityVisibleChange = {}, onOpenGame = {}, onOpenSteamProfile = {})
+                }
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { attempted.get() > 0 }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("profile-avatar-fallback", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Fixture Player").assertIsDisplayed()
+        compose.onNodeWithTag("profile-level").assertIsDisplayed()
     }
 
     @Test fun aLongNameWrapsToTwoLinesThenTruncates() {
