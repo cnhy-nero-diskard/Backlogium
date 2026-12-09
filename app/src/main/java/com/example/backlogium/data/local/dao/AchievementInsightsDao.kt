@@ -29,6 +29,14 @@ interface AchievementInsightsDao {
         "AND EXISTS (SELECT 1 FROM player_profile WHERE steamId = :account)")
     suspend fun unsupportedUnlocks(account: String): Int
 
+    /**
+     * Every confirmed unlock on the account, hidden games included: a count names no game, and it
+     * describes the Steam account as the Steam figures beside it do.
+     */
+    @Query("SELECT COUNT(*) FROM achievements a WHERE a.unlocked = 1 AND a.retired = 0 " +
+        "AND EXISTS (SELECT 1 FROM player_profile WHERE steamId = :account)")
+    suspend fun lifetimeUnlockCount(account: String): Int
+
     @Query("SELECT COUNT(*) FROM game_achievement_sync s WHERE s.completedAt IS NULL AND s.hasAchievements = 1 " +
         "AND EXISTS (SELECT 1 FROM achievements a WHERE a.appId = s.appId AND a.retired = 0) " +
         "AND NOT EXISTS (SELECT 1 FROM achievements a WHERE a.appId = s.appId AND a.retired = 0 AND a.unlocked = 0) " +

@@ -24,8 +24,8 @@ data class WindowActivityDay(
 /**
  * A window's play activity read from one ledger generation.
  *
- * The single derivation behind Analytics' window figures and the player profile's 30 days, so the
- * two cannot disagree on shared-game presence, recovery allocations, clipping, or undated credit.
+ * The single derivation behind Analytics' window figures and the player profile's tracked record,
+ * so the two cannot disagree on shared-game presence, recovery allocations, clipping, or undated credit.
  * Undated (pending date-unknown) credit never reaches [days]: it has no date to fall inside.
  */
 data class WindowActivity(
@@ -57,11 +57,20 @@ fun windowActivity(
     dailyProgress: List<DayProgress>,
 ): WindowActivity {
     val bounds = window.resolveActivityBounds(today, ledger.earliestCanonicalActivityDate)
+    return WindowActivity(window, bounds, ledger.earliestCanonicalActivityDate, activityDays(bounds, ledger, dailyProgress), ledger)
+}
+
+/** One entry per date in [bounds], including zero-minute days, oldest first. */
+private fun activityDays(
+    bounds: AnalyticsWindowBounds?,
+    ledger: DatedActivityLedgerSnapshot,
+    dailyProgress: List<DayProgress>,
+): List<WindowActivityDay> {
     val totalsByDate = ledger.selected.associateBy { it.date }
     val progressByDate = dailyProgress.mapNotNull { progress ->
         runCatching { LocalDate.parse(progress.date) }.getOrNull()?.let { date -> date to progress }
     }.toMap()
-    val days = bounds?.dates().orEmpty().map { date ->
+    return bounds?.dates().orEmpty().map { date ->
         WindowActivityDay(
             date = date,
             minutes = totalsByDate[date]?.minutes?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0,
@@ -69,8 +78,34 @@ fun windowActivity(
             questMet = progressByDate[date]?.questMet,
         )
     }
-    return WindowActivity(window, bounds, ledger.earliestCanonicalActivityDate, days, ledger)
 }
+
+/** Everything Backlogium has tracked: active and quest-met days from the first tracked date through today. */
+data class TrackedRecord(
+    val since: LocalDate,
+    val activeDays: Int,
+    val questMetDays: Int,
+)
+
+/**
+ * Summarise [ledger] from its first tracked date through [today], with the same per-day rules as
+ * every window. Null when nothing has been tracked yet, so no caller presents zero days as a result.
+ */
+fun trackedRecord(
+    today: LocalDate,
+    ledger: DatedActivityLedgerSnapshot,
+    dailyProgress: List<DayProgress>,
+): TrackedRecord? {
+    val since = ledger.earliestCanonicalActivityDate?.takeUnless { it.isAfter(today) } ?: return null
+    val days = activityDays(AnalyticsWindowBounds(since, today), ledger, dailyProgress)
+    return TrackedRecord(since, days.count { it.minutes > 0 }, days.count { it.questMet == true })
+}
+
+/**
+ * The earliest date a tracked-record read reaches back to: Steam's public launch. Nothing
+ * Backlogium tracks can predate it, so the ledger's own coverage floor always lies inside.
+ */
+private val TRACKING_FLOOR: LocalDate = LocalDate.of(2003, 9, 12)
 
 /**
  * Reads a window's ledger and stored quest outcomes and summarises them with [windowActivity].
@@ -94,6 +129,12 @@ class WindowActivityUseCase @Inject constructor(
         profileRepository.dailyProgress,
     ) { ledger, dailyProgress -> windowActivity(window, today, ledger, dailyProgress) }
 
+    /** The player's whole tracked history through [today], from the same ledger as every window. */
+    fun observeSinceTrackingBegan(zone: ZoneId, today: LocalDate): Flow<TrackedRecord?> = combine(
+        ledger(account = null, zone, AnalyticsWindowBounds(TRACKING_FLOOR, today), comparisonBounds = null, withInsights = false),
+        profileRepository.dailyProgress,
+    ) { ledger, dailyProgress -> trackedRecord(today, ledger, dailyProgress) }
+
     private fun ledger(
         account: String?,
         zone: ZoneId,
@@ -108,6 +149,16 @@ class WindowActivityUseCase @Inject constructor(
         // When the elapsed day-count does not fit in the prior period, or tracking began inside
         // either range, omit the previous-period headline and fall back.
         val comparisonBounds = if (withInsights) window.comparablePreviousBounds(today) else null
+        return ledger(account, zone, bounds, comparisonBounds, withInsights)
+    }
+
+    private fun ledger(
+        account: String?,
+        zone: ZoneId,
+        bounds: AnalyticsWindowBounds,
+        comparisonBounds: AnalyticsWindowBounds?,
+        withInsights: Boolean,
+    ): Flow<DatedActivityLedgerSnapshot> {
         val evidenceStart = minOf(bounds.start, comparisonBounds?.start ?: bounds.start)
         fun LocalDate.startMillis() = atStartOfDay(zone).toInstant().toEpochMilli()
         return sessionRepository.datedActivityLedgerSnapshot(

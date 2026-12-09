@@ -59,7 +59,9 @@ class PlayerProfileNoWorkTest {
         val settingsBefore = settingsFixture.backingStore().data.first().asMap()
 
         val viewModel = env.profileViewModel()
-        viewModel.uiState.ready { it.activity != null && it.highlights != null && it.quest?.met == true }
+        viewModel.uiState.ready {
+            it.lifetime?.tracked is ProfileTracked.Since && it.highlights != null && it.hero.progression?.todayCounted == true
+        }
 
         assertEquals(emptyList<String>(), env.steamCalls)
         assertEquals(emptyList<WorkInfo>(), allWork())

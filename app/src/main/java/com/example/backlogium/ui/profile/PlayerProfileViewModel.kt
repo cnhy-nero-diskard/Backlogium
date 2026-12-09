@@ -10,17 +10,15 @@ import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.DailyActivityRepository
 import com.example.backlogium.data.repo.DayProgress
 import com.example.backlogium.data.repo.GameRepository
-import com.example.backlogium.data.repo.LibraryGame
 import com.example.backlogium.data.repo.PlayerStats
 import com.example.backlogium.data.repo.ProfileRepository
 import com.example.backlogium.data.repo.SettingsRepository
-import com.example.backlogium.domain.AnalyticsWindow
-import com.example.backlogium.domain.AnalyticsWindowLength
+import com.example.backlogium.data.repo.SteamLibraryStats
+import com.example.backlogium.data.repo.forAccount
 import com.example.backlogium.domain.CurrentDateProvider
 import com.example.backlogium.domain.DailyActivityKey
 import com.example.backlogium.domain.DailyActivityRead
-import com.example.backlogium.domain.GameSource
-import com.example.backlogium.domain.WindowActivity
+import com.example.backlogium.domain.TrackedRecord
 import com.example.backlogium.domain.WindowActivityUseCase
 import com.example.backlogium.domain.backlogiumLevelState
 import com.example.backlogium.domain.dayQuestFields
@@ -51,11 +49,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * The player profile: a read-only composition of what Home and Analytics already derive.
+ * The player profile: a read-only composition of what Home, Analytics, and Settings already derive.
  *
- * Every figure comes from the same function its other surface uses — [dayQuestFields] for the
- * quest, [backlogiumLevelState] for the level, [WindowActivityUseCase] for the 30 days — so a
- * profile screenshot can never show a number the rest of the app disagrees with. Collecting this
+ * Every figure comes from the same function its other surface uses — [backlogiumLevelState] for
+ * the level, [dayQuestFields] for whether today already counts toward the streak, the fenced
+ * [ProfileRepository.steamLibraryStats] for Steam's figures, and [WindowActivityUseCase]'s ledger
+ * for the tracked days — so a profile screenshot can never show a number the rest of the app
+ * disagrees with. Collecting this
  * state starts no sync, recompute, Steam request, or cloud read: none of those entry points is
  * reachable from here, and the one write is the identity preference.
  *
@@ -89,16 +89,34 @@ class PlayerProfileViewModel @Inject constructor(
             readTodayActivity(key, dailyActivityRepository::observeDay)
         }
 
-    private val thirtyDays: Flow<Keyed<WindowActivity>?> =
+    // Null until the read for the current account and date lands; a keyed null value means
+    // nothing has been tracked yet.
+    private val tracked: Flow<Keyed<TrackedRecord?>?> =
         combine(account, calendar) { id, (today, zone) -> Triple(id, today, zone) }
             .distinctUntilChanged()
             .flatMapLatest { (id, today, zone) ->
                 if (id == null) return@flatMapLatest flowOf(null)
                 val key = DailyActivityKey(id, today, zone)
-                windowActivity.observe(id, zone, today, AnalyticsWindow(today, AnalyticsWindowLength.THIRTY_DAYS))
-                    .map<WindowActivity, Keyed<WindowActivity>?> { Keyed(key, it) }
+                windowActivity.observeSinceTrackingBegan(zone, today)
+                    .map<TrackedRecord?, Keyed<TrackedRecord?>?> { Keyed(key, it) }
                     .onStart { emit(null) }
             }
+
+    private val unlockCount: Flow<Pair<String, Int>?> = account.flatMapLatest { id ->
+        if (id == null) return@flatMapLatest flowOf(null)
+        achievementInsights.lifetimeUnlockCount(id)
+            .map<Int, Pair<String, Int>?> { id to it }
+            .onStart { emit(null) }
+    }
+
+    private data class LifetimeReads(
+        val steam: SteamLibraryStats?,
+        val unlocks: Pair<String, Int>?,
+        val tracked: Keyed<TrackedRecord?>?,
+    )
+
+    private val lifetimeReads: Flow<LifetimeReads> =
+        combine(profileRepository.steamLibraryStats, unlockCount, tracked, ::LifetimeReads)
 
     private val highlights: Flow<Pair<String, ProfileHighlights>?> = account.flatMapLatest { id ->
         if (id == null) return@flatMapLatest flowOf(null)
@@ -130,19 +148,19 @@ class PlayerProfileViewModel @Inject constructor(
         inputs,
         calendar,
         todayActivity,
-        thirtyDays,
-        combine(highlights, gameRepository.library, ::Pair),
-    ) { inputs, (today, zone), todayRead, window, (highlightRead, library) ->
+        lifetimeReads,
+        highlights,
+    ) { inputs, (today, zone), todayRead, lifetime, highlightRead ->
         val account = (inputs.credentials as? CredentialsState.Configured)?.steamId
             ?: return@combine PlayerProfileUiState.NotConnected
+        val key = DailyActivityKey(account, today, zone)
         playerProfileState(
             account = account,
-            key = DailyActivityKey(account, today, zone),
+            key = key,
             inputs = inputs,
             todayRead = todayRead,
-            window = window?.takeIf { it.key == DailyActivityKey(account, today, zone) }?.value,
+            lifetime = lifetime,
             highlights = highlightRead?.takeIf { it.first == account }?.second,
-            library = library,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -167,9 +185,8 @@ class PlayerProfileViewModel @Inject constructor(
         key: DailyActivityKey,
         inputs: ProfileInputs,
         todayRead: DailyActivityRead,
-        window: WindowActivity?,
+        lifetime: LifetimeReads,
         highlights: ProfileHighlights?,
-        library: List<LibraryGame>,
     ): PlayerProfileUiState.Ready {
         // A stored row for another account is not this account's data: show its never-synced
         // state rather than a previous player's figures.
@@ -185,8 +202,7 @@ class PlayerProfileViewModel @Inject constructor(
                 identityVisible = inputs.identityVisible,
                 hero = hero,
                 freshness = ProfileFreshness.NeverSynced,
-                quest = null,
-                activity = null,
+                lifetime = null,
                 highlights = null,
             )
         }
@@ -213,38 +229,18 @@ class PlayerProfileViewModel @Inject constructor(
             } else {
                 ProfileFreshness.Synced(profile.lastSyncAt)
             },
-            quest = ProfileQuest(
-                minutesPlayed = quest.minutesPlayed,
-                goalMinutes = config.questThresholdMin,
-                mode = config.questMode,
-                met = quest.questMet,
-                creditUnavailable = quest.creditUnavailable,
+            lifetime = ProfileLifetime(
+                steam = lifetime.steam.forAccount(account)?.let {
+                    ProfileSteamFigures(it.steamLevel, it.ownedGameCount, it.playtimeMinutes)
+                },
+                achievementsUnlocked = lifetime.unlocks?.takeIf { it.first == account }?.second,
+                tracked = when (val read = lifetime.tracked?.takeIf { it.key == key }) {
+                    null -> ProfileTracked.Loading
+                    else -> read.value?.let { ProfileTracked.Since(it.since, it.activeDays, it.questMetDays) }
+                        ?: ProfileTracked.None
+                },
             ),
-            activity = window?.toProfileActivity(library),
             highlights = highlights,
         )
     }
-}
-
-/**
- * The profile's view of a window. Shared-game play is identified from what the ledger itself
- * recorded (shared cloud play) and from the window's family-shared games, so the qualifier
- * describes the actual mix rather than the library's current state alone.
- */
-internal fun WindowActivity.toProfileActivity(library: List<LibraryGame>): ProfileActivity? {
-    val bounds = bounds ?: return null
-    val sharedIds = library.filter { it.source == GameSource.FAMILY_SHARED }.map { it.appId }.toSet()
-    val sharedMinutes = ledger.selected
-        .filter { it.date in bounds.start..bounds.endInclusive }
-        .sumOf { day -> day.minutesByGame.filterKeys { it in sharedIds }.values.sum() }
-    return ProfileActivity(
-        start = bounds.start,
-        endInclusive = bounds.endInclusive,
-        clipped = bounds.start != window.resolve().start,
-        trackedMinutes = trackedMinutes,
-        activeDays = activeDays,
-        questMetDays = questMetDays,
-        provenance = provenance,
-        includesSharedPlay = provenance.hasSharedCloudPlay || sharedMinutes > 0,
-    )
 }

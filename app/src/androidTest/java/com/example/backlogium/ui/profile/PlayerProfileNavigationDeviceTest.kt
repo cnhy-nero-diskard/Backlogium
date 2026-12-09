@@ -35,8 +35,6 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.backlogium.MainActivity
 import com.example.backlogium.data.repo.LivePresence
-import com.example.backlogium.domain.PlaytimeProvenance
-import com.example.backlogium.gamification.QuestMode
 import com.example.backlogium.ui.ROUTE_PLAYER_PROFILE
 import com.example.backlogium.ui.components.PROFILE_HEADER_TAG
 import com.example.backlogium.ui.components.ProfileHeaderStrip
@@ -160,9 +158,10 @@ class PlayerProfileStackingDeviceTest {
         identityVisible = true,
         hero = ProfileHero("Fixture Player", null, ProfileProgression(3, 10, 100, 210, 1, 2, false, true)),
         freshness = ProfileFreshness.Synced(1L),
-        quest = ProfileQuest(30, 30, QuestMode.ANY, met = true, creditUnavailable = false),
-        activity = ProfileActivity(
-            LocalDate.of(2026, 11, 10), LocalDate.of(2026, 12, 9), false, 30, 1, 1, PlaytimeProvenance(steamMinutes = 30), false,
+        lifetime = ProfileLifetime(
+            ProfileSteamFigures(steamLevel = 7, gamesOwned = 12, playtimeMinutes = 600),
+            achievementsUnlocked = 3,
+            ProfileTracked.Since(LocalDate.of(2026, 11, 10), activeDays = 1, questMetDays = 1),
         ),
         highlights = ProfileHighlights(null, listOf(ProfileUnlock(440, "Deep Orchard", "Root Cellar", 1L, null, null))),
     )

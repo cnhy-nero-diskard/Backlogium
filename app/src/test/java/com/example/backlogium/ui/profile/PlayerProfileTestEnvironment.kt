@@ -325,10 +325,11 @@ internal class PlayerProfileTestEnvironment(
         playtimeBackfilled: Boolean = false,
         personaName: String? = "Fixture Player",
         avatarUrl: String? = "https://avatars.example/fixture.jpg",
+        steamLevel: Int = 42,
     ) = db.playerProfileDao().upsert(
         PlayerProfile(
             steamId = account,
-            steamLevel = 42,
+            steamLevel = steamLevel,
             totalXp = totalXp,
             currentStreak = currentStreak,
             longestStreak = longestStreak,
@@ -353,6 +354,14 @@ internal class PlayerProfileTestEnvironment(
             ),
         )
     }
+
+    /** Steam's cumulative minutes for an owned game, as a sync records them; Settings counts these. */
+    suspend fun seedSteamObservation(account: String, appId: Long, minutes: Long) =
+        db.playtimeRecoveryDao().upsertState(
+            com.example.backlogium.data.local.entity.GameRecoveryState(
+                account = account, appId = appId, baselineEpoch = 1L, highWaterMinutes = minutes, lastObservationAt = nowMillis,
+            ),
+        )
 
     suspend fun seedDay(date: LocalDate, minutes: Int, questMet: Boolean) =
         db.dailyProgressDao().upsert(DailyProgress(date.toString(), minutes, 0, questMet))

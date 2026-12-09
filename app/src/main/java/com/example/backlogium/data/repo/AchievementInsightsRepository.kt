@@ -3,6 +3,7 @@ package com.example.backlogium.data.repo
 import androidx.room.withTransaction
 import com.example.backlogium.data.local.BacklogiumDatabase
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,6 +35,12 @@ class AchievementInsightsRepository @Inject constructor(private val database: Ba
                 database.achievementInsightsDao().readSnapshot(account, start, end)
             }
         }
+
+    /** Confirmed unlocks across the account, hidden games included; account-fenced in SQL. */
+    fun lifetimeUnlockCount(account: String): Flow<Int> =
+        database.invalidationTracker.createFlow("achievements", "player_profile").map {
+            database.achievementInsightsDao().lifetimeUnlockCount(account)
+        }.distinctUntilChanged()
 }
 
 internal suspend fun com.example.backlogium.data.local.dao.AchievementInsightsDao.readSnapshot(

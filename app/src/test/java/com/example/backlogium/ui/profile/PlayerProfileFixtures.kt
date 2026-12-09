@@ -1,7 +1,5 @@
 package com.example.backlogium.ui.profile
 
-import com.example.backlogium.domain.PlaytimeProvenance
-import com.example.backlogium.gamification.QuestMode
 import com.example.backlogium.gamification.RarityTier
 import com.example.backlogium.ui.screenshot.FIXED_SCREEN_TIME_MILLIS
 import java.time.Instant
@@ -23,11 +21,10 @@ internal object PlayerProfileFixtures {
         currentStreak = 12, longestStreak = 31, includesImportedHistory = false, todayCounted = true,
     )
 
-    val activity = ProfileActivity(
-        start = today.minusDays(29), endInclusive = today, clipped = false,
-        trackedMinutes = 860, activeDays = 18, questMetDays = 9,
-        provenance = PlaytimeProvenance(steamMinutes = 800, localTimedMinutes = 60),
-        includesSharedPlay = false,
+    val lifetime = ProfileLifetime(
+        steam = ProfileSteamFigures(steamLevel = 42, gamesOwned = 312, playtimeMinutes = 110_400),
+        achievementsUnlocked = 2_114,
+        tracked = ProfileTracked.Since(start = today.minusDays(310), activeDays = 211, questMetDays = 96),
     )
 
     val highlights = ProfileHighlights(
@@ -53,18 +50,20 @@ internal object PlayerProfileFixtures {
             progression = progression,
         ),
         freshness = ProfileFreshness.Synced(syncedAt),
-        quest = ProfileQuest(60, 60, QuestMode.ANY, met = true, creditUnavailable = false),
-        activity = activity,
+        lifetime = lifetime,
         highlights = highlights,
     )
 
-    /** Synced, but nothing played in the window and nothing unlocked; today's quest not yet met. */
+    /**
+     * Synced, but nothing tracked, nothing unlocked, and no Steam level; today's quest not yet met.
+     * Steam's figures still show: they come from Steam, not from Backlogium's tracking.
+     */
     fun sparse() = populated().copy(
         hero = ProfileHero("Fixture Player", null, progression.copy(currentStreak = 3, todayCounted = false)),
-        quest = ProfileQuest(0, 60, QuestMode.ANY, met = false, creditUnavailable = false),
-        activity = activity.copy(
-            start = today.minusDays(4), clipped = true, trackedMinutes = 0, activeDays = 0, questMetDays = 0,
-            provenance = PlaytimeProvenance(),
+        lifetime = ProfileLifetime(
+            steam = ProfileSteamFigures(steamLevel = null, gamesOwned = 4, playtimeMinutes = 95),
+            achievementsUnlocked = 0,
+            tracked = ProfileTracked.None,
         ),
         highlights = ProfileHighlights(rarest = null, recent = emptyList()),
     )
@@ -73,23 +72,14 @@ internal object PlayerProfileFixtures {
         identityVisible = true,
         hero = ProfileHero(null, null, null),
         freshness = ProfileFreshness.NeverSynced,
-        quest = null,
-        activity = null,
+        lifetime = null,
         highlights = null,
     )
 
     fun syncFailed() = populated().copy(freshness = ProfileFreshness.LastAttemptFailed(syncedAt - 86_400_000L))
 
-    fun sharedAndImported() = populated().copy(
+    fun imported() = populated().copy(
         hero = ProfileHero("Fixture Player", null, progression.copy(includesImportedHistory = true)),
-        activity = activity.copy(
-            includesSharedPlay = true,
-            provenance = PlaytimeProvenance(steamMinutes = 700, cloudTimedMinutes = 160, hasSharedCloudPlay = true),
-        ),
-    )
-
-    fun creditUnavailable() = populated().copy(
-        quest = ProfileQuest(20, 60, QuestMode.ANY, met = false, creditUnavailable = true),
     )
 
     fun longName() = populated(personaName = "An Extraordinarily Long Steam Persona Name That Keeps Going Well Past Two Lines")

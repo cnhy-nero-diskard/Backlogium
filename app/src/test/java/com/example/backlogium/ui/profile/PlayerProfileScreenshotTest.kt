@@ -133,8 +133,8 @@ internal abstract class PlayerProfileScreenshotBase(private val width: String) {
     @Test fun syncFailedDark() = capture("sync-failed", PlayerProfileFixtures.syncFailed(), dark = true)
     @Test fun identityHiddenLight() = capture("identity-hidden", PlayerProfileFixtures.populated(identityVisible = false), dark = false)
     @Test fun identityHiddenDark() = capture("identity-hidden", PlayerProfileFixtures.populated(identityVisible = false), dark = true)
-    @Test fun largeFontLight() = capture("large-font", PlayerProfileFixtures.sharedAndImported(), dark = false, fontScale = 2f)
-    @Test fun largeFontDark() = capture("large-font", PlayerProfileFixtures.sharedAndImported(), dark = true, fontScale = 2f)
+    @Test fun largeFontLight() = capture("large-font", PlayerProfileFixtures.imported(), dark = false, fontScale = 2f)
+    @Test fun largeFontDark() = capture("large-font", PlayerProfileFixtures.imported(), dark = true, fontScale = 2f)
     @Test fun highlightsLight() = capture("highlights", PlayerProfileFixtures.populated(), dark = false, scrollToHighlights = true)
     @Test fun highlightsDark() = capture("highlights", PlayerProfileFixtures.populated(), dark = true, scrollToHighlights = true)
 }

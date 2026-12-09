@@ -73,7 +73,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import com.example.backlogium.R
-import com.example.backlogium.gamification.QuestMode
 import com.example.backlogium.ui.analytics.analyticsRarityLabel
 import com.example.backlogium.ui.components.AchievementIcon
 import com.example.backlogium.ui.theme.rarityHalo
@@ -83,8 +82,6 @@ import compose.icons.tablericons.AlertTriangle
 import compose.icons.tablericons.ArrowLeft
 import compose.icons.tablericons.BrandSteam
 import compose.icons.tablericons.ChevronRight
-import compose.icons.tablericons.CircleCheck
-import compose.icons.tablericons.Clock
 import compose.icons.tablericons.DotsVertical
 import compose.icons.tablericons.Flame
 import compose.icons.tablericons.Refresh
@@ -158,8 +155,7 @@ internal fun PlayerProfileContent(
             ) {
                 ProfileHeroSection(state, onOpenSteamProfile)
                 if (state.freshness != ProfileFreshness.NeverSynced) {
-                    state.quest?.let { QuestCard(it) }
-                    ActivityCard(state.activity)
+                    state.lifetime?.let { LifetimeCard(it) }
                     HighlightsCard(state.highlights, onOpenGame)
                 }
             }
@@ -193,15 +189,9 @@ private fun ProfileStatsAction(state: PlayerProfileUiState.Ready, modifier: Modi
                             Text(stringResource(R.string.profile_imported_history))
                         }
                     }
-                    ProfileStatsSection(stringResource(R.string.profile_stats_activity)) {
-                        Text(stringResource(R.string.profile_stats_activity_detail))
-                        val activity = state.activity
-                        if (activity?.includesSharedPlay == true) {
-                            Text(stringResource(R.string.profile_stats_shared))
-                        }
-                        activity?.provenance?.estimatedMinutes?.takeIf { it > 0 }?.let {
-                            Text(stringResource(R.string.profile_stats_estimated, UiFormat.localizedMinutes(it)))
-                        }
+                    ProfileStatsSection(stringResource(R.string.profile_lifetime)) {
+                        Text(stringResource(R.string.profile_stats_lifetime_steam))
+                        Text(stringResource(R.string.profile_stats_lifetime_tracked))
                     }
                     ProfileStatsSection(stringResource(R.string.profile_highlights)) {
                         Text(stringResource(R.string.profile_stats_achievements_detail))
@@ -503,111 +493,99 @@ private fun ProfileCard(title: String, tag: String, detail: String? = null, cont
     }
 }
 
+/**
+ * The player as a whole: Steam's account figures, labelled as Steam's, then the days Backlogium
+ * itself has tracked since it began. Each group names its own scope, so a cropped screenshot of
+ * either still says where its numbers come from.
+ */
 @Composable
-private fun QuestCard(quest: ProfileQuest) {
-    val heading = stringResource(R.string.profile_todays_quest)
-    ProfileCard(heading, "profile-quest") {
-        val status = stringResource(
-            when {
-                quest.creditUnavailable -> R.string.profile_quest_unavailable
-                quest.met -> R.string.home_complete
-                else -> R.string.home_in_progress
-            },
-        )
-        val spokenStatus = stringResource(R.string.provenance_accessibility, heading, status)
-        Row(
-            Modifier.testTag("profile-quest-status").clearAndSetSemantics { contentDescription = spokenStatus },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                when {
-                    quest.creditUnavailable -> TablerIcons.AlertTriangle
-                    quest.met -> TablerIcons.CircleCheck
-                    else -> TablerIcons.Clock
-                },
-                null,
-                Modifier.size(20.dp),
-                tint = if (quest.met && !quest.creditUnavailable) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(status, style = MaterialTheme.typography.titleMedium)
+private fun LifetimeCard(lifetime: ProfileLifetime) {
+    ProfileCard(stringResource(R.string.profile_lifetime), "profile-lifetime") {
+        val steamPeriod = stringResource(R.string.profile_from_steam_spoken)
+        val steamFigures = buildList {
+            lifetime.steam?.let { steam ->
+                add(
+                    LifetimeFigureSpec(
+                        UiFormat.localizedMinutes(steam.playtimeMinutes), R.string.profile_steam_playtime, "profile-steam-playtime",
+                        UiFormat.localizedMinutes(steam.playtimeMinutes),
+                    ),
+                )
+                add(
+                    LifetimeFigureSpec(
+                        UiFormat.count(steam.gamesOwned), R.string.profile_games_owned, "profile-games-owned",
+                        pluralStringResource(R.plurals.profile_games, steam.gamesOwned, UiFormat.count(steam.gamesOwned)),
+                    ),
+                )
+                steam.steamLevel?.let { level ->
+                    add(LifetimeFigureSpec(UiFormat.count(level), R.string.profile_steam_level, "profile-steam-level", UiFormat.count(level)))
+                }
+            }
+            // A zero would read as a result; the highlights card already says why none are shown.
+            lifetime.achievementsUnlocked?.takeIf { it > 0 }?.let { unlocked ->
+                add(
+                    LifetimeFigureSpec(
+                        UiFormat.count(unlocked), R.string.profile_achievements_unlocked, "profile-achievements-unlocked",
+                        pluralStringResource(R.plurals.profile_achievements, unlocked, UiFormat.count(unlocked)),
+                    ),
+                )
+            }
         }
-        val focus = quest.mode == QuestMode.GOAL_ONLY
-        val played = stringResource(
-            if (focus) R.string.profile_focus_of_goal else R.string.profile_played_of_goal,
-            UiFormat.localizedMinutes(quest.minutesPlayed),
-            UiFormat.localizedMinutes(quest.goalMinutes),
-        )
-        val playedTitle = stringResource(R.string.profile_played_today)
-        ProfileFigure(
-            spoken = stringResource(R.string.provenance_accessibility, playedTitle, played),
-            modifier = Modifier.fillMaxWidth().testTag("profile-quest-minutes"),
-        ) {
-            Text(played, style = MaterialTheme.typography.bodyMedium)
-            if (!quest.creditUnavailable && quest.goalMinutes > 0) {
-                ProfileProgressBar((quest.minutesPlayed.toFloat() / quest.goalMinutes).coerceIn(0f, 1f))
+        if (steamFigures.isNotEmpty()) {
+            SectionLabel(stringResource(R.string.profile_from_steam), Modifier.semantics { heading() })
+            LifetimeFigureGrid(steamFigures, steamPeriod)
+        }
+        when (val tracked = lifetime.tracked) {
+            ProfileTracked.Loading -> Unit
+            ProfileTracked.None -> Text(
+                stringResource(R.string.profile_no_tracked_history),
+                Modifier.testTag("profile-no-tracked-history"),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            is ProfileTracked.Since -> {
+                if (steamFigures.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                val since = UiFormat.date(tracked.start)
+                SectionLabel(stringResource(R.string.profile_tracked_since, since), Modifier.semantics { heading() })
+                val period = stringResource(R.string.profile_tracked_since_spoken, since)
+                LifetimeFigureGrid(
+                    listOf(
+                        LifetimeFigureSpec(
+                            UiFormat.count(tracked.activeDays), R.string.profile_active_days, "profile-active-days",
+                            pluralStringResource(R.plurals.profile_days, tracked.activeDays, UiFormat.count(tracked.activeDays)),
+                        ),
+                        LifetimeFigureSpec(
+                            UiFormat.count(tracked.questMetDays), R.string.profile_quests_met, "profile-quests-met",
+                            pluralStringResource(R.plurals.profile_days, tracked.questMetDays, UiFormat.count(tracked.questMetDays)),
+                        ),
+                    ),
+                    period,
+                )
             }
         }
     }
 }
 
-@Composable
-private fun ActivityCard(activity: ProfileActivity?) {
-    ProfileCard(
-        stringResource(R.string.profile_last_30_days),
-        "profile-activity",
-        detail = activity?.let { UiFormat.dateRange(it.start, it.endInclusive) },
-    ) {
-        if (activity == null) {
-            Text(stringResource(R.string.profile_activity_unavailable), style = MaterialTheme.typography.bodyMedium)
-            return@ProfileCard
-        }
-        if (activity.clipped) {
-            Text(
-                stringResource(R.string.profile_tracking_began, UiFormat.date(activity.start)),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (!activity.hasActivity) {
-            Text(stringResource(R.string.profile_no_activity), Modifier.testTag("profile-no-activity"),
-                style = MaterialTheme.typography.bodyMedium)
-            return@ProfileCard
-        }
-        val period = stringResource(R.string.profile_last_30_days_spoken)
-        val minutes = UiFormat.localizedMinutes(activity.trackedMinutes)
-        val playtime = stringResource(R.string.profile_playtime)
-        ProfileFigure(
-            spoken = spoken(playtime, period, minutes),
-            modifier = Modifier.fillMaxWidth().testTag("profile-tracked"),
-        ) {
-            Text(minutes, style = MaterialTheme.typography.titleLarge)
-            Text(playtime, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DayCountFigure(
-                R.string.profile_active_days, activity.activeDays, period,
-                Modifier.weight(1f).testTag("profile-active-days"),
-            )
-            DayCountFigure(
-                R.string.profile_quests_met, activity.questMetDays, period,
-                Modifier.weight(1f).testTag("profile-quests-met"),
-            )
-        }
-    }
-}
+/** A lifetime figure: what is shown, its label, and the value with its unit as a screen reader hears it. */
+private data class LifetimeFigureSpec(val value: String, val titleRes: Int, val tag: String, val spokenValue: String)
 
-/** A day count: the number as the headline and its label beneath, which carries the unit. */
+/** Two figures per row, so each group stays a scannable block of at most four. */
 @Composable
-private fun DayCountFigure(titleRes: Int, days: Int, period: String, modifier: Modifier) {
-    val title = stringResource(titleRes)
-    ProfileFigure(
-        spoken = spoken(title, period, pluralStringResource(R.plurals.profile_days, days, UiFormat.count(days))),
-        modifier = modifier,
-    ) {
-        Text(UiFormat.count(days), style = MaterialTheme.typography.titleLarge)
-        Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun LifetimeFigureGrid(figures: List<LifetimeFigureSpec>, period: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        figures.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { figure ->
+                    val title = stringResource(figure.titleRes)
+                    ProfileFigure(
+                        spoken = spoken(title, period, figure.spokenValue),
+                        modifier = Modifier.weight(1f).testTag(figure.tag),
+                    ) {
+                        Text(figure.value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 

@@ -1394,10 +1394,6 @@
     <string name="profile_about_stats">About stats</string>
     <string name="profile_stats_progression">Level and streak</string>
     <string name="profile_stats_progression_detail">Backlogium awards XP for credited play and achievements. Your streak counts consecutive days you completed your daily quest.</string>
-    <string name="profile_stats_activity">Quests and playtime</string>
-    <string name="profile_stats_activity_detail">Today’s quest shows play toward your daily goal. The 30-day summary adds up credited play and counts your active days and the days you finished your quest.</string>
-    <string name="profile_stats_shared">Your recent playtime includes family-shared play.</string>
-    <string name="profile_stats_estimated">Of your recent playtime, %1$s uses estimated timing.</string>
     <string name="profile_stats_achievements_detail">Steam provides your unlock dates and the percentage of players who earned each achievement. Backlogium saves that percentage at sync and uses it to assign rarity.</string>
     <string name="profile_spoken">%1$s, %2$s. %3$s</string>
     <string name="profile_spoken_qualified">%1$s, %2$s</string>
@@ -1417,23 +1413,32 @@
     <string name="profile_synced_at">Last synced %1$s</string>
     <string name="profile_sync_failed">Couldn’t sync. Showing progress from your last sync on %1$s.</string>
     <string name="profile_never_synced">Your progress and achievements will appear after your first Steam sync.</string>
-    <string name="profile_todays_quest">Today’s quest</string>
-    <string name="profile_quest_unavailable">Quest result unavailable</string>
-    <string name="profile_played_today">Played today</string>
-    <string name="profile_played_of_goal">%1$s of %2$s played</string>
-    <string name="profile_focus_of_goal">%1$s of %2$s Focus play</string>
-    <string name="profile_last_30_days">Last 30 days</string>
-    <string name="profile_last_30_days_spoken">last 30 days</string>
-    <string name="profile_tracking_began">Tracking began %1$s</string>
-    <string name="profile_playtime">Playtime</string>
     <string name="profile_active_days">Active days</string>
     <string name="profile_quests_met">Quests met</string>
     <plurals name="profile_days">
         <item quantity="one">%1$s day</item>
         <item quantity="other">%1$s days</item>
     </plurals>
-    <string name="profile_no_activity">No play tracked in this period.</string>
-    <string name="profile_activity_unavailable">Play activity isn’t available yet.</string>
+    <string name="profile_lifetime">Lifetime</string>
+    <string name="profile_from_steam">From Steam</string>
+    <string name="profile_from_steam_spoken">all time, from Steam</string>
+    <string name="profile_steam_playtime">Steam playtime</string>
+    <string name="profile_games_owned">Games owned</string>
+    <string name="profile_steam_level">Steam level</string>
+    <string name="profile_achievements_unlocked">Achievements unlocked</string>
+    <plurals name="profile_games">
+        <item quantity="one">%1$s game</item>
+        <item quantity="other">%1$s games</item>
+    </plurals>
+    <plurals name="profile_achievements">
+        <item quantity="one">%1$s achievement</item>
+        <item quantity="other">%1$s achievements</item>
+    </plurals>
+    <string name="profile_tracked_since">Tracked by Backlogium since %1$s</string>
+    <string name="profile_tracked_since_spoken">tracked since %1$s</string>
+    <string name="profile_no_tracked_history">Active days and quests met appear once Backlogium tracks your play.</string>
+    <string name="profile_stats_lifetime_steam">Steam playtime, games owned, Steam level, and achievements unlocked are Steam’s figures as of your last sync. They include hidden games and match Settings.</string>
+    <string name="profile_stats_lifetime_tracked">Active days and quests met count the days Backlogium has tracked since it began tracking your play.</string>
     <string name="profile_highlights">Achievement highlights</string>
     <string name="profile_highlights_loading">Loading achievements…</string>
     <string name="profile_no_unlocks">No achievements to show yet. Unlocks appear here after a Steam sync.</string>

@@ -103,26 +103,23 @@ class PlayerProfileScreenTest {
 
     @Test fun oneStatsButtonOpensTheExplanationsAtLargeType() {
         fontScale = 2f
-        val profile = PlayerProfileFixtures.sharedAndImported()
-        val activity = requireNotNull(profile.activity)
-        show(profile.copy(activity = activity.copy(provenance = activity.provenance.copy(estimatedMinutes = 15))))
+        show(PlayerProfileFixtures.imported())
         assertEquals(1, textLayout(compose.onNodeWithText("Profile")).lineCount)
 
         val sourceNotes = listOf(
             "Your XP includes imported Steam history.",
-            "Your recent playtime includes family-shared play.",
-            "Of your recent playtime, 15 mins uses estimated timing.",
+            "Steam playtime, games owned, Steam level, and achievements unlocked are Steam’s figures as of your last sync. They include hidden games and match Settings.",
+            "Active days and quests met count the days Backlogium has tracked since it began tracking your play.",
         )
         sourceNotes.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
         assertFalse(allStrings().any { it in listOf("Inferred", "Tracked", "Observed", "Observed · Steam snapshot") })
         listOf(
-            "profile-level", "profile-streak", "profile-quest-status", "profile-quest-minutes",
-            "profile-tracked", "profile-active-days", "profile-quests-met", "profile-rarest-percent", "profile-rarest-tier",
+            "profile-level", "profile-streak", "profile-steam-playtime", "profile-games-owned", "profile-steam-level",
+            "profile-achievements-unlocked", "profile-active-days", "profile-quests-met", "profile-rarest-percent", "profile-rarest-tier",
         ).forEach { compose.onNodeWithTag(it, useUnmergedTree = true).assertHasNoClickAction() }
 
         compose.onNodeWithText("About stats").assertHasClickAction().performClick()
         compose.onNodeWithText("Level and streak").assertExists()
-        compose.onNodeWithText("Quests and playtime").assertExists()
         sourceNotes.forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
         compose.onNodeWithText("Steam provides your unlock dates", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()
@@ -138,7 +135,8 @@ class PlayerProfileScreenTest {
     @Test fun everyLevelNumberIsTheBacklogiumLevel() {
         for (shown in allStates()) {
             show(shown)
-            val unlabelled = Regex("(?i)(?<!backlogium )level\\s*\\d")
+            // A level number is always named as Backlogium's or Steam's.
+            val unlabelled = Regex("(?i)(?<!backlogium |steam )level\\s*\\d")
             allStrings().forEach { text ->
                 assertFalse("unlabelled level in \"$text\" for $shown", unlabelled.containsMatchIn(text))
             }
@@ -148,7 +146,7 @@ class PlayerProfileScreenTest {
     @Test fun noIdentifierCredentialOrPresenceAppearsInAnyState() {
         val forbidden = listOf(
             PlayerProfileFixtures.STEAM_ID, "steamcommunity", "/profiles/", "/id/", "API key",
-            "Online", "Offline", "In game", "Away", "Snooze", "Steam level", "games owned",
+            "Online", "Offline", "In game", "Away", "Snooze",
         )
         for (shown in allStates()) {
             show(shown)
@@ -183,8 +181,7 @@ class PlayerProfileScreenTest {
         compose.onNodeWithText("Your progress and achievements will appear after your first Steam sync.").assertExists()
         compose.onNodeWithText("Steam player").assertExists()
         compose.onNodeWithTag("profile-level").assertDoesNotExist()
-        compose.onNodeWithTag("profile-quest").assertDoesNotExist()
-        compose.onNodeWithTag("profile-activity").assertDoesNotExist()
+        compose.onNodeWithTag("profile-lifetime").assertDoesNotExist()
         compose.onNodeWithTag("profile-highlights").assertDoesNotExist()
         compose.onNodeWithText("About stats").assertDoesNotExist()
     }
@@ -197,42 +194,46 @@ class PlayerProfileScreenTest {
         compose.onNodeWithTag("profile-identity-toggle").assertDoesNotExist()
     }
 
-    // 4.2 — the cards
+    // 9.4 — the lifetime record
 
-    @Test fun questFiguresStateTodayAndSeparateTheRuleFromTheMinutes() {
+    @Test fun lifetimeFiguresNameSteamsAndStateTheirPeriod() {
         show(PlayerProfileFixtures.populated())
 
-        assertEquals("Today’s quest. Complete", figure("profile-quest-status").spoken)
-        assertEquals("Played today. 1 hr of 1 hr played", figure("profile-quest-minutes").spoken)
+        compose.onNodeWithText("Lifetime").assertExists()
+        compose.onNodeWithText("From Steam").assertExists()
+        // Formatted as Settings formats the same figure.
+        assertEquals("Steam playtime, all time, from Steam. 1840 hrs", figure("profile-steam-playtime").spoken)
+        assertEquals("Games owned, all time, from Steam. 312 games", figure("profile-games-owned").spoken)
+        assertEquals("Steam level, all time, from Steam. 42", figure("profile-steam-level").spoken)
+        assertEquals("Achievements unlocked, all time, from Steam. 2,114 achievements", figure("profile-achievements-unlocked").spoken)
+        val since = UiFormat.date((PlayerProfileFixtures.lifetime.tracked as ProfileTracked.Since).start)
+        compose.onNodeWithText("Tracked by Backlogium since $since").assertExists()
+        assertEquals("Active days, tracked since $since. 211 days", figure("profile-active-days").spoken)
+        assertEquals("Quests met, tracked since $since. 96 days", figure("profile-quests-met").spoken)
     }
 
-    @Test fun unavailableCreditSaysSoInsteadOfInProgress() {
-        show(PlayerProfileFixtures.creditUnavailable())
-
-        assertEquals("Today’s quest. Quest result unavailable", figure("profile-quest-status").spoken)
-        compose.onNodeWithText("In progress").assertDoesNotExist()
-    }
-
-    @Test fun thirtyDaysStateTheirDatesAndEachFiguresPeriod() {
-        show(PlayerProfileFixtures.populated())
-
-        compose.onNodeWithText("Last 30 days").assertExists()
-        val activity = PlayerProfileFixtures.activity
-        compose.onNodeWithText(UiFormat.dateRange(activity.start, activity.endInclusive)).assertExists()
-        assertEquals("Playtime, last 30 days. 14 hrs 20 mins", figure("profile-tracked").spoken)
-        assertEquals("Active days, last 30 days. 18 days", figure("profile-active-days").spoken)
-        assertEquals("Quests met, last 30 days. 9 days", figure("profile-quests-met").spoken)
+    @Test fun noDailyOrWindowedFigureAppearsInAnyState() {
+        val windowed = listOf("Today’s quest", "Played today", "Last 30 days", "last 30 days", "In progress")
+        for (shown in allStates()) {
+            show(shown)
+            allStrings().forEach { text ->
+                windowed.forEach { assertFalse("\"$it\" in \"$text\" for $shown", text.contains(it)) }
+            }
+        }
     }
 
     @Test fun emptySectionsExplainThemselvesInsteadOfShowingZeros() {
         show(PlayerProfileFixtures.sparse())
 
-        compose.onNodeWithTag("profile-no-activity").assertExists()
-        compose.onNodeWithTag("profile-tracked").assertDoesNotExist()
-        compose.onNodeWithText("Tracking began", substring = true).assertExists()
+        compose.onNodeWithTag("profile-no-tracked-history").assertExists()
+        compose.onNodeWithTag("profile-active-days").assertDoesNotExist()
+        compose.onNodeWithTag("profile-achievements-unlocked").assertDoesNotExist()
+        // Steam's own figures do not depend on Backlogium's tracking, and a missing level is omitted.
+        compose.onNodeWithTag("profile-games-owned").assertExists()
+        compose.onNodeWithTag("profile-steam-level").assertDoesNotExist()
         compose.onNodeWithTag("profile-no-unlocks").assertExists()
         compose.onNodeWithTag("profile-rarest").assertDoesNotExist()
-        allStrings().forEach { assertFalse("zero result in \"$it\"", it.matches(Regex("0 (days|minutes)"))) }
+        allStrings().forEach { assertFalse("zero result in \"$it\"", it.matches(Regex("0 (days|minutes|achievements)"))) }
     }
 
     @Test fun theRarestUnlockShowsItsPercentAndTier() {
@@ -291,7 +292,7 @@ class PlayerProfileScreenTest {
 
     @Test fun largeTypeReflowsWithoutTruncatingAnyLabelUnitPeriodOrQualifier() {
         fontScale = 2f
-        for (shown in listOf(PlayerProfileFixtures.populated(), PlayerProfileFixtures.sharedAndImported(), PlayerProfileFixtures.sparse())) {
+        for (shown in listOf(PlayerProfileFixtures.populated(), PlayerProfileFixtures.imported(), PlayerProfileFixtures.sparse())) {
             show(shown)
             textNodes(compose.onRoot(useUnmergedTree = true).fetchSemanticsNode()).forEach { node ->
                 val layouts = mutableListOf<TextLayoutResult>()
@@ -306,7 +307,7 @@ class PlayerProfileScreenTest {
         PlayerProfileUiState.Loading, PlayerProfileUiState.NotConnected,
         PlayerProfileFixtures.populated(), PlayerProfileFixtures.populated(identityVisible = false),
         PlayerProfileFixtures.sparse(), PlayerProfileFixtures.neverSynced(), PlayerProfileFixtures.syncFailed(),
-        PlayerProfileFixtures.sharedAndImported(), PlayerProfileFixtures.creditUnavailable(),
+        PlayerProfileFixtures.imported(),
     )
 
     /** Every string the profile exposes: visible text, descriptions, states, and action labels. */

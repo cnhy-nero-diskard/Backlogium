@@ -1,7 +1,5 @@
 package com.example.backlogium.ui.profile
 
-import com.example.backlogium.domain.PlaytimeProvenance
-import com.example.backlogium.gamification.QuestMode
 import com.example.backlogium.gamification.RarityTier
 import java.time.LocalDate
 
@@ -23,9 +21,8 @@ sealed interface PlayerProfileUiState {
         val identityVisible: Boolean,
         val hero: ProfileHero,
         val freshness: ProfileFreshness,
-        /** Quest data becomes available after the first sync. */
-        val quest: ProfileQuest?,
-        val activity: ProfileActivity?,
+        /** The player as a whole; null before the first sync. */
+        val lifetime: ProfileLifetime?,
         val highlights: ProfileHighlights?,
     ) : PlayerProfileUiState
 }
@@ -66,30 +63,34 @@ sealed interface ProfileFreshness {
     data class LastAttemptFailed(val lastSuccessAt: Long) : ProfileFreshness
 }
 
-/** Today's quest, exactly as Home resolves it. */
-data class ProfileQuest(
-    val minutesPlayed: Int,
-    val goalMinutes: Int,
-    val mode: QuestMode,
-    val met: Boolean,
-    val creditUnavailable: Boolean,
+/**
+ * The lifetime record: Steam's account figures beside what Backlogium itself has tracked. Daily and
+ * windowed figures stay on Home and Analytics.
+ */
+data class ProfileLifetime(
+    /** Null when no Steam figures are stored for this account yet. */
+    val steam: ProfileSteamFigures?,
+    /** Confirmed unlocks across the account, hidden games included; null while loading. */
+    val achievementsUnlocked: Int?,
+    val tracked: ProfileTracked,
 )
 
-/** The fixed rolling 30 days ending today, as Analytics' THIRTY_DAYS window resolves them. */
-data class ProfileActivity(
-    /** First represented date: later than the window's first day when tracking began inside it. */
-    val start: LocalDate,
-    val endInclusive: LocalDate,
-    /** True when [start] was moved forward to the first tracked date. */
-    val clipped: Boolean,
-    val trackedMinutes: Int,
-    val activeDays: Int,
-    val questMetDays: Int,
-    val provenance: PlaytimeProvenance,
-    /** The total mixes in shared-game presence activity, which its qualifier must say. */
-    val includesSharedPlay: Boolean,
-) {
-    val hasActivity: Boolean get() = trackedMinutes > 0
+/** Steam's own figures, the same values Settings ▸ Library & games shows, hidden games included. */
+data class ProfileSteamFigures(
+    /** Null when Steam has not provided a level. */
+    val steamLevel: Int?,
+    val gamesOwned: Int,
+    val playtimeMinutes: Long,
+)
+
+sealed interface ProfileTracked {
+    data object Loading : ProfileTracked
+
+    /** Nothing tracked yet: the record says when these figures arrive rather than showing zeros. */
+    data object None : ProfileTracked
+
+    /** Active and quest-met days from the first tracked date through today. */
+    data class Since(val start: LocalDate, val activeDays: Int, val questMetDays: Int) : ProfileTracked
 }
 
 data class ProfileHighlights(
