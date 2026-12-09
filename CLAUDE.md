@@ -40,22 +40,6 @@ through a change with a delta spec, which is then synced on archive.
 Read the change-naming guidance in [OpenSpec project context](openspec/config.yaml)
 before scaffolding a new change.
 
-### Chat replies during OpenSpec work
-
-These apply to every `opsx` / `openspec-*` stage, explore above all, and override
-skill text that says to visualize freely, open multiple threads, or not be brief.
-Investigate as deeply as needed, but keep the reply small.
-
-- **About 150 words.** Go longer only when the user asks for detail.
-- **Answer first, in plain English.** Say what someone using the app would notice.
-  Name files, classes, or requirements only when the user needs them to act.
-- **One topic per reply.** Mention other open threads in one line at most.
-- **At most one diagram or table**, and only when it replaces text.
-- **One decision at a time, understandable on its own.** Assume nothing earlier was
-  read: say what is being decided, what each option costs, and which you recommend.
-- **Don't ask what you can decide.** If a choice is purely technical and easy to
-  reverse, make it and say so in one line.
-
 ## Build systems
 
 | Path | Toolchain | Command |
