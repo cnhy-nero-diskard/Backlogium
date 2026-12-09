@@ -30,9 +30,8 @@ screenshot crops away.
   - today's quest progress;
   - play activity for a fixed rolling 30-day window that shares Analytics' 30-day bounds;
   - achievement highlights from confirmed, locally stored unlock evidence.
-- Every figure on the profile states its own period, units, and provenance class, and the profile
-  shows when its data was last synced. A figure stays truthful when the screenshot holds only the
-  first viewport or a single card.
+- Figures show their units and periods, and the profile shows when it last synced. One "About these
+  stats" action explains sources and calculations.
 - A persisted **"Show my Steam name and avatar"** preference, on by default and set on the profile,
   swaps the persona name and avatar for a neutral presentation. The profile never shows the SteamID,
   the Steam Community profile URL, or any credential.
@@ -54,6 +53,7 @@ screenshot crops away.
   player profile. The existing **Steam profile header** requirement stays as written: it only
   requires the header on top-level screens, so leaving it off the pushed profile needs no change.
   Its guarantees (offline identity, fallbacks, presence, no level number) are kept.
+- `derived-data-provenance`: gives the profile one explanation action for the whole screen.
 
 ## Impact
 
@@ -68,7 +68,6 @@ screenshot crops away.
 - **Haptics:** none. Opening the profile and toggling the preference are navigation and settings
   interactions, which the haptics vocabulary leaves silent.
 - **Visual baselines:** a new golden set for the profile (light/dark, narrow/wide, populated, sparse,
-  identity-hidden, large font). ProfileHeader changes semantics only. If any header pixel moves, the
-  tab baselines are re-recorded in the same change.
+  identity-hidden, large font). The shell entry adds a chevron to the existing identity strip.
 - **Backup/restore:** unaffected. The identity preference is a device display preference and is
   not exported (see design.md).

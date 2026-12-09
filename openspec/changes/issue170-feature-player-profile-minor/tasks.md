@@ -53,6 +53,8 @@ change.
 
 - [x] 8.1 Declutter the profile: state each period once in its section heading, put each provenance marker on the line of the figure it qualifies, show the last-sync line under the name, and show quest progress as a bar. Keep every figure's value, unit, period, and provenance in its accessibility description. Update the Compose tests and re-record the profile goldens, and confirm the hero and freshness line still fill the first compact viewport.
 - [x] 8.2 Add the top-bar Steam profile action: resolve `SteamRoutes.profileUrl` from the credentials at tap time (never through the UI state), open it as an `https` link so the Steam app handles it when installed, and offer no action when not connected. Verify with ViewModel and Compose tests that the action opens the active account's profile URL, is absent when not connected, and that no SteamID or URL appears in any state's text or semantics.
+- [x] 8.3 Make the profile entry visible in the shell, label the identity and Steam actions, and give the player's progression priority over source labels. Consolidate the first-sync state and verify the resulting profile at both widths in light and dark themes and at large font scale.
+- [x] 8.4 Replace all profile figure disclosures with one "About stats" action. Keep units, periods, and freshness on the profile, and verify that the grouped explanation is reachable at 2× text size. Re-record the profile baselines.
 
 ## Workflow follow-up
 

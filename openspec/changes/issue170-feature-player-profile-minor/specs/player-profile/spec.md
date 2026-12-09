@@ -3,8 +3,8 @@
 ## Purpose
 
 A local, screenshot-friendly player profile, opened from the shell identity header. It brings
-together the player's Backlogium progression, recent play, and achievement highlights, and every
-figure carries its own period, unit, provenance, and freshness.
+together the player's Backlogium progression, recent play, and achievement highlights. The profile
+shows units, periods, and freshness, with one action for explanations about its stats.
 
 ## ADDED Requirements
 
@@ -96,7 +96,7 @@ The profile SHALL offer a persisted preference that controls whether the Steam p
 - **THEN** the shell profile header still shows the persona name and avatar
 
 ### Requirement: Every profile figure declares its scope
-Each profile figure SHALL state its unit and provenance, using the shared Observed, Tracked, and Inferred vocabulary, in visible text beside it, and its period (today, last 30 days, or all time) beside it or in the heading of its section. A qualifier that changes a figure's meaning SHALL be visible without any interaction.
+Each profile figure SHALL state its unit and its period (today, last 30 days, or all time) beside it or in the heading of its section. A synced profile SHALL offer one accessible “About stats” action containing grouped explanations of how it gets its values. Individual figures SHALL have no source badges or explanation actions.
 
 #### Scenario: Cropped section
 - **WHEN** one profile section is cropped from a screenshot on its own
@@ -104,19 +104,23 @@ Each profile figure SHALL state its unit and provenance, using the shared Observ
 
 #### Scenario: All-time progression
 - **WHEN** the level, XP, and streaks are shown
-- **THEN** each is identified as all-time and as Inferred by Backlogium
+- **THEN** the progression heading identifies their period as all time
+
+#### Scenario: Player wants to know how stats are calculated
+- **WHEN** the player activates “About stats”
+- **THEN** one scrollable panel explains progression, quests, playtime, and achievement highlights
 
 #### Scenario: Imported history contributes to XP
 - **WHEN** imported Steam history contributes to the player's XP
-- **THEN** the level and XP figure states that it includes imported Steam history
+- **THEN** “About stats” states that XP includes imported Steam history
 
 #### Scenario: Shared-game play in the window
 - **WHEN** the 30-day play total includes shared-game presence activity
-- **THEN** the total is Tracked and its qualifier describes that mix, as derived-data provenance requires
+- **THEN** “About stats” states that recent playtime includes shared-game activity and names the amount assigned with estimated timing when present
 
 #### Scenario: Screen reader
 - **WHEN** a screen reader focuses a profile figure
-- **THEN** its value, unit, period, provenance, and any meaning-changing qualifier are announced together
+- **THEN** its value, unit, and period are announced together, and “About stats” is reachable as a separate named action
 
 ### Requirement: Profile figures reconcile with their other surfaces
 A profile figure that another surface also shows for the same account and scope SHALL have the same value and provenance class there. Today's quest SHALL match Home. The 30-day play activity SHALL match Analytics' 30-day window ending today. Level, XP, and streaks SHALL match Home.
@@ -164,11 +168,15 @@ The profile SHALL show tracked play minutes, active days, and quest-met days for
 - **THEN** its minutes are not included in the profile's play activity
 
 ### Requirement: Achievement highlights use confirmed unlock evidence
-The profile SHALL highlight the player's rarest unlocked achievement and most recent dated unlocks, using locally stored, confirmed unlock evidence. A rarity percent SHALL be the one recorded for that unlock and labelled as such. Unlocks without a supported date SHALL NOT appear as recent. A highlighted game SHALL open its game detail.
+The profile SHALL highlight the player's rarest unlocked achievement and most recent dated unlocks, using locally stored, confirmed unlock evidence. A rarity percent SHALL be the one recorded for that unlock, with its source described in “About stats”. Unlocks without a supported date SHALL NOT appear as recent. A highlighted game SHALL open its game detail.
 
 #### Scenario: Rarest unlock
 - **WHEN** the player has unlocked achievements with recorded rarity
-- **THEN** the profile names the rarest one, its game, and its recorded percent, labelled as the percent recorded at sync, with its rarity tier identified as Inferred
+- **THEN** the profile names the rarest one, its game, its recorded percent, and its rarity tier. “About stats” explains that the rate is recorded at sync and Backlogium assigns the tier using that rate.
+
+#### Scenario: Achievement artwork and rarity glow
+- **WHEN** the profile shows the rarest or a recent unlock
+- **THEN** the row shows its locally available achievement icon or a trophy fallback, with the same tier-colored glow used in Game Detail when the unlock has a rarity tier
 
 #### Scenario: Undated unlocks
 - **WHEN** some unlocks have no supported unlock date

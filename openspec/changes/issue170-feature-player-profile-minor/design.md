@@ -66,15 +66,11 @@ machinery belongs to top-level destinations, and a profile is not one.
 - **A per-screen header click handler.** The header is shell-level so that no screen has to
   re-declare it. The entry point follows the same rule.
 
-### No visual affordance on the header; the affordance lives in semantics
+### A trailing chevron signals the header opens a screen
 
-The header gets a ripple, a button role, and a click label ("Open your profile"), with no chevron or
-badge. An avatar in an app bar is a well-established "this is you, tap for more" convention.
-A chevron would also change pixels on every tab's Roborazzi baseline for a cue that convention
-already gives.
-
-*Revisit if* usability feedback shows the entry is not discovered. Adding a chevron then costs one
-baseline re-record.
+The whole header is one button with a ripple, a trailing chevron, and an "Open your profile" click
+label. The chevron helps players discover the profile when the header also shows presence or sync
+status.
 
 ### One profile ViewModel composing existing repository flows
 
@@ -123,27 +119,28 @@ Layout, top to bottom:
 
 ```
 ┌──────────────────────────────────────────┐
-│ ←  Profile                   [eye toggle] │  pushed top bar; toggle = identity preference
+│ ←  Profile           [About stats] │
 ├──────────────────────────────────────────┤
 │ (avatar)  persona name (≤2 lines)        │
-│  Backlogium level 14  ▓▓▓▓▓▓░░  620/900 XP│  all-time · Inferred [· incl. imported history]
-│  (flame) 12-day · longest 31 · all-time │
-│  Synced 8 Dec 2026, 14:02                │  freshness (or failed / never synced)
+│  Last synced 8 Dec 2026, 14:02           │
+│  [Hide identity]  [View on Steam]        │
+│  All time                               │
+│  Backlogium level 14  ▓▓▓▓▓▓░░  620/900 XP│
+│  (flame) 12-day streak · best 31 days    │
 ├──────────────────────────────────────────┤  ← compact-phone first viewport ends ≈ here
-│ Today's quest       45 / 60 min · Tracked│
+│ Today's quest       45 / 60 min         │
 │ Last 30 days  9 Nov – 8 Dec              │
 │   14h 20m tracked · 18 active days       │
-│   9 quests met (Inferred)                │
+│   9 quests met                           │
 │ Achievement highlights                   │
-│   Rarest: <name> · <game> · 2.1% at sync │
+│   Rarest: <name> · <game> · 2.1%         │
 │   Recent: <name> · <game> · 6 Dec        │
 └──────────────────────────────────────────┘
 ```
 
-Each card below the hero states its own period, so cropping one card still leaves it truthful.
-Provenance uses the existing `ProvenanceDisclosure` inline qualifier plus a reachable explanation.
-The explanation is not needed to read the figure. One card-level disclosure may cover figures
-that share a mechanism, as derived-data-provenance allows.
+The progression card uses the accent to draw attention to level, XP, and streaks. Later cards state
+their periods and use quieter surfaces. Before the first sync, one message tells the player when
+their progress and achievements will appear.
 
 *Alternative rejected:* a separate "share mode" that rearranges the page for screenshots. It
 duplicates the layout, and the issue's own wording ("useful screenshot composition") is met by
@@ -152,10 +149,10 @@ making the normal page self-describing.
 ### Identity visibility preference
 
 The preference is a boolean on `SettingsRepository`, stored in the existing settings DataStore
-(key `profile_identity_visible`, default `true`). It is controlled by an eye toggle in the profile's
-top bar, labelled "Show my Steam name and avatar" in semantics. When it is off, the hero uses the
-same neutral pair as the header's never-synced fallback ("Steam player" + the user glyph), so there
-is exactly one neutral identity in the app. Only the profile reads it.
+(key `profile_identity_visible`, default `true`). A button under the profile identity reads
+"Hide identity" or "Show identity" according to the current state. When identity is hidden, the
+hero uses the header's neutral fallback, "Steam player" with the user glyph. Only the profile reads
+this preference.
 
 It is device-wide, not per account. It describes how this person wants their screenshots to look on
 this phone, so an account switch does not reset it.
@@ -166,42 +163,37 @@ this phone, so an account switch does not reset it.
 - **A Settings ▸ Privacy control.** It would be far from where the player sees its effect. It can
   be added to Settings search later without spec change if requested.
 
-### Open the Steam profile from the top bar
+### Open the Steam profile from the hero
 
-Added after the first build, on review feedback. A Steam-brand icon button in the top bar, beside
-the identity toggle, opens `https://steamcommunity.com/profiles/<id64>` (`SteamRoutes.profileUrl`).
+A labelled "View on Steam" button beside the identity action opens
+`https://steamcommunity.com/profiles/<id64>` (`SteamRoutes.profileUrl`).
 It follows Game detail's store link: an `https` URL that Android hands to the Steam app when it is
 installed and claims the link, and to a browser otherwise. A `steam://` scheme would simply fail
 for anyone without the app.
 
 The SteamID still never enters `PlayerProfileUiState`. The ViewModel resolves the URL from the
 credentials only when the button is tapped, so neither the rendered text nor the accessibility tree
-can carry it, and the "identifiers absent in every state" test keeps holding. The button is shown
-whatever the identity toggle says: an icon reveals nothing in a screenshot, and hiding identity is
-about the picture, not about losing a way to Steam.
+can carry it, and the "identifiers absent in every state" test keeps holding. The button is available
+on a connected profile in either identity state.
 
-*Alternative rejected:* a labelled "View on Steam" pill under the name. It is more discoverable but
-adds a line to the hero, which the same review called cluttered, and the brand glyph in an app bar
-already reads as "open in Steam".
+### One explanation for the profile
 
-### Periods are stated once per section
-
-Also from review: one provenance line under every figure, each repeating its period, made the
-cards read as small print. Each figure keeps its own marker, but on the same line as the figure.
-The period is stated once, in the heading of the section that holds it: "All time" over the
-progression, "Today's quest", and "Last 30 days" with its dates. A cropped section still states its
-period, which is what the screenshot rule needs. The accessibility description still carries the
-period for every figure. Meaning-changing qualifiers (imported history, family-shared play) stay
-visible as a caption under the figure they change.
+Each card names its period in its heading. The value and period are announced together for screen
+readers. The persistent "About stats" button opens one scrollable explanation with sections
+for progression, quests and playtime, and achievement highlights. Imported XP, family-shared play,
+and estimated timing are mentioned there when they contribute. The profile's figures are read-only
+values with no per-figure help actions.
 
 ### Achievement highlights
 
 - **Rarest:** the minimum `rarityPercent` from `unlockedRarityDetails`, after hidden-game
   exclusion. Ties resolve by most recent unlock and then app ID, so the choice is deterministic.
-  The percent is labelled as recorded at sync (the frozen snapshot used for tiering), matching
-  Game detail's snapshot-vs-current distinction.
+  The percent comes from the frozen sync snapshot used for tiering. "About stats" explains
+  that source alongside the dates and tiers.
 - **Recent:** the last N (3) from dated unlock evidence. `unsupportedUnlocks` are never
   treated as recent.
+- Both lists use Game Detail's achievement icon and rarity glow. The profile reads the same stored
+  artwork from the local image cache and uses a trophy when it is unavailable.
 - Tapping a highlight navigates to `game_detail/{appId}` above the profile.
 
 ### Haptics
@@ -216,7 +208,7 @@ the shared haptic vocabulary, and `ui/profile` calls no haptic API.
   first, as its own commit, with the goldens unchanged.
 - **A preference that is off and later lost on restore.** A restore onto a new device shows identity
   again by default. → Accepted: the surface is for screenshots the player takes deliberately, not
-  for public posting, and the toggle sits in the visible top bar. Recorded as a non-goal so it is
+  for public posting, and the identity control sits in the hero. Recorded as a non-goal so it is
   a conscious choice.
 - **The first-viewport guarantee depends on window size.** → Specify it against a compact phone
   window at default font scale only, and verify it with a Roborazzi capture at that size. Larger
