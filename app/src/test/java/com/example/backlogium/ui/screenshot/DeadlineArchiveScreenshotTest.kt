@@ -74,7 +74,7 @@ class DeadlineArchiveScreenshotTest {
             }
         }
         compose.onNodeWithText("On track").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Deadline forecast. On track").performScrollTo().performClick()
+        compose.onNodeWithText("About these numbers").performScrollTo().performClick()
         compose.onNodeWithText("HowLongToBeat Main Story", substring = true).assertIsDisplayed()
         compose.onNodeWithText("the plan projects about", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNode(isDialog()).captureRoboImage("collections/pacing-explanation/dark/narrow.png")

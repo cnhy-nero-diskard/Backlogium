@@ -67,7 +67,7 @@ without Compose.
 | Game detail | title row, right-aligned (profile pattern) | Playtime, Completion/HLTB, Achievements, XP |
 | History | no new action: the title's existing measurement help sheet gains the sections (its `?` button is itself spec'd) | Playtime, Sessions, XP and quests, Achievements |
 | Analytics | above the period content, end-aligned | One per card that is present |
-| Collection pace | pace card header | Pace, Deadline |
+| Collection pace | end of the pace card, after the confidence state, so learning/reliable/missing states keep leading | Pace (or Deadline forecast) |
 | Home Today's quest | no new action: the existing details action gets a "How these were recorded" section | Today's figures |
 
 ### Per-row evidence moves to the panel in aggregate

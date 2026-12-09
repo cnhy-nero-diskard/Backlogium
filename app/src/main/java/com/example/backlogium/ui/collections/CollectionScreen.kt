@@ -67,7 +67,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.example.backlogium.R
-import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.AboutTheseNumbers
+import com.example.backlogium.ui.components.ProvenanceEntry
+import com.example.backlogium.ui.components.ProvenanceSection
 import com.example.backlogium.ui.components.ProvenanceFigure
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -822,6 +824,10 @@ private fun ModePacingCard(banner: CollectionBanner, hasFamilySharedMembers: Boo
     }
 }
 
+/**
+ * The pace card's single explanation. It sits after the confidence state so learning, reliable and
+ * missing-estimate messages keep leading, and names every input the forecast used.
+ */
 @Composable
 private fun PaceDisclosure(banner: CollectionBanner, hasFamilySharedMembers: Boolean) {
     val deadline = banner.mode == CollectionMode.DEADLINE_GOAL
@@ -848,11 +854,13 @@ private fun PaceDisclosure(banner: CollectionBanner, hasFamilySharedMembers: Boo
                 number.format(it.expectedActiveDays), UiFormat.localizedMinutes(it.expectedGamingMinutes.toLong())))
         }
     }
-    ProvenanceDisclosure(
-        if (deadline) ProvenanceFigure.DEADLINE_PACE else ProvenanceFigure.PACE,
-        stringResource(if (deadline) R.string.provenance_deadline_forecast else R.string.provenance_personal_pace),
-        value = collectionPacingStateLabel(banner.pacingState),
-        details = details,
+    AboutTheseNumbers(
+        listOf(
+            ProvenanceSection(
+                R.string.provenance_section_pace,
+                listOf(ProvenanceEntry(if (deadline) ProvenanceFigure.DEADLINE_PACE else ProvenanceFigure.PACE, details = details)),
+            ),
+        ),
     )
 }
 
