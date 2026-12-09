@@ -3,6 +3,7 @@ package com.example.backlogium.data.steamassets
 import android.graphics.drawable.ColorDrawable
 import coil.decode.DataSource
 import coil.intercept.Interceptor
+import coil.request.CachePolicy
 import coil.request.ErrorResult
 import coil.request.ImageRequest
 import coil.request.ImageResult
@@ -298,6 +299,29 @@ class SteamAssetInterceptorTest {
         assertEquals(1, chain.proceededWith.size)
         assertSame(originalRequest, chain.proceededWith.single())
         assertTrue(result is SuccessResult)
+    }
+
+    @Test
+    fun disabledNetworkCachePolicy_doesNotFallBackToRemoteOnLocalMiss() = runBlocking {
+        val store = newStore()
+        val resolver = SteamAssetLocalResolver(FakeSteamAssetDao(), store, unconfinedScope())
+        val interceptor = SteamAssetInterceptor(resolver)
+        val url = "https://steamcommunity.com/public/images/apps/2/avatar.jpg"
+        val originalRequest = ImageRequest.Builder(RuntimeEnvironment.getApplication())
+            .data(url)
+            .networkCachePolicy(CachePolicy.DISABLED)
+            .build()
+        var remoteCalls = 0
+        val chain = FakeChain(originalRequest) { request ->
+            remoteCalls++
+            success(request, DataSource.NETWORK)
+        }
+
+        val result = interceptor.intercept(chain)
+
+        assertTrue(result is ErrorResult)
+        assertTrue(chain.proceededWith.isEmpty())
+        assertEquals(0, remoteCalls)
     }
 
     @Test

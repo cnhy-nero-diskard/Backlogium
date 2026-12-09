@@ -1,6 +1,7 @@
 package com.example.backlogium.data.steamassets
 
 import coil.intercept.Interceptor
+import coil.request.CachePolicy
 import coil.request.ErrorResult
 import coil.request.ImageResult
 import com.example.backlogium.data.local.dao.SteamAssetDao
@@ -63,11 +64,17 @@ class SteamAssetInterceptor @Inject constructor(
 ) : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val url = chain.request.data as? String ?: return chain.proceed(chain.request)
-        val local = resolver.localData(url) ?: return chain.proceed(chain.request)
+        // The app uses DISABLED for cache-only/offline images; Coil's cache policy alone still fetches misses.
+        val remoteAllowed = chain.request.networkCachePolicy != CachePolicy.DISABLED
+        val local = resolver.localData(url) ?: return if (remoteAllowed) {
+            chain.proceed(chain.request)
+        } else {
+            ErrorResult(null, chain.request, IllegalStateException("Image is not available locally"))
+        }
         val localResult = chain.proceed(chain.request.newBuilder().data(local).build())
         return if (localResult is ErrorResult) {
             resolver.invalidate(url)
-            chain.proceed(chain.request)
+            if (remoteAllowed) chain.proceed(chain.request) else localResult
         } else {
             localResult
         }

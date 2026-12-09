@@ -45,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -82,6 +84,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.example.backlogium.R
 import com.example.backlogium.ui.analytics.analyticsRarityLabel
 import com.example.backlogium.ui.components.AchievementIcon
@@ -320,8 +324,15 @@ private fun HeroAvatar(avatarUrl: String?) {
     if (avatarUrl.isNullOrBlank()) {
         Box(modifier) { HeroAvatarFallback() }
     } else {
+        val context = LocalContext.current
+        val request = remember(avatarUrl, context) {
+            ImageRequest.Builder(context)
+                .data(avatarUrl)
+                .networkCachePolicy(CachePolicy.DISABLED)
+                .build()
+        }
         SubcomposeAsyncImage(
-            model = avatarUrl,
+            model = request,
             contentDescription = null,
             modifier = modifier,
             contentScale = ContentScale.Crop,

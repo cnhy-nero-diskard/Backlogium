@@ -1,8 +1,19 @@
 package com.example.backlogium.ui.profile
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.work.WorkInfo
 import androidx.work.WorkQuery
+import coil.ImageLoader
+import coil.compose.LocalImageLoader
+import coil.intercept.Interceptor
+import coil.request.CachePolicy
+import coil.request.ErrorResult
+import coil.request.ImageRequest
 import com.example.backlogium.test.SettingsDataStoreRule
+import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
+import com.example.backlogium.ui.theme.BacklogiumTheme
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -92,3 +103,40 @@ class PlayerProfileNoWorkTest {
 /** Settings calls that are not reads: property getters, `read*`, and `is*` accessors excluded. */
 internal fun PlayerProfileTestEnvironment.settingsWrites(): List<String> =
     settingsCalls.toList().filterNot { it.startsWith("get") || it.startsWith("read") || it.startsWith("is") }
+
+@RunWith(RobolectricTestRunner::class)
+class PlayerProfileNoWorkScreenTest {
+    @get:Rule val compose = createAndroidComposeRule<ScreenshotTestActivity>()
+
+    @Test
+    fun viewingProfileRequestsAvatarWithNetworkCacheDisabled() {
+        val requests = CopyOnWriteArrayList<ImageRequest>()
+        val imageLoader = ImageLoader.Builder(compose.activity).components {
+            add(Interceptor { chain ->
+                requests += chain.request
+                ErrorResult(null, chain.request, IllegalStateException("Fixture avatar is not cached"))
+            })
+        }.build()
+        val profile = PlayerProfileFixtures.populated().let { state ->
+            state.copy(hero = state.hero.copy(avatarUrl = "https://steamcommunity.com/avatar.jpg"))
+        }
+
+        try {
+            compose.setContent {
+                CompositionLocalProvider(LocalImageLoader provides imageLoader) {
+                    BacklogiumTheme {
+                        PlayerProfileContent(profile, onBack = {}, onIdentityVisibleChange = {}, onOpenGame = {})
+                    }
+                }
+            }
+            compose.waitUntil { requests.isNotEmpty() }
+
+            assertEquals(
+                CachePolicy.DISABLED,
+                requests.single { it.data == "https://steamcommunity.com/avatar.jpg" }.networkCachePolicy,
+            )
+        } finally {
+            imageLoader.shutdown()
+        }
+    }
+}
