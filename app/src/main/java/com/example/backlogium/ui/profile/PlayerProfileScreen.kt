@@ -161,7 +161,10 @@ internal fun PlayerProfileContent(
             Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             if (state is PlayerProfileUiState.Ready) {
                 if (state.freshness != ProfileFreshness.NeverSynced) {
-                    ProfileStatsAction(state, Modifier.weight(1f, fill = false))
+                    // An even split with the title keeps both readable at large type. The action is
+                    // right-aligned within its half, so the half's unused width falls between the title
+                    // and the actions instead of after the overflow button.
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { ProfileStatsAction(state) }
                 }
                 ProfileOverflowMenu(state.identityVisible, onIdentityVisibleChange)
             }
