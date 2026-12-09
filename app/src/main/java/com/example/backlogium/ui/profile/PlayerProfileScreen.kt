@@ -667,21 +667,26 @@ private fun LifetimeCard(lifetime: ProfileLifetime) {
                     )
                 }
             }
-            // A zero would read as a result; the highlights card already says why none are shown.
-            lifetime.achievementsUnlocked?.takeIf { it > 0 }?.let { unlocked ->
-                add(
-                    LifetimeFigureSpec(
-                        UiFormat.count(unlocked), R.string.profile_achievements_unlocked, "profile-achievements-unlocked",
-                        pluralStringResource(R.plurals.profile_achievements, unlocked, UiFormat.count(unlocked)),
-                        // The trophy purple Library already uses for unlocked achievement progress.
-                        TablerIcons.Trophy, colors.achievementProgress,
-                    ),
-                )
-            }
+        }
+        // A zero would read as a result; the highlights card already says why none are shown.
+        val achievementsFigure = lifetime.achievementsUnlocked?.takeIf { it > 0 }?.let { unlocked ->
+            LifetimeFigureSpec(
+                UiFormat.count(unlocked), R.string.profile_achievements_unlocked, "profile-achievements-unlocked",
+                pluralStringResource(R.plurals.profile_achievements, unlocked, UiFormat.count(unlocked)),
+                // The trophy purple Library already uses for unlocked achievement progress.
+                TablerIcons.Trophy, colors.achievementProgress,
+            )
         }
         if (steamFigures.isNotEmpty()) {
             SourceCaption(stringResource(R.string.profile_from_steam), TablerIcons.BrandSteam)
             LifetimeFigureGrid(steamFigures, steamPeriod)
+        }
+        if (achievementsFigure != null) {
+            if (steamFigures.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.outlineVariant.copy(alpha = 0.6f))
+            }
+            SectionLabel(stringResource(R.string.profile_all_time), Modifier.semantics { heading() })
+            LifetimeFigureGrid(listOf(achievementsFigure), stringResource(R.string.profile_all_time_spoken))
         }
         when (val tracked = lifetime.tracked) {
             ProfileTracked.Loading -> Unit
@@ -691,7 +696,7 @@ private fun LifetimeCard(lifetime: ProfileLifetime) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             is ProfileTracked.Since -> {
-                if (steamFigures.isNotEmpty()) {
+                if (steamFigures.isNotEmpty() || achievementsFigure != null) {
                     HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.outlineVariant.copy(alpha = 0.6f))
                 }
                 val since = UiFormat.date(tracked.start)

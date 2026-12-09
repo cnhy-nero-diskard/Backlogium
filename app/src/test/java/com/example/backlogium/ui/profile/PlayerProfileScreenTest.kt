@@ -93,8 +93,8 @@ class PlayerProfileScreenTest {
             figure("profile-level").spoken,
         )
         assertEquals("Streak, all time. 12 days, Best streak: 31 days", figure("profile-streak").spoken)
-        // Progression and the independently cropped highlights section each name their period.
-        assertEquals(2, compose.onAllNodesWithText("All time").fetchSemanticsNodes().size)
+        // Progression, the local unlock count, and the independently cropped highlights section name their period.
+        assertEquals(3, compose.onAllNodesWithText("All time").fetchSemanticsNodes().size)
         compose.onNodeWithTag("profile-freshness", useUnmergedTree = false)
             .assertTextContains("Last synced")
         // The identity preference sits behind the overflow, not in the screenshot-bound hero.
@@ -207,11 +207,23 @@ class PlayerProfileScreenTest {
         assertEquals("Steam playtime, all time, from Steam. 1840 hrs", figure("profile-steam-playtime").spoken)
         assertEquals("Games owned, all time, from Steam. 312 games", figure("profile-games-owned").spoken)
         assertEquals("Steam level, all time, from Steam. 42", figure("profile-steam-level").spoken)
-        assertEquals("Achievements unlocked, all time, from Steam. 2,114 achievements", figure("profile-achievements-unlocked").spoken)
+        assertEquals("Achievements unlocked, all time. 2,114 achievements", figure("profile-achievements-unlocked").spoken)
         val since = UiFormat.date((PlayerProfileFixtures.lifetime.tracked as ProfileTracked.Since).start)
         compose.onNodeWithText("Tracked by Backlogium since $since").assertExists()
         assertEquals("Active days, tracked since $since. 211 days", figure("profile-active-days").spoken)
         assertEquals("Quests met, tracked since $since. 96 days", figure("profile-quests-met").spoken)
+    }
+
+    @Test fun locallySyncedUnlocksStaySeparateWhenSteamFiguresAreUnavailable() {
+        show(
+            PlayerProfileFixtures.populated().copy(
+                lifetime = PlayerProfileFixtures.lifetime.copy(steam = null),
+            ),
+        )
+
+        compose.onNodeWithText("From Steam").assertDoesNotExist()
+        assertEquals("Achievements unlocked, all time. 2,114 achievements", figure("profile-achievements-unlocked").spoken)
+        assertTrue(figure("profile-active-days").spoken.startsWith("Active days, tracked since "))
     }
 
     @Test fun noDailyOrWindowedFigureAppearsInAnyState() {
