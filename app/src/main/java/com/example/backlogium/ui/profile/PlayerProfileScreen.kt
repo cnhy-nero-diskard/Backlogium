@@ -5,12 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,12 +23,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
@@ -33,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -47,8 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -64,10 +72,12 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,22 +85,41 @@ import coil.compose.SubcomposeAsyncImage
 import com.example.backlogium.R
 import com.example.backlogium.ui.analytics.analyticsRarityLabel
 import com.example.backlogium.ui.components.AchievementIcon
+import com.example.backlogium.ui.theme.achievementProgress
+import com.example.backlogium.ui.theme.overrunExcess
 import com.example.backlogium.ui.theme.rarityHalo
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
+import compose.icons.tablericons.Activity
 import compose.icons.tablericons.AlertTriangle
 import compose.icons.tablericons.ArrowLeft
+import compose.icons.tablericons.Award
 import compose.icons.tablericons.BrandSteam
+import compose.icons.tablericons.CalendarEvent
 import compose.icons.tablericons.ChevronRight
+import compose.icons.tablericons.Clock
+import compose.icons.tablericons.DeviceGamepad
 import compose.icons.tablericons.DotsVertical
 import compose.icons.tablericons.Flame
 import compose.icons.tablericons.Refresh
+import compose.icons.tablericons.Target
+import compose.icons.tablericons.Trophy
 import compose.icons.tablericons.User
 import java.math.RoundingMode
 import java.text.NumberFormat
 import kotlinx.coroutines.launch
 
 private val HERO_AVATAR_SIZE = 64.dp
+private val LEVEL_EMBLEM_SIZE = 64.dp
+
+/** How far the gold ramp's deep end leans toward the overrun red; keeps the level numeral at 5:1. */
+private const val EMBER_MIX = 0.35f
+
+/** Faded enough to read as a source note, still 4.5:1 or better on either card wash. */
+private const val SOURCE_CAPTION_ALPHA = 0.8f
+
+/** Card content width, in font-scaled dp, at which two lifetime figures sit side by side. */
+private val TWO_FIGURE_MIN_WIDTH = 320.dp
 
 @Composable
 fun PlayerProfileScreen(
@@ -358,15 +387,24 @@ private fun spoken(title: String, period: String, value: String) =
 @Composable
 private fun ProgressionCard(progression: ProfileProgression) {
     val colors = MaterialTheme.colorScheme
+    // Gold where the level sits, cooling toward steel blue: the app's two hues, washed light enough
+    // that every text role on the card keeps AA contrast against it in both themes.
+    val wash = Brush.linearGradient(
+        listOf(
+            lerp(colors.surface, colors.primary, 0.22f),
+            lerp(colors.surface, colors.primary, 0.07f),
+            lerp(colors.surface, colors.secondary, 0.16f),
+        ),
+    )
     Card(
         Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = lerp(colors.surface, colors.primary, 0.09f)),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = colors.onSurface),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.background(wash).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionLabel(stringResource(R.string.profile_all_time), Modifier.semantics { heading() })
             val allTime = stringResource(R.string.profile_all_time_spoken)
             LevelFigure(progression, allTime)
-            HorizontalDivider(color = colors.outlineVariant)
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
             StreakFigure(progression, allTime)
         }
     }
@@ -384,54 +422,75 @@ private fun LevelFigure(progression: ProfileProgression, period: String) {
         modifier = Modifier.fillMaxWidth().testTag("profile-level"),
     ) {
         val typography = MaterialTheme.typography
-        Text(
-            displayNumeral(level, UiFormat.count(progression.level), typography.titleMedium),
-            style = typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        ProfileProgressBar(progression.xpFraction)
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                stringResource(R.string.profile_xp_to_next, into, next),
-                Modifier.padding(end = 12.dp),
-                style = typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(stringResource(R.string.profile_xp_total, total), style = typography.titleSmall)
+        val variant = MaterialTheme.colorScheme.onSurfaceVariant
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LevelEmblem(UiFormat.count(progression.level))
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.profile_level_label), style = typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.profile_xp_total, total), style = typography.bodyMedium, color = variant)
+            }
         }
+        Spacer(Modifier.height(12.dp))
+        ProfileProgressBar(progression.xpFraction)
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.profile_xp_to_next, into, next), style = typography.bodySmall, color = variant)
     }
 }
 
 /**
- * Sets a hero numeral in the display face that Home already uses for level and streak counts
- * (Orbitron, through the headline roles), with the words around it in [wordStyle]. It stays one
- * text node, so the localized sentence and what a screen reader hears are unchanged; if the numeral
- * cannot be found in a translation, the whole line keeps the caller's style.
+ * The level numeral on its own gold plate. Set apart from the "Backlogium level" label, its display
+ * size reads as a badge the player earned rather than one word of a sentence that grew. The plate
+ * shares the XP bar's ember-to-gold ramp; the numeral keeps at least 5:1 against both ends.
  */
-private fun displayNumeral(text: String, numeral: String, wordStyle: TextStyle): AnnotatedString {
-    val start = text.lastIndexOf(numeral)
-    if (start < 0) return AnnotatedString(text)
-    val words = wordStyle.toSpanStyle().copy(fontWeight = FontWeight.Medium)
-    return buildAnnotatedString {
-        append(text)
-        if (start > 0) addStyle(words, 0, start)
-        if (start + numeral.length < text.length) addStyle(words, start + numeral.length, text.length)
+@Composable
+private fun LevelEmblem(numeral: String) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .defaultMinSize(minWidth = LEVEL_EMBLEM_SIZE, minHeight = LEVEL_EMBLEM_SIZE)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(colors.primary, ember(colors))))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            numeral,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = colors.onPrimary,
+            maxLines = 1,
+        )
     }
 }
 
+/** The deeper end of the gold ramp: gold pulled toward the overrun's red. */
+private fun ember(colors: ColorScheme) = lerp(colors.primary, colors.overrunExcess, EMBER_MIX)
+
+/**
+ * XP toward the next level. The fill runs ember to gold across its own length, so its leading edge
+ * always lands on the primary gold however far it has filled; both ends keep 3:1 or more against
+ * the gold-tinted track.
+ */
 @Composable
 private fun ProfileProgressBar(fraction: Float) {
     val colors = MaterialTheme.colorScheme
-    // A gold-tinted track keeps the fill at 3.9:1 or more against it in both themes, and the stop
-    // indicator marks the bar's full length in primary, which a surface-coloured track cannot show.
-    LinearProgressIndicator(
-        progress = { fraction },
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(10.dp).clearAndSetSemantics { },
-        trackColor = lerp(colors.surface, colors.primary, 0.3f),
-    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(10.dp)
+            .clip(CircleShape)
+            .background(lerp(colors.surface, colors.primary, 0.3f))
+            .clearAndSetSemantics { },
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(Brush.horizontalGradient(listOf(ember(colors), colors.primary))),
+        )
+    }
 }
 
 /**
@@ -453,29 +512,89 @@ private fun StreakFigure(progression: ProfileProgression, period: String) {
         spoken = spoken(title, period, stringResource(R.string.profile_spoken_qualified, current, longest)),
         modifier = Modifier.fillMaxWidth().testTag("profile-streak"),
     ) {
+        val colors = MaterialTheme.colorScheme
+        val typography = MaterialTheme.typography
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(TablerIcons.Flame, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
-            val line = if (progression.todayCounted) stringResource(R.string.profile_current_streak, current) else current
-            Text(
-                displayNumeral(line, UiFormat.count(progression.currentStreak), MaterialTheme.typography.titleMedium),
-                style = MaterialTheme.typography.headlineSmall,
-            )
+            FigureMark(TablerIcons.Flame, colors.primary, secondHue = colors.overrunExcess, size = 44.dp)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                val line = if (progression.todayCounted) stringResource(R.string.profile_current_streak, current) else current
+                Text(
+                    accentNumeral(line, UiFormat.count(progression.currentStreak), typography.headlineSmall, colors.primary),
+                    style = typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(longest, style = typography.bodySmall, color = colors.onSurfaceVariant)
+            }
         }
-        Text(longest, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Marks the numeral in a line with the display face and the accent colour at the line's own size.
+ * It stays one text node, so the localized sentence and what a screen reader hears are unchanged;
+ * if the numeral cannot be found in a translation, the line is left plain.
+ */
+private fun accentNumeral(text: String, numeral: String, display: TextStyle, accent: Color): AnnotatedString {
+    val start = text.lastIndexOf(numeral)
+    if (start < 0) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        addStyle(SpanStyle(fontFamily = display.fontFamily, color = accent, fontWeight = FontWeight.Bold), start, start + numeral.length)
+    }
+}
+
+/**
+ * A figure's icon on a tile washed in its source's hue. The hue is never the only cue: every
+ * figure also carries its label, and each group its source caption.
+ */
+@Composable
+private fun FigureMark(icon: ImageVector, hue: Color, secondHue: Color = hue, size: Dp = 36.dp) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.3f))
+            .background(Brush.linearGradient(listOf(hue.copy(alpha = 0.26f), secondHue.copy(alpha = 0.10f)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, Modifier.size(size * 0.55f), tint = hue)
+    }
+}
+
+/**
+ * Where a group of figures comes from. Provenance, not a heading to read before the numbers, so it
+ * sits smaller and fainter than the figures' own labels, with the source's mark beside it. The
+ * faded colour still clears 4.5:1 on the card in both themes.
+ */
+@Composable
+private fun SourceCaption(text: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = SOURCE_CAPTION_ALPHA)
+    Row(modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, Modifier.size(12.dp), tint = color)
+        Spacer(Modifier.width(4.dp))
+        Text(text, style = MaterialTheme.typography.labelSmall, color = color)
     }
 }
 
 /** A card whose heading names its period, with an optional trailing detail such as the dates. */
 @Composable
-private fun ProfileCard(title: String, tag: String, detail: String? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun ProfileCard(
+    title: String,
+    tag: String,
+    detail: String? = null,
+    wash: Brush? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     OutlinedCard(
         Modifier.fillMaxWidth().testTag(tag),
         colors = CardDefaults.outlinedCardColors(containerColor = colors.surface),
         border = BorderStroke(1.dp, colors.surfaceVariant),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.then(if (wash != null) Modifier.background(wash) else Modifier).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -500,24 +619,37 @@ private fun ProfileCard(title: String, tag: String, detail: String? = null, cont
  */
 @Composable
 private fun LifetimeCard(lifetime: ProfileLifetime) {
-    ProfileCard(stringResource(R.string.profile_lifetime), "profile-lifetime") {
+    val colors = MaterialTheme.colorScheme
+    val steamHue = colors.secondary
+    val trackedHue = colors.primary
+    // Steel blue behind Steam's figures at the top, gold behind Backlogium's own at the bottom.
+    val wash = Brush.verticalGradient(
+        listOf(lerp(colors.surface, steamHue, 0.14f), colors.surface, lerp(colors.surface, trackedHue, 0.10f)),
+    )
+    ProfileCard(stringResource(R.string.profile_lifetime), "profile-lifetime", wash = wash) {
         val steamPeriod = stringResource(R.string.profile_from_steam_spoken)
         val steamFigures = buildList {
             lifetime.steam?.let { steam ->
                 add(
                     LifetimeFigureSpec(
                         UiFormat.localizedMinutes(steam.playtimeMinutes), R.string.profile_steam_playtime, "profile-steam-playtime",
-                        UiFormat.localizedMinutes(steam.playtimeMinutes),
+                        UiFormat.localizedMinutes(steam.playtimeMinutes), TablerIcons.Clock, steamHue,
                     ),
                 )
                 add(
                     LifetimeFigureSpec(
                         UiFormat.count(steam.gamesOwned), R.string.profile_games_owned, "profile-games-owned",
                         pluralStringResource(R.plurals.profile_games, steam.gamesOwned, UiFormat.count(steam.gamesOwned)),
+                        TablerIcons.DeviceGamepad, steamHue,
                     ),
                 )
                 steam.steamLevel?.let { level ->
-                    add(LifetimeFigureSpec(UiFormat.count(level), R.string.profile_steam_level, "profile-steam-level", UiFormat.count(level)))
+                    add(
+                        LifetimeFigureSpec(
+                            UiFormat.count(level), R.string.profile_steam_level, "profile-steam-level", UiFormat.count(level),
+                            TablerIcons.Award, steamHue,
+                        ),
+                    )
                 }
             }
             // A zero would read as a result; the highlights card already says why none are shown.
@@ -526,12 +658,14 @@ private fun LifetimeCard(lifetime: ProfileLifetime) {
                     LifetimeFigureSpec(
                         UiFormat.count(unlocked), R.string.profile_achievements_unlocked, "profile-achievements-unlocked",
                         pluralStringResource(R.plurals.profile_achievements, unlocked, UiFormat.count(unlocked)),
+                        // The trophy purple Library already uses for unlocked achievement progress.
+                        TablerIcons.Trophy, colors.achievementProgress,
                     ),
                 )
             }
         }
         if (steamFigures.isNotEmpty()) {
-            SectionLabel(stringResource(R.string.profile_from_steam), Modifier.semantics { heading() })
+            SourceCaption(stringResource(R.string.profile_from_steam), TablerIcons.BrandSteam)
             LifetimeFigureGrid(steamFigures, steamPeriod)
         }
         when (val tracked = lifetime.tracked) {
@@ -542,19 +676,23 @@ private fun LifetimeCard(lifetime: ProfileLifetime) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             is ProfileTracked.Since -> {
-                if (steamFigures.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                if (steamFigures.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.outlineVariant.copy(alpha = 0.6f))
+                }
                 val since = UiFormat.date(tracked.start)
-                SectionLabel(stringResource(R.string.profile_tracked_since, since), Modifier.semantics { heading() })
+                SourceCaption(stringResource(R.string.profile_tracked_since, since), TablerIcons.Activity)
                 val period = stringResource(R.string.profile_tracked_since_spoken, since)
                 LifetimeFigureGrid(
                     listOf(
                         LifetimeFigureSpec(
                             UiFormat.count(tracked.activeDays), R.string.profile_active_days, "profile-active-days",
                             pluralStringResource(R.plurals.profile_days, tracked.activeDays, UiFormat.count(tracked.activeDays)),
+                            TablerIcons.CalendarEvent, trackedHue,
                         ),
                         LifetimeFigureSpec(
                             UiFormat.count(tracked.questMetDays), R.string.profile_quests_met, "profile-quests-met",
                             pluralStringResource(R.plurals.profile_days, tracked.questMetDays, UiFormat.count(tracked.questMetDays)),
+                            TablerIcons.Target, trackedHue,
                         ),
                     ),
                     period,
@@ -564,26 +702,51 @@ private fun LifetimeCard(lifetime: ProfileLifetime) {
     }
 }
 
-/** A lifetime figure: what is shown, its label, and the value with its unit as a screen reader hears it. */
-private data class LifetimeFigureSpec(val value: String, val titleRes: Int, val tag: String, val spokenValue: String)
+/**
+ * A lifetime figure: what is shown, its label, the value with its unit as a screen reader hears it,
+ * and the icon and hue of its tile.
+ */
+private data class LifetimeFigureSpec(
+    val value: String,
+    val titleRes: Int,
+    val tag: String,
+    val spokenValue: String,
+    val icon: ImageVector,
+    val hue: Color,
+)
 
-/** Two figures per row, so each group stays a scannable block of at most four. */
+/**
+ * Two figures per row where a tile, a value such as "1 hr 35 mins", and a gutter fit side by side;
+ * one per row on narrow screens and large type, measured in the font scale's own units.
+ */
 @Composable
 private fun LifetimeFigureGrid(figures: List<LifetimeFigureSpec>, period: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        figures.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { figure ->
-                    val title = stringResource(figure.titleRes)
-                    ProfileFigure(
-                        spoken = spoken(title, period, figure.spokenValue),
-                        modifier = Modifier.weight(1f).testTag(figure.tag),
-                    ) {
-                        Text(figure.value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val perRow = if (maxWidth / LocalDensity.current.fontScale >= TWO_FIGURE_MIN_WIDTH) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            figures.chunked(perRow).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { figure ->
+                        val title = stringResource(figure.titleRes)
+                        ProfileFigure(
+                            spoken = spoken(title, period, figure.spokenValue),
+                            modifier = Modifier.weight(1f).testTag(figure.tag),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                FigureMark(figure.icon, figure.hue)
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(figure.value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        title, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                     }
+                    if (row.size < perRow) Spacer(Modifier.weight(1f))
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }

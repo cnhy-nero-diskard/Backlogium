@@ -1400,6 +1400,7 @@
     <string name="profile_all_time">All time</string>
     <string name="profile_all_time_spoken">all time</string>
     <string name="profile_level">Backlogium level %1$s</string>
+    <string name="profile_level_label">Backlogium level</string>
     <string name="profile_xp_to_next">%1$s / %2$s XP to next level</string>
     <string name="profile_xp_total">%1$s XP total</string>
     <string name="profile_xp_progress_spoken">%1$s of %2$s XP toward the next level, %3$s XP total</string>
