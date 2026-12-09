@@ -2,9 +2,9 @@
 
 ## 1. Shared component
 
-- [ ] 1.1 In `ui/components/`, add `FigureQualifier`. It renders the plain-text qualifier: the figure qualifier, then the caller qualifier, then the estimated portion. It has no icon, no click and no classification word, and its text merges into the parent semantics. Verify with a unit/Compose test: a figure with no qualifier renders nothing, and an `estimatedMinutes > 0` evidence renders the estimated portion.
-- [ ] 1.2 Add `ProvenanceSection` and `AboutTheseNumbers(label, sections)`, generalised from `ProfileStatsAction`. They render headed sections, one entry per distinct `ProvenanceFigure` within a section showing "Classification · qualifier" and its explanation, plus detail lines. Opening the panel has no haptic and writes nothing. Verify with a test that two same-figure entries in one section render once and the dialog closes on Close.
-- [ ] 1.3 In `res/values/provenance.xml`, add `provenance_about` ("About these numbers") and the section heading strings from design.md. Verify that `./gradlew :app:compileDebugKotlin` passes.
+- [x] 1.1 In `ui/components/`, add `FigureQualifier`. It renders the plain-text qualifier: the figure qualifier, then the caller qualifier, then the estimated portion. It has no icon, no click and no classification word, and its text merges into the parent semantics. Verify with a unit/Compose test: a figure with no qualifier renders nothing, and an `estimatedMinutes > 0` evidence renders the estimated portion.
+- [x] 1.2 Add `ProvenanceSection` and `AboutTheseNumbers(label, sections)`, generalised from `ProfileStatsAction`. They render headed sections, one entry per distinct `ProvenanceFigure` within a section showing "Classification · qualifier" and its explanation, plus detail lines. Opening the panel has no haptic and writes nothing. Verify with a test that two same-figure entries in one section render once and the dialog closes on Close.
+- [x] 1.3 In `res/values/provenance.xml`, add `provenance_about` ("About these numbers") and the section heading strings from design.md. Verify that `./gradlew :app:compileDebugKotlin` passes.
 
 ## 2. Migrate screens (re-record each screen's goldens in the same commit)
 
