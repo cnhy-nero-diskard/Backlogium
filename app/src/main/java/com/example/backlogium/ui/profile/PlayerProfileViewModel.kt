@@ -120,8 +120,8 @@ class PlayerProfileViewModel @Inject constructor(
 
     private val highlights: Flow<Pair<String, ProfileHighlights>?> = account.flatMapLatest { id ->
         if (id == null) return@flatMapLatest flowOf(null)
-        // The read is account-fenced in SQL, and all-time: highlights have no period.
-        combine(achievementInsights.between(id, 0L, Long.MAX_VALUE), gameRepository.library) { evidence, games ->
+        // These bounded reads are account-fenced in SQL, and all-time: highlights have no period.
+        combine(achievementInsights.profileHighlightEvidence(id), gameRepository.library) { evidence, games ->
             id to deriveProfileHighlights(evidence, games)
         }.map<Pair<String, ProfileHighlights>, Pair<String, ProfileHighlights>?> { it }.onStart { emit(null) }
     }

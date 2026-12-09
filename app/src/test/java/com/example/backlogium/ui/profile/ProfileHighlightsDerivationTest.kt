@@ -1,8 +1,8 @@
 package com.example.backlogium.ui.profile
 
-import com.example.backlogium.data.repo.AchievementEvidenceSnapshot
 import com.example.backlogium.data.repo.DatedAchievementEvidence
 import com.example.backlogium.data.repo.LibraryGame
+import com.example.backlogium.data.repo.ProfileHighlightEvidence
 import com.example.backlogium.data.repo.UnlockedAchievementRarity
 import com.example.backlogium.gamification.RarityTier
 import org.junit.Assert.assertEquals
@@ -25,9 +25,9 @@ class ProfileHighlightsDerivationTest {
         DatedAchievementEvidence(appId, api, api, at, percent)
 
     @Test
-    fun rarestIsTheLowestRecordedPercentWithItsInferredTier() {
+    fun selectedRarestIsMappedWithItsRecordedDateAndTier() {
         val highlights = deriveProfileHighlights(
-            AchievementEvidenceSnapshot(lifetimeRarity = listOf(rarity(10, "a", 30.0), rarity(20, "b", 2.5))),
+            ProfileHighlightEvidence(rarest = rarity(20, "b", 2.5), rarestUnlockedAt = 2_000),
             listOf(owned, other),
         )
 
@@ -38,28 +38,10 @@ class ProfileHighlightsDerivationTest {
     }
 
     @Test
-    fun aRarityTieGoesToTheMostRecentUnlockThenTheLowerAppId() {
-        val tiedByDate = deriveProfileHighlights(
-            AchievementEvidenceSnapshot(
-                lifetimeRarity = listOf(rarity(10, "older", 4.0), rarity(20, "newer", 4.0)),
-                unlocks = listOf(unlock(10, "older", 1_000), unlock(20, "newer", 2_000)),
-            ),
-            listOf(owned, other),
-        )
-        assertEquals("newer", tiedByDate.rarest?.achievementName)
-
-        val tiedByApp = deriveProfileHighlights(
-            AchievementEvidenceSnapshot(lifetimeRarity = listOf(rarity(20, "second", 4.0), rarity(10, "first", 4.0))),
-            listOf(owned, other),
-        )
-        assertEquals("first", tiedByApp.rarest?.achievementName)
-    }
-
-    @Test
     fun recentListsTheThreeNewestDatedUnlocksNewestFirst() {
         val highlights = deriveProfileHighlights(
-            AchievementEvidenceSnapshot(
-                unlocks = listOf(
+            ProfileHighlightEvidence(
+                recent = listOf(
                     unlock(10, "one", 1_000), unlock(10, "four", 4_000),
                     unlock(20, "two", 2_000), unlock(20, "three", 3_000),
                 ),
@@ -73,10 +55,9 @@ class ProfileHighlightsDerivationTest {
     @Test
     fun undatedUnlocksAreNeverRecentButCanStillBeTheRarest() {
         val highlights = deriveProfileHighlights(
-            AchievementEvidenceSnapshot(
-                lifetimeRarity = listOf(rarity(10, "undated", 0.8)),
-                unlocks = listOf(unlock(10, "undated", 0), unlock(10, "dated", 5_000)),
-                unsupportedUnlocks = 1,
+            ProfileHighlightEvidence(
+                rarest = rarity(10, "undated", 0.8),
+                recent = listOf(unlock(10, "dated", 5_000)),
             ),
             listOf(owned),
         )
@@ -90,20 +71,21 @@ class ProfileHighlightsDerivationTest {
     fun aHiddenGameHoldingTheRarestAndNewestUnlockIsNotHighlighted() {
         // Hidden games are absent from the visible library, which is what excludes them here.
         val highlights = deriveProfileHighlights(
-            AchievementEvidenceSnapshot(
-                lifetimeRarity = listOf(rarity(99, "hidden-rarest", 0.1), rarity(10, "visible", 20.0)),
-                unlocks = listOf(unlock(99, "hidden-rarest", 9_000), unlock(10, "visible", 1_000)),
+            ProfileHighlightEvidence(
+                rarest = rarity(99, "hidden-rarest", 0.1),
+                rarestUnlockedAt = 9_000,
+                recent = listOf(unlock(99, "hidden-rarest", 9_000), unlock(10, "visible", 1_000)),
             ),
             listOf(owned),
         )
 
-        assertEquals("visible", highlights.rarest?.achievementName)
+        assertNull(highlights.rarest)
         assertEquals(listOf("visible"), highlights.recent.map { it.achievementName })
     }
 
     @Test
     fun noConfirmedUnlocksInventNoHighlight() {
-        val highlights = deriveProfileHighlights(AchievementEvidenceSnapshot(unsupportedUnlocks = 3), listOf(owned))
+        val highlights = deriveProfileHighlights(ProfileHighlightEvidence(), listOf(owned))
 
         assertTrue(highlights.isEmpty)
     }
