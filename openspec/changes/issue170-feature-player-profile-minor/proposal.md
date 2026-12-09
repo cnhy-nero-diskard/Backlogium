@@ -27,17 +27,20 @@ screenshot crops away.
 - The profile presents, from local data only:
   - a hero with the Steam avatar and persona name, the **Backlogium** level and XP progress, and
     the current/longest streak;
-  - today's quest progress;
-  - play activity for a fixed rolling 30-day window that shares Analytics' 30-day bounds;
+  - a lifetime record of the player as a whole: the Steam level, games owned, and Steam lifetime
+    playtime labelled as Steam's; achievements unlocked; and the active days and quests met since
+    Backlogium began tracking. Today's quest and windowed play figures stay on Home and Analytics,
+    which already describe them in detail;
   - achievement highlights from confirmed, locally stored unlock evidence.
 - Figures show their units and periods, and the profile shows when it last synced. One "About these
   stats" action explains sources and calculations.
 - A persisted **"Show my Steam name and avatar"** preference, on by default and set on the profile,
   swaps the persona name and avatar for a neutral presentation. The profile never shows the SteamID,
   the Steam Community profile URL, or any credential.
-- No Steam level, owned-game count, or Steam lifetime playtime appear on the profile. Those
-  Observed account figures stay in Settings ▸ Library & games, where they are labelled as
-  Steam's, including hidden owned games.
+- The Steam level, owned-game count, and Steam lifetime playtime appear in the lifetime record,
+  labelled as Steam's, with the same values as Settings ▸ Library & games, including hidden owned
+  games. Steam's lifetime playtime is the profile's only playtime figure. The SteamID, profile URL,
+  and credentials never appear.
 - Out of scope: image export, public posting, and any Steam community feature (badges, friends,
   inventory, comparisons). Home, Analytics, and Game detail are **verified, not redesigned**: #160
   and `3c-clarify-analytics-featured-game-scope` already gave them figure-level screenshot framing.
@@ -60,8 +63,8 @@ screenshot crops away.
 - **App UI:** `ui/components/ProfileHeader.kt` (click affordance, semantics, route-based
   suppression), `ui/BacklogiumAppRoot.kt` (new pushed route), and a new `ui/profile/` package
   (screen and ViewModel).
-- **Data:** read-only composition over `ProfileRepository`, `DailyActivityRepository`,
-  `AchievementInsightsRepository`/`AchievementRepository`, and the gamification outputs already
+- **Data:** read-only composition over `ProfileRepository` (including `steamLibraryStats`), the
+  tracked-history activity ledger, `AchievementInsightsRepository`/`AchievementRepository`, and the gamification outputs already
   exposed to Home. No Room migration. One new boolean preference on `SettingsRepository`. The
   repository boundary invariant holds: no storage types under `ui/`.
 - **Network / cloud:** none. No new Steam request, sync, or cloud read.

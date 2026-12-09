@@ -56,6 +56,19 @@ change.
 - [x] 8.3 Make the profile entry visible in the shell, label the identity and Steam actions, and give the player's progression priority over source labels. Consolidate the first-sync state and verify the resulting profile at both widths in light and dark themes and at large font scale.
 - [x] 8.4 Replace all profile figure disclosures with one "About stats" action. Keep units, periods, and freshness on the profile, and verify that the grouped explanation is reachable at 2× text size. Re-record the profile baselines.
 
+## 9. Lifetime record replaces today's quest and 30 days
+
+The profile describes the player as a whole, so its daily and windowed cards give way to one
+lifetime record (design.md, "A lifetime record replaces today's quest and 30 days"). This group
+supersedes the quest and 30-day parts of 3.2, 3.4, 4.2, and 8.1.
+
+- [ ] 9.1 Remove the today's-quest and 30-day activity fields from `PlayerProfileUiState`, the ViewModel, and the screen, along with their now-unused strings, fixtures, and tests. Keep Home's and Analytics' extracted helpers from 1.1 and 1.3, which those screens still use. Verify that no `profile_todays_quest`, `profile_last_30_days`, or quest card test tag remains under `ui/profile/` or its tests.
+- [ ] 9.2 Add the lifetime record to the state and ViewModel. The Steam level, owned-game count, and Steam lifetime playtime come from `ProfileRepository.steamLibraryStats`, and no SteamID enters the UI state. The achievements-unlocked count comes from confirmed local unlock evidence and includes hidden games. Active days and quest-met days come from the 1.3 ledger use case, bounded from the first tracked date to today, with that date carried for display. Verify with ViewModel tests for: a populated record, a missing Steam level (omitted, other figures kept), hidden games counted in games owned, playtime and unlocks, no tracked history (no zero-day result), an account switch showing only the new account's figures, and credentials removed.
+- [ ] 9.3 Replace the quest and 30-day reconciliation tests with ones that compare the profile's Steam figures with Settings' `steamLibraryStats` over shared fixtures, including hidden owned games, and keep the level, XP, and streak checks against Home.
+- [ ] 9.4 Build the Lifetime card below the hero, with labels that name Steam's figures ("Steam level", "Games owned", "Steam playtime") and state the tracking start date. Each figure announces its value, unit, and period together. Add a lifetime section to "About stats" that says which figures are Steam's and which Backlogium tracked. Update the level test so that a level number must be labelled "Backlogium level" or "Steam level". Verify with Compose tests that no quest or windowed figure appears in any state, that no SteamID, profile URL, or credential appears, and that the no-history state explains itself.
+- [ ] 9.5 Re-record the profile goldens. Confirm that the hero and freshness line still fill the first compact viewport at default type, and that nothing is truncated at 2× text. Update the profile entry in `docs/visual-regression-screenshots.md` for the lifetime record.
+- [ ] 9.6 Verify `./gradlew :gamification:test :app:testDebugUnitTest`, `assembleDebug`, `lintDebug`, `:app:verifyRoborazziDebug` with the CI screenshot classes, the repository-boundary and haptics greps in CLAUDE.md, and `openspec validate issue170-feature-player-profile-minor --strict`.
+
 ## Workflow follow-up
 
 - Open the PR with `make-pr`, linking #170. Its body should state that it closes #170, and note the screenshot-framing verification from 7.2.

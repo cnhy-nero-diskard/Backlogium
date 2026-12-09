@@ -2,9 +2,11 @@
 
 ## Purpose
 
-A local, screenshot-friendly player profile, opened from the shell identity header. It brings
-together the player's Backlogium progression, recent play, and achievement highlights. The profile
-shows units, periods, and freshness, with one action for explanations about its stats.
+A local, screenshot-friendly player profile, opened from the shell identity header. It describes
+the player as a whole: their Backlogium progression, their lifetime record including their Steam
+account figures, and achievement highlights. Day-to-day and windowed figures stay on Home and
+Analytics. The profile shows units, periods, and freshness, with one action for explanations about
+its stats.
 
 ## ADDED Requirements
 
@@ -28,7 +30,7 @@ The player profile SHALL be a pushed destination shown above the screen it was o
 - **THEN** the app returns to the existing profile instead of adding a second one to the back stack
 
 ### Requirement: Profile hero presents identity and Backlogium progression
-The profile SHALL open with a hero showing the Steam avatar and persona name, subject to the identity visibility preference. It SHALL also show the Backlogium level with XP progress toward the next level, and the current and longest streak. Any level on the profile SHALL be labelled as the Backlogium level. The profile SHALL NOT show live presence.
+The profile SHALL open with a hero showing the Steam avatar and persona name, subject to the identity visibility preference. It SHALL also show the Backlogium level with XP progress toward the next level, and the current and longest streak. Any level on the profile SHALL be labelled as the Backlogium level or, in the lifetime record, as the Steam level. The profile SHALL NOT show live presence.
 
 #### Scenario: Populated hero
 - **WHEN** the profile is shown for a synced, configured account
@@ -36,7 +38,7 @@ The profile SHALL open with a hero showing the Steam avatar and persona name, su
 
 #### Scenario: No unqualified level
 - **WHEN** any part of the profile is shown
-- **THEN** every level number is identified as the Backlogium level, and no unlabelled level number appears in visible text or accessibility semantics
+- **THEN** every level number is identified as either the Backlogium level or the Steam level, and no unlabelled level number appears in visible text or accessibility semantics
 
 #### Scenario: Today not yet counted toward the streak
 - **WHEN** today's quest is not yet met
@@ -57,12 +59,8 @@ At default font scale on a compact phone-sized window, the profile's first viewp
 - **WHEN** the profile is shown at the largest supported font scale
 - **THEN** content reflows and scrolls, and no label, unit, period, or qualifier is truncated
 
-### Requirement: The profile presents no Steam account figures or identifiers
-The profile SHALL NOT show the Steam level, owned-game count, Steam lifetime playtime, SteamID, Steam Community profile URL, API key, or any other credential or account identifier. These Steam account figures remain in Settings. The profile SHALL offer one action that opens the active account's Steam Community profile, in the Steam app when it is installed and claims the link and in a browser otherwise; the action SHALL be labelled without the SteamID or URL.
-
-#### Scenario: Steam account figures absent
-- **WHEN** the profile is shown for an account with a synced Steam level and library
-- **THEN** no Steam level, owned-game count, or Steam lifetime playtime appears on it
+### Requirement: The profile presents no Steam identifiers or credentials
+The profile SHALL NOT show the SteamID, Steam Community profile URL, API key, or any other credential or account identifier. The profile SHALL offer one action that opens the active account's Steam Community profile, in the Steam app when it is installed and claims the link and in a browser otherwise; the action SHALL be labelled without the SteamID or URL.
 
 #### Scenario: Identifiers absent in every state
 - **WHEN** the profile is shown in any state, including with identity visible
@@ -96,7 +94,7 @@ The profile SHALL offer a persisted preference that controls whether the Steam p
 - **THEN** the shell profile header still shows the persona name and avatar
 
 ### Requirement: Every profile figure declares its scope
-Each profile figure SHALL state its unit and its period (today, last 30 days, or all time) beside it or in the heading of its section. A synced profile SHALL offer one accessible “About stats” action containing grouped explanations of how it gets its values. Individual figures SHALL have no source badges or explanation actions.
+Each profile figure SHALL state its unit and its period (all time, or since a stated date) beside it or in the heading of its section. Steam account figures SHALL be labelled as Steam's. A synced profile SHALL offer one accessible “About stats” action containing grouped explanations of how it gets its values. Individual figures SHALL have no source badges or explanation actions.
 
 #### Scenario: Cropped section
 - **WHEN** one profile section is cropped from a screenshot on its own
@@ -108,64 +106,60 @@ Each profile figure SHALL state its unit and its period (today, last 30 days, or
 
 #### Scenario: Player wants to know how stats are calculated
 - **WHEN** the player activates “About stats”
-- **THEN** one scrollable panel explains progression, quests, playtime, and achievement highlights
+- **THEN** one scrollable panel explains progression, the lifetime record (which figures are Steam's and which Backlogium tracked), and achievement highlights
 
 #### Scenario: Imported history contributes to XP
 - **WHEN** imported Steam history contributes to the player's XP
 - **THEN** “About stats” states that XP includes imported Steam history
-
-#### Scenario: Shared-game play in the window
-- **WHEN** the 30-day play total includes shared-game presence activity
-- **THEN** “About stats” states that recent playtime includes shared-game activity and names the amount assigned with estimated timing when present
 
 #### Scenario: Screen reader
 - **WHEN** a screen reader focuses a profile figure
 - **THEN** its value, unit, and period are announced together, and “About stats” is reachable as a separate named action
 
 ### Requirement: Profile figures reconcile with their other surfaces
-A profile figure that another surface also shows for the same account and scope SHALL have the same value and provenance class there. Today's quest SHALL match Home. The 30-day play activity SHALL match Analytics' 30-day window ending today. Level, XP, and streaks SHALL match Home.
+A profile figure that another surface also shows for the same account and scope SHALL have the same value and provenance class there. Level, XP, and streaks SHALL match Home. The Steam level, owned-game count, and Steam lifetime playtime SHALL match Settings ▸ Library & games.
 
-#### Scenario: Quest matches Home
-- **WHEN** today's quest progress is shown on the profile and on Home
-- **THEN** both show the same tracked minutes, goal, and completion state
+#### Scenario: Progression matches Home
+- **WHEN** the level, XP, and streaks are shown on the profile and on Home
+- **THEN** both show the same values
 
-#### Scenario: Activity matches Analytics
-- **WHEN** Analytics shows its 30-day window ending today
-- **THEN** its tracked minutes, active days, and quest-met days equal the profile's play activity figures
+#### Scenario: Steam figures match Settings
+- **WHEN** the Steam account figures are shown on the profile and in Settings ▸ Library & games
+- **THEN** both show the same Steam level, owned-game count, and Steam lifetime playtime, including hidden owned games
 
-### Requirement: Today's quest on the profile
-The profile SHALL show today's quest as tracked minutes against the daily goal with its completion state, using the same daily goal calculation as Home. When today's quest credit cannot be determined, the profile SHALL say so instead of showing it as in progress.
+### Requirement: Lifetime record shows the Steam account figures
+The profile SHALL show a lifetime record, from local data only. It SHALL include the stored Steam level, owned-game count, and Steam lifetime playtime, each labelled as Steam's. Steam's lifetime playtime SHALL be the profile's only playtime figure.
 
-#### Scenario: Quest in progress
-- **WHEN** today's tracked minutes are below the daily goal
-- **THEN** the profile shows minutes played today against the goal, and the quest as in progress
+#### Scenario: Steam figures shown
+- **WHEN** the profile is shown for a synced account
+- **THEN** its lifetime record shows the Steam level, games owned, and Steam playtime, each labelled as Steam's
 
-#### Scenario: Credit unavailable
-- **WHEN** today's quest credit is unavailable
-- **THEN** the profile shows the same unavailable state as Home instead of a met or in-progress state
+#### Scenario: Steam level unavailable
+- **WHEN** Steam has not provided a Steam level for the account
+- **THEN** the Steam level is omitted and the other lifetime figures are still shown
 
-### Requirement: Play activity covers a fixed 30-day window
-The profile SHALL show tracked play minutes, active days, and quest-met days for the 30 local calendar days ending today, today included. It SHALL offer no window selector. The figures SHALL state the window and its dates.
+#### Scenario: Hidden games
+- **WHEN** the player has hidden owned games
+- **THEN** the games-owned count and Steam playtime include them, as Settings does
 
-#### Scenario: Window identified
-- **WHEN** play activity is shown
-- **THEN** it is labelled as the last 30 days, with that range's start and end dates
+### Requirement: Lifetime record shows the player's own all-time record
+The lifetime record SHALL show the achievements unlocked across the account from confirmed, locally stored unlock evidence. It SHALL also show the active days and quest-met days since Backlogium began tracking, with that start date stated. The profile SHALL NOT show today's quest or any windowed play figure.
 
-#### Scenario: Partial today
-- **WHEN** the profile is viewed partway through a day
-- **THEN** the window includes today's tracked activity so far
+#### Scenario: Populated record
+- **WHEN** the profile is shown for a synced account with tracked history
+- **THEN** it shows the achievements unlocked, and the active days and quests met since the stated tracking start date
 
-#### Scenario: Tracking began inside the window
-- **WHEN** the account's earliest tracked activity is later than the window's first day
-- **THEN** the figures cover only the days since that date, and the stated range starts there, as in Analytics
+#### Scenario: Hidden games' unlocks
+- **WHEN** a hidden game holds unlocked achievements
+- **THEN** they count toward achievements unlocked, and no hidden game is named
 
-#### Scenario: Undated credited play
-- **WHEN** credited play has no known date
-- **THEN** it is not counted in the 30-day figures, though it still counts toward XP
+#### Scenario: No tracked history yet
+- **WHEN** Backlogium has tracked no activity for the account
+- **THEN** the record says tracked days will appear once play is tracked, instead of showing zero days as a result, and the Steam figures are still shown
 
-#### Scenario: Hidden game excluded
-- **WHEN** a hidden game was played within the window
-- **THEN** its minutes are not included in the profile's play activity
+#### Scenario: No daily or windowed figures
+- **WHEN** the profile is shown in any state
+- **THEN** it shows no today's quest progress and no last-30-days or other windowed play figure
 
 ### Requirement: Achievement highlights use confirmed unlock evidence
 The profile SHALL highlight the player's rarest unlocked achievement and most recent dated unlocks, using locally stored, confirmed unlock evidence. A rarity percent SHALL be the one recorded for that unlock, with its source described in “About stats”. Unlocks without a supported date SHALL NOT appear as recent. A highlighted game SHALL open its game detail.
@@ -220,9 +214,9 @@ The profile SHALL show a complete layout when identity, activity, or achievement
 - **WHEN** the avatar image fails to load
 - **THEN** the hero shows the themed avatar fallback and stays legible
 
-#### Scenario: No tracked activity in the window
-- **WHEN** the player has no tracked activity in the last 30 days
-- **THEN** the play activity section says so instead of showing zero minutes and zero days as a result
+#### Scenario: No tracked activity
+- **WHEN** the player has no tracked activity
+- **THEN** the lifetime record says so for its tracked figures instead of showing zero days as a result
 
 #### Scenario: No unlocks
 - **WHEN** the player has no confirmed unlocks
