@@ -357,12 +357,12 @@ internal class PlayerProfileTestEnvironment(
     suspend fun seedDay(date: LocalDate, minutes: Int, questMet: Boolean) =
         db.dailyProgressDao().upsert(DailyProgress(date.toString(), minutes, 0, questMet))
 
-    suspend fun seedUnlock(appId: Long, apiName: String, unlockedAt: Long?, percent: Double?) =
+    suspend fun seedUnlock(appId: Long, apiName: String, unlockedAt: Long?, percent: Double?, iconUrl: String? = null) =
         db.achievementDao().upsertAll(
             listOf(
                 Achievement(
                     appId = appId, apiName = apiName, displayName = apiName, unlocked = true,
-                    unlockedAt = unlockedAt, globalPercent = percent, snapshotPercent = percent, fetchedAt = 1L,
+                    unlockedAt = unlockedAt, globalPercent = percent, snapshotPercent = percent, iconUrl = iconUrl, fetchedAt = 1L,
                 ),
             ),
         )

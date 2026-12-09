@@ -61,8 +61,8 @@ class PlayerProfileViewModelTest {
         env.seedDay(today, 45, questMet = true)
         env.seedSession(10, today.minusDays(3), 20)
         env.seedDay(today.minusDays(3), 20, questMet = false)
-        env.seedUnlock(10, "RARE_ONE", noonOf(today.minusDays(2)), 1.5)
-        env.seedUnlock(10, "COMMON_ONE", noonOf(today), 60.0)
+        env.seedUnlock(10, "RARE_ONE", noonOf(today.minusDays(2)), 1.5, "https://icons.example/rare.jpg")
+        env.seedUnlock(10, "COMMON_ONE", noonOf(today), 60.0, "https://icons.example/common.jpg")
 
         val state = env.profileViewModel().uiState.ready { it.activity != null && it.highlights != null }
 
@@ -89,7 +89,9 @@ class PlayerProfileViewModelTest {
         }
         with(requireNotNull(state.highlights)) {
             assertEquals("RARE_ONE", rarest?.achievementName)
+            assertEquals("https://icons.example/rare.jpg", rarest?.iconUrl)
             assertEquals(listOf("COMMON_ONE", "RARE_ONE"), recent.map { it.achievementName })
+            assertEquals(listOf("https://icons.example/common.jpg", "https://icons.example/rare.jpg"), recent.map { it.iconUrl })
         }
     }
 

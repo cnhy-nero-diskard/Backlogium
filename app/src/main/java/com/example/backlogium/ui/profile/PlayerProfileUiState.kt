@@ -109,4 +109,5 @@ data class ProfileUnlock(
     /** The percent recorded at sync for this unlock, or null when none was recorded. */
     val recordedPercent: Double?,
     val tier: RarityTier?,
+    val iconUrl: String? = null,
 )

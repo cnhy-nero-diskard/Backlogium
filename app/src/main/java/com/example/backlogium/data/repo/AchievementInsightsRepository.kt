@@ -8,7 +8,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Confirmed player evidence only; catalogue entries never imply progress. */
-data class DatedAchievementEvidence(val appId: Long, val apiName: String, val name: String, val at: Long, val rarityPercent: Double?)
+data class DatedAchievementEvidence(
+    val appId: Long,
+    val apiName: String,
+    val name: String,
+    val at: Long,
+    val rarityPercent: Double?,
+    val iconUrl: String? = null,
+)
 data class DatedCompletionEvidence(val appId: Long, val observedAt: Long)
 data class AchievementEvidenceSnapshot(
     val unlocks: List<DatedAchievementEvidence> = emptyList(),
@@ -34,13 +41,15 @@ internal suspend fun com.example.backlogium.data.local.dao.AchievementInsightsDa
     start: Long,
     end: Long,
 ): AchievementEvidenceSnapshot = AchievementEvidenceSnapshot(
-    unlocks(account, start, end).map { DatedAchievementEvidence(it.appId, it.apiName, it.name, it.unlockedAt, it.snapshotPercent) },
+    unlocks(account, start, end).map {
+        DatedAchievementEvidence(it.appId, it.apiName, it.name, it.unlockedAt, it.snapshotPercent, it.iconUrl)
+    },
     completions(account, start, end).map { DatedCompletionEvidence(it.appId, it.completedAt) },
     unsupportedUnlocks(account),
     unsupportedCompletions(account),
     lifetimeRarity(account).map {
         UnlockedAchievementRarity(
-            it.appId, it.gameName, it.displayName?.takeIf(String::isNotBlank) ?: it.apiName, it.rarityPercent, it.apiName,
+            it.appId, it.gameName, it.displayName?.takeIf(String::isNotBlank) ?: it.apiName, it.rarityPercent, it.apiName, it.iconUrl,
         )
     },
 )

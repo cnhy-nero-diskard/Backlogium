@@ -46,6 +46,7 @@ internal fun deriveProfileHighlights(
                 unlockedAt = unlockedAt[row.appId to row.apiName],
                 recordedPercent = row.rarityPercent,
                 tier = Gamification.tierFor(row.rarityPercent),
+                iconUrl = row.iconUrl,
             )
         }
     val recent = datedUnlocks
@@ -61,6 +62,7 @@ internal fun deriveProfileHighlights(
                 unlockedAt = unlock.at,
                 recordedPercent = unlock.rarityPercent,
                 tier = unlock.rarityPercent?.let(Gamification::tierFor),
+                iconUrl = unlock.iconUrl,
             )
         }
     return ProfileHighlights(rarest = rarest, recent = recent)
