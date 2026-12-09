@@ -79,7 +79,8 @@ class HistoryScreenTest {
         composeRule.onNodeWithTag(TAG_HISTORY_MEASUREMENT_HELP).performClick()
         composeRule.onNodeWithText("How tracked sessions are measured").assertIsDisplayed()
         composeRule.onNodeWithText("Session starts are approximate", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Got it").performClick()
+        // The sheet also explains History's figures now, so its dismiss action can sit below the fold.
+        composeRule.onNodeWithText("Got it").performScrollTo().performClick()
         composeRule.onNodeWithText("How tracked sessions are measured").assertDoesNotExist()
     }
 

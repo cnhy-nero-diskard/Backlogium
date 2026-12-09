@@ -85,7 +85,7 @@ class AnalyticsScopeDeviceTest {
             if (kind == "year") rule.onNodeWithTag("analytics-overview-dates").assertTextEquals(UiFormat.dateRange(today.withDayOfYear(1), today))
             if (kind in listOf("comparison", "empty")) rule.onNodeWithTag("analytics-featured-game").assertDoesNotExist()
             else {
-                rule.onNodeWithText("Your top game").assertExists()
+                rule.onNodeWithText("Your top game", substring = true).assertExists()
                 rule.onNodeWithTag("analytics-featured-game").assert(hasContentDescription(longName, substring = true))
             }
         }

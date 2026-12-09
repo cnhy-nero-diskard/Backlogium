@@ -301,7 +301,7 @@ class GameDetailBehaviorTest {
         // Figures carry no classification marker; the sources are explained once, in the page's panel.
         compose.onAllNodesWithText("Inferred", substring = true).assertCountEquals(0)
         scroll("About these numbers").performClick()
-        compose.onNodeWithText("You entered these hours as an estimate of earlier play.").assertIsDisplayed()
+        compose.onNodeWithText("You entered these hours as an estimate of earlier play.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()
         scroll("Edit hours played").performClick()
         compose.onNodeWithText("Your own estimate", substring = true).assertIsDisplayed()

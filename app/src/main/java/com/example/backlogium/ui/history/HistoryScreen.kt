@@ -1111,11 +1111,13 @@ private fun HistoryAllocationRow(allocation: HistoryAllocationUi) {
             }
             .testTag(historyAllocationTestTag(allocation.placementId)),
     ) {
-        QualifiedText(
-            ProvenanceFigure.PLAYTIME,
+        // An unknown-time allocation is wholly estimated and its label already says so; an
+        // "estimated" qualifier would only repeat it.
+        Text(
             stringResource(R.string.history_allocation_leaf, UiFormat.localizedMinutes(allocation.minutes)),
-            modifier = Modifier.weight(1f), evidence = allocation.provenance,
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         RecoveryExplanationControl(
             shares = recoveryShares(listOf(allocation)),
