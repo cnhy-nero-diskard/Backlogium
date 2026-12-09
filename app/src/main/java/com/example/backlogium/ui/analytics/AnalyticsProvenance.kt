@@ -36,6 +36,7 @@ internal fun analyticsProvenanceSections(
     } else emptyList()
     val core = buildList {
         if (snapshot.activeDays > 0 || state.variety.distinctGames > 0) add(ProvenanceEntry(ProvenanceFigure.ACTIVITY))
+        if (state.focusShare.visibleMinutes > 0) add(ProvenanceEntry(ProvenanceFigure.CURRENT_FOCUS))
         add(ProvenanceEntry(ProvenanceFigure.FOCUS_SHARE))
         add(ProvenanceEntry(ProvenanceFigure.QUEST))
         if (snapshot.familySharedMinutes > 0) {
@@ -59,6 +60,7 @@ internal fun analyticsProvenanceSections(
         if (records.gameRuns.isNotEmpty()) add(ProvenanceEntry(ProvenanceFigure.GAME_RUN))
         if (records.longestReturn != null) add(ProvenanceEntry(ProvenanceFigure.RETURN_GAP))
         if (records.rarestUnlock != null) {
+            add(ProvenanceEntry(ProvenanceFigure.RARITY_RANK))
             add(ProvenanceEntry(ProvenanceFigure.EARNED_PERCENT))
             add(ProvenanceEntry(ProvenanceFigure.UNLOCK_DATE))
         }
