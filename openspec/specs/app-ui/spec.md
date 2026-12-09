@@ -3884,12 +3884,12 @@ Game detail SHALL show cached achievement objectives before play, load missing d
 - **THEN** catalogue availability, progress availability, and retry actions are understandable as in the Library entry point
 
 ### Requirement: Today's quest expands into an evidence-aware game breakdown
-Home SHALL offer an initially collapsed per-game minute breakdown inside Today's quest while preserving the compact collapsed card. The expanded content SHALL lead with a human-readable total, number of games, and compact game rows, with the date secondary. Game rows SHALL use cached artwork or a stable placeholder. An accessible details action SHALL expose exact visible, stored daily, and stored Focus totals when available, plus the reconciliation, inclusion, and unavailable-allocation explanations required by daily-activity-breakdown. It SHALL not change the quest result or imply that recorded session minutes are exact elapsed play.
+Home SHALL offer an initially collapsed per-game minute breakdown inside Today's quest while preserving the compact collapsed card. The expanded content SHALL lead with a human-readable total, number of games, and compact game rows, with the date secondary. Game rows SHALL use cached artwork or a stable placeholder. An accessible details action SHALL expose exact visible, stored daily, and stored Focus totals when available, plus the reconciliation, inclusion, and unavailable-allocation explanations required by daily-activity-breakdown, and the provenance explanation for those figures. It SHALL not change the quest result or imply that recorded session minutes are exact elapsed play.
 
 #### Scenario: Breakdown expanded
 - **WHEN** the player expands Today's quest on a multi-game day
-- **THEN** each visible game's title and aligned duration appear, with applicable accessible provenance beside its duration
-- **AND** the player can open the details action to relate those rows to authoritative quest credit
+- **THEN** each visible game's title and aligned duration appear, with only an estimated-portion qualifier beside a duration where one applies and no provenance marker
+- **AND** the player can open the details action to relate those rows to authoritative quest credit and read how they were recorded
 
 #### Scenario: No recorded activity
 - **WHEN** today's breakdown contains neither visible sessions nor stored credit
@@ -4482,23 +4482,31 @@ The result SHALL show the selected game's identity, actual sampled count, releva
 - **WHEN** the explicit Move next mutation fails
 - **THEN** failure is shown and no committed-success haptic is emitted
 
-### Requirement: Analytics and History use figure-specific provenance
-Analytics SHALL classify period/per-game recorded totals as Tracked, calculated ranking/session/timing/quest/tier summaries as Inferred, and unmodified remote values as Observed. History SHALL distinguish approximate starts, recorded amounts, and remote unlock dates using the shared explanation. Existing cloud contribution presentation SHALL remain available.
+### Requirement: Analytics, History, and game detail explain provenance per screen
+Analytics and game detail SHALL each offer one "About these numbers" action, and History SHALL host the same panel in its existing measurement help. The panel classifies period/per-game recorded totals as Tracked, calculated ranking/session/timing/quest/tier summaries as Inferred, and unmodified remote values as Observed. Figures SHALL carry only meaning-changing qualifiers and scope as plain text. Existing cloud contribution presentation SHALL remain available.
 
 #### Scenario: Analytics time pattern
 - **WHEN** the time-of-day figure appears
-- **THEN** its inline qualifier and reachable explanation describe estimated start-based placement
+- **THEN** its inline estimated-start qualifier is visible and the panel's time-of-day section describes estimated start-based placement
 
 #### Scenario: History mixed evidence
 - **WHEN** History shows a shared or timing-assisted session
-- **THEN** the mechanism is conservative/evidence-aware and existing contribution detail remains reachable
+- **THEN** the panel's mechanism is conservative/evidence-aware and the session's existing contribution detail remains reachable
 
 #### Scenario: All-time versus selected period
 - **WHEN** a library-wide summary sits near period figures
 - **THEN** each figure states its actual scope
 
+#### Scenario: Game detail sources
+- **WHEN** game detail shows Steam lifetime playtime, tracked playtime, a manual estimate, an HLTB estimate, and achievement rarity
+- **THEN** only "your estimate", "HLTB", and "Steam snapshot"-style qualifiers appear beside those figures, and the panel names each source together with when Steam and HLTB data were last saved
+
+#### Scenario: Dense list
+- **WHEN** History or Analytics shows many session, day, or game rows
+- **THEN** no row repeats a provenance marker, and a row with an estimated portion shows that portion as plain text
+
 ### Requirement: Collection pacing explanation names its complete mechanism
-Collection Personal Pace presentation SHALL integrate provenance with current confidence states and explain tracked pace/frequency, remaining HLTB work, and applicable deadline/capacity. It SHALL preserve the existing conditional deadline action and absence of Personal Pace on basic lists.
+Collection Personal Pace presentation SHALL integrate provenance with current confidence states and explain tracked pace/frequency, remaining HLTB work, and applicable deadline/capacity in the collection's "About these numbers" panel. It SHALL preserve the existing conditional deadline action and absence of Personal Pace on basic lists.
 
 #### Scenario: Deadline explanation opened
 - **WHEN** the player requests the derivation of a reliable deadline forecast
