@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -592,6 +593,7 @@ private fun SourceCaption(text: String, icon: ImageVector, modifier: Modifier = 
 }
 
 /** A card whose heading names its period, with an optional trailing detail such as the dates. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileCard(
     title: String,
@@ -845,6 +847,7 @@ private fun UnlockRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RarestFacts(unlock: ProfileUnlock) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
