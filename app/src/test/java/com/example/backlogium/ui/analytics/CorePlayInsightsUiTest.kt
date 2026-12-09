@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import com.example.backlogium.R
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.PlaySession
 import com.example.backlogium.domain.DatedCreditedTotal
@@ -396,6 +397,11 @@ class CorePlayInsightsUiTest {
     @Test fun exactCalendarDateAndMonthNavigationShareInspectorAtLargeText() {
         rule.setContent { BacklogiumTheme(darkTheme = true) { CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) { AnalyticsContent(fixture()) } } }
         rule.onNodeWithText("Weekly playtime").assertIsDisplayed()
+        // Figures carry no classification; the screen explains its sources once, in its panel.
+        rule.onAllNodesWithText("Inferred", substring = true).assertCountEquals(0)
+        rule.onNodeWithText("About these numbers").performClick()
+        rule.onNodeWithText(rule.activity.getString(R.string.provenance_streak_detail)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Close").performClick()
         val chart = rule.onNodeWithTag(TAG_ANALYTICS_CHART)
         val openCalendar = rule.onNodeWithContentDescription("Calendar")
         val novemberQuiet = rule.onNodeWithContentDescription("Thursday, November 26, 2026: 0 mins")
@@ -492,8 +498,9 @@ class CorePlayInsightsUiTest {
         rule.onNodeWithText("More stats").performScrollTo().performClick()
         rule.onNodeWithText("Family Sharing").performScrollTo().assertIsDisplayed()
             .assertTextContains("50 mins")
-            .assert(hasStateDescription("Tracked · 10 mins estimated"))
-            .assertHasClickAction()
+            // The estimate is printed beside the figure; the classification lives in the screen's panel.
+            .assertTextContains("10 mins estimated")
+            .assertHasNoClickAction()
         rule.onNodeWithText(firstRange, substring = true).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Oct 31", substring = true).performScrollTo()
             .assertTextContains("40 mins estimated in this range", substring = true)

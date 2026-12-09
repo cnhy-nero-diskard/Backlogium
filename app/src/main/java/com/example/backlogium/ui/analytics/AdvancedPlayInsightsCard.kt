@@ -28,7 +28,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
-import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.FigureQualifier
+import com.example.backlogium.ui.components.QualifiedFigure
+import com.example.backlogium.ui.components.QualifiedText
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.gamification.RarityTier
 import com.example.backlogium.ui.components.RecoveryExplanationControl
@@ -75,12 +77,9 @@ private fun AchievementInsights(state: AnalyticsUiState, scope: String) {
         modifier = Modifier.testTag("analytics-achievement-unlocks"),
         onClick = { expanded = !expanded },
     )
-    ProvenanceDisclosure(ProvenanceFigure.UNLOCK_COUNTS, stringResource(R.string.analytics_achievement_activity),
-        value = UiFormat.count(activity.unlocks.size))
     if (activity.unlocks.isNotEmpty()) {
         if (!expanded) AnalyticsDetailNote(stringResource(R.string.analytics_rarity_breakdown))
         AnalyticsRarityBar(activity.rarity, unknown = activity.missingRarity)
-        ProvenanceDisclosure(ProvenanceFigure.RARITY_TIERS, stringResource(R.string.analytics_rarity_breakdown))
     }
     if (expanded) {
         AnalyticsDetailSection(stringResource(R.string.analytics_rarity_breakdown)) {
@@ -97,8 +96,6 @@ private fun AchievementInsights(state: AnalyticsUiState, scope: String) {
             }
         }
         AnalyticsDetailSection(stringResource(R.string.analytics_dated_completions, UiFormat.count(activity.completions.size))) {
-            ProvenanceDisclosure(ProvenanceFigure.COMPLETIONS,
-                stringResource(R.string.analytics_dated_completions, UiFormat.count(activity.completions.size)))
             if (activity.completions.isNotEmpty()) {
                 activity.completions.forEach {
                     AnalyticsDetailRow(insightsGameName(state, it.appId), caption = insightsDate(state, it.observedAt))
@@ -114,7 +111,6 @@ private fun AchievementInsights(state: AnalyticsUiState, scope: String) {
                 else -> {
                     AnalyticsDetailRow(scope, UiFormat.count(activity.unlocks.size))
                     AnalyticsDetailRow(UiFormat.dateRange(previous.start, previous.endInclusive), UiFormat.count(activity.previousCount))
-                    ProvenanceDisclosure(ProvenanceFigure.UNLOCK_COUNTS, stringResource(R.string.analytics_unlock_change))
                 }
             }
         }
@@ -158,10 +154,6 @@ private fun RecordInsights(state: AnalyticsUiState) {
         action = stringResource(if (expanded) R.string.analytics_hide_records else R.string.analytics_show_records),
         onClick = { expanded = !expanded },
     )
-    if (busiestDay != null && !expanded) {
-        ProvenanceDisclosure(ProvenanceFigure.DAY_RECORD, stringResource(R.string.analytics_record_busy),
-            value = UiFormat.localizedMinutes(busiestDay.amount))
-    }
     if (!expanded && hasEstimateExplanation) {
         Row(Modifier.fillMaxWidth().testTag("analytics-record-busy-summary-help"), horizontalArrangement = Arrangement.End) {
             RecoveryExplanationControl(
@@ -244,10 +236,7 @@ private fun RecordInsights(state: AnalyticsUiState) {
                     provenance = ProvenanceFigure.EARNED_PERCENT,
                 )
                 val date = insightsDate(state, unlock.at)
-                ProvenanceDisclosure(ProvenanceFigure.UNLOCK_DATE, stringResource(R.string.provenance_unlock_date), value = date) {
-                    AnalyticsDetailNote(date)
-                }
-                ProvenanceDisclosure(ProvenanceFigure.RARITY_RANK, stringResource(R.string.analytics_record_rarest))
+                AnalyticsDetailNote(date)
             }
         }
     }

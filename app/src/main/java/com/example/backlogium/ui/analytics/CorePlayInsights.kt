@@ -28,7 +28,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
-import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.FigureQualifier
+import com.example.backlogium.ui.components.QualifiedFigure
+import com.example.backlogium.ui.components.QualifiedText
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
@@ -166,8 +168,6 @@ private fun FocusAndQuestMetrics(state: AnalyticsUiState) {
             if (focus.visibleMinutes > 0) {
                 AnalyticsMeter(focusFraction.toFloat(), trackColor = MaterialTheme.colorScheme.surface)
                 AnalyticsDetailNote(stringResource(R.string.analytics_focus_share, UiFormat.count(focus.minutes), UiFormat.count(focus.visibleMinutes)))
-                ProvenanceDisclosure(ProvenanceFigure.CURRENT_FOCUS, stringResource(R.string.analytics_current_focus),
-                    value = UiFormat.localizedMinutes(focus.minutes))
             }
         }
         AnalyticsMetric(

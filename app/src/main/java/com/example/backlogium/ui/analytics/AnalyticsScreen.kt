@@ -54,7 +54,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.R
-import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.AboutTheseNumbers
+import com.example.backlogium.ui.components.FigureQualifier
+import com.example.backlogium.ui.components.QualifiedFigure
+import com.example.backlogium.ui.components.QualifiedText
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.gamification.RarityTier
@@ -152,7 +155,9 @@ internal fun AnalyticsContent(
         val scope = UiFormat.dateRange(snapshot.representedStart, snapshot.representedEnd)
         AnalyticsPeriodHeader(state, scope, actions)
         AnalyticsPanel(Modifier.testTag("analytics-overview"), highlight = true) {
-            AnalyticsOverview(state, snapshot)
+            AnalyticsOverview(state, snapshot) {
+                AboutTheseNumbers(analyticsProvenanceSections(state, snapshot, momentum?.read?.result != null))
+            }
             if (state.hasRepresentedEvidence && state.dailyMinutes.isNotEmpty()) {
                 key(state.accountId) {
                     AnalyticsTrendInspector(state, omitZeroDays, onOmitZeroDaysChange = { omitZeroDays = it })
@@ -332,11 +337,22 @@ private fun windowLengthLabel(length: AnalyticsWindowLength): String = stringRes
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOverviewSnapshot) {
+private fun AnalyticsOverview(
+    state: AnalyticsUiState,
+    snapshot: AnalyticsOverviewSnapshot,
+    about: @Composable () -> Unit = {},
+) {
     val colors = MaterialTheme.colorScheme
     val headline = snapshot.headline
     if (headline == AnalyticsHeadline.NoData) {
-        AnalyticsCardTitle(stringResource(R.string.analytics_headline_no_data), TablerIcons.ChartBar)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnalyticsCardTitle(stringResource(R.string.analytics_headline_no_data), TablerIcons.ChartBar)
+            about()
+        }
         if (state.earliestTrackedDate == null) {
             AnalyticsDetailNote(stringResource(R.string.analytics_empty_message))
         }
@@ -345,12 +361,12 @@ private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOvervi
 
     val title = stringResource(R.string.analytics_all_games_scope)
     val total = UiFormat.localizedMinutes(snapshot.totalMinutes)
-    ProvenanceDisclosure(
-        ProvenanceFigure.PLAYTIME,
-        title,
-        modifier = Modifier.testTag("analytics-period-total"),
-        value = total,
-        evidence = state.playtimeProvenance,
+    // The panel action shares the scope line so the period total keeps the card's full width, and
+    // wraps below the scope rather than squeezing it at large text sizes.
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             title,
@@ -358,6 +374,15 @@ private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOvervi
             style = MaterialTheme.typography.labelLarge,
             color = colors.onSurfaceVariant,
         )
+        about()
+    }
+    QualifiedFigure(
+        ProvenanceFigure.PLAYTIME,
+        title,
+        modifier = Modifier.testTag("analytics-period-total"),
+        value = total,
+        evidence = state.playtimeProvenance,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 total,
@@ -427,11 +452,9 @@ private fun AnalyticsOverview(state: AnalyticsUiState, snapshot: AnalyticsOvervi
             }
             estimateNote?.let { AnalyticsDetailNote(it) }
         }
-        ProvenanceDisclosure(ProvenanceFigure.COMPARISON, stringResource(R.string.analytics_play_comparison),
-            value = comparison)
     } else if (headline is AnalyticsHeadline.ActiveDays) {
         val activeDays = stringResource(R.string.analytics_headline_active_days, headline.activeDays, headline.totalDays)
-        ProvenanceDisclosure(ProvenanceFigure.ACTIVITY, activeDays) { AnalyticsDetailNote(activeDays) }
+        AnalyticsDetailNote(activeDays)
     }
 }
 
@@ -459,13 +482,16 @@ private fun AnalyticsFeaturedGame(game: AnalyticsGame, scope: String) {
             GameIcon(iconUrl = game.iconUrl, iconSize = 36.dp)
         }
         Column(Modifier.weight(1f)) {
-            ProvenanceDisclosure(ProvenanceFigure.PLAY_MIX, role, value = game.name, qualifier = scope) {
-                Text(role, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
+            QualifiedText(
+                ProvenanceFigure.PLAY_MIX, role, qualifier = scope,
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+            )
             Text(game.name, style = MaterialTheme.typography.titleSmall)
-            ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, game.name, value = amount, evidence = game.provenance) {
-                AnalyticsDetailNote(amount)
-            }
+            // A wholly estimated amount already says so; only a partial estimate needs the qualifier.
+            QualifiedText(
+                ProvenanceFigure.PLAYTIME, amount, evidence = game.provenance.takeUnless { fullyEstimated },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -485,10 +511,6 @@ private fun LifetimeStreaks(current: Int, longest: Int) {
             TablerIcons.Award, Modifier.weight(1f),
         )
     }
-    ProvenanceDisclosure(
-        ProvenanceFigure.STREAKS, stringResource(R.string.analytics_lifetime_streaks),
-        qualifier = stringResource(R.string.analytics_lifetime),
-    )
 }
 
 @Composable
@@ -523,10 +545,7 @@ private fun RarityBreakdown(
         RarityTier.LEGENDARY to breakdown.legendary,
     )
     val unlocked = stringResource(R.string.analytics_unlocked_count, UiFormat.count(breakdown.total))
-    ProvenanceDisclosure(
-        ProvenanceFigure.RARITY_TIERS, stringResource(R.string.analytics_achievement_rarity),
-        value = unlocked, qualifier = stringResource(R.string.analytics_lifetime),
-    ) { AnalyticsDetailNote(unlocked) }
+    AnalyticsDetailNote(unlocked)
     AnalyticsRarityBar(tiers)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         tiers.forEach { (tier, count) ->
@@ -550,7 +569,6 @@ private fun RarityBreakdown(
                 maximumFractionDigits = 1
             }
             AnalyticsDetailSection(stringResource(R.string.analytics_rarest_unlocked)) {
-                ProvenanceDisclosure(ProvenanceFigure.RARITY_RANK, stringResource(R.string.analytics_rarest_unlocked))
                 achievements.forEach { achievement ->
                     val observed = percent.format(achievement.rarityPercent / 100.0)
                     val tier = analyticsRarityLabel(achievement.tier)
@@ -561,9 +579,7 @@ private fun RarityBreakdown(
                         dot = MaterialTheme.colorScheme.rarityHalo(achievement.tier),
                         provenance = ProvenanceFigure.EARNED_PERCENT,
                     )
-                    ProvenanceDisclosure(ProvenanceFigure.RARITY_TIERS, achievement.achievementName, value = tier) {
-                        AnalyticsDetailNote(tier)
-                    }
+                    AnalyticsDetailNote(tier)
                 }
             }
         }

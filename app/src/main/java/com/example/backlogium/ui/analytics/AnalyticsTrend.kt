@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -53,7 +54,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.domain.sumProvenance
-import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.FigureQualifier
+import com.example.backlogium.ui.components.QualifiedFigure
+import com.example.backlogium.ui.components.QualifiedText
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecoveryExplanationControl
@@ -189,8 +192,6 @@ internal fun AnalyticsTrendInspector(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, plotTitle,
-                    modifier = Modifier.align(Alignment.CenterVertically))
                 if (buckets.any { it.estimatedMinutes > 0 }) {
                     Row(
                         modifier = Modifier.align(Alignment.CenterVertically),
@@ -233,14 +234,13 @@ internal fun AnalyticsTrendInspector(
                         Modifier.testTag(TAG_ANALYTICS_PREVIOUS_BUCKET)) { previous?.let(selectBucket) }
                     val evidence = days.filter { it.date >= bucket.start && it.date <= bucket.endInclusive }
                         .map { it.provenance }.sumProvenance()
-                    ProvenanceDisclosure(
+                    QualifiedText(
                         ProvenanceFigure.PLAYTIME, bucketDescription,
                         modifier = Modifier.weight(1f).testTag(TAG_ANALYTICS_TREND_BUCKET)
                             .semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.labelLarge,
                         evidence = evidence,
-                    ) {
-                        Text(bucketDescription, style = MaterialTheme.typography.labelLarge)
-                    }
+                    )
                     AnalyticsStepButton(false, stringResource(R.string.analytics_next_group), next != null,
                         Modifier.testTag(TAG_ANALYTICS_NEXT_BUCKET)) { next?.let(selectBucket) }
                 }
@@ -274,7 +274,7 @@ internal fun AnalyticsTrendInspector(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ProvenanceDisclosure(
+                QualifiedFigure(
                     ProvenanceFigure.PLAYTIME,
                     stringResource(R.string.provenance_day_playtime),
                     modifier = Modifier.align(Alignment.CenterVertically),
@@ -283,8 +283,8 @@ internal fun AnalyticsTrendInspector(
                 ) {
                     Text(minutes, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
-                ProvenanceDisclosure(
-                    ProvenanceFigure.QUEST, goal, modifier = Modifier.align(Alignment.CenterVertically),
+                Box(
+                    Modifier.align(Alignment.CenterVertically).semantics(mergeDescendants = true) { contentDescription = goal },
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -323,7 +323,7 @@ internal fun AnalyticsTrendInspector(
                     Text(game.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Column(horizontalAlignment = Alignment.End) {
                         val amount = UiFormat.localizedMinutes(game.minutes)
-                        ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, game.name, value = amount, evidence = game.provenance) {
+                        QualifiedFigure(ProvenanceFigure.PLAYTIME, game.name, value = amount, evidence = game.provenance) {
                             Text(
                                 amount, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
                             )
