@@ -18,7 +18,7 @@
 ## 3. Remove the marker
 
 - [x] 3.1 Delete `ProvenanceDisclosure`, `ProvenanceDisclosureLayout` and the unused `provenance_action` and `provenance_accessibility` strings. Rewrite `ProvenanceDisclosureDeviceTest` as a panel and qualifier test. Verify that `grep -rn "ProvenanceDisclosure" app/src` returns only the renamed test.
-- [ ] 3.2 Run the full checks: `./gradlew :gamification:test :app:testDebugUnitTest`, the Roborazzi verify task from `docs/visual-regression-screenshots.md`, and the CLAUDE.md storage-import and haptics greps. All must pass, and the haptics grep must print nothing.
+- [x] 3.2 Run the full checks: `./gradlew :gamification:test :app:testDebugUnitTest`, the Roborazzi verify task from `docs/visual-regression-screenshots.md`, and the CLAUDE.md storage-import and haptics greps. All must pass, and the haptics grep must print nothing. Result: unit suites and the baseline-currency gate pass, and the haptics grep is silent. The storage grep reports only imports that already exist on master in `ui/settings` and `ui/home`. Golden verify passes everywhere except the 23 profile goldens, which CI recorded on Linux and which fail identically on macOS on unmodified master. The profile was verified pixel-identical before and after the change.
 - [ ] 3.3 On a device, following AGENTS.md, check Game detail, History, Analytics and Collection pace at the narrow width and the largest font scale. Confirm that no "Observed", "Tracked" or "Inferred" word appears beside a figure, that the qualifiers stay legible, and that TalkBack reads each value with its qualifier and reaches "About these numbers" as a separate action.
 
 ## Workflow follow-up
