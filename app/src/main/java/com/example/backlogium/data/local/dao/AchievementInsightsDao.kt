@@ -14,7 +14,7 @@ interface AchievementInsightsDao {
     suspend fun rarestProfileUnlock(account: String): RarestProfileUnlockRow?
 
     @Query("SELECT a.appId, a.apiName, COALESCE(a.displayName, a.apiName) AS name, a.unlockedAt, a.snapshotPercent, a.iconUrl " +
-        "FROM achievements a WHERE a.unlocked = 1 AND a.retired = 0 AND a.unlockedAt > 0 " +
+        "FROM achievements a JOIN games g ON g.appId = a.appId WHERE a.unlocked = 1 AND a.retired = 0 AND a.unlockedAt > 0 " +
         "AND a.appId NOT IN (SELECT appId FROM hidden_games) " +
         "AND EXISTS (SELECT 1 FROM player_profile WHERE steamId = :account) " +
         "ORDER BY a.unlockedAt DESC, a.appId ASC, COALESCE(a.displayName, a.apiName) ASC, a.apiName ASC LIMIT 3")
