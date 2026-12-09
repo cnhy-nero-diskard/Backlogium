@@ -109,7 +109,8 @@ class PlayerProfileScreenTest {
 
         val sourceNotes = listOf(
             "Your XP includes imported Steam history.",
-            "Steam playtime, games owned, Steam level, and achievements unlocked are Steam’s figures as of your last sync. They include hidden games and match Settings.",
+            "Steam playtime, games owned, and Steam level are Steam’s figures as of your last sync. They include hidden games and match Settings.",
+            "Achievements unlocked counts the unlocks Backlogium has synced from Steam, including hidden games.",
             "Active days and quests met count the days Backlogium has tracked since it began tracking your play.",
         )
         sourceNotes.forEach { compose.onNodeWithText(it).assertDoesNotExist() }

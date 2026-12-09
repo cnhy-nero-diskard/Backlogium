@@ -223,6 +223,7 @@ private fun ProfileStatsAction(state: PlayerProfileUiState.Ready, modifier: Modi
                     }
                     ProfileStatsSection(stringResource(R.string.profile_lifetime)) {
                         Text(stringResource(R.string.profile_stats_lifetime_steam))
+                        Text(stringResource(R.string.profile_stats_lifetime_achievements))
                         Text(stringResource(R.string.profile_stats_lifetime_tracked))
                     }
                     ProfileStatsSection(stringResource(R.string.profile_highlights)) {

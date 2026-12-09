@@ -1438,7 +1438,8 @@
     <string name="profile_tracked_since">Tracked by Backlogium since %1$s</string>
     <string name="profile_tracked_since_spoken">tracked since %1$s</string>
     <string name="profile_no_tracked_history">Active days and quests met appear once Backlogium tracks your play.</string>
-    <string name="profile_stats_lifetime_steam">Steam playtime, games owned, Steam level, and achievements unlocked are Steam’s figures as of your last sync. They include hidden games and match Settings.</string>
+    <string name="profile_stats_lifetime_steam">Steam playtime, games owned, and Steam level are Steam’s figures as of your last sync. They include hidden games and match Settings.</string>
+    <string name="profile_stats_lifetime_achievements">Achievements unlocked counts the unlocks Backlogium has synced from Steam, including hidden games.</string>
     <string name="profile_stats_lifetime_tracked">Active days and quests met count the days Backlogium has tracked since it began tracking your play.</string>
     <string name="profile_highlights">Achievement highlights</string>
     <string name="profile_highlights_loading">Loading achievements…</string>
