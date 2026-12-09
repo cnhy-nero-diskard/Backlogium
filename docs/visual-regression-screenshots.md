@@ -68,6 +68,7 @@ screen, state, theme, and viewport:
 - `setup/<state>/<theme>/<viewport>.png` covers waiting, backoff, failure/recovery, and the optional history decision (ready, not ready, error). Every state has its own isolated composition, with actionable controls asserted before capture.
 
 - `profile/<state>/<theme>/<viewport>.png` covers the player profile's first viewport, unscrolled, in populated, sparse (no activity, no unlocks), never-synced, latest-sync-failed, and identity-hidden states. At default type each capture must hold the whole hero and the freshness line; `large-font` shows the 2× reflow with imported-history and family-shared qualifiers.
+- `profile/shell-header/<theme>/<viewport>.png` pins the shell profile header, the profile's entry point on every tab, with a long persona name, in-game presence, and the trailing chevron that marks it as a button.
 - `sync-feedback/<state>/<theme>/<viewport>.png` covers measured Setup phases, independent Settings operations and partial outcomes, constraint wait, history errors, and the shell offline status above Library/detail.
 
 Generated actual, compare/diff, JSON, and HTML report files live below `app/build/` and are

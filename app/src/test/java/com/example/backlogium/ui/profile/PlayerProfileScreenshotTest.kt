@@ -1,6 +1,7 @@
 package com.example.backlogium.ui.profile
 
 import android.os.SystemClock
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -8,12 +9,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
+import com.example.backlogium.data.repo.LivePresence
+import com.example.backlogium.ui.components.PROFILE_HEADER_TAG
+import com.example.backlogium.ui.components.ProfileHeaderStrip
 import com.example.backlogium.ui.screenshot.FIXED_SCREEN_TIME_MILLIS
 import com.example.backlogium.ui.screenshot.NARROW_SCREEN_QUALIFIERS
 import com.example.backlogium.ui.screenshot.STANDARD_SCREEN_QUALIFIERS
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
+import com.example.backlogium.ui.shell.ProfileHeaderUiState
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.util.Locale
@@ -68,6 +74,34 @@ internal abstract class PlayerProfileScreenshotBase(private val width: String) {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("profile/$name/${if (dark) "dark" else "light"}/$width.png")
     }
+
+    /**
+     * The shell header is the profile's entry point on every tab; its trailing chevron is the
+     * visible cue that it opens the profile, so it is pinned here beside the screen it opens.
+     */
+    private fun captureHeader(dark: Boolean) {
+        val header = ProfileHeaderUiState(
+            loading = false,
+            configured = true,
+            personaName = "An Extraordinarily Long Steam Persona Name",
+            presence = LivePresence.IN_GAME,
+            gameName = "Outer Reaches",
+        )
+        compose.setContent {
+            BacklogiumTheme(darkTheme = dark) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column { ProfileHeaderStrip(header, onOpenProfile = {}) }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.onNodeWithTag(PROFILE_HEADER_TAG)
+            .captureRoboImage("profile/shell-header/${if (dark) "dark" else "light"}/$width.png")
+    }
+
+    @Test fun shellHeaderLight() = captureHeader(dark = false)
+    @Test fun shellHeaderDark() = captureHeader(dark = true)
 
     @Test fun populatedLight() = capture("populated", PlayerProfileFixtures.populated(), dark = false)
     @Test fun populatedDark() = capture("populated", PlayerProfileFixtures.populated(), dark = true)

@@ -51,6 +51,7 @@ import com.example.backlogium.ui.shell.ProfileHeaderViewModel
 import com.example.backlogium.ui.theme.playingIndicator
 import com.example.backlogium.ui.util.rememberReducedMotion
 import compose.icons.TablerIcons
+import compose.icons.tablericons.ChevronRight
 import compose.icons.tablericons.Refresh
 import compose.icons.tablericons.User
 
@@ -78,11 +79,7 @@ private const val SYNC_SPIN_MILLIS = 1200
  * bottom edge — the header stays laid out identically either way. [onHome] hides only the running
  * game's name because Home's now-playing panel immediately below already identifies it.
  *
- * [onOpenProfile] makes the whole strip one button that opens the player profile. The affordance
- * is deliberately semantic only — ripple, button role, and click label, with no chevron — because
- * an avatar in the app bar already reads as "this is you", and a visible cue would change every
- * tab's pixels for a convention the strip already carries. Opening it is navigation, so it is
- * silent under the shared haptic vocabulary.
+ * [onOpenProfile] makes the whole strip one button with a trailing navigation chevron.
  */
 @Composable
 fun ProfileHeader(
@@ -168,6 +165,15 @@ internal fun ProfileHeaderStrip(
             if (state.syncing) {
                 Spacer(Modifier.width(12.dp))
                 SyncIndicator()
+            }
+            if (onOpenProfile != null) {
+                Spacer(Modifier.width(12.dp))
+                Icon(
+                    TablerIcons.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
