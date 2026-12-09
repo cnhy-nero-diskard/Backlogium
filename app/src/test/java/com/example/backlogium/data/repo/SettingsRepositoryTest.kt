@@ -54,6 +54,21 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun profileIdentityVisible_defaultsShown_andAHiddenChoiceSurvivesReReadingTheStore() = runTest {
+        val repository = DataStoreSettingsRepository(settingsFixture.create())
+        assertTrue(repository.profileIdentityVisible.first())
+
+        repository.setProfileIdentityVisible(false)
+
+        // A fresh repository over the same backing file stands in for a relaunch.
+        val reopened = DataStoreSettingsRepository(settingsFixture.create())
+        assertFalse(reopened.profileIdentityVisible.first())
+        val stored = settingsFixture.backingStore().data.first().asMap()
+            .mapKeys { it.key.name }
+        assertEquals(mapOf("profile_identity_visible" to false), stored)
+    }
+
+    @Test
     fun densityPreferences_defaultToList_andPersistIndependently() = runTest {
         val dataStore = settingsFixture.create()
         val repository = DataStoreSettingsRepository(dataStore)

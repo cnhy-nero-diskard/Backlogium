@@ -1381,4 +1381,73 @@
     <string name="activity_difference_details">Totals differ · View details</string>
     <string name="activity_focus_details">Includes Focus play · View details</string>
     <string name="home_personal_best">Personal best</string>
+
+    <!-- Player profile -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_header_open">Open your profile</string>
+    <string name="profile_back">Back</string>
+    <string name="profile_more_options">More options</string>
+    <string name="profile_identity_setting">Show my Steam name and avatar</string>
+    <string name="profile_steam_link">View on Steam</string>
+    <string name="profile_neutral_name">Steam player</string>
+    <string name="profile_not_connected">Connect a Steam account in Settings to see your profile.</string>
+    <string name="profile_about_stats">About stats</string>
+    <string name="profile_stats_progression">Level and streak</string>
+    <string name="profile_stats_progression_detail">Backlogium awards XP for credited play and achievements. Your streak counts consecutive days you completed your daily quest.</string>
+    <string name="profile_stats_achievements_detail">Steam provides your unlock dates and the percentage of players who earned each achievement. Backlogium saves that percentage at sync and uses it to assign rarity.</string>
+    <string name="profile_spoken">%1$s, %2$s. %3$s</string>
+    <string name="profile_spoken_qualified">%1$s, %2$s</string>
+    <string name="profile_all_time">All time</string>
+    <string name="profile_all_time_spoken">all time</string>
+    <string name="profile_level">Backlogium level %1$s</string>
+    <string name="profile_level_label">Backlogium level</string>
+    <string name="profile_xp_to_next">%1$s / %2$s XP to next level</string>
+    <string name="profile_xp_total">%1$s XP total</string>
+    <string name="profile_xp_progress_spoken">%1$s of %2$s XP toward the next level, %3$s XP total</string>
+    <string name="profile_imported_history">Your XP includes imported Steam history.</string>
+    <string name="profile_streak">Streak</string>
+    <string name="profile_current_streak">Streak: %1$s</string>
+    <plurals name="profile_longest_days">
+        <item quantity="one">Best streak: %1$s day</item>
+        <item quantity="other">Best streak: %1$s days</item>
+    </plurals>
+    <string name="profile_synced_at">Last synced %1$s</string>
+    <string name="profile_sync_failed">Couldn’t sync. Showing progress from your last sync on %1$s.</string>
+    <string name="profile_never_synced">Your progress and achievements will appear after your first Steam sync.</string>
+    <string name="profile_active_days">Active days</string>
+    <string name="profile_quests_met">Quests met</string>
+    <plurals name="profile_days">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <string name="profile_lifetime">Lifetime</string>
+    <string name="profile_from_steam">From Steam</string>
+    <string name="profile_from_steam_spoken">all time, from Steam</string>
+    <string name="profile_steam_playtime">Steam playtime</string>
+    <string name="profile_games_owned">Games owned</string>
+    <string name="profile_steam_level">Steam level</string>
+    <string name="profile_achievements_unlocked">Achievements unlocked</string>
+    <plurals name="profile_games">
+        <item quantity="one">%1$s game</item>
+        <item quantity="other">%1$s games</item>
+    </plurals>
+    <plurals name="profile_achievements">
+        <item quantity="one">%1$s achievement</item>
+        <item quantity="other">%1$s achievements</item>
+    </plurals>
+    <string name="profile_tracked_since">Tracked by Backlogium since %1$s</string>
+    <string name="profile_tracked_since_spoken">tracked since %1$s</string>
+    <string name="profile_no_tracked_history">Active days and quests met appear once Backlogium tracks your play.</string>
+    <string name="profile_stats_lifetime_steam">Steam playtime, games owned, and Steam level are Steam’s figures as of your last sync. They include hidden games and match Settings.</string>
+    <string name="profile_stats_lifetime_achievements">Achievements unlocked counts the unlocks Backlogium has synced from Steam, including hidden games.</string>
+    <string name="profile_stats_lifetime_tracked">Active days and quests met count the days Backlogium has tracked since it began tracking your play.</string>
+    <string name="profile_highlights">Achievement highlights</string>
+    <string name="profile_highlights_loading">Loading achievements…</string>
+    <string name="profile_no_unlocks">No achievements to show yet. Unlocks appear here after a Steam sync.</string>
+    <string name="profile_rarest">Rarest unlock</string>
+    <string name="profile_recent">Recent unlocks</string>
+    <string name="profile_unlock_in_game">%1$s · %2$s</string>
+    <string name="profile_open_game">Open %1$s</string>
+    <string name="profile_percent_of_players">%1$s of players</string>
+    <string name="profile_rarity_tier">Rarity tier</string>
 </resources>

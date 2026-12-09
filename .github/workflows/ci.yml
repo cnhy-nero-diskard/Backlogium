@@ -116,6 +116,8 @@ jobs:
           --tests com.example.backlogium.ui.screenshot.SyncFeedbackScreenshotNarrowTest
           --tests com.example.backlogium.ui.screenshot.SyncFeedbackScreenshotStandardTest
           --tests com.example.backlogium.ui.analytics.CorePlayInsightsUiTest
+          --tests com.example.backlogium.ui.profile.PlayerProfileScreenshotNarrowTest
+          --tests com.example.backlogium.ui.profile.PlayerProfileScreenshotStandardTest
 
       - name: Upload Roborazzi failure artifacts
         if: failure()

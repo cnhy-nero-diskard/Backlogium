@@ -53,6 +53,13 @@ data class SteamLibraryStats(
     val playtimeMinutes: Long,
 )
 
+/**
+ * The stored figures only when they belong to [account]. Settings and the player profile both read
+ * the Steam figures through this fence, so a row left by a previous account never shows as current.
+ */
+fun SteamLibraryStats?.forAccount(account: String?): SteamLibraryStats? =
+    this?.takeIf { account != null && it.steamId == account }
+
 /** Per-day play totals keyed by local calendar date (ISO-8601 "yyyy-MM-dd"). */
 data class DayProgress(
     val date: String,

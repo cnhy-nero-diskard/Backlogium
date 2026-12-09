@@ -1,5 +1,7 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowBounds
+import com.example.backlogium.domain.AnalyticsWindowLength
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

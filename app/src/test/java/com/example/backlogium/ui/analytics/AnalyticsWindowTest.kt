@@ -1,5 +1,8 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowBounds
+import com.example.backlogium.domain.AnalyticsWindowLength
+import com.example.backlogium.domain.AnalyticsWindow
 import com.example.backlogium.domain.CurrentDateProvider
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.ui.history.historyWindowBounds

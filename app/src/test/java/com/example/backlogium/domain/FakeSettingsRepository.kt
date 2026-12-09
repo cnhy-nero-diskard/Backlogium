@@ -255,4 +255,10 @@ internal class FakeSettingsRepository : SettingsRepository {
     override suspend fun clearLiveSession() {
         session.value = LiveSessionState()
     }
+
+    private val profileIdentity = MutableStateFlow(true)
+    override val profileIdentityVisible: Flow<Boolean> = profileIdentity
+    override suspend fun setProfileIdentityVisible(visible: Boolean) {
+        profileIdentity.value = visible
+    }
 }

@@ -154,6 +154,8 @@ class SettingsDataStore internal constructor(
         val ACHIEVEMENT_WATCH_INTERVAL = intPreferencesKey("achievement_watch_interval")
         val ACHIEVEMENT_ALERTS_ENABLED = booleanPreferencesKey("achievement_alerts_enabled")
         val LIVE_MONITOR_ENABLED = booleanPreferencesKey("live_monitor_enabled")
+        /** Device display preference for the player profile; deliberately absent from backups. */
+        val PROFILE_IDENTITY_VISIBLE = booleanPreferencesKey("profile_identity_visible")
         val LIVE_MONITORING_AVAILABILITY = stringPreferencesKey("live_monitoring_availability")
         val CLOUD_READ_POSITION = stringPreferencesKey("cloud_read_position")
         val CLOUD_READER_GENERATION = longPreferencesKey("cloud_reader_generation")
@@ -1305,6 +1307,19 @@ class SettingsDataStore internal constructor(
             it[Keys.ACHIEVEMENT_WATCH_INTERVAL] = if (value.intervalSeconds == 30) 30 else 60
             it[Keys.ACHIEVEMENT_ALERTS_ENABLED] = value.alertsEnabled
         }
+    }
+
+    /**
+     * Whether the player profile shows the Steam persona name and avatar. On by default; a
+     * screenshot-minded player turns it off once rather than before every capture. Not exported:
+     * it describes how this phone presents the profile, not the player's progress.
+     */
+    val profileIdentityVisibleFlow: Flow<Boolean> = store.data.map { prefs ->
+        prefs[Keys.PROFILE_IDENTITY_VISIBLE] ?: true
+    }
+
+    suspend fun setProfileIdentityVisible(visible: Boolean) {
+        store.edit { it[Keys.PROFILE_IDENTITY_VISIBLE] = visible }
     }
 
     val liveMonitorEnabledFlow: Flow<Boolean> = store.data.map { prefs ->

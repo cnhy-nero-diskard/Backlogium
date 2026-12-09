@@ -1,5 +1,7 @@
 package com.example.backlogium.ui.analytics
 
+import com.example.backlogium.domain.AnalyticsWindowKind
+import com.example.backlogium.domain.AnalyticsWindow
 import java.time.LocalDate
 
 /** All overview facts travel together with the displayed input window, including while updating. */

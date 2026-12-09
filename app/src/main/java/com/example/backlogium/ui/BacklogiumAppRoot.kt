@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Column
 import com.example.backlogium.ui.components.OfflineStatus
 import com.example.backlogium.data.network.ConnectivityStatus
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -57,6 +61,7 @@ import com.example.backlogium.ui.navigation.isAtSettingsSection
 import com.example.backlogium.ui.navigation.navigateToTopLevelDestination
 import com.example.backlogium.ui.navigation.rememberNavigationBackdrop
 import com.example.backlogium.ui.onboarding.OnboardingScreen
+import com.example.backlogium.ui.profile.PlayerProfileScreen
 import com.example.backlogium.ui.setup.SetupScreen
 import com.example.backlogium.ui.review.HltbReviewScreen
 import com.example.backlogium.ui.settings.DesktopAgentSettings
@@ -117,6 +122,23 @@ private fun gameDetailRoute(appId: Long) = "game_detail/$appId"
  */
 private const val ROUTE_COLLECTION = "collection/{collectionId}"
 private fun collectionRoute(collectionId: Long) = "collection/$collectionId"
+
+/**
+ * Route for the player profile, opened from the shell identity header. A pushed destination, not a
+ * tab: the shell header and bottom navigation are both absent while it is shown.
+ */
+internal const val ROUTE_PLAYER_PROFILE = "profile"
+
+/**
+ * Open the player profile, keeping at most one on the back stack. A profile already below (opened,
+ * then a game from its highlights, then the header again) is returned to instead of stacked twice;
+ * otherwise the profile pushes above whatever is current, so Back returns there intact.
+ */
+internal fun NavController.openPlayerProfile() {
+    if (!popBackStack(ROUTE_PLAYER_PROFILE, inclusive = false)) {
+        navigate(ROUTE_PLAYER_PROFILE) { launchSingleTop = true }
+    }
+}
 
 /** Route for the custom-and-derived Collections index. */
 private const val ROUTE_COLLECTIONS = "collections"
@@ -218,6 +240,7 @@ internal fun BacklogiumAppRoot(
     // game detail reports once on load and never retracts it.)
     var accentColor by remember { mutableStateOf<Color?>(null) }
     val onHome = currentDestination?.route == Destination.HOME.route
+    val onProfile = currentDestination?.route == ROUTE_PLAYER_PROFILE
     LaunchedEffect(fullDestinationGameDetailPresented, onHome, accentColor) {
         if (!fullDestinationGameDetailPresented && !onHome) accentColor = null
     }
@@ -247,10 +270,18 @@ internal fun BacklogiumAppRoot(
             // in-game wash happens to be active.
             topBar = {
                 Column {
-                    ProfileHeader(
-                        transparent = onHome || accentColor != null,
-                        onHome = onHome,
-                    )
+                    // The profile's own hero carries the identity, and a strip above it could only
+                    // reopen the current screen. The status-bar inset the header would have
+                    // consumed is held here instead, so the profile's top bar sits below it.
+                    if (onProfile) {
+                        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                    } else {
+                        ProfileHeader(
+                            transparent = onHome || accentColor != null,
+                            onHome = onHome,
+                            onOpenProfile = { navController.openPlayerProfile() },
+                        )
+                    }
                     OfflineStatus(networkStatus)
                 }
             },
@@ -390,6 +421,12 @@ internal fun BacklogiumAppRoot(
                             }
                         }
                     }
+                }
+                composable(ROUTE_PLAYER_PROFILE) {
+                    PlayerProfileScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenGame = { appId -> navController.navigate(gameDetailRoute(appId)) },
+                    )
                 }
                 composable(ROUTE_DIAGNOSTICS) { DiagnosticsScreen() }
                 composable(ROUTE_HIDDEN_GAMES) { HiddenGamesScreen() }

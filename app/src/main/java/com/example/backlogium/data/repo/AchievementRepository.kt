@@ -107,6 +107,9 @@ data class UnlockedAchievementRarity(
     val gameName: String,
     val achievementName: String,
     val rarityPercent: Double,
+    /** Steam's stable identifier, so a rarity row can be joined to its dated unlock. */
+    val apiName: String? = null,
+    val iconUrl: String? = null,
 )
 
 /** Network result for one game. A null achievement list means Steam returned no usable stats. */

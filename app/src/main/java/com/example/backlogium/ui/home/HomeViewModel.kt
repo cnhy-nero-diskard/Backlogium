@@ -12,7 +12,7 @@ import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.data.repo.AchievementRepository
 import com.example.backlogium.data.repo.AchievementCountSummary
 import com.example.backlogium.data.repo.CollectionRepository
-import com.example.backlogium.data.repo.CredentialsRepository
+import com.example.backlogium.data.repo.CredentialsStateSource
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.DailyXpRepository
 import com.example.backlogium.data.repo.DayProgress
@@ -40,7 +40,6 @@ import com.example.backlogium.domain.SmartCollectionFeed
 import com.example.backlogium.domain.SmartCollectionId
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.XpAccounting
-import com.example.backlogium.gamification.Gamification
 import com.example.backlogium.gamification.QuestMode
 import com.example.backlogium.gamification.RuleConfig
 import com.example.backlogium.work.setup.SetupCoordinator
@@ -64,7 +63,13 @@ import kotlinx.coroutines.launch
 import com.example.backlogium.data.repo.DailyActivityRepository
 import com.example.backlogium.domain.DailyActivity
 import com.example.backlogium.domain.DailyActivityKey
+import com.example.backlogium.domain.DayQuestFields
+import com.example.backlogium.domain.backlogiumLevelState
+import com.example.backlogium.domain.dayQuestFields
 import com.example.backlogium.domain.observeDailyActivity
+import com.example.backlogium.domain.overlaidBy
+import com.example.backlogium.domain.readTodayActivity
+import com.example.backlogium.domain.todayActivityKeys
 import kotlinx.coroutines.flow.MutableStateFlow
 
 data class HomeUiState(
@@ -235,37 +240,11 @@ data class HomeCollectionGame(
     val iconUrl: String?,
 )
 
-/** The two Home fields that describe one calendar day rather than the profile as a whole. */
-internal data class HomeDayFields(
-    val minutesPlayed: Int,
-    val questMet: Boolean,
-)
-
-/**
- * Resolve [today]'s row out of the stored per-day progress.
- *
- * A date with no stored row reads as zero and unmet, never as the nearest row that does exist:
- * absence of progress is itself the answer, and falling back to a neighbouring day is exactly the
- * bug this function was extracted to make testable — Home used to hold the previous day's values
- * past midnight because its date input never changed.
- */
-internal fun homeDayFields(
-    days: List<DayProgress>,
-    today: LocalDate,
-    questMode: QuestMode = QuestMode.ANY,
-): HomeDayFields {
-    val row = days.firstOrNull { it.date == today.toString() }
-    return HomeDayFields(
-        minutesPlayed = (if (questMode == QuestMode.GOAL_ONLY) row?.goalMinutesPlayed else row?.minutesPlayed) ?: 0,
-        questMet = row?.questMet ?: false,
-    )
-}
-
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val liveStatusRepository: LiveStatusRepository,
-    private val credentials: CredentialsRepository,
+    private val credentials: CredentialsStateSource,
     private val settings: SettingsRepository,
     private val currentDate: CurrentDateProvider,
     private val collectionRepository: CollectionRepository,
@@ -291,14 +270,9 @@ class HomeViewModel @Inject constructor(
             else dailyXpRepository.observe(account, zone).onStart { emit(null) }
         }
     private val dailyDetailUnavailable = MutableStateFlow(false)
-    private val dailyActivity = observeDailyActivity(
-        combine(credentials.steamIdFlow, calendar) { account, (date, zone) ->
-            DailyActivityKey(account.orEmpty(), date, zone)
-        },
-    ) { key ->
+    private val dailyActivity = observeDailyActivity(todayActivityKeys(credentials.steamIdFlow, calendar)) { key ->
         dailyDetailUnavailable.value = false
-        if (key.accountId.isEmpty()) flowOf(DailyActivity(key.date, key.accountId, emptyList(), null, null))
-        else dailyActivityRepository.observeDay(key.date, key.accountId, key.zone)
+        readTodayActivity(key, dailyActivityRepository::observeDay)
     }
 
     fun openDailyGame(appId: Long, onOpen: (Long) -> Unit) {
@@ -347,11 +321,8 @@ class HomeViewModel @Inject constructor(
         calendar,
     ) { data, (today, zone) ->
         val (profile, days, config, credState, isSyncing) = data
-        val dayFields = homeDayFields(days, today, config.questMode)
-        // Same ceiling GamificationUpdater recomputes under: a legacy above-ceiling levelBase
-        // bypasses Settings validation, so the raw persisted config cannot reach the engine here
-        // (auditfix-session-ledger-integrity, #114).
-        val xpState = Gamification.levelState(profile?.totalXp ?: 0L, config.coercedToSafeCeilings())
+        val dayFields = dayQuestFields(days, today, config.questMode)
+        val xpState = backlogiumLevelState(profile?.totalXp ?: 0L, config)
         val configured = credState as? CredentialsState.Configured
         HomeUiState(
             dailyActivityKey = DailyActivityKey(configured?.steamId.orEmpty(), today, zone),
@@ -587,12 +558,11 @@ class HomeViewModel @Inject constructor(
         }
     }.combine(dailyActivity) { state, read ->
         val activity = read.activity.takeIf { read.key == state.dailyActivityKey }
+        val quest = DayQuestFields(state.todayMinutes, state.questMet).overlaidBy(activity, state.questMode)
         state.copy(
             dailyActivity = activity,
-            todayMinutes = activity?.let {
-                if (state.questMode == QuestMode.GOAL_ONLY) it.storedFocusMinutes else it.storedMinutes
-            }?.toInt() ?: state.todayMinutes,
-            questMet = activity?.questMet ?: state.questMet,
+            todayMinutes = quest.minutesPlayed,
+            questMet = quest.questMet,
         )
     }.combine(dailyDetailUnavailable) { state, unavailable ->
         state.copy(dailyDetailUnavailable = unavailable)

@@ -99,7 +99,7 @@ sealed interface VerificationProbe {
 class CredentialsRepository @Inject constructor(
     private val store: EncryptedCredentialStore,
     private val steamApi: SteamApi,
-) : OnboardingCredentialsGateway {
+) : OnboardingCredentialsGateway, CredentialsStateSource {
     private val state = MutableStateFlow<CredentialsState>(CredentialsState.Unconfigured)
     private val seedMutex = Mutex()
     @Volatile private var seeded = false
@@ -108,13 +108,13 @@ class CredentialsRepository @Inject constructor(
      * The current credential state. Loading (and the one-time [BuildConfig] seed) is triggered on
      * first collection via [onStart], so observers get the real state without an explicit call.
      */
-    val credentialsStateFlow: Flow<CredentialsState> = state.onStart { refresh() }
+    override val credentialsStateFlow: Flow<CredentialsState> = state.onStart { refresh() }
 
     val apiKeyFlow: Flow<String?> = credentialsStateFlow.map {
         (it as? CredentialsState.Configured)?.apiKey
     }
 
-    val steamIdFlow: Flow<String?> = credentialsStateFlow.map {
+    override val steamIdFlow: Flow<String?> = credentialsStateFlow.map {
         (it as? CredentialsState.Configured)?.steamId
     }
 

@@ -18,6 +18,7 @@ import com.example.backlogium.data.hltb.HltbContributionPreparation
 import com.example.backlogium.data.repo.CachedLibraryCounts
 import com.example.backlogium.data.repo.CredentialsRepository
 import com.example.backlogium.data.repo.GameRepository
+import com.example.backlogium.data.repo.forAccount
 import com.example.backlogium.data.repo.HiddenGamesRepository
 import com.example.backlogium.data.repo.CloudConfigurationResult
 import com.example.backlogium.data.repo.CloudPresenceRepository
@@ -512,7 +513,7 @@ class SettingsViewModel @Inject constructor(
             snapshotIntervalHours = autoSnapshot.intervalHours,
         )
     }.combine(profileRepository.steamLibraryStats) { state, stats ->
-        state.copy(steamLibraryStats = stats?.takeIf { it.steamId == state.steamId })
+        state.copy(steamLibraryStats = stats.forAccount(state.steamId))
     }.combine(settings.liveMonitorEnabled) { state, monitorEnabled ->
         state.copy(liveMonitorEnabled = monitorEnabled)
     }.combine(settings.progressAlerts) { state, preferences ->
