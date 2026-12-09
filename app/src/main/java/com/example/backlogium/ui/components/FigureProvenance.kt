@@ -41,6 +41,17 @@ internal enum class ProvenanceKind(@StringRes val label: Int) {
     INFERRED(R.string.provenance_inferred),
 }
 
+internal enum class ProvenanceMechanism(@StringRes val explanation: Int) {
+    STEAM_COUNTER(R.string.provenance_steam_counter_mechanism),
+    LOCAL_TIMING(R.string.provenance_local_timing_mechanism),
+    CLOUD_TIMING(R.string.provenance_cloud_timing_mechanism),
+    CLOUD_ADJUSTED(R.string.provenance_cloud_adjusted_mechanism),
+    ESTIMATED_PLACEMENT(R.string.provenance_estimated_placement_mechanism),
+    SHARED_CLOUD(R.string.provenance_shared_cloud),
+    PARTIAL_CLOUD_TIMING(R.string.provenance_partial_cloud),
+    UNKNOWN_SOURCE(R.string.provenance_unknown_source),
+}
+
 /**
  * The inventory of every figure that explains where it comes from. The classification is shown only
  * inside a screen's "About these numbers" panel; the qualifier, when present, is the one part that
@@ -129,6 +140,7 @@ internal data class ProvenanceEntry(
     val figure: ProvenanceFigure,
     val evidence: PlaytimeProvenance? = null,
     val details: List<String> = emptyList(),
+    val mechanisms: List<ProvenanceMechanism> = emptyList(),
 )
 
 /** A panel section that mirrors one section of the screen. */
@@ -145,7 +157,12 @@ internal data class ProvenanceSection(
 internal fun List<ProvenanceSection>.consolidated(): List<ProvenanceSection> = mapNotNull { section ->
     val entries = section.entries.groupBy { it.figure }.map { (figure, repeats) ->
         val evidence = repeats.mapNotNull { it.evidence }.takeIf { it.isNotEmpty() }?.reduce(PlaytimeProvenance::plus)
-        ProvenanceEntry(figure, evidence, repeats.flatMap { it.details }.distinct())
+        ProvenanceEntry(
+            figure,
+            evidence,
+            repeats.flatMap { it.details }.distinct(),
+            repeats.flatMap { it.mechanisms }.distinct(),
+        )
     }
     section.copy(entries = entries).takeIf { entries.isNotEmpty() }
 }
@@ -329,6 +346,7 @@ private fun ProvenanceEntryText(entry: ProvenanceEntry) {
             Text(it, style = MaterialTheme.typography.bodyMedium)
         }
         entry.details.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        entry.mechanisms.forEach { Text(stringResource(it.explanation), style = MaterialTheme.typography.bodyMedium) }
     }
 }
 

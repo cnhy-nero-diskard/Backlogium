@@ -140,4 +140,9 @@
     <string name="provenance_shared_cloud">Cloud presence observations supplied elapsed play for family-shared activity.</string>
     <string name="provenance_partial_cloud">Cloud observations helped place some Steam-reported play.</string>
     <string name="provenance_unknown_source">Some recorded activity has incomplete source information. Its session boundaries are approximate.</string>
+    <string name="provenance_steam_counter_mechanism">For owned games, Steam lifetime-counter increases determine credited quantity; separate timing evidence determines where it is placed.</string>
+    <string name="provenance_local_timing_mechanism">Local observations help place Steam-credited play. Session boundaries remain approximate.</string>
+    <string name="provenance_cloud_timing_mechanism">Cloud observations help place Steam-credited play. Session boundaries remain approximate.</string>
+    <string name="provenance_cloud_adjusted_mechanism">Cloud observations place Steam-credited play with an adjustment for polling cadence. Session boundaries remain approximate.</string>
+    <string name="provenance_estimated_placement_mechanism">Some Steam-credited play was placed using estimates because timing evidence was incomplete.</string>
 </resources>

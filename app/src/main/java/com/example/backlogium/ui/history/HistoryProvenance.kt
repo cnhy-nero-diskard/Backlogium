@@ -3,6 +3,7 @@ package com.example.backlogium.ui.history
 import com.example.backlogium.R
 import com.example.backlogium.ui.components.ProvenanceEntry
 import com.example.backlogium.ui.components.ProvenanceFigure
+import com.example.backlogium.ui.components.ProvenanceMechanism
 import com.example.backlogium.ui.components.ProvenanceSection
 
 /**
@@ -11,8 +12,25 @@ import com.example.backlogium.ui.components.ProvenanceSection
  */
 internal fun historyProvenanceSections(days: List<HistoryDayGroup>): List<ProvenanceSection> {
     val games = days.flatMap { it.games }
+    // Session provenance includes funded shares; inspect evidence presence only, never sum it with leaves.
+    val evidence = games.flatMap { game ->
+        game.sessions.map { it.provenance } +
+            game.timedShares.map { it.provenance } + game.allocations.map { it.provenance }
+    }
+    val mechanisms = buildList {
+        if (evidence.any { it.steamMinutes > 0 }) add(ProvenanceMechanism.STEAM_COUNTER)
+        if (evidence.any { it.localTimedMinutes > 0 }) add(ProvenanceMechanism.LOCAL_TIMING)
+        if (evidence.any { it.cloudTimedMinutes > 0 }) add(ProvenanceMechanism.CLOUD_TIMING)
+        if (evidence.any { it.cloudAdjustedMinutes > 0 }) add(ProvenanceMechanism.CLOUD_ADJUSTED)
+        if (evidence.any { it.estimatedMinutes > 0 }) add(ProvenanceMechanism.ESTIMATED_PLACEMENT)
+        if (evidence.any { it.hasSharedCloudPlay }) add(ProvenanceMechanism.SHARED_CLOUD)
+        if (evidence.any { it.hasPartialCloudTiming }) add(ProvenanceMechanism.PARTIAL_CLOUD_TIMING)
+        if (evidence.any { it.hasUnknownSource }) add(ProvenanceMechanism.UNKNOWN_SOURCE)
+    }
     val playtime = buildList {
-        if (days.any { !it.evidenceOnly }) add(ProvenanceEntry(ProvenanceFigure.PLAYTIME))
+        if (days.any { !it.evidenceOnly }) {
+            add(ProvenanceEntry(ProvenanceFigure.PLAYTIME, mechanisms = mechanisms))
+        }
         if (days.any { it.activity?.storedFocusMinutes != null }) add(ProvenanceEntry(ProvenanceFigure.STORED_FOCUS))
         if (games.any { it.recordedMinutes > 0 }) add(ProvenanceEntry(ProvenanceFigure.DAY_SHARE))
     }
