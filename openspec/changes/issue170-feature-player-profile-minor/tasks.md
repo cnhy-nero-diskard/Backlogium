@@ -46,8 +46,8 @@ change.
 
 - [x] 7.1 Verify `./gradlew :gamification:test :app:testDebugUnitTest`, `./gradlew assembleDebug`, and `./gradlew lintDebug` all pass.
 - [x] 7.2 Check that Home, Analytics, and Game detail still meet their existing screenshot-framing requirements (Game detail summary framing, the Analytics featured-game and period scope, the Home quest card) without a redesign, and record the outcome per surface in the PR description.
-- [ ] 7.3 On a device (run-on-device), open the profile online, then in airplane mode, and confirm every figure renders from local data with the last-sync time. Toggle identity, relaunch, and confirm it stays hidden while the shell header still shows the name. Record the device and Android version in the PR.
-- [ ] 7.4 Verify `openspec validate issue170-feature-player-profile-minor --strict` passes and every spec scenario maps to a test from groups 1–6 or a check in 7.2–7.3.
+- [x] 7.3 On a device (run-on-device), open the profile online, then in airplane mode, and confirm every figure renders from local data with the last-sync time. Toggle identity, relaunch, and confirm it stays hidden while the shell header still shows the name. Record the device and Android version in the PR.
+- [x] 7.4 Verify `openspec validate issue170-feature-player-profile-minor --strict` passes and every spec scenario maps to a test from groups 1–6 or a check in 7.2–7.3.
 
 ## 8. Review follow-up: polish and the Steam profile link
 
