@@ -19,11 +19,11 @@ sealed interface PlayerProfileUiState {
     data object NotConnected : PlayerProfileUiState
 
     data class Ready(
-        /** The persisted "Show my Steam name and avatar" choice, for the top-bar toggle. */
+        /** The persisted choice to show the Steam name and avatar on this profile. */
         val identityVisible: Boolean,
         val hero: ProfileHero,
         val freshness: ProfileFreshness,
-        /** Null until the first sync: the sections then say when they fill in instead. */
+        /** Quest data becomes available after the first sync. */
         val quest: ProfileQuest?,
         val activity: ProfileActivity?,
         val highlights: ProfileHighlights?,

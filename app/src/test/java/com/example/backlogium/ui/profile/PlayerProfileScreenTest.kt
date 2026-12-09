@@ -10,8 +10,12 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -76,34 +80,53 @@ class PlayerProfileScreenTest {
     private fun figure(tag: String): SemanticsNode = compose.onNodeWithTag(tag).fetchSemanticsNode()
     private val SemanticsNode.spoken: String
         get() = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
-    private val SemanticsNode.marker: String get() = config.getOrNull(SemanticsProperties.StateDescription).orEmpty()
 
     // 4.1 — hero, identity, and what every figure announces
 
-    @Test fun populatedHeroAnnouncesEachFigureWithItsUnitPeriodAndProvenance() {
+    @Test fun populatedHeroAnnouncesEachFigureWithItsUnitAndPeriod() {
         show(PlayerProfileFixtures.populated())
 
         compose.onNodeWithText("Fixture Player").assertExists()
-        with(figure("profile-level")) {
-            assertEquals("Backlogium level 14, all time. 620 of 900 XP toward the next level, 12,345 XP total", spoken)
-            assertEquals("Inferred", marker)
-        }
-        with(figure("profile-streak")) {
-            assertEquals("Streak, all time. 12 days, Longest: 31 days", spoken)
-            assertEquals("Inferred", marker)
-        }
+        assertEquals(
+            "Backlogium level 14, all time. 620 of 900 XP toward the next level, 12,345 XP total",
+            figure("profile-level").spoken,
+        )
+        assertEquals("Streak, all time. 12 days, Best streak: 31 days", figure("profile-streak").spoken)
         // The period is stated once, as the progression section's heading.
         compose.onNodeWithText("All time").assertExists()
         compose.onNodeWithTag("profile-freshness", useUnmergedTree = false)
             .assertTextContains("Last synced")
-        compose.onNodeWithContentDescription("Show my Steam name and avatar").assertIsOn()
+        // The identity preference sits behind the overflow, not in the screenshot-bound hero.
+        compose.onNodeWithContentDescription("More options").assertHasClickAction()
+        compose.onNodeWithText("Show my Steam name and avatar").assertDoesNotExist()
     }
 
-    @Test fun importedHistoryQualifiesTheLevelInTextAndSemantics() {
-        show(PlayerProfileFixtures.sharedAndImported())
+    @Test fun oneStatsButtonOpensTheExplanationsAtLargeType() {
+        fontScale = 2f
+        val profile = PlayerProfileFixtures.sharedAndImported()
+        val activity = requireNotNull(profile.activity)
+        show(profile.copy(activity = activity.copy(provenance = activity.provenance.copy(estimatedMinutes = 15))))
+        assertEquals(1, textLayout(compose.onNodeWithText("Profile")).lineCount)
 
-        assertTrue(figure("profile-level").spoken.endsWith("12,345 XP total, includes imported Steam history"))
-        compose.onNodeWithText("Includes imported Steam history").assertExists()
+        val sourceNotes = listOf(
+            "Your XP includes imported Steam history.",
+            "Your recent playtime includes family-shared play.",
+            "Of your recent playtime, 15 mins uses estimated timing.",
+        )
+        sourceNotes.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        assertFalse(allStrings().any { it in listOf("Inferred", "Tracked", "Observed", "Observed · Steam snapshot") })
+        listOf(
+            "profile-level", "profile-streak", "profile-quest-status", "profile-quest-minutes",
+            "profile-tracked", "profile-active-days", "profile-quests-met", "profile-rarest-percent", "profile-rarest-tier",
+        ).forEach { compose.onNodeWithTag(it, useUnmergedTree = true).assertHasNoClickAction() }
+
+        compose.onNodeWithText("About stats").assertHasClickAction().performClick()
+        compose.onNodeWithText("Level and streak").assertExists()
+        compose.onNodeWithText("Quests and playtime").assertExists()
+        sourceNotes.forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+        compose.onNodeWithText("Steam provides your unlock dates", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Close").performClick()
+        sourceNotes.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
     }
 
     @Test fun anUnmetQuestKeepsHomesIntactStreakWording() {
@@ -135,23 +158,35 @@ class PlayerProfileScreenTest {
         }
     }
 
-    @Test fun hiddenIdentityShowsTheNeutralPairAndTheToggleCanRestoreIt() {
+    @Test fun identityActionsHideAndRestoreThePersona() {
+        show(PlayerProfileFixtures.populated())
+        compose.onNodeWithTag("profile-overflow").performClick()
+        compose.onNodeWithTag("profile-identity-toggle").assertIsOn().performClick()
+        assertEquals(listOf(false), identityChanges)
+
         show(PlayerProfileFixtures.populated(identityVisible = false))
 
         compose.onNodeWithText("Steam player").assertExists()
         compose.onNodeWithText("Fixture Player").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Show my Steam name and avatar").assertIsOff().performClick()
-        assertEquals(listOf(true), identityChanges)
+        compose.onNodeWithTag("profile-overflow").performClick()
+        compose.onNodeWithTag("profile-identity-toggle").assertIsOff().performClick()
+        assertEquals(listOf(false, true), identityChanges)
     }
 
     @Test fun freshnessNamesTheLastSuccessfulSyncOrTheFirstSync() {
-        show(PlayerProfileFixtures.syncFailed())
-        compose.onNodeWithText("Latest sync failed · figures from", substring = true).assertExists()
+        val failed = PlayerProfileFixtures.syncFailed()
+        show(failed)
+        val lastSuccessAt = (failed.freshness as ProfileFreshness.LastAttemptFailed).lastSuccessAt
+        compose.onNodeWithTag("profile-freshness").assertTextContains("Showing progress from your last sync on ${UiFormat.dateTime(lastSuccessAt)}")
 
         show(PlayerProfileFixtures.neverSynced())
-        compose.onNodeWithText("Figures appear after the first sync").assertExists()
+        compose.onNodeWithText("Your progress and achievements will appear after your first Steam sync.").assertExists()
         compose.onNodeWithText("Steam player").assertExists()
         compose.onNodeWithTag("profile-level").assertDoesNotExist()
+        compose.onNodeWithTag("profile-quest").assertDoesNotExist()
+        compose.onNodeWithTag("profile-activity").assertDoesNotExist()
+        compose.onNodeWithTag("profile-highlights").assertDoesNotExist()
+        compose.onNodeWithText("About stats").assertDoesNotExist()
     }
 
     @Test fun notConnectedShowsNoFiguresAndNoToggle() {
@@ -167,20 +202,14 @@ class PlayerProfileScreenTest {
     @Test fun questFiguresStateTodayAndSeparateTheRuleFromTheMinutes() {
         show(PlayerProfileFixtures.populated())
 
-        with(figure("profile-quest-status")) {
-            assertEquals("Today’s quest. Complete", spoken)
-            assertEquals("Inferred", marker)
-        }
-        with(figure("profile-quest-minutes")) {
-            assertEquals("Played today. 45 mins of 1 hr played", spoken)
-            assertEquals("Tracked", marker)
-        }
+        assertEquals("Today’s quest. Complete", figure("profile-quest-status").spoken)
+        assertEquals("Played today. 1 hr of 1 hr played", figure("profile-quest-minutes").spoken)
     }
 
     @Test fun unavailableCreditSaysSoInsteadOfInProgress() {
         show(PlayerProfileFixtures.creditUnavailable())
 
-        assertEquals("Today’s quest. Recorded quest outcome unavailable", figure("profile-quest-status").spoken)
+        assertEquals("Today’s quest. Quest result unavailable", figure("profile-quest-status").spoken)
         compose.onNodeWithText("In progress").assertDoesNotExist()
     }
 
@@ -190,28 +219,9 @@ class PlayerProfileScreenTest {
         compose.onNodeWithText("Last 30 days").assertExists()
         val activity = PlayerProfileFixtures.activity
         compose.onNodeWithText(UiFormat.dateRange(activity.start, activity.endInclusive)).assertExists()
-        with(figure("profile-tracked")) {
-            assertEquals("Tracked play, last 30 days. 14 hrs 20 mins", spoken)
-            assertEquals("Tracked", marker)
-        }
-        with(figure("profile-active-days")) {
-            assertEquals("Active days, last 30 days. 18 days", spoken)
-            assertEquals("Inferred", marker)
-        }
-        with(figure("profile-quests-met")) {
-            assertEquals("Quests met, last 30 days. 9 days", spoken)
-            assertEquals("Inferred", marker)
-        }
-    }
-
-    @Test fun sharedPlayInTheWindowIsNamedInTheTotalsQualifier() {
-        show(PlayerProfileFixtures.sharedAndImported())
-
-        with(figure("profile-tracked")) {
-            assertEquals("Tracked play, last 30 days. 14 hrs 20 mins, includes family-shared play", spoken)
-            assertEquals("Tracked", marker)
-        }
-        compose.onNodeWithText("Tracked play · includes family-shared play").assertExists()
+        assertEquals("Playtime, last 30 days. 14 hrs 20 mins", figure("profile-tracked").spoken)
+        assertEquals("Active days, last 30 days. 18 days", figure("profile-active-days").spoken)
+        assertEquals("Quests met, last 30 days. 9 days", figure("profile-quests-met").spoken)
     }
 
     @Test fun emptySectionsExplainThemselvesInsteadOfShowingZeros() {
@@ -225,17 +235,13 @@ class PlayerProfileScreenTest {
         allStrings().forEach { assertFalse("zero result in \"$it\"", it.matches(Regex("0 (days|minutes)"))) }
     }
 
-    @Test fun theRarestUnlockNamesItsRecordedPercentAndInferredTier() {
+    @Test fun theRarestUnlockShowsItsPercentAndTier() {
         show(PlayerProfileFixtures.populated())
 
-        with(figure("profile-rarest-percent")) {
-            assertEquals("Unlock rate recorded at sync. 2.1% of players", spoken)
-            assertEquals("Observed · Steam snapshot", marker)
-        }
-        with(figure("profile-rarest-tier")) {
-            assertEquals("Rarity tier. Epic", spoken)
-            assertEquals("Inferred", marker)
-        }
+        compose.onNodeWithTag("profile-rarest-percent", useUnmergedTree = true).assertTextContains("2.1% of players")
+        val tier = compose.onNodeWithTag("profile-rarest-tier", useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals("Rarity tier. Epic", tier.spoken)
+        assertEquals("Common", figure("profile-recent-0").config[SemanticsProperties.StateDescription])
     }
 
     // 8.2 — the Steam profile action
@@ -243,7 +249,7 @@ class PlayerProfileScreenTest {
     @Test fun theSteamActionIsOfferedOnAConnectedProfileAndNamesNoIdentifier() {
         show(PlayerProfileFixtures.populated(identityVisible = false))
 
-        compose.onNodeWithContentDescription("View my profile on Steam").performClick()
+        compose.onNodeWithContentDescription("View on Steam").performClick()
         assertEquals(1, steamOpens)
 
         show(PlayerProfileUiState.NotConnected)
@@ -267,9 +273,9 @@ class PlayerProfileScreenTest {
     @Test fun theHeroAndFreshnessFitTheFirstCompactViewport() {
         for (shown in listOf(PlayerProfileFixtures.populated(), PlayerProfileFixtures.syncFailed(), PlayerProfileFixtures.longName())) {
             show(shown)
-            val viewport = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            val viewport = compose.onRoot().getUnclippedBoundsInRoot()
             listOf("profile-hero", "profile-level", "profile-streak", "profile-freshness").forEach { tag ->
-                val bounds = figure(tag).boundsInRoot
+                val bounds = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
                 assertTrue("$tag at $bounds leaves $viewport", bounds.top >= viewport.top && bounds.bottom <= viewport.bottom)
             }
         }
@@ -287,8 +293,6 @@ class PlayerProfileScreenTest {
         fontScale = 2f
         for (shown in listOf(PlayerProfileFixtures.populated(), PlayerProfileFixtures.sharedAndImported(), PlayerProfileFixtures.sparse())) {
             show(shown)
-            // Provenance markers are cleared from semantics (their text is the node's state
-            // description), and they set no line limit, so they wrap rather than truncate.
             textNodes(compose.onRoot(useUnmergedTree = true).fetchSemanticsNode()).forEach { node ->
                 val layouts = mutableListOf<TextLayoutResult>()
                 node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)

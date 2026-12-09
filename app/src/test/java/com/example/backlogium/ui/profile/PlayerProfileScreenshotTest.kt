@@ -8,18 +8,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import com.example.backlogium.data.repo.LivePresence
 import com.example.backlogium.ui.components.PROFILE_HEADER_TAG
 import com.example.backlogium.ui.components.ProfileHeaderStrip
 import com.example.backlogium.ui.screenshot.FIXED_SCREEN_TIME_MILLIS
+import com.example.backlogium.ui.shell.ProfileHeaderUiState
 import com.example.backlogium.ui.screenshot.NARROW_SCREEN_QUALIFIERS
 import com.example.backlogium.ui.screenshot.STANDARD_SCREEN_QUALIFIERS
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
-import com.example.backlogium.ui.shell.ProfileHeaderUiState
+import com.example.backlogium.ui.screenshot.WithFixtureArtwork
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.util.Locale
@@ -37,7 +40,7 @@ import org.robolectric.annotation.LooperMode
 /**
  * The profile's first viewport is the screenshot a player shares, so each baseline captures the
  * window as opened, before any scroll: the hero and freshness line must be in it at default type.
- * The large-type captures show the reflow instead.
+ * The large-type captures show the reflow. The highlights captures scroll to the unlock rows.
  */
 internal abstract class PlayerProfileScreenshotBase(private val width: String) {
     @get:Rule val compose = createAndroidComposeRule<ScreenshotTestActivity>()
@@ -59,18 +62,35 @@ internal abstract class PlayerProfileScreenshotBase(private val width: String) {
         TimeZone.setDefault(previousTimeZone)
     }
 
-    private fun capture(name: String, state: PlayerProfileUiState, dark: Boolean, fontScale: Float = 1f) {
+    private fun capture(
+        name: String,
+        state: PlayerProfileUiState,
+        dark: Boolean,
+        fontScale: Float = 1f,
+        scrollToHighlights: Boolean = false,
+    ) {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 BacklogiumTheme(darkTheme = dark) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        PlayerProfileContent(state, onBack = {}, onIdentityVisibleChange = {}, onOpenGame = {})
+                        WithFixtureArtwork {
+                            PlayerProfileContent(state, onBack = {}, onIdentityVisibleChange = {}, onOpenGame = {})
+                        }
                     }
                 }
             }
         }
         compose.mainClock.advanceTimeByFrame()
+        if (scrollToHighlights) {
+            compose.mainClock.autoAdvance = true
+            try {
+                compose.onNodeWithTag("profile-highlights").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("profile-recent-2").assertIsDisplayed()
+            } finally {
+                compose.mainClock.autoAdvance = false
+            }
+        }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("profile/$name/${if (dark) "dark" else "light"}/$width.png")
     }
@@ -115,6 +135,8 @@ internal abstract class PlayerProfileScreenshotBase(private val width: String) {
     @Test fun identityHiddenDark() = capture("identity-hidden", PlayerProfileFixtures.populated(identityVisible = false), dark = true)
     @Test fun largeFontLight() = capture("large-font", PlayerProfileFixtures.sharedAndImported(), dark = false, fontScale = 2f)
     @Test fun largeFontDark() = capture("large-font", PlayerProfileFixtures.sharedAndImported(), dark = true, fontScale = 2f)
+    @Test fun highlightsLight() = capture("highlights", PlayerProfileFixtures.populated(), dark = false, scrollToHighlights = true)
+    @Test fun highlightsDark() = capture("highlights", PlayerProfileFixtures.populated(), dark = true, scrollToHighlights = true)
 }
 
 @RunWith(RobolectricTestRunner::class)

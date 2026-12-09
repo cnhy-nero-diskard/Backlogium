@@ -31,10 +31,13 @@ internal object PlayerProfileFixtures {
     )
 
     val highlights = ProfileHighlights(
-        rarest = ProfileUnlock(620, "Outer Reaches", "Archaeologist", daysAgo(40), 2.1, RarityTier.EPIC),
+        rarest = ProfileUnlock(620, "Outer Reaches", "Archaeologist", daysAgo(40), 2.1, RarityTier.EPIC,
+            iconUrl = "fixture://art/achievement-archaeologist"),
         recent = listOf(
-            ProfileUnlock(730, "Harbor Lights", "First Light", daysAgo(1), 54.0, RarityTier.COMMON),
-            ProfileUnlock(620, "Outer Reaches", "Signal Found", daysAgo(3), 18.4, RarityTier.UNCOMMON),
+            ProfileUnlock(730, "Harbor Lights", "First Light", daysAgo(1), 54.0, RarityTier.COMMON,
+                iconUrl = "fixture://art/achievement-first-light"),
+            ProfileUnlock(620, "Outer Reaches", "Signal Found", daysAgo(3), 18.4, RarityTier.UNCOMMON,
+                iconUrl = "fixture://art/achievement-signal-found"),
             ProfileUnlock(440, "Deep Orchard", "Root Cellar", daysAgo(6), 7.9, RarityTier.RARE),
         ),
     )
@@ -50,7 +53,7 @@ internal object PlayerProfileFixtures {
             progression = progression,
         ),
         freshness = ProfileFreshness.Synced(syncedAt),
-        quest = ProfileQuest(45, 60, QuestMode.ANY, met = true, creditUnavailable = false),
+        quest = ProfileQuest(60, 60, QuestMode.ANY, met = true, creditUnavailable = false),
         activity = activity,
         highlights = highlights,
     )
