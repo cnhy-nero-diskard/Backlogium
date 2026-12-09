@@ -1098,10 +1098,18 @@ private fun HistorySessionRow(
  */
 @Composable
 private fun HistoryAllocationRow(allocation: HistoryAllocationUi) {
-    val accessibleDescription = stringResource(
-        R.string.history_allocation_accessibility,
-        UiFormat.localizedMinutes(allocation.minutes),
-    )
+    val amount = UiFormat.localizedMinutes(allocation.minutes)
+    val estimatedMinutes = allocation.provenance.estimatedMinutes.coerceIn(0L, allocation.minutes.toLong())
+    val estimatedAmount = UiFormat.localizedMinutes(estimatedMinutes)
+    val (label, accessibleDescription) = when {
+        estimatedMinutes == 0L -> stringResource(R.string.history_allocation_leaf, amount) to
+            stringResource(R.string.history_allocation_accessibility, amount)
+        estimatedMinutes == allocation.minutes.toLong() -> stringResource(
+            R.string.history_allocation_leaf_estimated, amount,
+        ) to stringResource(R.string.history_allocation_accessibility_estimated, amount)
+        else -> stringResource(R.string.history_allocation_leaf_partial, amount, estimatedAmount) to
+            stringResource(R.string.history_allocation_accessibility_partial, amount, estimatedAmount)
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -1112,7 +1120,7 @@ private fun HistoryAllocationRow(allocation: HistoryAllocationUi) {
             .testTag(historyAllocationTestTag(allocation.placementId)),
     ) {
         Text(
-            stringResource(R.string.history_allocation_leaf, UiFormat.localizedMinutes(allocation.minutes)),
+            label,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
