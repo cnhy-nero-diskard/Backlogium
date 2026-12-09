@@ -6,7 +6,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Analytics, History, and game detail explain provenance per screen
-Analytics, History, and game detail SHALL each offer one "About these numbers" action whose panel classifies period/per-game recorded totals as Tracked, calculated ranking/session/timing/quest/tier summaries as Inferred, and unmodified remote values as Observed. Figures SHALL carry only meaning-changing qualifiers and scope as plain text. Existing cloud contribution presentation SHALL remain available.
+Analytics and game detail SHALL each offer one "About these numbers" action, and History SHALL host the same panel in its existing measurement help. The panel classifies period/per-game recorded totals as Tracked, calculated ranking/session/timing/quest/tier summaries as Inferred, and unmodified remote values as Observed. Figures SHALL carry only meaning-changing qualifiers and scope as plain text. Existing cloud contribution presentation SHALL remain available.
 
 #### Scenario: Analytics time pattern
 - **WHEN** the time-of-day figure appears

@@ -25,7 +25,7 @@ The app SHALL use Observed, Tracked, and Inferred consistently in provenance exp
 - **THEN** no Observed, Tracked, or Inferred word and no explanation icon appears beside it
 
 ### Requirement: Provenance is disclosed per screen and reachable accessibly
-Each screen with covered figures SHALL offer one accessible "About these numbers" action that opens one scrollable panel. The panel SHALL group explanations by the screen's sections and give each distinct mechanism shown on the screen. Individual figures SHALL have no source badges or explanation actions. Qualifiers that change a figure's meaning SHALL remain as plain text beside it, legible in a screenshot and in its accessibility semantics. The player profile's "About stats" is this panel.
+Each screen with covered figures SHALL offer one accessible "About these numbers" action that opens one scrollable panel; a screen whose existing help action already explains its figures SHALL host the panel there instead of adding a second action. The panel SHALL group explanations by the screen's sections and give each distinct mechanism shown on the screen. Individual figures SHALL have no source badges or explanation actions. Qualifiers that change a figure's meaning SHALL remain as plain text beside it, legible in a screenshot and in its accessibility semantics. The player profile's "About stats" is this panel.
 
 #### Scenario: Different mechanisms in one screen
 - **WHEN** session counts and remote percentages appear on the same screen
@@ -46,6 +46,10 @@ Each screen with covered figures SHALL offer one accessible "About these numbers
 #### Scenario: Shared card
 - **WHEN** several figures on a screen share the exact same mechanism
 - **THEN** the panel explains them once, under the section that contains them
+
+#### Scenario: Screen already has an explanation action
+- **WHEN** a screen already offers a help or details action that explains its figures
+- **THEN** the provenance sections appear inside that action's panel and no second explanation action is added
 
 #### Scenario: Screen-wide facts
 - **WHEN** a fact applies to the whole screen, such as when Steam last synced the game or when its HLTB estimate was saved
