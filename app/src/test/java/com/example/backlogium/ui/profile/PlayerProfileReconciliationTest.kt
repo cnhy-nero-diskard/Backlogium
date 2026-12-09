@@ -58,7 +58,7 @@ class PlayerProfileReconciliationTest {
         main.close()
     }
 
-    @Test fun progressionAndTodaysQuestEqualHome() = runBlocking {
+    @Test fun progressionAndStreakWordingEqualHome() = runBlocking {
         seedLedger()
         val home = env.homeViewModel().uiState.await { it.homeSettled() }
         val profile = env.profileViewModel().uiState.ready { it.hero.progression?.todayCounted == true }
