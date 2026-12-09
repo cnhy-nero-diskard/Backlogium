@@ -563,15 +563,15 @@ class HistoryScreenTest {
         val allocationTag = historyAllocationTestTag("leaf-1")
         composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag(allocationTag))
         composeRule.onNodeWithTag(allocationTag).assertIsDisplayed()
-        composeRule.onNodeWithText("1 hr 10 mins · exact session times unavailable").assertIsDisplayed()
+        composeRule.onNodeWithText("1 hr 10 mins estimated · exact session times unavailable").assertIsDisplayed()
 
-        // No clock boundary may be fabricated for unknown-time play: the visible leaf text is
-        // exactly the "minutes · exact session times unavailable" template, and the accessible
-        // description carries no approximate start marker, AM/PM clock text or open/live status.
+        // No clock boundary may be fabricated for unknown-time play: both labels identify the
+        // estimated credit and unavailable session times, with no approximate start or live status.
         val leafDescription = composeRule.onNodeWithTag(historyAllocationTestTag("leaf-1"))
             .fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription]
             .joinToString()
+        assertEquals("1 hr 10 mins of estimated playtime, exact session times unavailable", leafDescription)
         assertFalse(leafDescription.contains("~"))
         assertFalse(leafDescription.contains("AM") || leafDescription.contains("PM"))
         assertFalse(leafDescription.contains("live"))

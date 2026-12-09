@@ -26,6 +26,11 @@ private fun MainScreenshotTestBase.scrollToBundleControl(description: String) {
     }
 }
 
+private fun MainScreenshotTestBase.expandSingleHistoryAllocation() {
+    composeRule.onNodeWithContentDescription("Celeste, 1 hr 10 mins played").performClick()
+    composeRule.onNodeWithText("1 hr 10 mins estimated · exact session times unavailable").assertIsDisplayed()
+}
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -135,12 +140,16 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
 
     @Test
     fun historyAllocationsSingleLightBaseline() {
-        captureFixture("main/history/allocations-single/light/narrow.png", MainFixtureKind.HISTORY_ALLOCATION_SINGLE, darkTheme = false)
+        captureFixture("main/history/allocations-single/light/narrow.png", MainFixtureKind.HISTORY_ALLOCATION_SINGLE, darkTheme = false) {
+            expandSingleHistoryAllocation()
+        }
     }
 
     @Test
     fun historyAllocationsSingleDarkBaseline() {
-        captureFixture("main/history/allocations-single/dark/narrow.png", MainFixtureKind.HISTORY_ALLOCATION_SINGLE, darkTheme = true)
+        captureFixture("main/history/allocations-single/dark/narrow.png", MainFixtureKind.HISTORY_ALLOCATION_SINGLE, darkTheme = true) {
+            expandSingleHistoryAllocation()
+        }
     }
 
     @Test
@@ -329,12 +338,16 @@ internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
 
     @Test
     fun historyAllocationsSingleLightBaseline() {
-        captureFixture("main/history/allocations-single/light/standard.png", MainFixtureKind.HISTORY_ALLOCATION_SINGLE, darkTheme = false)
+        captureFixture("main/history/allocations-single/light/standard.png", MainFixtureKind.HISTORY_ALLOCATION_SINGLE, darkTheme = false) {
+            expandSingleHistoryAllocation()
+        }
     }
 
     @Test
     fun historyAllocationsSingleDarkBaseline() {
-        captureFixture("main/history/allocations-single/dark/standard.png", MainFixtureKind.HISTORY_ALLOCATION_SINGLE, darkTheme = true)
+        captureFixture("main/history/allocations-single/dark/standard.png", MainFixtureKind.HISTORY_ALLOCATION_SINGLE, darkTheme = true) {
+            expandSingleHistoryAllocation()
+        }
     }
 
     @Test

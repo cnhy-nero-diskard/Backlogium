@@ -1111,8 +1111,6 @@ private fun HistoryAllocationRow(allocation: HistoryAllocationUi) {
             }
             .testTag(historyAllocationTestTag(allocation.placementId)),
     ) {
-        // An unknown-time allocation is wholly estimated and its label already says so; an
-        // "estimated" qualifier would only repeat it.
         Text(
             stringResource(R.string.history_allocation_leaf, UiFormat.localizedMinutes(allocation.minutes)),
             modifier = Modifier.weight(1f),
