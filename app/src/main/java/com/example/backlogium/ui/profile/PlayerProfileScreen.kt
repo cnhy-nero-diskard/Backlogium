@@ -757,7 +757,11 @@ private fun LifetimeFigureGrid(figures: List<LifetimeFigureSpec>, period: String
 
 @Composable
 private fun HighlightsCard(highlights: ProfileHighlights?, onOpenGame: (Long) -> Unit) {
-    ProfileCard(stringResource(R.string.profile_highlights), "profile-highlights") {
+    ProfileCard(
+        stringResource(R.string.profile_highlights),
+        "profile-highlights",
+        detail = stringResource(R.string.profile_all_time),
+    ) {
         when {
             highlights == null -> Text(stringResource(R.string.profile_highlights_loading), style = MaterialTheme.typography.bodyMedium)
             highlights.isEmpty -> Text(
@@ -828,9 +832,17 @@ private fun UnlockRow(
 private fun RarestFacts(unlock: ProfileUnlock) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         unlock.recordedPercent?.let { percent ->
+            val value = stringResource(R.string.profile_percent_of_players, formatRecordedPercent(percent))
+            val spokenPercent = spoken(
+                stringResource(R.string.profile_rarest),
+                stringResource(R.string.profile_all_time_spoken),
+                value,
+            )
             Text(
-                stringResource(R.string.profile_percent_of_players, formatRecordedPercent(percent)),
-                Modifier.testTag("profile-rarest-percent"),
+                value,
+                Modifier.testTag("profile-rarest-percent").clearAndSetSemantics {
+                    contentDescription = spokenPercent
+                },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )

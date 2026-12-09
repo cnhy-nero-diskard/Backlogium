@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -92,8 +93,8 @@ class PlayerProfileScreenTest {
             figure("profile-level").spoken,
         )
         assertEquals("Streak, all time. 12 days, Best streak: 31 days", figure("profile-streak").spoken)
-        // The period is stated once, as the progression section's heading.
-        compose.onNodeWithText("All time").assertExists()
+        // Progression and the independently cropped highlights section each name their period.
+        assertEquals(2, compose.onAllNodesWithText("All time").fetchSemanticsNodes().size)
         compose.onNodeWithTag("profile-freshness", useUnmergedTree = false)
             .assertTextContains("Last synced")
         // The identity preference sits behind the overflow, not in the screenshot-bound hero.
@@ -239,7 +240,12 @@ class PlayerProfileScreenTest {
     @Test fun theRarestUnlockShowsItsPercentAndTier() {
         show(PlayerProfileFixtures.populated())
 
-        compose.onNodeWithTag("profile-rarest-percent", useUnmergedTree = true).assertTextContains("2.1% of players")
+        val spokenPercent = "Rarest unlock, all time. 2.1% of players"
+        assertEquals(
+            spokenPercent,
+            compose.onNodeWithTag("profile-rarest-percent", useUnmergedTree = true).fetchSemanticsNode().spoken,
+        )
+        assertTrue(compose.onNodeWithTag("profile-rarest").fetchSemanticsNode().spoken.contains(spokenPercent))
         val tier = compose.onNodeWithTag("profile-rarest-tier", useUnmergedTree = true).fetchSemanticsNode()
         assertEquals("Rarity tier. Epic", tier.spoken)
         assertEquals("Common", figure("profile-recent-0").config[SemanticsProperties.StateDescription])
