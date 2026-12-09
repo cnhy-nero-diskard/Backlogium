@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,6 +19,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -39,7 +44,8 @@ internal enum class ProvenanceKind(@StringRes val label: Int) {
 /**
  * The inventory of every figure that explains where it comes from. The classification is shown only
  * inside a screen's "About these numbers" panel; the qualifier, when present, is the one part that
- * changes what the figure means and so stays printed beside it.
+ * changes what the figure means and so stays printed beside it. A bare source name ("Steam") is
+ * attribution rather than meaning, so it lives in the explanation instead of beside every figure.
  */
 internal enum class ProvenanceFigure(
     val kind: ProvenanceKind,
@@ -77,27 +83,24 @@ internal enum class ProvenanceFigure(
     RARITY_TIERS(ProvenanceKind.INFERRED, R.string.provenance_title_rarity_tiers, R.string.provenance_rarity_tier_detail),
     RARITY_RANK(ProvenanceKind.INFERRED, R.string.provenance_title_rarity_rank, R.string.provenance_rarity_rank_detail),
     GLOBAL_PERCENT(ProvenanceKind.OBSERVED, R.string.provenance_title_global_percent,
-        R.string.provenance_global_percent_detail, R.string.provenance_steam),
+        R.string.provenance_global_percent_detail),
     EARNED_PERCENT(ProvenanceKind.OBSERVED, R.string.provenance_title_earned_percent,
         R.string.provenance_earned_percent_detail, R.string.provenance_steam_snapshot),
-    UNLOCK_DATE(ProvenanceKind.OBSERVED, R.string.provenance_title_unlock_date, R.string.provenance_unlock_date_detail,
-        R.string.provenance_steam),
+    UNLOCK_DATE(ProvenanceKind.OBSERVED, R.string.provenance_title_unlock_date, R.string.provenance_unlock_date_detail),
     DAY_RECORD(ProvenanceKind.INFERRED, R.string.provenance_title_day_record, R.string.provenance_day_record_detail),
     GAME_RUN(ProvenanceKind.INFERRED, R.string.provenance_title_game_run, R.string.provenance_game_run_detail),
     RETURN_GAP(ProvenanceKind.INFERRED, R.string.provenance_title_return_gap, R.string.provenance_return_gap_detail),
     MOMENTUM(ProvenanceKind.INFERRED, R.string.provenance_title_momentum, R.string.provenance_momentum_detail),
     PENDING_PLAYTIME(ProvenanceKind.TRACKED, R.string.provenance_title_pending, R.string.provenance_pending_detail,
         R.string.provenance_date_pending),
-    STEAM_LIFETIME(ProvenanceKind.OBSERVED, R.string.provenance_lifetime, R.string.provenance_steam_lifetime_detail,
-        R.string.provenance_steam),
+    STEAM_LIFETIME(ProvenanceKind.OBSERVED, R.string.provenance_lifetime, R.string.provenance_steam_lifetime_detail),
     TRACKED_LIFETIME(ProvenanceKind.TRACKED, R.string.provenance_title_tracked_lifetime,
         R.string.provenance_tracked_lifetime_detail),
     STEAM_LAST_PLAYED(ProvenanceKind.OBSERVED, R.string.provenance_title_steam_last_played,
-        R.string.provenance_steam_last_played_detail, R.string.provenance_steam),
+        R.string.provenance_steam_last_played_detail),
     TRACKED_RECENCY(ProvenanceKind.INFERRED, R.string.provenance_title_tracked_recency,
         R.string.provenance_tracked_recency_detail),
-    PLAYER_COUNT(ProvenanceKind.OBSERVED, R.string.provenance_title_player_count, R.string.provenance_player_count_detail,
-        R.string.provenance_steam),
+    PLAYER_COUNT(ProvenanceKind.OBSERVED, R.string.provenance_title_player_count, R.string.provenance_player_count_detail),
     HLTB(ProvenanceKind.OBSERVED, R.string.provenance_hltb_estimates, R.string.provenance_hltb_detail,
         R.string.provenance_hltb_estimates),
     MANUAL_PLAYTIME(ProvenanceKind.INFERRED, R.string.provenance_your_estimate, R.string.provenance_manual_detail,
@@ -181,6 +184,34 @@ internal fun FigureQualifier(
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/**
+ * A one-line figure with its qualifier appended in a quieter colour ("Earned rarity 3% · Steam
+ * snapshot"). One text node, so the qualifier is always read with the figure.
+ */
+@Composable
+internal fun QualifiedText(
+    figure: ProvenanceFigure,
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    qualifier: String? = null,
+    evidence: PlaytimeProvenance? = null,
+) {
+    val extra = figureQualifierText(figure, qualifier, evidence)
+    if (extra == null) {
+        Text(text, modifier, style = style, color = color)
+        return
+    }
+    val full = stringResource(R.string.provenance_marker, text, extra)
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val annotated = buildAnnotatedString {
+        append(full)
+        addStyle(SpanStyle(color = quiet), full.length - extra.length, full.length)
+    }
+    Text(annotated, modifier, style = style, color = color)
 }
 
 /**

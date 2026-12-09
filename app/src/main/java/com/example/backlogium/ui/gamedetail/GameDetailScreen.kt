@@ -40,8 +40,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.example.backlogium.R
-import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.AboutTheseNumbers
 import com.example.backlogium.ui.components.ProvenanceFigure
+import com.example.backlogium.ui.components.QualifiedFigure
+import com.example.backlogium.ui.components.QualifiedText
 import com.example.backlogium.domain.AchievementHydrationState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -314,6 +316,7 @@ private fun GameDetailList(
                 onFavorite = actions.onFavorite,
                 onCoverResolved = onCoverResolved,
                 artworkControls = { GameArtworkControls(appId, placeholder, artworkState, actions.onArtwork) },
+                aboutNumbers = { GameDetailAboutNumbers(state) },
             )
         }
         state.rarityStanding?.let { standing ->
@@ -419,6 +422,7 @@ private fun GameSummarySection(
     onFavorite: () -> Unit = {},
     onCoverResolved: (Bitmap?, Boolean) -> Unit = { _, _ -> },
     artworkControls: @Composable () -> Unit = {},
+    aboutNumbers: @Composable () -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current
     val linkLabel = name.takeIf { it.isNotBlank() }?.let { "Open $it on Steam" } ?: "Open game on Steam"
@@ -441,8 +445,8 @@ private fun GameSummarySection(
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surface,
                         ) {
-                            ProvenanceDisclosure(ProvenanceFigure.PLAYER_COUNT, label,
-                                modifier = Modifier.padding(horizontal = 8.dp)) {
+                            QualifiedFigure(ProvenanceFigure.PLAYER_COUNT, label, value = amount,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(amount, style = MaterialTheme.typography.labelMedium)
                                     Spacer(Modifier.width(4.dp))
@@ -482,7 +486,7 @@ private fun GameSummarySection(
                 }
                 FavoriteFailure(favoriteState, onFavorite)
                 artworkControls()
-                DetailGroupLabel("Playtime")
+                DetailGroupLabel("Playtime", trailing = aboutNumbers)
                 PlaytimeLine(summary)
                 LastPlayedLine(summary)
                 if (summary.isFamilyShared) {
@@ -541,11 +545,24 @@ private fun GameSummarySection(
     }
 }
 
+/** The page's single explanation of where its figures come from, with the freshness of each source. */
 @Composable
-private fun DetailGroupLabel(label: String) {
+private fun GameDetailAboutNumbers(state: GameDetailUiState) {
+    val summary = state.summary
+    val steamSynced = summary.steamSyncedAt?.takeIf { !summary.isFamilyShared }?.let {
+        stringResource(R.string.provenance_steam_synced, UiFormat.dateTime(it))
+    }
+    val hltbSaved = summary.hltbSavedAt?.let { stringResource(R.string.provenance_hltb_saved, UiFormat.dateTime(it)) }
+    AboutTheseNumbers(gameDetailProvenanceSections(state, steamSynced, hltbSaved))
+}
+
+@Composable
+private fun DetailGroupLabel(label: String, trailing: @Composable () -> Unit = {}) {
     HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 6.dp))
-    Text(label, style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.padding(bottom = 4.dp))
+    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        trailing()
+    }
 }
 
 /** Informational cached genres: surfaces intentionally have no click action or navigation. */
@@ -648,17 +665,12 @@ private fun PlaytimeLine(summary: GameSummaryUi) {
         else -> ProvenanceFigure.TRACKED_LIFETIME
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        ProvenanceDisclosure(
-            figure,
-            stringResource(if (owned) R.string.provenance_lifetime else R.string.provenance_playtime),
-            value = amount,
+        QualifiedText(
+            figure, text,
             modifier = Modifier.weight(1f, fill = false),
-            details = listOfNotNull(summary.steamSyncedAt?.takeIf { owned }?.let {
-                stringResource(R.string.provenance_steam_synced, UiFormat.dateTime(it))
-            }),
-        ) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (summary.showPlaytimeSplit) {
             IconButton(onClick = { splitExpanded = !splitExpanded }) {
                 Icon(TablerIcons.InfoCircle, stringResource(
@@ -670,16 +682,12 @@ private fun PlaytimeLine(summary: GameSummaryUi) {
     if (summary.isFamilyShared && summary.manualMinutes > 0 || summary.showPlaytimeSplit && splitExpanded) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val tracked = stringResource(R.string.provenance_tracked_value, UiFormat.minutes(summary.trackedMinutes))
-            ProvenanceDisclosure(ProvenanceFigure.TRACKED_LIFETIME, tracked) {
-                Text(tracked, style = MaterialTheme.typography.bodySmall)
-            }
+            QualifiedText(ProvenanceFigure.TRACKED_LIFETIME, tracked, style = MaterialTheme.typography.bodySmall)
             val other = if (summary.isFamilyShared) {
                 stringResource(R.string.provenance_manual_value, UiFormat.minutes(summary.manualMinutes))
             } else stringResource(R.string.provenance_imported_value, UiFormat.minutes(summary.importedMinutes))
-            ProvenanceDisclosure(
-                if (summary.isFamilyShared) ProvenanceFigure.MANUAL_PLAYTIME else ProvenanceFigure.IMPORTED_PLAYTIME,
-                other,
-            ) { Text(other, style = MaterialTheme.typography.bodySmall) }
+            // The line already says "manual estimate" or "imported", so it carries no second qualifier.
+            Text(other, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -885,12 +893,10 @@ private fun CompletionLine(summary: GameSummaryUi) {
         if (summary.achievementsTotal > 0) {
             val completion = stringResource(R.string.provenance_achievement_progress,
                 UiFormat.count(summary.achievementsUnlocked), UiFormat.count(summary.achievementsTotal))
-            ProvenanceDisclosure(ProvenanceFigure.GAME_COMPLETION, completion) {
-                Text(completion, style = MaterialTheme.typography.bodySmall)
-            }
+            QualifiedText(ProvenanceFigure.GAME_COMPLETION, completion, style = MaterialTheme.typography.bodySmall)
         }
         val xp = stringResource(R.string.provenance_xp_value, UiFormat.count(summary.xpContributed))
-        ProvenanceDisclosure(ProvenanceFigure.XP, xp) { Text(xp, style = MaterialTheme.typography.bodySmall) }
+        QualifiedText(ProvenanceFigure.XP, xp, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -913,9 +919,10 @@ private fun LastPlayedLine(summary: GameSummaryUi) {
         is LastPlayed.At -> stringResource(R.string.provenance_last_played, UiFormat.dateTime(lastPlayed.epochMillis))
     }
     if (summary.lastPlayed is LastPlayed.At) {
-        ProvenanceDisclosure(
+        QualifiedText(
             if (summary.isFamilyShared) ProvenanceFigure.TRACKED_RECENCY else ProvenanceFigure.STEAM_LAST_PLAYED, text,
-        ) { Text(text, style = MaterialTheme.typography.bodySmall) }
+            style = MaterialTheme.typography.bodySmall,
+        )
     } else Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -931,12 +938,7 @@ private fun HltbLengths(summary: GameSummaryUi) {
         summary.completionistMinutes?.let { R.string.provenance_completionist to it },
         summary.allStylesMinutes?.let { R.string.provenance_all_styles to it },
     )
-    ProvenanceDisclosure(
-        ProvenanceFigure.HLTB, stringResource(R.string.provenance_hltb_estimates),
-        details = listOfNotNull(summary.hltbSavedAt?.let {
-            stringResource(R.string.provenance_hltb_saved, UiFormat.dateTime(it))
-        }),
-    ) {
+    QualifiedFigure(ProvenanceFigure.HLTB, stringResource(R.string.provenance_hltb_estimates)) {
         lengths.forEach { (label, minutes) ->
             Row(
                 modifier = Modifier
@@ -1155,7 +1157,6 @@ private fun RarityStandingSection(standing: RarityStanding.Result) {
                 color = labelColor.copy(alpha = 0.78f),
                 modifier = Modifier.padding(top = 8.dp),
             )
-            ProvenanceDisclosure(ProvenanceFigure.RARITY_STANDING, stringResource(R.string.provenance_rarity_standing))
         }
     }
 }
@@ -1281,26 +1282,19 @@ private fun AchievementRow(achievement: AchievementUi) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     achievement.unlockedAt?.let {
                         val unlocked = stringResource(R.string.provenance_unlock_value, UiFormat.date(it))
-                        ProvenanceDisclosure(ProvenanceFigure.UNLOCK_DATE, unlocked) {
-                            Text(unlocked, style = MaterialTheme.typography.bodySmall)
-                        }
+                        QualifiedText(ProvenanceFigure.UNLOCK_DATE, unlocked, style = MaterialTheme.typography.bodySmall)
                     }
                     if (achievement.tier != null) {
-                        ProvenanceDisclosure(ProvenanceFigure.ACHIEVEMENT_TIER_XP, status) {
-                            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                        }
+                        QualifiedText(ProvenanceFigure.ACHIEVEMENT_TIER_XP, status,
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     } else Text(status, style = MaterialTheme.typography.bodySmall)
                     achievement.earnedPercent?.let {
                         val rate = stringResource(R.string.provenance_earned_rarity, formatPercent(it))
-                        ProvenanceDisclosure(ProvenanceFigure.EARNED_PERCENT, rate) {
-                            Text(rate, style = MaterialTheme.typography.bodySmall)
-                        }
+                        QualifiedText(ProvenanceFigure.EARNED_PERCENT, rate, style = MaterialTheme.typography.bodySmall)
                     }
                     achievement.unlockPercent?.let {
                         val rate = stringResource(R.string.provenance_current_rarity, formatPercent(it))
-                        ProvenanceDisclosure(ProvenanceFigure.GLOBAL_PERCENT, rate) {
-                            Text(rate, style = MaterialTheme.typography.bodySmall)
-                        }
+                        QualifiedText(ProvenanceFigure.GLOBAL_PERCENT, rate, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

@@ -298,6 +298,11 @@ class GameDetailBehaviorTest {
         scroll("2h manual estimate").assertIsDisplayed()
         capture("shared-provenance")
         scroll("Tracked time is what Backlogium observed", substring = true).assertIsDisplayed()
+        // Figures carry no classification marker; the sources are explained once, in the page's panel.
+        compose.onAllNodesWithText("Inferred", substring = true).assertCountEquals(0)
+        scroll("About these numbers").performClick()
+        compose.onNodeWithText("You entered these hours as an estimate of earlier play.").assertIsDisplayed()
+        compose.onNodeWithText("Close").performClick()
         scroll("Edit hours played").performClick()
         compose.onNodeWithText("Your own estimate", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
