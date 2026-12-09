@@ -37,7 +37,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
-import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.FigureQualifier
+import com.example.backlogium.ui.components.QualifiedFigure
+import com.example.backlogium.ui.components.QualifiedText
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
@@ -87,7 +89,7 @@ internal fun AnalyticsSessionCard(state: AnalyticsUiState) {
                     TablerIcons.TrendingUp, Modifier.weight(1f).fillMaxHeight(), compact = true,
                 )
             }
-            ProvenanceDisclosure(ProvenanceFigure.SESSIONS, stringResource(R.string.analytics_session_insights))
+            FigureQualifier(ProvenanceFigure.SESSIONS)
         }
 
         if (matrix.cells.isEmpty()) {
@@ -124,7 +126,7 @@ private fun SessionLengthChart(sessions: SessionInsights) {
             AnalyticsDetailRow(stringResource(label), UiFormat.count(count))
             AnalyticsMeter(count.toFloat() / max)
         }
-        ProvenanceDisclosure(ProvenanceFigure.SESSIONS, stringResource(R.string.analytics_session_lengths))
+        FigureQualifier(ProvenanceFigure.SESSIONS)
     }
 }
 
@@ -148,7 +150,7 @@ private fun SessionClockMatrix(state: AnalyticsUiState) {
             )
         }
     }
-    ProvenanceDisclosure(ProvenanceFigure.TIME_OF_DAY, stringResource(R.string.analytics_clock_title)) {
+    QualifiedFigure(ProvenanceFigure.TIME_OF_DAY, stringResource(R.string.analytics_clock_title)) {
         AnalyticsDetailNote(stringResource(R.string.analytics_session_start_attribution))
     }
     if (textValues) {

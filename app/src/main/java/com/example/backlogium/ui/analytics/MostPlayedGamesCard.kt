@@ -26,7 +26,9 @@ import com.example.backlogium.R
 import com.example.backlogium.domain.PlaytimeProvenance
 import com.example.backlogium.domain.sumProvenance
 import com.example.backlogium.ui.components.GameIcon
-import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.FigureQualifier
+import com.example.backlogium.ui.components.QualifiedFigure
+import com.example.backlogium.ui.components.QualifiedText
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.components.RecoveryExplanationControl
 import com.example.backlogium.ui.util.UiFormat
@@ -58,9 +60,7 @@ internal fun MostPlayedGamesCard(state: AnalyticsUiState) {
 
     AnalyticsPanel {
         AnalyticsCardTitle(stringResource(R.string.analytics_most_played), TablerIcons.DeviceGamepad)
-        ProvenanceDisclosure(ProvenanceFigure.PLAY_MIX, stringResource(R.string.analytics_most_played)) {
-            AnalyticsDetailNote(stringResource(R.string.analytics_share_basis))
-        }
+        AnalyticsDetailNote(stringResource(R.string.analytics_share_basis))
         rows.forEachIndexed { index, (share, minutesText, shareText) ->
             if (index > 0) HorizontalDivider(color = colors.surfaceVariant)
             val game = games[share.appId]
@@ -114,7 +114,7 @@ internal fun MostPlayedGamesCard(state: AnalyticsUiState) {
                     Text(shareText, Modifier.width(shareWidth), style = shareStyle,
                         color = colors.onSurfaceVariant, textAlign = TextAlign.End)
                 }
-                ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, name, value = minutesText, evidence = evidence)
+                FigureQualifier(ProvenanceFigure.PLAYTIME, evidence = evidence)
             }
         }
     }

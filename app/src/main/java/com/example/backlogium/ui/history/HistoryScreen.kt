@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -91,8 +93,9 @@ import coil.request.ImageRequest
 import androidx.compose.ui.res.stringResource
 import com.example.backlogium.ui.navigation.LocalNavigationClearance
 import com.example.backlogium.R
-import com.example.backlogium.ui.components.ProvenanceDisclosure
-import com.example.backlogium.ui.components.ProvenanceDisclosureLayout
+import com.example.backlogium.ui.components.ProvenanceSections
+import com.example.backlogium.ui.components.QualifiedFigure
+import com.example.backlogium.ui.components.QualifiedText
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameIcon
@@ -397,6 +400,7 @@ internal fun HistoryContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -409,6 +413,9 @@ internal fun HistoryContent(
                     text = stringResource(R.string.history_measurement_help_body),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                // History's single explanation of its figures lives here, beside the measurement
+                // help its title already offers, rather than behind a second heading action.
+                ProvenanceSections(historyProvenanceSections(state.days))
                 TextButton(
                     onClick = { showMeasurementHelp = false },
                     modifier = Modifier.align(Alignment.End),
@@ -693,35 +700,25 @@ private fun DayHeaderRow(
                     if (day.evidenceOnly) {
                         Text(daySummary, style = MaterialTheme.typography.bodySmall)
                     } else {
-                        ProvenanceDisclosure(
-                            ProvenanceFigure.PLAYTIME,
-                            stringResource(R.string.provenance_day_playtime),
-                            value = daySummary,
-                            evidence = day.provenance,
-                        ) {
-                            Text(daySummary, style = MaterialTheme.typography.bodySmall)
-                        }
+                        QualifiedText(
+                            ProvenanceFigure.PLAYTIME, daySummary,
+                            style = MaterialTheme.typography.bodySmall, evidence = day.provenance,
+                        )
                     }
                     focusLabel?.let { focus ->
                         if (day.evidenceOnly) {
                             Text(focus, style = MaterialTheme.typography.bodySmall)
                         } else {
-                            ProvenanceDisclosure(ProvenanceFigure.STORED_FOCUS, focus) {
-                                Text(focus, style = MaterialTheme.typography.bodySmall)
-                            }
+                            QualifiedText(ProvenanceFigure.STORED_FOCUS, focus, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     xpLabel?.let {
-                        ProvenanceDisclosure(ProvenanceFigure.XP, it) {
-                            Text(it, style = MaterialTheme.typography.bodySmall)
-                        }
+                        QualifiedText(ProvenanceFigure.XP, it, style = MaterialTheme.typography.bodySmall)
                     }
-                    ProvenanceDisclosureLayout(
-                        figure = ProvenanceFigure.QUEST.takeIf { questMet != null },
-                        title = questLabel,
-                        description = questLabel,
-                    ) { action, marker ->
-                        Column(Modifier.padding(top = 4.dp).then(action), verticalArrangement = Arrangement.Center) {
+                    Column(
+                        Modifier.padding(top = 4.dp).semantics(mergeDescendants = true) { },
+                        verticalArrangement = Arrangement.Center,
+                    ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = when (questMet) {
@@ -740,8 +737,6 @@ private fun DayHeaderRow(
                                     modifier = Modifier.padding(start = 4.dp),
                                 )
                             }
-                            marker?.invoke()
-                        }
                     }
                 }
                 val estimates = recoveryShares(day.games.flatMap { it.allocations })
@@ -802,10 +797,6 @@ private fun DayHeaderRow(
                         )
                     }
                 }
-                ProvenanceDisclosure(
-                    ProvenanceFigure.UNLOCK_DATE, stringResource(R.string.provenance_unlock_date),
-                    value = formatHistoryDate(day.date),
-                )
             }
         }
     }
@@ -924,10 +915,13 @@ private fun DayGamesBlock(
                     val shareLabel = stringResource(R.string.history_day_share,
                         UiFormat.localizedMinutes(game.recordedMinutes), UiFormat.localizedMinutes(total))
                     val fraction = game.recordedMinutes.toFloat() / total
-                    ProvenanceDisclosure(
+                    QualifiedFigure(
                         ProvenanceFigure.DAY_SHARE, shareLabel,
                         modifier = Modifier.padding(start = historyTimelineGutterWidth, end = 12.dp)
-                            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
+                            .semantics {
+                                contentDescription = shareLabel
+                                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                            },
                     ) {
                         LinearProgressIndicator(progress = { fraction },
                             modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
@@ -989,9 +983,10 @@ private fun DayGamesBlock(
 @Composable
 private fun HistoryTimedShareRow(share: HistoryTimedShareUi) {
     val amount = stringResource(R.string.history_timed_share, UiFormat.localizedMinutes(share.minutes))
-    ProvenanceDisclosure(ProvenanceFigure.PLAYTIME, amount, evidence = share.provenance) {
-        Text(amount, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    QualifiedText(
+        ProvenanceFigure.PLAYTIME, amount, evidence = share.provenance,
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -1050,15 +1045,10 @@ private fun HistorySessionRow(
             .testTag(historySessionTestTag(session.id)).then(highlight).padding(4.dp)) {
         Column(Modifier.weight(1f)) {
             val label = sessionLabel(session, fundedMinutes)
-            ProvenanceDisclosure(
-                ProvenanceFigure.PLAYTIME, stringResource(R.string.provenance_session_playtime),
-                value = UiFormat.localizedMinutes(session.minutes), evidence = session.provenance,
-            ) {
-                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            ProvenanceDisclosure(
-                ProvenanceFigure.SESSION_START, stringResource(R.string.provenance_session_start),
-                value = UiFormat.timeOfDay(session.startAt),
+            // The label already opens with "Approximate start", so only an estimated portion is appended.
+            QualifiedText(
+                ProvenanceFigure.PLAYTIME, label, evidence = session.provenance,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (fundedMinutes > 0) Text(stringResource(R.string.history_linked_funding,
                 UiFormat.localizedMinutes(fundedMinutes)), style = MaterialTheme.typography.labelSmall)
@@ -1108,10 +1098,18 @@ private fun HistorySessionRow(
  */
 @Composable
 private fun HistoryAllocationRow(allocation: HistoryAllocationUi) {
-    val accessibleDescription = stringResource(
-        R.string.history_allocation_accessibility,
-        UiFormat.localizedMinutes(allocation.minutes),
-    )
+    val amount = UiFormat.localizedMinutes(allocation.minutes)
+    val estimatedMinutes = allocation.provenance.estimatedMinutes.coerceIn(0L, allocation.minutes.toLong())
+    val estimatedAmount = UiFormat.localizedMinutes(estimatedMinutes)
+    val (label, accessibleDescription) = when {
+        estimatedMinutes == 0L -> stringResource(R.string.history_allocation_leaf, amount) to
+            stringResource(R.string.history_allocation_accessibility, amount)
+        estimatedMinutes == allocation.minutes.toLong() -> stringResource(
+            R.string.history_allocation_leaf_estimated, amount,
+        ) to stringResource(R.string.history_allocation_accessibility_estimated, amount)
+        else -> stringResource(R.string.history_allocation_leaf_partial, amount, estimatedAmount) to
+            stringResource(R.string.history_allocation_accessibility_partial, amount, estimatedAmount)
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -1121,16 +1119,12 @@ private fun HistoryAllocationRow(allocation: HistoryAllocationUi) {
             }
             .testTag(historyAllocationTestTag(allocation.placementId)),
     ) {
-        ProvenanceDisclosure(
-            ProvenanceFigure.PLAYTIME, accessibleDescription,
-            modifier = Modifier.weight(1f), evidence = allocation.provenance,
-        ) {
-            Text(
-                stringResource(R.string.history_allocation_leaf, UiFormat.localizedMinutes(allocation.minutes)),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         RecoveryExplanationControl(
             shares = recoveryShares(listOf(allocation)),
             label = stringResource(R.string.recovery_explanation_indicator_label),
@@ -1193,13 +1187,11 @@ private fun GameRow(
                 contentDescription = null,
             )
         }
-        ProvenanceDisclosure(
-            ProvenanceFigure.PLAYTIME, displayName,
+        QualifiedText(
+            ProvenanceFigure.PLAYTIME, amount, evidence = game.provenance,
             modifier = Modifier.padding(start = historyTimelineGutterWidth + iconSize + 12.dp),
-            value = amount, evidence = game.provenance,
-        ) {
-            Text(amount, style = MaterialTheme.typography.bodyMedium)
-        }
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 

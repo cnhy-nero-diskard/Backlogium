@@ -40,6 +40,7 @@ import com.example.backlogium.data.repo.CloudReadSummary
 import com.example.backlogium.data.repo.CloudReadSummaryOutcome
 import com.example.backlogium.data.repo.ContributionState
 import com.example.backlogium.data.repo.SessionCloudContribution
+import com.example.backlogium.domain.PlaytimeProvenance
 import com.example.backlogium.domain.UndatedXp
 import com.example.backlogium.domain.XpAccounting
 import com.example.backlogium.ui.theme.BacklogiumTheme
@@ -79,7 +80,8 @@ class HistoryScreenTest {
         composeRule.onNodeWithTag(TAG_HISTORY_MEASUREMENT_HELP).performClick()
         composeRule.onNodeWithText("How tracked sessions are measured").assertIsDisplayed()
         composeRule.onNodeWithText("Session starts are approximate", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Got it").performClick()
+        // The sheet also explains History's figures now, so its dismiss action can sit below the fold.
+        composeRule.onNodeWithText("Got it").performScrollTo().performClick()
         composeRule.onNodeWithText("How tracked sessions are measured").assertDoesNotExist()
     }
 
@@ -513,7 +515,7 @@ class HistoryScreenTest {
     }
 
     @Test
-    fun estimatedAllocationLeafExplainsItselfWithoutFabricatedClockTimes() {
+    fun allocationLeavesLabelOnlyEstimatedPortionsWithoutFabricatedClockTimes() {
         val allocation = HistoryAllocationUi(
             placementId = "leaf-1",
             appId = 42L,
@@ -527,13 +529,40 @@ class HistoryScreenTest {
                 totalMinutes = 70,
             ),
         )
+        val targetedAllocation = HistoryAllocationUi(
+            placementId = "leaf-targeted",
+            appId = 42L,
+            date = LocalDate.parse(TODAY),
+            minutes = 45,
+            method = HistoryAllocationMethod.KNOWN_TARGETED_DATE,
+            provenance = PlaytimeProvenance(steamMinutes = 45),
+        )
+        val evidenceAllocation = HistoryAllocationUi(
+            placementId = "leaf-evidence",
+            appId = 42L,
+            date = LocalDate.parse(TODAY),
+            minutes = 30,
+            method = HistoryAllocationMethod.EVIDENCE_INFORMED,
+            provenance = PlaytimeProvenance(steamMinutes = 30, localTimedMinutes = 15, cloudTimedMinutes = 15),
+        )
+        val partialAllocation = HistoryAllocationUi(
+            placementId = "leaf-partial",
+            appId = 42L,
+            date = LocalDate.parse(TODAY),
+            minutes = 80,
+            method = HistoryAllocationMethod.MULTI_DAY_ESTIMATE,
+            provenance = PlaytimeProvenance(steamMinutes = 80, estimatedMinutes = 20),
+        )
+        val totalMinutes = allocation.minutes + targetedAllocation.minutes + evidenceAllocation.minutes +
+            partialAllocation.minutes
+        val estimatedMinutes = allocation.minutes + partialAllocation.provenance.estimatedMinutes.toInt()
         val allocationGame = HistoryGameGroup(
             appId = 42L,
             name = "Estimated game",
             iconUrl = "",
-            minutesPlayed = 70,
+            minutesPlayed = totalMinutes,
             sessions = emptyList(),
-            allocations = listOf(allocation),
+            allocations = listOf(allocation, targetedAllocation, evidenceAllocation, partialAllocation),
         )
         val state = HistoryUiState(
             loading = false,
@@ -542,12 +571,12 @@ class HistoryScreenTest {
             days = listOf(
                 HistoryDayGroup(
                     date = TODAY,
-                    minutesPlayed = 70,
+                    minutesPlayed = totalMinutes,
                     goalMinutesPlayed = 0,
                     questMet = false,
                     games = listOf(allocationGame),
                     achievements = HistoryAchievements(iconUrls = emptyList(), overflowCount = 0),
-                    estimatedMinutes = 70,
+                    estimatedMinutes = estimatedMinutes,
                 ),
             ),
         )
@@ -562,21 +591,39 @@ class HistoryScreenTest {
         val allocationTag = historyAllocationTestTag("leaf-1")
         composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag(allocationTag))
         composeRule.onNodeWithTag(allocationTag).assertIsDisplayed()
-        composeRule.onNodeWithText("1 hr 10 mins · exact session times unavailable").assertIsDisplayed()
+        composeRule.onNodeWithText("1 hr 10 mins estimated · exact session times unavailable").assertIsDisplayed()
+        composeRule.onNodeWithText("45 mins · exact session times unavailable")
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("30 mins · exact session times unavailable")
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("1 hr 20 mins · 20 mins estimated · exact session times unavailable")
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("45 mins estimated · exact session times unavailable").assertDoesNotExist()
+        composeRule.onNodeWithText("30 mins estimated · exact session times unavailable").assertDoesNotExist()
 
-        // No clock boundary may be fabricated for unknown-time play: the visible leaf text is
-        // exactly the "minutes · exact session times unavailable" template, and the accessible
-        // description carries no approximate start marker, AM/PM clock text or open/live status.
+        // No clock boundary may be fabricated for unknown-time play, and only the estimated
+        // portion is announced as estimated.
         val leafDescription = composeRule.onNodeWithTag(historyAllocationTestTag("leaf-1"))
             .fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription]
             .joinToString()
+        assertEquals("1 hr 10 mins of estimated playtime, exact session times unavailable", leafDescription)
         assertFalse(leafDescription.contains("~"))
         assertFalse(leafDescription.contains("AM") || leafDescription.contains("PM"))
         assertFalse(leafDescription.contains("live"))
+        val targetedDescription = composeRule.onNodeWithTag(historyAllocationTestTag("leaf-targeted"))
+            .fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString()
+        val evidenceDescription = composeRule.onNodeWithTag(historyAllocationTestTag("leaf-evidence"))
+            .fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString()
+        val partialDescription = composeRule.onNodeWithTag(historyAllocationTestTag("leaf-partial"))
+            .fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString()
+        assertEquals("45 mins, exact session times unavailable", targetedDescription)
+        assertEquals("30 mins, exact session times unavailable", evidenceDescription)
+        assertEquals("1 hr 20 mins total, 20 mins estimated, exact session times unavailable", partialDescription)
 
         // Activating the ! opens the single-day explanation, which must not claim a multi-day
         // distribution.
+        composeRule.onNodeWithTag(allocationTag).performScrollTo()
         composeRule.onNode(
             hasTestTag(TAG_HISTORY_ESTIMATE_HELP) and
                 hasAnyAncestor(hasTestTag(historyAllocationTestTag("leaf-1"))),

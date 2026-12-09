@@ -61,6 +61,8 @@ class HomeDailyActivityTest {
         rule.onNodeWithText("Totals differ · View details").performScrollTo().performClick()
         rule.onNodeWithText("Stored daily minutes: 60").assertExists()
         rule.onNodeWithText("Stored Focus minutes: 25").assertExists()
+        // The details action is also where the day's figures explain how they were recorded.
+        rule.onNodeWithText("How these were recorded").assertExists()
     }
 
     @Test fun focusQuestAndRecoveredGameKeepTheirOwnAmounts() {

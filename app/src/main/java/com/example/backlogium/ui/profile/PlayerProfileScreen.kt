@@ -88,6 +88,7 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.backlogium.R
+import com.example.backlogium.ui.components.AboutPanelAction
 import com.example.backlogium.ui.analytics.analyticsRarityLabel
 import com.example.backlogium.ui.components.AchievementIcon
 import com.example.backlogium.ui.theme.achievementProgress
@@ -202,44 +203,21 @@ internal fun PlayerProfileContent(
 
 @Composable
 private fun ProfileStatsAction(state: PlayerProfileUiState.Ready, modifier: Modifier = Modifier) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    val title = stringResource(R.string.profile_about_stats)
-    TextButton(
-        onClick = { open = true },
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-    ) {
-        Text(title)
-    }
-    if (open) {
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(title) },
-            text = {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    ProfileStatsSection(stringResource(R.string.profile_stats_progression)) {
-                        Text(stringResource(R.string.profile_stats_progression_detail))
-                        if (state.hero.progression?.includesImportedHistory == true) {
-                            Text(stringResource(R.string.profile_imported_history))
-                        }
-                    }
-                    ProfileStatsSection(stringResource(R.string.profile_lifetime)) {
-                        Text(stringResource(R.string.profile_stats_lifetime_steam))
-                        Text(stringResource(R.string.profile_stats_lifetime_achievements))
-                        Text(stringResource(R.string.profile_stats_lifetime_tracked))
-                    }
-                    ProfileStatsSection(stringResource(R.string.profile_highlights)) {
-                        Text(stringResource(R.string.profile_stats_achievements_detail))
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { open = false }) { Text(stringResource(R.string.provenance_close)) }
-            },
-        )
+    AboutPanelAction(stringResource(R.string.profile_about_stats), modifier) {
+        ProfileStatsSection(stringResource(R.string.profile_stats_progression)) {
+            Text(stringResource(R.string.profile_stats_progression_detail))
+            if (state.hero.progression?.includesImportedHistory == true) {
+                Text(stringResource(R.string.profile_imported_history))
+            }
+        }
+        ProfileStatsSection(stringResource(R.string.profile_lifetime)) {
+            Text(stringResource(R.string.profile_stats_lifetime_steam))
+            Text(stringResource(R.string.profile_stats_lifetime_achievements))
+            Text(stringResource(R.string.profile_stats_lifetime_tracked))
+        }
+        ProfileStatsSection(stringResource(R.string.profile_highlights)) {
+            Text(stringResource(R.string.profile_stats_achievements_detail))
+        }
     }
 }
 

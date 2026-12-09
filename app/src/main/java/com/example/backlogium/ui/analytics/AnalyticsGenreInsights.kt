@@ -44,7 +44,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
-import com.example.backlogium.ui.components.ProvenanceDisclosure
+import com.example.backlogium.ui.components.FigureQualifier
+import com.example.backlogium.ui.components.QualifiedFigure
+import com.example.backlogium.ui.components.QualifiedText
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.domain.CollectionAccent
 import com.example.backlogium.ui.theme.collectionAccentColor
@@ -112,7 +114,6 @@ internal fun GenreInsights(state: AnalyticsUiState) {
                 slices.forEach { Box(Modifier.weight(it.percent.toFloat()).fillMaxHeight().background(it.color)) }
             }
         }
-        ProvenanceDisclosure(ProvenanceFigure.GENRE_MIX, stringResource(R.string.analytics_genre_title))
         return
     }
 
@@ -146,11 +147,9 @@ internal fun GenreInsights(state: AnalyticsUiState) {
     }
     val previousDates = previous?.let { UiFormat.dateRange(it.start, it.endInclusive) }
     if (showingDrift && previousDates != null) {
-        ProvenanceDisclosure(ProvenanceFigure.GENRE_DRIFT, stringResource(R.string.analytics_genre_drift),
-            qualifier = previousDates)
+        FigureQualifier(ProvenanceFigure.GENRE_DRIFT, qualifier = previousDates)
         GenreDriftChart(state.genreDrift, previousDates, unknown, number)
     } else {
-        ProvenanceDisclosure(ProvenanceFigure.GENRE_MIX, stringResource(R.string.analytics_genre_mix))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.15f) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {

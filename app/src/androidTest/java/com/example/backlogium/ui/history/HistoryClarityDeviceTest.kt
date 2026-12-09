@@ -149,7 +149,8 @@ class HistoryClarityDeviceTest {
         val share = rule.onNodeWithContentDescription("1 hr of 1 hr 30 mins recorded this day")
             .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo]
         assertEquals(2f / 3f, share.current, 0.001f)
-        rule.onNodeWithText("Totals differ · View details").performScrollTo().performClick()
+        // Shorter day cards let the list compose a later mismatched day too; this checks the first.
+        rule.onAllNodesWithText("Totals differ · View details").onFirst().performScrollTo().performClick()
         rule.onNodeWithText("Stored daily minutes: 110").assertExists()
         rule.onNodeWithText("Close").performClick()
     }
