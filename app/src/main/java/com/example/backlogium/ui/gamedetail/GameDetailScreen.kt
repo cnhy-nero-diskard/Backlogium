@@ -70,8 +70,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -89,6 +92,7 @@ import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecencyBadge
 import com.example.backlogium.ui.components.SteamArtworkWithFallback
 import com.example.backlogium.ui.components.VisibilityChangeDialog
+import com.example.backlogium.ui.theme.SpaceGroteskFontFamily
 import com.example.backlogium.ui.theme.achievementProgress
 import com.example.backlogium.ui.theme.overrunExcess
 import com.example.backlogium.ui.theme.rarityHalo
@@ -479,7 +483,6 @@ private fun GameSummarySection(
                         Text(
                             text = name.ifBlank { "Game $appId" },
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
                         )
                         if (summary.isFamilyShared) FamilySharedBadge()
                         else Text("Steam library", style = MaterialTheme.typography.labelMedium,
@@ -579,7 +582,11 @@ private fun GameDetailAboutNumbers(state: GameDetailUiState) {
 @Composable
 private fun DetailGroupLabel(label: String, divider: Boolean = true) {
     if (divider) HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 8.dp))
-    Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp))
+    Text(
+        label,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
+    )
 }
 
 /** Informational cached genres: surfaces intentionally have no click action or navigation. */
@@ -896,6 +903,36 @@ private fun RemoveSharedGameAction(name: String, onRemove: () -> Unit) {
     )
 }
 
+private val FigureNumber = Regex("""\p{Nd}+(?:[.,'\u00A0\u202F]\p{Nd}+)*""")
+
+/**
+ * Keeps a figure's numbers in the display face and sets everything else ("hrs", "of") quietly, so
+ * "5 hrs" and "1 of 2" read number-first. A figure with a zero standing alone takes the body face
+ * for its numbers: the display face draws zero as a struck-through square, which on its own reads
+ * as a "no" symbol.
+ */
+@Composable
+private fun figureText(value: String): AnnotatedString {
+    // Regular weight and muted: the display face renders thin, and anything heavier outshouts it.
+    val words = MaterialTheme.typography.bodyLarge.toSpanStyle()
+        .copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val numbers = FigureNumber.findAll(value).toList()
+    val plainNumbers = SpanStyle(fontFamily = SpaceGroteskFontFamily)
+        .takeIf { numbers.any { it.value == "0" } }
+    return buildAnnotatedString {
+        append(value)
+        var wordsStart = 0
+        numbers.forEach { number ->
+            val start = number.range.first
+            val end = number.range.last + 1
+            if (start > wordsStart) addStyle(words, wordsStart, start)
+            plainNumbers?.let { addStyle(it, start, end) }
+            wordsStart = end
+        }
+        if (wordsStart < value.length) addStyle(words, wordsStart, value.length)
+    }
+}
+
 /** A progress figure: the number carries the weight, the words beside it say what it counts. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -907,7 +944,11 @@ private fun ProgressFigure(
 ) {
     QualifiedFigure(figure, caption, modifier) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.alignByBaseline())
+            Text(
+                figureText(value),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.alignByBaseline(),
+            )
             Text(
                 caption,
                 style = MaterialTheme.typography.bodyMedium,
@@ -1060,7 +1101,7 @@ private fun HltbLengths(summary: GameSummaryUi) {
 @Composable
 internal fun AchievementRefreshControl(state: AchievementRefreshActionState, onRefresh: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Text("Achievements", style = MaterialTheme.typography.titleMedium)
+        Text("Achievements", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         TextButton(onClick = onRefresh, enabled = !state.pending) {
             Text(if (state.pending) "Refreshing achievements…" else if (state.outcome in listOf(
                 AchievementRefreshOutcome.FAILED, AchievementRefreshOutcome.NO_USABLE_DATA,
@@ -1204,7 +1245,7 @@ private fun RarityStandingStat(standing: RarityStanding.Result) {
         )
         Spacer(Modifier.width(8.dp))
         Column {
-            Text(headline ?: label, style = MaterialTheme.typography.titleSmall)
+            Text(headline ?: label, style = MaterialTheme.typography.bodyMedium)
             if (headline != null) Text(label, style = MaterialTheme.typography.bodySmall)
             Text(average, style = MaterialTheme.typography.bodySmall)
             Text(
@@ -1263,9 +1304,8 @@ private fun GameCompletedBanner() {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(
-                    text = "GAME COMPLETED",
+                    text = "Game completed",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = "Every achievement unlocked",
