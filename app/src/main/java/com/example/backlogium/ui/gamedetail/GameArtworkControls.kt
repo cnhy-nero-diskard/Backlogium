@@ -13,15 +13,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.GameArtworkVariant
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Edit
 
+/**
+ * The cover affordance, drawn on the banner it changes so it never sits between the player and
+ * their progress. A placeholder banner gets a labeled button in its middle; a banner showing a
+ * saved choice gets a corner edit button, with the choice itself and Reset inside the chooser.
+ */
 @Composable
-internal fun GameArtworkControls(
+internal fun BoxScope.GameArtworkControls(
     appId: Long,
     placeholder: Boolean,
     state: ArtworkActionState,
@@ -29,22 +38,55 @@ internal fun GameArtworkControls(
 ) {
     var chooser by rememberSaveable(appId) { mutableStateOf(false) }
     val selected = state.preference?.variant
-    Column(Modifier.fillMaxWidth()) {
-        if (placeholder || selected != null) {
-            TextButton(onClick = { chooser = true }, enabled = state.preference != null && !state.pending) {
-                Text(if (selected == null) "Choose cover" else "Manage cover")
+    val enabled = state.preference != null && !state.pending
+    val label = when {
+        state.pending -> "Saving cover…"
+        selected == null -> "Choose cover"
+        else -> "Manage cover"
+    }
+    // Opaque surface behind the control, like the player-count capsule: art underneath is arbitrary.
+    val container = MaterialTheme.colorScheme.surface
+    val content = MaterialTheme.colorScheme.onSurface
+    if (placeholder) {
+        FilledTonalButton(
+            onClick = { chooser = true },
+            enabled = enabled,
+            modifier = Modifier.align(Alignment.Center),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = container, contentColor = content),
+        ) { Text(label) }
+    } else if (selected != null || state.pending) {
+        FilledIconButton(
+            onClick = { chooser = true },
+            enabled = enabled,
+            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = container,
+                contentColor = content,
+                disabledContainerColor = container,
+            ),
+        ) {
+            if (state.pending) {
+                CircularProgressIndicator(
+                    Modifier.size(20.dp).semantics { contentDescription = label },
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(TablerIcons.Edit, contentDescription = label, modifier = Modifier.size(20.dp))
             }
         }
-        if (selected != null) {
-            Text("Selected cover: ${selected.label}", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { onSelect(null) }, enabled = !state.pending) { Text("Reset cover") }
-        }
-        if (state.pending) Text("Saving cover…", style = MaterialTheme.typography.bodySmall)
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
     if (chooser) {
         SteamArtworkChooser(appId, selected, state.pending, onDismiss = { chooser = false },
             onSelect = { onSelect(it); chooser = false })
+    }
+}
+
+/** A failed cover write, reported just below the banner whose control started it. */
+@Composable
+internal fun GameArtworkFailure(state: ArtworkActionState) {
+    state.error?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 8.dp))
     }
 }
 

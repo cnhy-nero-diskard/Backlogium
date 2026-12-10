@@ -171,9 +171,10 @@ class GameDetailBehaviorTest {
         compose.waitUntil { compose.onAllNodes(hasTestTag("steam-cover-WIDE_CAPSULE") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("steam-cover-WIDE_CAPSULE").performClick()
         compose.waitUntil { artwork.state.value.preference?.variant == GameArtworkVariant.WIDE_CAPSULE }
-        scroll("Manage cover").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Manage cover").performScrollTo().assertIsDisplayed()
         capture("cover-selected-large-font")
-        scroll("Reset cover").performClick()
+        compose.onNodeWithContentDescription("Manage cover").performClick()
+        compose.onNodeWithText("Reset cover").performClick()
         compose.waitUntil { artwork.state.value.preference?.variant == null && !artwork.state.value.pending }
         compose.onNodeWithContentDescription("Remove from favorites").performScrollTo().assertIsDisplayed()
         runBlocking { assertEquals(null, db.gamePreferenceDao().get(10)?.artworkVariant); assertTrue(db.gamePreferenceDao().get(10)!!.isFavorite) }

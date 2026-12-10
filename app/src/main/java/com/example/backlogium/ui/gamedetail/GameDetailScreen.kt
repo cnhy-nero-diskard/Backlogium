@@ -10,6 +10,7 @@ import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -316,6 +317,7 @@ private fun GameDetailList(
                 onFavorite = actions.onFavorite,
                 onCoverResolved = onCoverResolved,
                 artworkControls = { GameArtworkControls(appId, placeholder, artworkState, actions.onArtwork) },
+                artworkStatus = { GameArtworkFailure(artworkState) },
                 aboutNumbers = { GameDetailAboutNumbers(state) },
             )
         }
@@ -421,7 +423,8 @@ private fun GameSummarySection(
     favoriteState: FavoriteActionState = FavoriteActionState(),
     onFavorite: () -> Unit = {},
     onCoverResolved: (Bitmap?, Boolean) -> Unit = { _, _ -> },
-    artworkControls: @Composable () -> Unit = {},
+    artworkControls: @Composable BoxScope.() -> Unit = {},
+    artworkStatus: @Composable () -> Unit = {},
     aboutNumbers: @Composable () -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current
@@ -437,6 +440,7 @@ private fun GameSummarySection(
                         fallbackUrls = artworkFallbackUrls,
                         onCoverResolved = onCoverResolved,
                     )
+                    artworkControls()
                     summary.activePlayers?.let { count ->
                         val amount = UiFormat.count(count)
                         val label = stringResource(R.string.detail_steam_players, amount)
@@ -485,7 +489,7 @@ private fun GameSummarySection(
                     GameFavoriteAction(favoriteState, onFavorite)
                 }
                 FavoriteFailure(favoriteState, onFavorite)
-                artworkControls()
+                artworkStatus()
                 DetailGroupLabel("Playtime", trailing = aboutNumbers)
                 PlaytimeLine(summary)
                 LastPlayedLine(summary)
