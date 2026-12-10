@@ -51,7 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,8 +95,8 @@ import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.domain.GameRecencyState
-import com.example.backlogium.gamification.Gamification
 import com.example.backlogium.ui.components.AchievementProgressBadge
+import com.example.backlogium.ui.components.CompletionBar
 import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameHeaderBackdrop
 import com.example.backlogium.ui.components.GameHeroCapsule
@@ -109,6 +108,7 @@ import com.example.backlogium.ui.collections.genreFilterCatalog
 import com.example.backlogium.ui.theme.overrunExcess
 import com.example.backlogium.ui.theme.playingIndicator
 import com.example.backlogium.ui.components.RecencyBadge
+import com.example.backlogium.ui.components.isPastCompletion
 import com.example.backlogium.ui.util.HapticIntent
 import com.example.backlogium.ui.util.UiFormat
 import com.example.backlogium.ui.util.rememberHaptics
@@ -2229,35 +2229,13 @@ private fun RowTrailing(selected: Boolean, selectionMode: Boolean, onManageGoal:
  * Progress toward the HowLongToBeat Completionist length, for **any** game that has one — the
  * batch refresh fetches a length for the whole library, so this is not a tracked-games privilege.
  * A game with no length yet renders nothing at all: no bar, no placeholder.
- *
- * Past the completion length the bar **rescales** rather than sitting pinned at 100%, which said
- * nothing about how far past you were. The whole bar becomes your playtime: the HowLongToBeat
- * length keeps the accent gold, and the excess beyond it fills the rest in a darker, redder shade
- * of that same gold. So the bar stays full — no empty track — and the gold segment shrinking is
- * exactly the "how far past am I" signal.
  */
 @Composable
 private fun CompletionProgress(playtimeMinutes: Int, completionistMinutes: Int?) {
     val completionist = completionistMinutes ?: return
-    val overrun = playtimeMinutes > completionist && completionist > 0
-    val fraction = if (overrun) {
-        // Bar spans the playtime; the gold portion is the completion length's share of it.
-        completionist.toFloat() / playtimeMinutes.toFloat()
-    } else {
-        Gamification.goalProgress(playtimeMinutes, completionist).fraction.toFloat()
-    }
+    val overrun = isPastCompletion(playtimeMinutes, completionist)
     Spacer(Modifier.height(6.dp))
-    LinearProgressIndicator(
-        progress = { fraction },
-        modifier = Modifier.fillMaxWidth(),
-        // Under the length, the track is "still to play" and keeps its default treatment. Past it,
-        // the track *is* the excess, so it takes the overrun color instead.
-        trackColor = if (overrun) {
-            MaterialTheme.colorScheme.overrunExcess
-        } else {
-            ProgressIndicatorDefaults.linearTrackColor
-        },
-    )
+    CompletionBar(playtimeMinutes, completionist)
     Spacer(Modifier.height(2.dp))
     val percent = (playtimeMinutes.toLong() * 100 / completionist).toInt()
     val completionText = UiFormat.localizedMinutes(completionist)
