@@ -1375,6 +1375,16 @@
     <string name="detail_steam_players">%1$s playing now on Steam</string>
     <string name="detail_show_playtime">Show tracked and imported playtime</string>
     <string name="detail_hide_playtime">Hide tracked and imported playtime</string>
+    <string name="detail_playtime_steam">Steam lifetime</string>
+    <string name="detail_playtime_shared">tracked + estimated</string>
+    <string name="detail_playtime_tracked">tracked</string>
+    <string name="detail_completionist_progress">%1$d%% of the %2$s HowLongToBeat Completionist</string>
+    <string name="detail_achievements_value">%1$s of %2$s</string>
+    <string name="detail_achievements_percent">achievements · %1$d%%</string>
+    <string name="detail_rarity_standing">Rarity standing</string>
+    <string name="detail_rarity_standing_tier">Rarity standing: %1$s</string>
+    <string name="detail_rarity_average">Average owner has %1$s</string>
+    <string name="detail_rarity_population">Steam owners • includes unplayed copies</string>
     <string name="reverse_sort">Reverse sort direction</string>
     <string name="sort_oldest_first">Oldest first</string>
     <string name="sort_newest_first">Newest first</string>

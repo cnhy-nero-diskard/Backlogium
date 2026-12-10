@@ -62,9 +62,7 @@
     <string name="provenance_hltb_estimates">HowLongToBeat estimates</string>
     <string name="provenance_your_estimate">Your estimate</string>
     <string name="provenance_lifetime">Steam lifetime playtime</string>
-    <string name="provenance_lifetime_value">Steam lifetime · %1$s</string>
     <string name="provenance_tracked_value">%1$s tracked</string>
-    <string name="provenance_shared_lifetime_value">%1$s tracked + estimated</string>
     <string name="provenance_imported_value">%1$s imported</string>
     <string name="provenance_manual_value">%1$s manual estimate</string>
     <string name="provenance_main_story">Main Story</string>
@@ -77,7 +75,6 @@
     <string name="provenance_current_rarity">Current rarity %1$s</string>
     <string name="provenance_earned_rarity">Earned rarity %1$s</string>
     <string name="provenance_unlock_value">Unlocked %1$s</string>
-    <string name="provenance_achievement_progress">%1$s/%2$s achievements</string>
     <string name="provenance_xp_value">%1$s XP</string>
     <string name="provenance_rarity_standing">Rarity standing</string>
     <string name="provenance_personal_pace">Personal Pace</string>

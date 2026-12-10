@@ -20,19 +20,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +44,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.example.backlogium.R
 import com.example.backlogium.ui.components.AboutTheseNumbers
+import com.example.backlogium.ui.components.CompletionBar
+import com.example.backlogium.ui.components.isPastCompletion
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.components.QualifiedFigure
 import com.example.backlogium.ui.components.QualifiedText
@@ -61,7 +65,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -86,15 +89,17 @@ import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecencyBadge
 import com.example.backlogium.ui.components.SteamArtworkWithFallback
 import com.example.backlogium.ui.components.VisibilityChangeDialog
+import com.example.backlogium.ui.theme.achievementProgress
+import com.example.backlogium.ui.theme.overrunExcess
 import com.example.backlogium.ui.theme.rarityHalo
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
-import compose.icons.tablericons.CircleCheck
 import compose.icons.tablericons.CircleMinus
 import compose.icons.tablericons.Clock
 import compose.icons.tablericons.ArrowsSort
 import compose.icons.tablericons.ExternalLink
 import compose.icons.tablericons.Trash
+import compose.icons.tablericons.TrendingUp
 import compose.icons.tablericons.Trophy
 import compose.icons.tablericons.User
 import java.math.RoundingMode
@@ -319,13 +324,9 @@ private fun GameDetailList(
                 artworkControls = { GameArtworkControls(appId, placeholder, artworkState, actions.onArtwork) },
                 artworkStatus = { GameArtworkFailure(artworkState) },
                 aboutNumbers = { GameDetailAboutNumbers(state) },
+                rarityStanding = state.rarityStanding,
+                completed = state.allUnlocked,
             )
-        }
-        state.rarityStanding?.let { standing ->
-            item { RarityStandingSection(standing) }
-        }
-        if (state.allUnlocked) {
-            item { GameCompletedBanner() }
         }
         item { AchievementRefreshControl(state.achievementRefresh, actions.onRefreshAchievements) }
         item { AchievementAvailability(state, actions.onRetryAchievementCatalogue) }
@@ -405,7 +406,10 @@ private fun Color.mutedForBackdrop(): Color {
 }
 
 /**
- * Identity, playtime provenance, cached metadata, estimates and progress in labeled groups.
+ * One card in labeled groups, ordered by what the player came to ask: which game, how far along
+ * (playtime, then achievements), then the reference material (installation, genres, estimates).
+ * The two progress groups sit together under the title with no rules between them; dividers begin
+ * where the reference material does.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -426,6 +430,8 @@ private fun GameSummarySection(
     artworkControls: @Composable BoxScope.() -> Unit = {},
     artworkStatus: @Composable () -> Unit = {},
     aboutNumbers: @Composable () -> Unit = {},
+    rarityStanding: RarityStanding.Result? = null,
+    completed: Boolean = false,
 ) {
     val uriHandler = LocalUriHandler.current
     val linkLabel = name.takeIf { it.isNotBlank() }?.let { "Open $it on Steam" } ?: "Open game on Steam"
@@ -490,14 +496,20 @@ private fun GameSummarySection(
                 }
                 FavoriteFailure(favoriteState, onFavorite)
                 artworkStatus()
-                DetailGroupLabel("Playtime", trailing = aboutNumbers)
+                Spacer(Modifier.height(16.dp))
+                DetailGroupLabel("Playtime", divider = false)
                 PlaytimeLine(summary)
+                CompletionistProgress(summary)
                 LastPlayedLine(summary)
                 if (summary.isFamilyShared) {
                     ObservedCoverageNotice(summary)
                     SetManualPlaytimeAction(summary.manualMinutes, onSetManualPlaytime)
                     RemoveSharedGameAction(name, onRemoveSharedGame)
                 }
+                Spacer(Modifier.height(16.dp))
+                DetailGroupLabel("Achievement progress", divider = false)
+                AchievementProgress(summary, completed)
+                rarityStanding?.let { RarityStandingStat(it) }
                 DetailGroupLabel("Game information")
                 installation?.let { DesktopInstallationLine(it) }
                 desktopLaunchControl()
@@ -508,8 +520,9 @@ private fun GameSummarySection(
                 if (summary.hasHltb) HltbLengths(summary)
                 else Text("No completion estimates cached.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                DetailGroupLabel("Achievement progress")
-                CompletionLine(summary)
+                // A footnote to the whole card, so it follows the figures it explains instead of
+                // heading one group of them. Pulled left by the button's own padding to align.
+                Box(Modifier.padding(top = 4.dp).offset(x = (-8).dp)) { aboutNumbers() }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
                         onClick = { uriHandler.openUri("$STEAM_STORE_URL_PREFIX$appId") },
@@ -561,12 +574,9 @@ private fun GameDetailAboutNumbers(state: GameDetailUiState) {
 }
 
 @Composable
-private fun DetailGroupLabel(label: String, trailing: @Composable () -> Unit = {}) {
-    HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 6.dp))
-    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        trailing()
-    }
+private fun DetailGroupLabel(label: String, divider: Boolean = true) {
+    if (divider) HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 8.dp))
+    Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp))
 }
 
 /** Informational cached genres: surfaces intentionally have no click action or navigation. */
@@ -658,28 +668,27 @@ private fun PlaytimeLine(summary: GameSummaryUi) {
     var splitExpanded by rememberSaveable { mutableStateOf(false) }
     val owned = !summary.isFamilyShared
     val amount = UiFormat.localizedMinutes(summary.headlineMinutes)
-    val text = stringResource(when {
-        owned -> R.string.provenance_lifetime_value
-        summary.manualMinutes > 0 -> R.string.provenance_shared_lifetime_value
-        else -> R.string.provenance_tracked_value
-    }, amount)
+    val source = stringResource(when {
+        owned -> R.string.detail_playtime_steam
+        summary.manualMinutes > 0 -> R.string.detail_playtime_shared
+        else -> R.string.detail_playtime_tracked
+    })
     val figure = when {
         owned -> ProvenanceFigure.STEAM_LIFETIME
         summary.manualMinutes > 0 -> ProvenanceFigure.SHARED_WITH_MANUAL
         else -> ProvenanceFigure.TRACKED_LIFETIME
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        QualifiedText(
-            figure, text,
-            modifier = Modifier.weight(1f, fill = false),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        ProgressFigure(figure, amount, source, Modifier.weight(1f, fill = false))
         if (summary.showPlaytimeSplit) {
-            IconButton(onClick = { splitExpanded = !splitExpanded }) {
-                Icon(TablerIcons.InfoCircle, stringResource(
-                    if (splitExpanded) R.string.detail_hide_playtime else R.string.detail_show_playtime,
-                ))
+            // Takes the figure's height in layout while keeping its full touch target, so the bar
+            // sits as close to this number as it does to the achievement count.
+            Box(Modifier.height(32.dp).wrapContentHeight(unbounded = true)) {
+                IconButton(onClick = { splitExpanded = !splitExpanded }) {
+                    Icon(TablerIcons.InfoCircle, stringResource(
+                        if (splitExpanded) R.string.detail_hide_playtime else R.string.detail_show_playtime,
+                    ))
+                }
             }
         }
     }
@@ -886,22 +895,88 @@ private fun RemoveSharedGameAction(name: String, onRemove: () -> Unit) {
     )
 }
 
+/** A progress figure: the number carries the weight, the words beside it say what it counts. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProgressFigure(
+    figure: ProvenanceFigure,
+    value: String,
+    caption: String,
+    modifier: Modifier = Modifier,
+) {
+    QualifiedFigure(figure, caption, modifier) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(value, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.alignByBaseline())
+            Text(
+                caption,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
+    }
+}
+
 /**
- * Achievement completion and the game's XP contribution. The XP figure is the Library's own
- * derivation, so the two screens cannot disagree.
+ * Playtime against HowLongToBeat's Completionist length, drawn with the Library row's own bar. A
+ * game with no such length renders nothing: no bar, no placeholder.
  */
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
-private fun CompletionLine(summary: GameSummaryUi) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (summary.achievementsTotal > 0) {
-            val completion = stringResource(R.string.provenance_achievement_progress,
-                UiFormat.count(summary.achievementsUnlocked), UiFormat.count(summary.achievementsTotal))
-            QualifiedText(ProvenanceFigure.GAME_COMPLETION, completion, style = MaterialTheme.typography.bodySmall)
+private fun CompletionistProgress(summary: GameSummaryUi) {
+    val completionist = summary.completionistMinutes?.takeIf { it > 0 } ?: return
+    val played = summary.headlineMinutes
+    val percent = (played.toLong() * 100 / completionist).toInt()
+    CompletionBar(played, completionist, Modifier.padding(top = 8.dp))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+    ) {
+        if (isPastCompletion(played, completionist)) {
+            Icon(
+                imageVector = TablerIcons.TrendingUp,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.overrunExcess,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
         }
-        val xp = stringResource(R.string.provenance_xp_value, UiFormat.count(summary.xpContributed))
-        QualifiedText(ProvenanceFigure.XP, xp, style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = stringResource(
+                R.string.detail_completionist_progress, percent, UiFormat.localizedMinutes(completionist),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
+}
+
+/**
+ * Achievement completion and the game's XP contribution. A finished game swaps its bar for the
+ * completion banner, since a full bar would only repeat the count. The XP figure is the Library's
+ * own derivation, so the two screens cannot disagree.
+ */
+@Composable
+private fun AchievementProgress(summary: GameSummaryUi, completed: Boolean) {
+    val total = summary.achievementsTotal
+    if (total > 0) {
+        val unlocked = summary.achievementsUnlocked
+        ProgressFigure(
+            ProvenanceFigure.GAME_COMPLETION,
+            value = stringResource(R.string.detail_achievements_value, UiFormat.count(unlocked), UiFormat.count(total)),
+            // Floored, so 100% is only ever printed for a game with nothing left.
+            caption = stringResource(R.string.detail_achievements_percent, (unlocked * 100L / total).toInt()),
+        )
+        if (completed) {
+            GameCompletedBanner()
+        } else {
+            LinearProgressIndicator(
+                progress = { unlocked.toFloat() / total },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.achievementProgress,
+            )
+        }
+    }
+    val xp = stringResource(R.string.provenance_xp_value, UiFormat.count(summary.xpContributed))
+    QualifiedText(ProvenanceFigure.XP, xp, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
 }
 
 /**
@@ -1078,121 +1153,53 @@ internal fun AchievementAvailability(state: GameDetailUiState, onRetry: () -> Un
 }
 
 /**
- * Shared by the full destination and the collection detail overlay because both render
- * [GameDetailList]. The footnote remains in the compact overlay: it explains what the bound does
- * and is part of the claim, not optional decoration.
+ * Where the player stands among owners, as a compact stat beneath their achievement count rather
+ * than a card of its own. Shared by the full destination and the collection detail overlay. The
+ * population footnote stays in both: it explains what the bound does and is part of the claim, not
+ * optional decoration.
+ *
+ * The tier is named in words and only the trophy takes its colour, so the headline keeps full
+ * contrast in both themes.
  */
 @Composable
-private fun RarityStandingSection(standing: RarityStanding.Result) {
+private fun RarityStandingStat(standing: RarityStanding.Result) {
     val tier = rarityStandingTier(standing)
     val accent = tier?.let(MaterialTheme.colorScheme::rarityHalo)
         ?: MaterialTheme.colorScheme.onSurfaceVariant
-    val containerColor = tier?.let { accent.copy(alpha = 0.16f) }
-        ?: MaterialTheme.colorScheme.surfaceVariant
-    val labelColor = if (tier == null) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+    val label = tier?.let {
+        stringResource(R.string.detail_rarity_standing_tier, it.name.lowercase().replaceFirstChar(Char::uppercase))
+    } ?: stringResource(R.string.detail_rarity_standing)
+    val headline = rarityStandingHeadline(standing)
+    val average = stringResource(
+        R.string.detail_rarity_average,
+        formatAverageOwnerUnlockCount(standing.averageOwnerUnlockCount),
+    )
 
-    Card(
-        modifier = Modifier
+    Row(
+        Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = containerColor,
-        ),
+            .padding(top = 12.dp)
+            .semantics(mergeDescendants = true) {},
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = TablerIcons.Trophy,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Rarity standing",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = labelColor,
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = tier?.let { "✦ ${it.name}" } ?: "✦",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = accent,
-                )
-            }
-            rarityStandingHeadline(standing)?.let { headline ->
-                Text(
-                    text = headline,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = accent,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
-            Row(
-                modifier = Modifier.padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RarityStandingStat(
-                    icon = TablerIcons.CircleCheck,
-                    value = "${standing.unlockedAchievements}/${standing.totalAchievements}",
-                    label = "earned",
-                    tint = accent,
-                    labelColor = labelColor,
-                )
-                RarityStandingStat(
-                    icon = TablerIcons.User,
-                    value = formatAverageOwnerUnlockCount(standing.averageOwnerUnlockCount),
-                    label = "avg",
-                    tint = accent.copy(alpha = 0.78f),
-                    labelColor = labelColor,
-                )
-            }
+        Icon(
+            imageVector = TablerIcons.Trophy,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(headline ?: label, style = MaterialTheme.typography.titleSmall)
             Text(
-                text = "Steam owners • includes unplayed copies",
+                text = if (headline == null) average else stringResource(R.string.provenance_marker, label, average),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                text = stringResource(R.string.detail_rarity_population),
                 style = MaterialTheme.typography.labelSmall,
-                color = labelColor.copy(alpha = 0.78f),
-                modifier = Modifier.padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun RarityStandingStat(
-    icon: ImageVector,
-    value: String,
-    label: String,
-    tint: Color,
-    labelColor: Color,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = tint,
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = labelColor,
-        )
     }
 }
 
@@ -1223,22 +1230,21 @@ private fun formatAverageOwnerUnlockCount(count: Double): String =
  */
 @Composable
 private fun GameCompletedBanner() {
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-        ),
+            .padding(top = 8.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = TablerIcons.Trophy,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(32.dp),
             )
             Spacer(Modifier.width(12.dp))
@@ -1247,12 +1253,10 @@ private fun GameCompletedBanner() {
                     text = "GAME COMPLETED",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary,
                 )
                 Text(
                     text = "Every achievement unlocked",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimary,
                 )
             }
         }

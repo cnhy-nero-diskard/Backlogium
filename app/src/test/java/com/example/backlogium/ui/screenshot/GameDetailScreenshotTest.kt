@@ -21,6 +21,9 @@ internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
         composeRule.onNodeWithText("on disk · checked", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Play on Desktop").assertIsDisplayed().assertIsEnabled()
     }
+    @Test fun completed() = captureFixture("detail/completed/dark/narrow.png", MainFixtureKind.DETAIL_COMPLETED, true) {
+        composeRule.onNodeWithText("Every achievement unlocked").assertIsDisplayed()
+    }
     @Test fun missing() = captureFixture("detail/missing/light/narrow.png", MainFixtureKind.DETAIL_MISSING, false) {
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Choose cover").fetchSemanticsNodes().isNotEmpty() }

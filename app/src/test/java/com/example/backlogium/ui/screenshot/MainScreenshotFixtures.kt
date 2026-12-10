@@ -45,6 +45,7 @@ import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.SmartCollectionId
+import com.example.backlogium.gamification.RarityStanding
 import com.example.backlogium.gamification.RarityTier
 import com.example.backlogium.ui.analytics.AnalyticsComparison
 import com.example.backlogium.ui.analytics.AnalyticsContent
@@ -117,7 +118,7 @@ internal val screenshotCachedLibraryCounts = CachedLibraryCounts(cached = 357, h
 
 /** Representative states used to cover the five primary destinations and high-risk alternatives. */
 internal enum class MainFixtureKind {
-    DETAIL_OWNED, DETAIL_SHARED, DETAIL_MISSING, DETAIL_INSTALLED,
+    DETAIL_OWNED, DETAIL_SHARED, DETAIL_MISSING, DETAIL_INSTALLED, DETAIL_COMPLETED,
     DERIVED_COLLECTIONS,
     HOME_POPULATED,
     HOME_NOW_PLAYING,
@@ -176,14 +177,17 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
     WithFixtureArtwork(unavailable = fixture.kind == MainFixtureKind.DETAIL_MISSING) {
         when (fixture.kind) {
             MainFixtureKind.DETAIL_OWNED, MainFixtureKind.DETAIL_SHARED,
-            MainFixtureKind.DETAIL_MISSING, MainFixtureKind.DETAIL_INSTALLED -> {
+            MainFixtureKind.DETAIL_MISSING, MainFixtureKind.DETAIL_INSTALLED,
+            MainFixtureKind.DETAIL_COMPLETED -> {
                 val missing = fixture.kind == MainFixtureKind.DETAIL_MISSING
                 val shared = fixture.kind == MainFixtureKind.DETAIL_SHARED
+                val completed = fixture.kind == MainFixtureKind.DETAIL_COMPLETED
                 GameDetailContent(GameDetailUiState(loading = false,
                     gameName = if (missing) "A game without cached metadata" else "Portal: The Lost Chapter",
-                    summary = if (missing) GameSummaryUi() else GameSummaryUi(playtimeMinutes = 300,
+                    summary = if (missing) GameSummaryUi() else GameSummaryUi(playtimeMinutes = if (completed) 1_500 else 300,
                         trackedMinutes = 60, importedMinutes = if (shared) 0 else 240, manualMinutes = if (shared) 120 else 0,
-                        mainStoryMinutes = 480, mainExtraMinutes = 720, achievementsUnlocked = 1, achievementsTotal = 2,
+                        mainStoryMinutes = 480, mainExtraMinutes = 720, completionistMinutes = 1_200,
+                        achievementsUnlocked = if (completed) 2 else 1, achievementsTotal = 2,
                         xpContributed = 120, activePlayers = 1_234, isFamilyShared = shared,
                         genres = listOf(GameGenre("adventure", "Adventure")), lastPlayedAt = FIXED_SCREEN_TIME_MILLIS),
                     installation = if (fixture.kind == MainFixtureKind.DETAIL_INSTALLED) {
@@ -192,11 +196,15 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                     desktopLaunch = if (fixture.kind == MainFixtureKind.DETAIL_INSTALLED) {
                         DesktopLaunchState("fixture", LaunchAvailability.READY)
                     } else null,
+                    rarityStanding = if (missing) null else {
+                        RarityStanding.Result(2, if (completed) 2 else 1, 0.365, if (completed) 1.5 else 36.5)
+                    },
                     achievements = if (missing) emptyList() else listOf(
                         AchievementUi("earned", "First steps", null, true, RarityTier.RARE, 120,
                             35.0, FIXED_SCREEN_TIME_MILLIS, "Complete the first chapter.", false, 8.0),
-                        AchievementUi("locked", "The hidden route", null, false, null, 0, 1.5,
-                            null, null, true))), 10,
+                        AchievementUi("locked", "The hidden route", null, completed,
+                            if (completed) RarityTier.EPIC else null, if (completed) 240 else 0, 1.5,
+                            if (completed) FIXED_SCREEN_TIME_MILLIS else null, null, true))), 10,
                     presentation = if (shared) GameDetailPresentation.COLLECTION_OVERLAY else GameDetailPresentation.FULL_DESTINATION,
                     favoriteState = FavoriteActionState(GameFavorite(10, shared, "fixture")),
                     artworkState = ArtworkActionState(GameArtworkPreference(10, if (missing) null else GameArtworkVariant.LIBRARY_HERO, "fixture")))

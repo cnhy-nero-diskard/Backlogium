@@ -127,7 +127,7 @@ class GameDetailBehaviorTest {
             compose.onNodeWithContentDescription("Reverse sort direction").performClick()
             scroll("The hidden route").assertIsDisplayed()
             compose.onNodeWithText("First steps").assertDoesNotExist()
-            scroll("1/2 achievements", substring = true).assertIsDisplayed()
+            scroll("1 of 2").assertIsDisplayed()
             capture("${origin.lowercase()}-detail")
             if (origin == "Library") {
                 compose.activityRule.scenario.recreate()
@@ -221,7 +221,7 @@ class GameDetailBehaviorTest {
         } }
         scroll("No locked achievements.").assertIsDisplayed()
         scroll("Every achievement unlocked").assertIsDisplayed()
-        scroll("2/2 achievements", substring = true).assertIsDisplayed()
+        scroll("2 of 2").assertIsDisplayed()
         capture("completed-filter-large-font")
     }
 
