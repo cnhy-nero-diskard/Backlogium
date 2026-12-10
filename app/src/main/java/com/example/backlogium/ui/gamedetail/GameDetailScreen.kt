@@ -952,32 +952,45 @@ private fun CompletionistProgress(summary: GameSummaryUi) {
 
 /**
  * Achievement completion and the game's XP contribution. A finished game swaps its bar for the
- * completion banner, since a full bar would only repeat the count. The XP figure is the Library's
- * own derivation, so the two screens cannot disagree.
+ * completion banner, since a full bar would only repeat the count, and the XP moves above it so
+ * the banner closes the group instead of leaving a figure stranded underneath.
  */
 @Composable
 private fun AchievementProgress(summary: GameSummaryUi, completed: Boolean) {
     val total = summary.achievementsTotal
+    val unlocked = summary.achievementsUnlocked
     if (total > 0) {
-        val unlocked = summary.achievementsUnlocked
         ProgressFigure(
             ProvenanceFigure.GAME_COMPLETION,
             value = stringResource(R.string.detail_achievements_value, UiFormat.count(unlocked), UiFormat.count(total)),
             // Floored, so 100% is only ever printed for a game with nothing left.
             caption = stringResource(R.string.detail_achievements_percent, (unlocked * 100L / total).toInt()),
         )
-        if (completed) {
-            GameCompletedBanner()
-        } else {
+    }
+    if (completed) {
+        XpContribution(summary.xpContributed)
+        GameCompletedBanner()
+    } else {
+        if (total > 0) {
             LinearProgressIndicator(
                 progress = { unlocked.toFloat() / total },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 color = MaterialTheme.colorScheme.achievementProgress,
             )
         }
+        XpContribution(summary.xpContributed)
     }
-    val xp = stringResource(R.string.provenance_xp_value, UiFormat.count(summary.xpContributed))
-    QualifiedText(ProvenanceFigure.XP, xp, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+}
+
+/** The XP figure is the Library's own derivation, so the two screens cannot disagree. */
+@Composable
+private fun XpContribution(xp: Long) {
+    QualifiedText(
+        ProvenanceFigure.XP,
+        stringResource(R.string.provenance_xp_value, UiFormat.count(xp)),
+        Modifier.padding(top = 4.dp),
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 /**
