@@ -501,15 +501,18 @@ private fun GameSummarySection(
                 PlaytimeLine(summary)
                 CompletionistProgress(summary)
                 LastPlayedLine(summary)
-                if (summary.isFamilyShared) {
-                    ObservedCoverageNotice(summary)
-                    SetManualPlaytimeAction(summary.manualMinutes, onSetManualPlaytime)
-                    RemoveSharedGameAction(name, onRemoveSharedGame)
-                }
                 Spacer(Modifier.height(16.dp))
                 DetailGroupLabel("Achievement progress", divider = false)
                 AchievementProgress(summary, completed)
                 rarityStanding?.let { RarityStandingStat(it) }
+                // A borrowed game's disclosure and actions follow both progress groups, so they
+                // never come between the two figures.
+                if (summary.isFamilyShared) {
+                    HorizontalDivider(Modifier.padding(top = 12.dp))
+                    ObservedCoverageNotice(summary)
+                    SetManualPlaytimeAction(summary.manualMinutes, onSetManualPlaytime)
+                    RemoveSharedGameAction(name, onRemoveSharedGame)
+                }
                 DetailGroupLabel("Game information")
                 installation?.let { DesktopInstallationLine(it) }
                 desktopLaunchControl()
@@ -781,7 +784,6 @@ private fun SetManualPlaytimeAction(currentMinutes: Int, onSet: (Double) -> Unit
 
     TextButton(
         onClick = { editing = true },
-        modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
     ) {
         Icon(
@@ -859,7 +861,6 @@ private fun RemoveSharedGameAction(name: String, onRemove: () -> Unit) {
 
     TextButton(
         onClick = { confirming = true },
-        modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
     ) {
         Icon(
