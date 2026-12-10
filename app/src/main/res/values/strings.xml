@@ -1383,7 +1383,7 @@
     <string name="detail_achievements_percent">achievements · %1$d%%</string>
     <string name="detail_rarity_standing">Rarity standing</string>
     <string name="detail_rarity_standing_tier">Rarity standing: %1$s</string>
-    <string name="detail_rarity_average">Average owner has %1$s</string>
+    <string name="detail_rarity_average">Average owner has unlocked %1$s of %2$s</string>
     <string name="detail_rarity_population">Steam owners • includes unplayed copies</string>
     <string name="reverse_sort">Reverse sort direction</string>
     <string name="sort_oldest_first">Oldest first</string>

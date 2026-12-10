@@ -56,12 +56,12 @@ class RarityStandingUiMappingTest {
     @Test
     fun headlineUsesCeilingCopy_andSuppressesUninformativeBounds() {
         assertEquals(
-            "Top 6.7% or better",
+            "Top 6.7% of owners or better",
             rarityStandingHeadline(RarityStanding.Result(40, 30, 20.0, 6.65)),
         )
         assertNull(rarityStandingHeadline(RarityStanding.Result(40, 30, 20.0, 50.0)))
         assertEquals(
-            "At most 0.1% completed",
+            "At most 0.1% of owners completed it",
             rarityStandingHeadline(RarityStanding.Result(3, 3, 0.2, 0.0)),
         )
     }

@@ -1173,6 +1173,7 @@ private fun RarityStandingStat(standing: RarityStanding.Result) {
     val average = stringResource(
         R.string.detail_rarity_average,
         formatAverageOwnerUnlockCount(standing.averageOwnerUnlockCount),
+        UiFormat.count(standing.totalAchievements),
     )
 
     Row(
@@ -1190,10 +1191,8 @@ private fun RarityStandingStat(standing: RarityStanding.Result) {
         Spacer(Modifier.width(8.dp))
         Column {
             Text(headline ?: label, style = MaterialTheme.typography.titleSmall)
-            Text(
-                text = if (headline == null) average else stringResource(R.string.provenance_marker, label, average),
-                style = MaterialTheme.typography.bodySmall,
-            )
+            if (headline != null) Text(label, style = MaterialTheme.typography.bodySmall)
+            Text(average, style = MaterialTheme.typography.bodySmall)
             Text(
                 text = stringResource(R.string.detail_rarity_population),
                 style = MaterialTheme.typography.labelSmall,
@@ -1214,9 +1213,9 @@ internal fun rarityStandingHeadline(standing: RarityStanding.Result): String? {
     return if (standing.totalAchievements > 0 &&
         standing.unlockedAchievements == standing.totalAchievements
     ) {
-        "At most $formatted% completed"
+        "At most $formatted% of owners completed it"
     } else {
-        "Top $formatted% or better"
+        "Top $formatted% of owners or better"
     }
 }
 
