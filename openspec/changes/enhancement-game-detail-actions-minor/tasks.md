@@ -15,9 +15,9 @@ Commands used below:
 
 ## 2. Play on Desktop becomes the single emphasized action
 
-- [ ] 2.1 Move the installation line, `DesktopLaunchControl` and its status lines out of "Game information" into a block directly after the progress block (after rarity standing), before the shared-game measurement block. Verify the installed golden shows the block right under the progress figures.
-- [ ] 2.2 Make the launch button a full-width `FilledTonalButton` with a play icon, keeping its enabled, phase and live-region behaviour. Verify the existing launch `BEHAVIOR` cases and `GameDetailScreenshotNarrowTest.installed()` assertions ("Play on Desktop" displayed and enabled) still pass.
-- [ ] 2.3 Re-record the affected goldens (`RECORD`). Verify `verifyRoborazziDebug` passes and that `detail/installed/dark/narrow.png` shows Play on Desktop fully above the 720dp fold.
+- [x] 2.1 Move the installation line, `DesktopLaunchControl` and its status lines out of "Game information" into a block directly after the progress block (after rarity standing), before the shared-game measurement block. Verify the installed golden shows the block right under the progress figures.
+- [x] 2.2 Make the launch button a full-width `FilledTonalButton` with a play icon, keeping its enabled, phase and live-region behaviour. Verify the existing launch `BEHAVIOR` cases and `GameDetailScreenshotNarrowTest.installed()` assertions ("Play on Desktop" displayed and enabled) still pass.
+- [x] 2.3 Re-record the affected goldens (`RECORD`). Verify `verifyRoborazziDebug` passes and that `detail/installed/dark/narrow.png` shows Play on Desktop fully above the 720dp fold.
 
 ## 3. Focus action and marker
 

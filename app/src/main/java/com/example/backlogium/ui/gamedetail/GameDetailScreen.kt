@@ -318,8 +318,11 @@ private fun GameDetailList(
                 appId = appId,
                 artworkFallbackUrls = artworkFallbackUrls,
                 summary = state.summary,
-                installation = state.installation,
-                desktopLaunchControl = {
+                desktopBlock = {
+                    if (state.installation != null || state.desktopLaunch != null) {
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    state.installation?.let { DesktopInstallationLine(it) }
                     state.desktopLaunch?.let { launch ->
                         DesktopLaunchControl(
                             launch,
@@ -443,8 +446,7 @@ private fun GameSummarySection(
     appId: Long,
     artworkFallbackUrls: List<String>,
     summary: GameSummaryUi,
-    installation: DesktopInstallationUi?,
-    desktopLaunchControl: @Composable () -> Unit,
+    desktopBlock: @Composable () -> Unit,
     onRemoveSharedGame: () -> Unit = {},
     onSetManualPlaytime: (Double) -> Unit = {},
     favoriteState: FavoriteActionState = FavoriteActionState(),
@@ -523,8 +525,7 @@ private fun GameSummarySection(
                 DetailGroupLabel("Achievement progress", divider = false)
                 AchievementProgress(summary, completed)
                 rarityStanding?.let { RarityStandingStat(it) }
-                // A borrowed game's disclosure and actions follow both progress groups, so they
-                // never come between the two figures.
+                desktopBlock()
                 if (summary.isFamilyShared) {
                     HorizontalDivider(Modifier.padding(top = 12.dp))
                     ObservedCoverageNotice(summary)
@@ -532,8 +533,6 @@ private fun GameSummarySection(
                     RemoveSharedGameAction(name, onRemoveSharedGame)
                 }
                 DetailGroupLabel("Game information")
-                installation?.let { DesktopInstallationLine(it) }
-                desktopLaunchControl()
                 if (summary.genres.isEmpty()) Text("No genre metadata cached.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else GenreTiles(summary.genres)

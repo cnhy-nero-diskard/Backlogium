@@ -1,9 +1,11 @@
 package com.example.backlogium.ui.screenshot
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Test
+import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.*
@@ -20,7 +22,8 @@ internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
     @Test fun installed() = captureFixture("detail/installed/dark/narrow.png", MainFixtureKind.DETAIL_INSTALLED, true) {
         composeRule.onNodeWithText("Installed on Gaming PC").assertIsDisplayed()
         composeRule.onNodeWithText("on disk · checked", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Play on Desktop").assertIsDisplayed().assertIsEnabled()
+        val launch = composeRule.onNodeWithText("Play on Desktop").assertIsDisplayed().assertIsEnabled()
+        assertTrue(launch.getUnclippedBoundsInRoot().bottom <= 720.dp)
     }
     @Test fun completed() = captureFixture("detail/completed/dark/narrow.png", MainFixtureKind.DETAIL_COMPLETED, true) {
         composeRule.onNodeWithText("Every achievement unlocked").assertIsDisplayed()
