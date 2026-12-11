@@ -15,7 +15,10 @@ import com.example.backlogium.data.hltb.HltbDirectLookupResult
 import com.example.backlogium.data.local.BacklogiumDatabase
 import com.example.backlogium.data.local.dao.CachedLibraryCountsRow
 import com.example.backlogium.data.local.dao.GameDao
+import com.example.backlogium.data.local.dao.HltbDataDao
 import com.example.backlogium.data.local.entity.Game
+import com.example.backlogium.data.local.entity.HltbData
+import com.example.backlogium.data.local.entity.HltbMatchStatus
 import com.example.backlogium.data.repo.*
 import com.example.backlogium.domain.*
 import com.example.backlogium.test.SettingsDataStoreRule
@@ -39,6 +42,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,11 +55,12 @@ import org.robolectric.RuntimeEnvironment
 class GameDetailViewModelTest {
     @get:Rule val settingsFiles = SettingsDataStoreRule()
 
-    @Test fun taggingCommitsDespiteLookupFailureAndSecondTapRemovesTag() = withDetail { model, games ->
+    @Test fun taggingCommitsDespiteLookupFailureAndSecondTapRemovesTag() = withDetail { model, games, lookup ->
         model.toggleFocus()
         runCurrent()
         assertTrue(model.uiState.value.summary.isGoal)
         assertEquals(FocusChange.IDLE, model.uiState.value.focusChange)
+        assertEquals(listOf("Portal"), lookup.queries)
 
         model.toggleFocus()
         runCurrent()
@@ -63,7 +68,7 @@ class GameDetailViewModelTest {
         assertEquals(listOf(true, false), games.writes)
     }
 
-    @Test fun focusWriteIsSingleFlight() = withDetail { model, games ->
+    @Test fun focusWriteIsSingleFlight() = withDetail { model, games, _ ->
         val write = CompletableDeferred<Unit>()
         games.beforeWrite = { write.await() }
         model.toggleFocus()
@@ -80,7 +85,7 @@ class GameDetailViewModelTest {
         assertEquals(FocusChange.IDLE, model.uiState.value.focusChange)
     }
 
-    @Test fun failedFocusWriteKeepsPriorStateAndCanRetry() = withDetail { model, games ->
+    @Test fun failedFocusWriteKeepsPriorStateAndCanRetry() = withDetail { model, games, _ ->
         model.toggleFocus()
         runCurrent()
         games.beforeWrite = { throw IOException("Fixture write failed") }
@@ -96,17 +101,86 @@ class GameDetailViewModelTest {
         assertEquals(FocusChange.IDLE, model.uiState.value.focusChange)
     }
 
-    private fun withDetail(block: suspend TestScope.(GameDetailViewModel, GoalStore) -> Unit) = runTest {
+    @Test fun confidentLookupShowsLengthsWithoutRequestingNavigation() = withDetail { model, _, lookup ->
+        lookup.upsert(HltbData(99, fetchedAt = 1, matchStatus = HltbMatchStatus.UNMATCHED))
+        lookup.searchResult = { listOf(HltbCandidate(1, "Portal", mainStoryMinutes = 180)) }
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(180, model.uiState.value.summary.mainStoryMinutes)
+        assertEquals(CompletionTimeActionState(), model.uiState.value.completionTime)
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(listOf("Portal"), lookup.queries)
+    }
+
+    @Test fun ambiguousLookupRequestsScopedMatchCenter() = withDetail { model, _, lookup ->
+        lookup.searchResult = { listOf(HltbCandidate(1, "Portal"), HltbCandidate(2, "Portal")) }
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(HltbMatchStatus.NEEDS_REVIEW, lookup.getByAppId(10)?.matchStatus)
+        assertEquals(10L, model.uiState.value.completionTime.openMatchCenter)
+    }
+
+    @Test fun unmatchedLookupRequestsScopedMatchCenter() = withDetail { model, _, lookup ->
+        lookup.searchResult = { emptyList() }
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(HltbMatchStatus.UNMATCHED, lookup.getByAppId(10)?.matchStatus)
+        assertEquals(10L, model.uiState.value.completionTime.openMatchCenter)
+    }
+
+    @Test fun existingReviewOpensWithoutLookupAndRequestCanBeConsumed() = withDetail { model, _, lookup ->
+        lookup.upsert(HltbData(10, fetchedAt = 1, matchStatus = HltbMatchStatus.NEEDS_REVIEW))
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(10L, model.uiState.value.completionTime.openMatchCenter)
+        assertTrue(lookup.queries.isEmpty())
+
+        model.consumeOpenMatchCenter(10)
+        runCurrent()
+        assertEquals(CompletionTimeActionState(), model.uiState.value.completionTime)
+    }
+
+    @Test fun lookupFailureCanRetryWithoutCreatingAReviewEntry() = withDetail { model, _, lookup ->
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(CompletionTimeActionState(CompletionTimeLookup.FAILED), model.uiState.value.completionTime)
+        assertNull(lookup.getByAppId(10))
+
+        lookup.searchResult = { listOf(HltbCandidate(1, "Portal", mainStoryMinutes = 180)) }
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(180, model.uiState.value.summary.mainStoryMinutes)
+    }
+
+    @Test fun lookupIsSingleFlightUntilTheResultArrives() = withDetail { model, _, lookup ->
+        val result = CompletableDeferred<List<HltbCandidate>>()
+        lookup.searchResult = { result.await() }
+        model.findCompletionTime()
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(CompletionTimeLookup.IN_PROGRESS, model.uiState.value.completionTime.lookup)
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(listOf("Portal"), lookup.queries)
+
+        result.complete(emptyList())
+        runCurrent()
+        assertEquals(10L, model.uiState.value.completionTime.openMatchCenter)
+    }
+
+    private fun withDetail(block: suspend TestScope.(GameDetailViewModel, GoalStore, LookupStore) -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BacklogiumDatabase::class.java).build()
         try {
             val games = GoalStore()
-            val model = detailModel(db, games)
+            val lookup = LookupStore()
+            val model = detailModel(db, games, lookup)
             val collector = backgroundScope.launch { model.uiState.collect {} }
             try {
                 runCurrent()
                 assertEquals("Portal", model.uiState.value.gameName)
-                block(model, games)
+                block(model, games, lookup)
             } finally {
                 collector.cancel()
                 model.viewModelScope.cancel()
@@ -117,7 +191,7 @@ class GameDetailViewModelTest {
         }
     }
 
-    private fun TestScope.detailModel(db: BacklogiumDatabase, games: GoalStore): GameDetailViewModel {
+    private fun TestScope.detailModel(db: BacklogiumDatabase, games: GoalStore, lookup: LookupStore): GameDetailViewModel {
         val time = HiddenGamesTestTime
         val settings = FakeSettingsRepository()
         val hiddenDao = FakeHiddenGameDao()
@@ -127,13 +201,9 @@ class GameDetailViewModelTest {
         val achievements = FakeAchievementDao(emptyList())
         val progress = FakeDailyProgressDao(emptyList())
         val profile = FakePlayerProfileDao()
-        val hltbDao = FakeHltbDataDao()
         val hltb = HltbRepository(
-            dataSource = object : HltbDataSource {
-                override suspend fun search(name: String): List<HltbCandidate> = throw IOException("Fixture is offline")
-                override suspend fun lookupById(hltbId: Long) = HltbDirectLookupResult.NotFound
-            },
-            hltbDataDao = hltbDao,
+            dataSource = lookup,
+            hltbDataDao = lookup,
             datasetLookup = HltbDatasetLookup { null },
             hiddenGameDao = hiddenDao,
             json = Json,
@@ -151,7 +221,7 @@ class GameDetailViewModelTest {
         val sessionRepo = SessionRepository(sessions, hidden, time)
         val gameRepo = GameRepository(games, hltb, genres, hidden, steam, sessionRepo, time)
         val achievementRepo = AchievementRepository(steam, achievements, db.gameAchievementSyncDao(), games, hidden, time)
-        val updater = GamificationUpdater(sessions, progress, profile, hltbDao, achievements, games, hiddenDao)
+        val updater = GamificationUpdater(sessions, progress, profile, lookup, achievements, games, hiddenDao)
         val writes = DerivedStateWriteCoordinator()
         val dataStore = settingsFiles.create()
         val marker = AccountChangeMarkerStore(RuntimeEnvironment.getApplication())
@@ -185,6 +255,7 @@ class GameDetailViewModelTest {
             savedStateHandle = SavedStateHandle(mapOf("appId" to 10L)),
             achievementRepository = achievementRepo,
             gameRepository = gameRepo,
+            hltbRepository = hltb,
             sharedGames = shared,
             setSharedGamePlaytime = SetSharedGamePlaytimeUseCase(games, dataStore, updater, time, writes),
             sessionRepository = sessionRepo,
@@ -201,6 +272,27 @@ class GameDetailViewModelTest {
                 elapsed = { 0 }, observePresence = { _, _ -> LaunchPresence.UNAVAILABLE },
             ),
         )
+    }
+
+    private class LookupStore : HltbDataDao by FakeHltbDataDao(), HltbDataSource {
+        private val records = MutableStateFlow<Map<Long, HltbData>>(emptyMap())
+        val queries = mutableListOf<String>()
+        var searchResult: suspend () -> List<HltbCandidate> = { throw IOException("Fixture is offline") }
+
+        override suspend fun search(name: String): List<HltbCandidate> {
+            queries += name
+            return searchResult()
+        }
+
+        override suspend fun lookupById(hltbId: Long) = HltbDirectLookupResult.NotFound
+        override fun observeAllWithDataset() = records.map { it.values.toList() }
+        override fun observeMatchCenter() = records.map { rows ->
+            rows.values.filter { it.matchStatus != HltbMatchStatus.RESOLVED }
+        }
+        override suspend fun getByAppId(appId: Long) = records.value[appId]
+        override suspend fun upsert(data: HltbData) {
+            records.value += data.appId to data
+        }
     }
 
     private class GoalStore : GameDao by FakeGameDao(emptyList()) {

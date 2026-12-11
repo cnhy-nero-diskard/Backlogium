@@ -1382,6 +1382,11 @@
     <string name="detail_focus_badge">Focus game</string>
     <string name="detail_focus_failed">Could not update this game’s Focus status.</string>
     <string name="detail_focus_retry">Retry</string>
+    <string name="detail_completion_time_missing">No completion estimate yet</string>
+    <string name="detail_completion_time_find">Find completion time</string>
+    <string name="detail_completion_time_pending">Looking up completion time…</string>
+    <string name="detail_completion_time_failed">Couldn\'t look up the completion time</string>
+    <string name="detail_completion_time_retry">Try again</string>
     <string name="detail_change_cover">Change cover</string>
     <string name="detail_hide_game">Hide this game</string>
     <string name="detail_checking_hide">Checking effect…</string>

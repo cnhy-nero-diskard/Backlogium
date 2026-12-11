@@ -43,6 +43,8 @@ internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Choose cover").fetchSemanticsNodes().isNotEmpty() }
         composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("No completion estimate yet").assertIsDisplayed()
+        composeRule.onNodeWithText("Find completion time").assertIsDisplayed().assertIsEnabled()
     }
 }
 

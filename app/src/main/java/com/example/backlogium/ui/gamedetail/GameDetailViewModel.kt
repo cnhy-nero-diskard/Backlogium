@@ -12,9 +12,12 @@ import com.example.backlogium.data.repo.GameAchievement
 import com.example.backlogium.data.repo.GameRepository
 import com.example.backlogium.data.repo.HiddenGamesRepository
 import com.example.backlogium.data.repo.GameGenre
+import com.example.backlogium.data.repo.HltbMatchState
+import com.example.backlogium.data.repo.HltbRepository
 import com.example.backlogium.data.repo.LibraryGame
 import com.example.backlogium.data.repo.SessionRepository
 import com.example.backlogium.data.repo.SettingsRepository
+import com.example.backlogium.data.repo.toDomain
 import com.example.backlogium.domain.AchievementCatalogueState
 import com.example.backlogium.domain.AchievementHydrationState
 import com.example.backlogium.domain.GameSource
@@ -44,6 +47,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.currentCoroutineContext
@@ -184,6 +188,13 @@ data class DesktopInstallationUi(val machine: String, val sizeBytes: Long?, val 
 
 enum class FocusChange { IDLE, PENDING, FAILED }
 
+enum class CompletionTimeLookup { IDLE, IN_PROGRESS, FAILED }
+
+data class CompletionTimeActionState(
+    val lookup: CompletionTimeLookup = CompletionTimeLookup.IDLE,
+    val openMatchCenter: Long? = null,
+)
+
 data class GameDetailUiState(
     val loading: Boolean = true,
     /**
@@ -197,6 +208,7 @@ data class GameDetailUiState(
     /** The disclosed effect awaiting confirmation; null when no hide has been requested. */
     val hideEffect: VisibilityChangeEffect? = null,
     val focusChange: FocusChange = FocusChange.IDLE,
+    val completionTime: CompletionTimeActionState = CompletionTimeActionState(),
     val gameName: String = "",
     val summary: GameSummaryUi = GameSummaryUi(),
     val rarityStanding: RarityStanding.Result? = null,
@@ -230,6 +242,7 @@ class GameDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val achievementRepository: AchievementRepository,
     private val gameRepository: GameRepository,
+    private val hltbRepository: HltbRepository,
     private val sharedGames: FamilySharedGameRepository,
     private val setSharedGamePlaytime: SetSharedGamePlaytimeUseCase,
     sessionRepository: SessionRepository,
@@ -278,6 +291,7 @@ class GameDetailViewModel @Inject constructor(
     private val hidePreviewing = MutableStateFlow(false)
     private val hideEffect = MutableStateFlow<VisibilityChangeEffect?>(null)
     private val focusChange = MutableStateFlow(FocusChange.IDLE)
+    private val completionTime = MutableStateFlow(CompletionTimeActionState())
 
     private val importedHistoryTransferAppIds = combine(
         settings.cloudPresenceRefilingApplied,
@@ -367,6 +381,7 @@ class GameDetailViewModel @Inject constructor(
     }.combine(catalogue) { state, catalogue -> state.copy(catalogue = catalogue) }
         .combine(hydration) { state, hydration -> state.copy(hydration = hydration) }
         .combine(focusChange) { state, focus -> state.copy(focusChange = focus) }
+        .combine(completionTime) { state, lookup -> state.copy(completionTime = lookup) }
         .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -381,6 +396,7 @@ class GameDetailViewModel @Inject constructor(
         appIdState.value = value
         activePlayers.value = null
         focusChange.value = FocusChange.IDLE
+        completionTime.value = CompletionTimeActionState()
     }
 
     /** A composition owns one subscription, including retries; opening never sweeps the library. */
@@ -475,6 +491,43 @@ class GameDetailViewModel @Inject constructor(
             } finally {
                 if (appIdState.value == id) focusChange.value = result
             }
+        }
+    }
+
+    fun findCompletionTime() {
+        val id = appIdState.value ?: return
+        val current = uiState.value
+        if (current.loading || current.dismissed || current.summary.hasHltb || current.gameName.isBlank()) return
+        val action = completionTime.value
+        if (action.lookup == CompletionTimeLookup.IN_PROGRESS || action.openMatchCenter != null) return
+
+        completionTime.value = CompletionTimeActionState(CompletionTimeLookup.IN_PROGRESS)
+        viewModelScope.launch {
+            var result = CompletionTimeActionState()
+            try {
+                // Read the current queue on tap, including a match saved since the last render.
+                val awaitingReview = hltbRepository.matchCenterQueue.first().any { it.appId == id }
+                result = if (awaitingReview) {
+                    CompletionTimeActionState(openMatchCenter = id)
+                } else when (hltbRepository.refresh(id, current.gameName)?.matchStatus.toDomain()) {
+                    HltbMatchState.NEEDS_REVIEW, HltbMatchState.UNMATCHED ->
+                        CompletionTimeActionState(openMatchCenter = id)
+                    HltbMatchState.RESOLVED -> CompletionTimeActionState()
+                    HltbMatchState.NOT_COVERED -> CompletionTimeActionState(CompletionTimeLookup.FAILED)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                result = CompletionTimeActionState(CompletionTimeLookup.FAILED)
+            } finally {
+                if (appIdState.value == id) completionTime.value = result
+            }
+        }
+    }
+
+    fun consumeOpenMatchCenter(appId: Long) {
+        if (completionTime.value.openMatchCenter == appId) {
+            completionTime.value = CompletionTimeActionState()
         }
     }
 

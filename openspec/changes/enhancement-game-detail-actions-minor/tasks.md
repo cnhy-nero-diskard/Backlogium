@@ -32,10 +32,10 @@ Commands used below:
 
 ## 5. Find completion time
 
-- [ ] 5.1 Derive the game's awaiting-review state in `GameDetailViewModel` from `HltbRepository.matchCenterQueue`. Add `findCompletionTime()` with lookup states (idle, in progress, failed) and a one-shot `openMatchCenter` state consumed by the screen, following Library's `needsAttention` pattern. Verify with ViewModel unit tests for: a confident match (no navigation), a needs-review or unmatched result (opens the Match Center), an already-awaiting-review game (opens without calling `refresh`), a null result (failed), and no duplicate lookup while one is in progress (`UNIT`).
-- [ ] 5.2 Replace "No completion estimates cached." in the Completion estimates group with "No completion estimate yet" and a "Find completion time" text button, plus the "Looking up completion time…" and "Couldn't look up the completion time" / "Try again" states. Add strings to `strings.xml`. Verify the missing-metadata golden and a `BEHAVIOR` case for the failed state.
-- [ ] 5.3 Add an `onOpenMatchCenter(appId)` callback, wired in `BacklogiumAppRoot` to `hltbReviewRoute(appId)` and through `CollectionScreen` for the overlay. Verify a `BEHAVIOR` case: an awaiting-review game opens the Match Center scoped to it, and Back returns to the same detail visit, with the overlay still open when started from a collection.
-- [ ] 5.4 Re-record the affected goldens (`RECORD`) and verify `verifyRoborazziDebug` passes.
+- [x] 5.1 Derive the game's awaiting-review state in `GameDetailViewModel` from `HltbRepository.matchCenterQueue`. Add `findCompletionTime()` with lookup states (idle, in progress, failed) and a one-shot `openMatchCenter` state consumed by the screen, following Library's `needsAttention` pattern. Verify with ViewModel unit tests for: a confident match (no navigation), a needs-review or unmatched result (opens the Match Center), an already-awaiting-review game (opens without calling `refresh`), a null result (failed), and no duplicate lookup while one is in progress (`UNIT`).
+- [x] 5.2 Replace "No completion estimates cached." in the Completion estimates group with "No completion estimate yet" and a "Find completion time" text button, plus the "Looking up completion time…" and "Couldn't look up the completion time" / "Try again" states. Add strings to `strings.xml`. Verify the missing-metadata golden and a `BEHAVIOR` case for the failed state.
+- [x] 5.3 Add an `onOpenMatchCenter(appId)` callback, wired in `BacklogiumAppRoot` to `hltbReviewRoute(appId)` and through `CollectionScreen` for the overlay. Verify a `BEHAVIOR` case: an awaiting-review game opens the Match Center scoped to it, and Back returns to the same detail visit, with the overlay still open when started from a collection.
+- [x] 5.4 Re-record the affected goldens (`RECORD`) and verify `verifyRoborazziDebug` passes.
 
 ## 6. Integration checks
 

@@ -98,6 +98,7 @@ import com.example.backlogium.ui.components.GameHeaderBackdrop
 import com.example.backlogium.ui.components.GameHeroCapsule
 import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.GameListDensityControl
+import com.example.backlogium.ui.gamedetail.GameDetailOverlay
 import com.example.backlogium.ui.gamedetail.GameDetailPresentation
 import com.example.backlogium.ui.gamedetail.GameDetailScreen
 import com.example.backlogium.ui.theme.collectionAccentColor
@@ -143,6 +144,7 @@ import androidx.compose.ui.text.style.TextDecoration
 fun CollectionScreen(
     onDone: () -> Unit,
     onCreateCollection: () -> Unit,
+    onOpenMatchCenter: (Long) -> Unit,
     onOpenGameDetail: ((Long) -> Unit)? = null,
     viewModel: CollectionViewModel = hiltViewModel(),
     memberActions: CollectionMemberActionsViewModel = hiltViewModel(),
@@ -303,12 +305,10 @@ fun CollectionScreen(
     }
 
     selectedGameAppId?.let { appId ->
-        ModalBottomSheet(
-            onDismissRequest = { selectedGameAppId = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-        ) {
+        GameDetailOverlay(appId, onDismiss = { selectedGameAppId = null }) {
             GameDetailScreen(
                 onCreateCollection = onCreateCollection,
+                onOpenMatchCenter = onOpenMatchCenter,
                 appId = appId,
                 presentation = GameDetailPresentation.COLLECTION_OVERLAY,
                 onRemoved = { selectedGameAppId = null },

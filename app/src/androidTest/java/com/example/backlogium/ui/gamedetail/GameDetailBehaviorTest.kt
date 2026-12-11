@@ -9,18 +9,25 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.*
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -38,13 +45,19 @@ import com.example.backlogium.data.local.entity.PlayerProfile
 import com.example.backlogium.data.repo.AccountDataWriteGuard
 import com.example.backlogium.data.repo.CollectionMembershipRepository
 import com.example.backlogium.data.repo.GamePreferenceRepository
+import com.example.backlogium.data.repo.HltbMatchState
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.*
 import com.example.backlogium.gamification.RarityTier
+import com.example.backlogium.ui.ROUTE_HLTB_REVIEW
 import com.example.backlogium.ui.collections.CollectionMemberUi
 import com.example.backlogium.ui.collections.collectionMemberItems
 import com.example.backlogium.ui.home.*
+import com.example.backlogium.ui.hltbReviewRoute
 import com.example.backlogium.ui.library.*
+import com.example.backlogium.ui.review.HltbMatchCenterUiState
+import com.example.backlogium.ui.review.HltbReviewContent
+import com.example.backlogium.ui.review.MatchCenterGameUi
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import kotlinx.coroutines.*
@@ -317,7 +330,7 @@ class GameDetailBehaviorTest {
         compose.onNodeWithText("Your own estimate", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { shared.value = false }
-        scroll("No completion estimates cached.").assertIsDisplayed()
+        scroll("No completion estimate yet").assertIsDisplayed()
         scroll("No genre metadata cached.").assertIsDisplayed()
         scroll("Never played").assertIsDisplayed()
         capture("missing-data")
@@ -516,6 +529,125 @@ class GameDetailBehaviorTest {
             }
         } finally {
             picker.viewModelScope.cancel()
+        }
+    }
+
+    @Test fun completionLookupShowsProgressAndOffersRetryAfterFailure() {
+        val lookup = mutableStateOf(CompletionTimeLookup.IDLE)
+        var requests = 0
+        compose.setContent { Frame {
+            GameDetailContent(
+                GameDetailUiState(
+                    loading = false,
+                    gameName = "Portal",
+                    completionTime = CompletionTimeActionState(lookup.value),
+                ),
+                appId = 10,
+                actions = GameDetailActions(onFindCompletionTime = {
+                    requests++
+                    lookup.value = CompletionTimeLookup.IN_PROGRESS
+                }),
+            )
+        } }
+        scroll("Find completion time").performClick()
+        scroll("Looking up completion time…").assertIsDisplayed()
+        compose.onNodeWithText("Find completion time").assertIsNotEnabled()
+        compose.runOnIdle { lookup.value = CompletionTimeLookup.FAILED }
+        scroll("Couldn't look up the completion time").assertIsDisplayed()
+        scroll("Try again").performClick()
+        scroll("Looking up completion time…").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(2, requests) }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun scopedMatchCenterBackRestoresTheDetailVisitInBothPresentations() {
+        val presentation = mutableStateOf(GameDetailPresentation.FULL_DESTINATION)
+        var openMatchCenter by mutableStateOf<Long?>(null)
+        val visit = DetailVisitState(SavedStateHandle())
+        val queue = listOf(
+            MatchCenterGameUi(20, "Another game", matchStatus = HltbMatchState.UNMATCHED, candidates = emptyList()),
+            MatchCenterGameUi(10, "Portal", matchStatus = HltbMatchState.UNMATCHED, candidates = emptyList()),
+        )
+        compose.setContent { Frame {
+            val nav = rememberNavController()
+            NavHost(navController = nav, startDestination = "detail") {
+                composable("detail") {
+                    val lens by visit.lens.collectAsState()
+                    var overlayOpen by rememberSaveable { mutableStateOf(true) }
+                    val detail: @Composable () -> Unit = {
+                        val token = rememberSaveable { java.util.UUID.randomUUID().toString() }
+                        LaunchedEffect(token) { visit.open(token) }
+                        GameDetailContent(
+                            GameDetailUiState(
+                                loading = false,
+                                gameName = "Portal",
+                                summary = summary.copy(mainStoryMinutes = null),
+                                completionTime = CompletionTimeActionState(openMatchCenter = openMatchCenter),
+                                achievements = rows.visibleThrough(lens),
+                                filter = lens.filter,
+                                sort = lens.sort,
+                                sortReversed = lens.reversed,
+                            ),
+                            appId = 10,
+                            presentation = presentation.value,
+                            actions = GameDetailActions(
+                                onFilter = visit::setFilter,
+                                onSort = visit::setSort,
+                                onFindCompletionTime = { openMatchCenter = 10 },
+                                onConsumeOpenMatchCenter = { id -> if (openMatchCenter == id) openMatchCenter = null },
+                                onOpenMatchCenter = { id -> nav.navigate(hltbReviewRoute(id)) },
+                            ),
+                        )
+                    }
+                    if (presentation.value == GameDetailPresentation.COLLECTION_OVERLAY) {
+                        if (overlayOpen) GameDetailOverlay(
+                            appId = 10,
+                            onDismiss = { overlayOpen = false },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        ) { detail() }
+                    } else detail()
+                }
+                composable(
+                    ROUTE_HLTB_REVIEW,
+                    arguments = listOf(navArgument("appId") { type = NavType.LongType; defaultValue = 0L }),
+                ) { entry ->
+                    val id = entry.arguments?.getLong("appId")
+                    HltbReviewContent(
+                        HltbMatchCenterUiState(
+                            loading = false,
+                            unmatched = queue,
+                            selectedIndex = queue.indexOfFirst { it.appId == id },
+                            scopedAppId = id,
+                        ),
+                        onDone = { nav.popBackStack() },
+                    )
+                }
+            }
+        } }
+
+        for (mode in GameDetailPresentation.entries) {
+            compose.runOnIdle { presentation.value = mode }
+            scroll("Unlocked").performClick()
+            scroll("Current rarity").performClick()
+            scroll("Find completion time")
+            val list = compose.onNodeWithTag("game-detail-list")
+            val scrollPixels = 64f * compose.activity.resources.displayMetrics.density
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, scrollPixels)) }
+            val find = compose.onNodeWithText("Find completion time").assertIsDisplayed()
+            val before = find.getUnclippedBoundsInRoot()
+            val offset = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+            assertTrue("Lookup is opened from a scrolled $mode", offset > 0f)
+            find.performClick()
+            compose.onNodeWithText("Portal").assertIsDisplayed()
+            compose.onNodeWithText("Another game").assertDoesNotExist()
+            compose.onNodeWithText("Find completion time").assertDoesNotExist()
+
+            androidx.test.espresso.Espresso.pressBack()
+            assertEquals("$mode restored the scroll offset", offset,
+                list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value(), 0f)
+            assertEquals("$mode restored the completion section", before, find.assertIsDisplayed().getUnclippedBoundsInRoot())
+            scroll("Unlocked").assertIsSelected()
+            scroll("Current rarity").assertIsSelected()
         }
     }
 

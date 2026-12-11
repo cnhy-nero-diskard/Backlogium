@@ -132,6 +132,7 @@ enum class GameDetailPresentation {
 @OptIn(ExperimentalMaterial3Api::class)
 fun GameDetailScreen(
     onCreateCollection: () -> Unit,
+    onOpenMatchCenter: (Long) -> Unit,
     appId: Long? = null,
     presentation: GameDetailPresentation = GameDetailPresentation.FULL_DESTINATION,
     viewModel: GameDetailViewModel = hiltViewModel(),
@@ -189,6 +190,9 @@ fun GameDetailScreen(
             onHide = viewModel::requestHide, onConfirmHide = viewModel::confirmHide, onDismissHide = viewModel::dismissHide,
             onToggleFocus = viewModel::toggleFocus,
             onAddToCollection = { collectionPicker.open(detailAppId, state.gameName) },
+            onFindCompletionTime = viewModel::findCompletionTime,
+            onConsumeOpenMatchCenter = viewModel::consumeOpenMatchCenter,
+            onOpenMatchCenter = onOpenMatchCenter,
             onSort = viewModel::setSort, onReverseSort = viewModel::reverseSort, onFilter = viewModel::setFilter,
             onRefreshAchievements = viewModel::refreshAchievements,
             onRetryAchievementCatalogue = viewModel::retryAchievements,
@@ -224,6 +228,9 @@ internal data class GameDetailActions(
     val onDismissHide: () -> Unit = {},
     val onToggleFocus: () -> Unit = {},
     val onAddToCollection: () -> Unit = {},
+    val onFindCompletionTime: () -> Unit = {},
+    val onConsumeOpenMatchCenter: (Long) -> Unit = {},
+    val onOpenMatchCenter: (Long) -> Unit = {},
     val onSort: (AchievementSort) -> Unit = {},
     val onReverseSort: () -> Unit = {},
     val onFilter: (AchievementFilter) -> Unit = {},
@@ -258,6 +265,12 @@ internal fun GameDetailContent(
     }
     LaunchedEffect(presentation, accentColor) {
         if (!overlay) onAccentColorChanged(accentColor)
+    }
+    LaunchedEffect(state.completionTime.openMatchCenter, state.dismissed) {
+        if (!state.dismissed && state.completionTime.openMatchCenter == appId) {
+            actions.onConsumeOpenMatchCenter(appId)
+            actions.onOpenMatchCenter(appId)
+        }
     }
     state.hideEffect?.let { effect ->
         VisibilityChangeDialog(effect, onConfirm = actions.onConfirmHide, onDismiss = actions.onDismissHide)
@@ -362,6 +375,8 @@ private fun GameDetailList(
                 onSetManualPlaytime = actions.onSetManualPlaytime,
                 focusChange = state.focusChange,
                 onToggleFocus = actions.onToggleFocus,
+                completionTimeLookup = state.completionTime.lookup,
+                onFindCompletionTime = actions.onFindCompletionTime.takeUnless { state.loading || state.dismissed },
                 favoriteState = favoriteState,
                 onFavorite = actions.onFavorite,
                 onCoverResolved = onCoverResolved,
@@ -483,6 +498,8 @@ private fun GameSummarySection(
     onSetManualPlaytime: (Double) -> Unit = {},
     focusChange: FocusChange = FocusChange.IDLE,
     onToggleFocus: () -> Unit = {},
+    completionTimeLookup: CompletionTimeLookup = CompletionTimeLookup.IDLE,
+    onFindCompletionTime: (() -> Unit)? = null,
     favoriteState: FavoriteActionState = FavoriteActionState(),
     onFavorite: () -> Unit = {},
     onCoverResolved: (Bitmap?, Boolean) -> Unit = { _, _ -> },
@@ -586,8 +603,7 @@ private fun GameSummarySection(
                 else GenreTiles(summary.genres)
                 DetailGroupLabel("Completion estimates")
                 if (summary.hasHltb) HltbLengths(summary)
-                else Text("No completion estimates cached.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else CompletionTimeAction(completionTimeLookup, onFindCompletionTime)
                 // A footnote to the whole card, so it follows the figures it explains instead of
                 // heading one group of them. Pulled left by the button's own padding to align.
                 Box(Modifier.padding(top = 4.dp).offset(x = (-8).dp)) { aboutNumbers() }
@@ -1080,6 +1096,31 @@ private fun LastPlayedLine(summary: GameSummaryUi) {
             style = MaterialTheme.typography.bodySmall,
         )
     } else Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun CompletionTimeAction(lookup: CompletionTimeLookup, onFind: (() -> Unit)?) {
+    val message = when (lookup) {
+        CompletionTimeLookup.IDLE -> R.string.detail_completion_time_missing
+        CompletionTimeLookup.IN_PROGRESS -> R.string.detail_completion_time_pending
+        CompletionTimeLookup.FAILED -> R.string.detail_completion_time_failed
+    }
+    val failed = lookup == CompletionTimeLookup.FAILED
+    Text(
+        text = stringResource(message),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    if (onFind != null) {
+        TextButton(
+            onClick = onFind,
+            enabled = lookup != CompletionTimeLookup.IN_PROGRESS,
+            modifier = Modifier.offset(x = (-8).dp),
+        ) {
+            Text(stringResource(if (failed) R.string.detail_completion_time_retry else R.string.detail_completion_time_find))
+        }
+    }
 }
 
 /**
