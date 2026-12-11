@@ -1,11 +1,14 @@
 package com.example.backlogium.ui.screenshot
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import org.junit.Test
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.*
@@ -27,6 +30,14 @@ internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
     }
     @Test fun completed() = captureFixture("detail/completed/dark/narrow.png", MainFixtureKind.DETAIL_COMPLETED, true) {
         composeRule.onNodeWithText("Every achievement unlocked").assertIsDisplayed()
+    }
+    @Test fun focus() = captureFixture("detail/focus/dark/narrow.png", MainFixtureKind.DETAIL_FOCUS, true, fontScale = 1.5f) {
+        composeRule.onNodeWithContentDescription("Focus game").assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("Portal: The Lost Chapter")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse(layouts.single().hasVisualOverflow)
     }
     @Test fun missing() = captureFixture("detail/missing/light/narrow.png", MainFixtureKind.DETAIL_MISSING, false) {
         composeRule.mainClock.autoAdvance = true

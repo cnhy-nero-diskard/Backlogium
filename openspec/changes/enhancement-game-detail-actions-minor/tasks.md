@@ -21,9 +21,9 @@ Commands used below:
 
 ## 3. Focus action and marker
 
-- [ ] 3.1 Add `isGoal` to `GameSummaryUi` from the observed `Game`. Add `toggleFocus()` to `GameDetailViewModel`, calling `GameRepository.tagGoal` / `untagGoal` with a pending flag and a failure state that keeps the previous value. Verify with a ViewModel unit test using a fake repository: tag, untag, single-flight while pending, and failure keeping the prior state (`UNIT`).
-- [ ] 3.2 Render the Focus menu item as "Add to Focus" or "Remove from Focus" by state, disabled while pending. Add the "Focus" title-block badge in the Family Sharing badge's pill style, announced as "Focus game", and an inline failure message with Retry under the title block. Verify a `BEHAVIOR` case: tag shows the badge, untag removes it.
-- [ ] 3.3 Add a Focus fixture to `MainScreenshotFixtures` (an owned Focus game) and record its golden. Verify the badge renders without truncating the title at 320dp and at 1.5× text.
+- [x] 3.1 Add `isGoal` to `GameSummaryUi` from the observed `Game`. Add `toggleFocus()` to `GameDetailViewModel`, calling `GameRepository.tagGoal` / `untagGoal` with a pending flag and a failure state that keeps the previous value. Verify with a ViewModel unit test using a fake repository: tag, untag, single-flight while pending, and failure keeping the prior state (`UNIT`).
+- [x] 3.2 Render the Focus menu item as "Add to Focus" or "Remove from Focus" by state, disabled while pending. Add the "Focus" title-block badge in the Family Sharing badge's pill style, announced as "Focus game", and an inline failure message with Retry under the title block. Verify a `BEHAVIOR` case: tag shows the badge, untag removes it.
+- [x] 3.3 Add a Focus fixture to `MainScreenshotFixtures` (an owned Focus game) and record its golden. Verify the badge renders without truncating the title at 320dp and at 1.5× text.
 
 ## 4. Add to collection on detail
 

@@ -384,6 +384,41 @@ class GameDetailBehaviorTest {
         }
     }
 
+    @Test fun focusMenuShowsCommittedBadgeAndKeepsItOnFailure() {
+        val isGoal = mutableStateOf(false)
+        val change = mutableStateOf(FocusChange.IDLE)
+        compose.setContent { Frame(largeFont = true) {
+            GameDetailContent(
+                GameDetailUiState(
+                    loading = false,
+                    gameName = "Portal",
+                    summary = summary.copy(isGoal = isGoal.value),
+                    focusChange = change.value,
+                ),
+                10,
+                actions = GameDetailActions(onToggleFocus = { change.value = FocusChange.PENDING }),
+            )
+        } }
+
+        openMenu()
+        compose.onNodeWithText("Add to Focus").performClick()
+        openMenu()
+        compose.onNodeWithText("Add to Focus").assertIsNotEnabled()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.runOnIdle { isGoal.value = true; change.value = FocusChange.IDLE }
+        compose.onNodeWithContentDescription("Focus game").assertIsDisplayed()
+
+        openMenu()
+        compose.onNodeWithText("Remove from Focus").performClick()
+        compose.runOnIdle { change.value = FocusChange.FAILED }
+        compose.onNodeWithContentDescription("Focus game").assertIsDisplayed()
+        compose.onNodeWithText("Could not update this game’s Focus status.").assertIsDisplayed()
+        compose.onNodeWithText("Retry").performClick()
+        compose.runOnIdle { assertEquals(FocusChange.PENDING, change.value) }
+        compose.runOnIdle { isGoal.value = false; change.value = FocusChange.IDLE }
+        compose.onNodeWithContentDescription("Focus game").assertDoesNotExist()
+    }
+
     private fun openMenu() {
         compose.onNodeWithTag("game-detail-list").performScrollToIndex(0)
         compose.onNodeWithContentDescription("More actions for Portal").assertIsDisplayed().performClick()

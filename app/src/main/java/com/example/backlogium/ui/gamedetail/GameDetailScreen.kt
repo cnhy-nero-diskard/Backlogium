@@ -68,8 +68,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -180,6 +182,7 @@ fun GameDetailScreen(
             onFavorite = favoriteViewModel::toggle, onArtwork = artworkViewModel::select,
             onRemoveSharedGame = viewModel::removeSharedGame, onSetManualPlaytime = viewModel::setManualPlaytime,
             onHide = viewModel::requestHide, onConfirmHide = viewModel::confirmHide, onDismissHide = viewModel::dismissHide,
+            onToggleFocus = viewModel::toggleFocus,
             onSort = viewModel::setSort, onReverseSort = viewModel::reverseSort, onFilter = viewModel::setFilter,
             onRefreshAchievements = viewModel::refreshAchievements,
             onRetryAchievementCatalogue = viewModel::retryAchievements,
@@ -197,6 +200,7 @@ internal data class GameDetailActions(
     val onHide: () -> Unit = {},
     val onConfirmHide: () -> Unit = {},
     val onDismissHide: () -> Unit = {},
+    val onToggleFocus: () -> Unit = {},
     val onSort: (AchievementSort) -> Unit = {},
     val onReverseSort: () -> Unit = {},
     val onFilter: (AchievementFilter) -> Unit = {},
@@ -333,6 +337,8 @@ private fun GameDetailList(
                 },
                 onRemoveSharedGame = actions.onRemoveSharedGame,
                 onSetManualPlaytime = actions.onSetManualPlaytime,
+                focusChange = state.focusChange,
+                onToggleFocus = actions.onToggleFocus,
                 favoriteState = favoriteState,
                 onFavorite = actions.onFavorite,
                 onCoverResolved = onCoverResolved,
@@ -342,12 +348,13 @@ private fun GameDetailList(
                         GameDetailMenu(
                             gameName = gameName,
                             savedCover = artworkState.preference?.variant != null,
-                            isFocus = false,
+                            isFocus = state.summary.isGoal,
                             hidePending = state.hidePreviewing,
                             coverPending = artworkState.pending,
                             onViewOnSteam = { uriHandler.openUri("$STEAM_STORE_URL_PREFIX$appId") },
                             onChangeCover = { showArtworkChooser = true },
                             onHide = actions.onHide,
+                            onToggleFocus = actions.onToggleFocus.takeUnless { state.focusChange == FocusChange.PENDING },
                         )
                     }
                 },
@@ -440,6 +447,7 @@ private fun Color.mutedForBackdrop(): Color {
  * The two progress groups sit together under the title with no rules between them; dividers begin
  * where the reference material does.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GameSummarySection(
     name: String,
@@ -449,6 +457,8 @@ private fun GameSummarySection(
     desktopBlock: @Composable () -> Unit,
     onRemoveSharedGame: () -> Unit = {},
     onSetManualPlaytime: (Double) -> Unit = {},
+    focusChange: FocusChange = FocusChange.IDLE,
+    onToggleFocus: () -> Unit = {},
     favoriteState: FavoriteActionState = FavoriteActionState(),
     onFavorite: () -> Unit = {},
     onCoverResolved: (Bitmap?, Boolean) -> Unit = { _, _ -> },
@@ -501,9 +511,14 @@ private fun GameSummarySection(
                             text = name.ifBlank { "Game $appId" },
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        if (summary.isFamilyShared) FamilySharedBadge()
-                        else Text("Steam library", style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                            if (summary.isFamilyShared) TitleBadge("Family Sharing", "Played through Family Sharing")
+                            else Text("Steam library", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (summary.isGoal) {
+                                TitleBadge(stringResource(R.string.detail_focus), stringResource(R.string.detail_focus_badge))
+                            }
+                        }
                     }
                     // Beside the title rather than over the header art: art is absent for some
                     // games and 404s for others, and a badge that comes and goes with the artwork
@@ -515,6 +530,15 @@ private fun GameSummarySection(
                     GameFavoriteAction(favoriteState, onFavorite)
                 }
                 FavoriteFailure(favoriteState, onFavorite)
+                if (focusChange == FocusChange.FAILED) {
+                    Text(
+                        text = stringResource(R.string.detail_focus_failed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    TextButton(onClick = onToggleFocus) { Text(stringResource(R.string.detail_focus_retry)) }
+                }
                 artworkStatus()
                 Spacer(Modifier.height(16.dp))
                 DetailGroupLabel("Playtime", divider = false)
@@ -695,26 +719,20 @@ private fun PlaytimeLine(summary: GameSummaryUi) {
     }
 }
 
-/**
- * A game played through Family Sharing, marked in words rather than by colour so the distinction
- * survives a colour-blind reader and a greyscale screenshot alike. Deliberately a small label under
- * the title: the artwork and the name remain the game's identity, and how the app came to track it
- * is secondary to what it is.
- */
 @Composable
-private fun FamilySharedBadge() {
+private fun TitleBadge(text: String, description: String) {
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.padding(top = 4.dp),
     ) {
         Text(
-            text = "Family Sharing",
+            text = text,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier
                 .padding(horizontal = 8.dp, vertical = 3.dp)
-                .semantics { contentDescription = "Played through Family Sharing" },
+                .semantics { contentDescription = description },
         )
     }
 }

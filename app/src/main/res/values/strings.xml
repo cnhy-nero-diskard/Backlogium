@@ -1378,6 +1378,10 @@
     <string name="detail_add_to_collection">Add to collection</string>
     <string name="detail_add_to_focus">Add to Focus</string>
     <string name="detail_remove_from_focus">Remove from Focus</string>
+    <string name="detail_focus">Focus</string>
+    <string name="detail_focus_badge">Focus game</string>
+    <string name="detail_focus_failed">Could not update this game’s Focus status.</string>
+    <string name="detail_focus_retry">Retry</string>
     <string name="detail_change_cover">Change cover</string>
     <string name="detail_hide_game">Hide this game</string>
     <string name="detail_checking_hide">Checking effect…</string>

@@ -118,7 +118,7 @@ internal val screenshotCachedLibraryCounts = CachedLibraryCounts(cached = 357, h
 
 /** Representative states used to cover the five primary destinations and high-risk alternatives. */
 internal enum class MainFixtureKind {
-    DETAIL_OWNED, DETAIL_SHARED, DETAIL_MISSING, DETAIL_INSTALLED, DETAIL_COMPLETED,
+    DETAIL_OWNED, DETAIL_SHARED, DETAIL_MISSING, DETAIL_INSTALLED, DETAIL_COMPLETED, DETAIL_FOCUS,
     DERIVED_COLLECTIONS,
     HOME_POPULATED,
     HOME_NOW_PLAYING,
@@ -178,7 +178,7 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
         when (fixture.kind) {
             MainFixtureKind.DETAIL_OWNED, MainFixtureKind.DETAIL_SHARED,
             MainFixtureKind.DETAIL_MISSING, MainFixtureKind.DETAIL_INSTALLED,
-            MainFixtureKind.DETAIL_COMPLETED -> {
+            MainFixtureKind.DETAIL_COMPLETED, MainFixtureKind.DETAIL_FOCUS -> {
                 val missing = fixture.kind == MainFixtureKind.DETAIL_MISSING
                 val shared = fixture.kind == MainFixtureKind.DETAIL_SHARED
                 val completed = fixture.kind == MainFixtureKind.DETAIL_COMPLETED
@@ -189,6 +189,7 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                         mainStoryMinutes = 480, mainExtraMinutes = 720, completionistMinutes = 1_200,
                         achievementsUnlocked = if (completed) 2 else 1, achievementsTotal = 2,
                         xpContributed = 120, activePlayers = 1_234, isFamilyShared = shared,
+                        isGoal = fixture.kind == MainFixtureKind.DETAIL_FOCUS,
                         genres = listOf(GameGenre("adventure", "Adventure")), lastPlayedAt = FIXED_SCREEN_TIME_MILLIS),
                     installation = if (fixture.kind == MainFixtureKind.DETAIL_INSTALLED) {
                         DesktopInstallationUi("Gaming PC", 18_000_000_000, FIXED_SCREEN_TIME_MILLIS)

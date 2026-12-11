@@ -31,6 +31,7 @@ import com.example.backlogium.gamification.RarityStanding
 import com.example.backlogium.gamification.RarityTier
 import com.example.backlogium.gamification.RuleConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -127,6 +128,7 @@ data class GameSummaryUi(
      * it was before family sharing existed.
      */
     val isFamilyShared: Boolean = false,
+    val isGoal: Boolean = false,
     /**
      * Whether background presence monitoring is on. Only read for a family-shared game, where it
      * is the actionable remedy for partial coverage — the disclosure points at it rather than
@@ -180,6 +182,8 @@ sealed interface LastPlayed {
 
 data class DesktopInstallationUi(val machine: String, val sizeBytes: Long?, val confirmedAt: Long)
 
+enum class FocusChange { IDLE, PENDING, FAILED }
+
 data class GameDetailUiState(
     val loading: Boolean = true,
     /**
@@ -192,6 +196,7 @@ data class GameDetailUiState(
     val hidePreviewing: Boolean = false,
     /** The disclosed effect awaiting confirmation; null when no hide has been requested. */
     val hideEffect: VisibilityChangeEffect? = null,
+    val focusChange: FocusChange = FocusChange.IDLE,
     val gameName: String = "",
     val summary: GameSummaryUi = GameSummaryUi(),
     val rarityStanding: RarityStanding.Result? = null,
@@ -272,6 +277,7 @@ class GameDetailViewModel @Inject constructor(
 
     private val hidePreviewing = MutableStateFlow(false)
     private val hideEffect = MutableStateFlow<VisibilityChangeEffect?>(null)
+    private val focusChange = MutableStateFlow(FocusChange.IDLE)
 
     private val importedHistoryTransferAppIds = combine(
         settings.cloudPresenceRefilingApplied,
@@ -360,6 +366,7 @@ class GameDetailViewModel @Inject constructor(
         )
     }.combine(catalogue) { state, catalogue -> state.copy(catalogue = catalogue) }
         .combine(hydration) { state, hydration -> state.copy(hydration = hydration) }
+        .combine(focusChange) { state, focus -> state.copy(focusChange = focus) }
         .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -373,6 +380,7 @@ class GameDetailViewModel @Inject constructor(
         stopBrowsing()
         appIdState.value = value
         activePlayers.value = null
+        focusChange.value = FocusChange.IDLE
     }
 
     /** A composition owns one subscription, including retries; opening never sweeps the library. */
@@ -450,6 +458,25 @@ class GameDetailViewModel @Inject constructor(
     }
 
     fun refreshAchievements() = achievementAction.refresh()
+
+    fun toggleFocus() {
+        val id = appIdState.value ?: return
+        val current = uiState.value
+        if (current.loading || current.dismissed || focusChange.value == FocusChange.PENDING) return
+        focusChange.value = FocusChange.PENDING
+        viewModelScope.launch {
+            var result = FocusChange.IDLE
+            try {
+                if (current.summary.isGoal) gameRepository.untagGoal(id) else gameRepository.tagGoal(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                result = FocusChange.FAILED
+            } finally {
+                if (appIdState.value == id) focusChange.value = result
+            }
+        }
+    }
 
     internal fun endPresentation() {
         stopPolling()
@@ -649,6 +676,7 @@ internal fun Content.toSummary(rows: List<AchievementUi>, activePlayers: Int?): 
             GameSource.FAMILY_SHARED -> true
             GameSource.STEAM_OWNED -> false
         },
+        isGoal = game.isGoal,
         liveMonitorEnabled = liveMonitorEnabled,
         cloudPresenceConfigured = cloudPresenceConfigured,
         steamSyncedAt = game.steamSyncedAt,
