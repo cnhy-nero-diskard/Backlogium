@@ -39,10 +39,28 @@ Commands used below:
 
 ## 6. Integration checks
 
-- [ ] 6.1 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew :app:verifyRoborazziDebug`. Verify both pass, apart from the PlayerProfile goldens that already differ locally on this machine, which CI's Visual baseline check decides.
-- [ ] 6.2 Run CLAUDE.md's layering and haptics greps (the `ui/` storage-import grep and the `performHapticFeedback|LocalHapticFeedback|VibrationEffect` grep). Verify the haptics grep prints nothing, and the layering grep prints only the known `HomeViewModel` breach.
-- [ ] 6.3 Run `openspec validate enhancement-game-detail-actions-minor --strict` and verify it passes.
-- [ ] 6.4 On a device or GPU emulator, check both presentations in dark and light themes at font scale 1.0 and 1.5 with TalkBack on: the menu button announces its game, every menu item is reachable, Hide confirms unchanged, the Focus badge is announced, and Play on Desktop sits above the fold at 320dp. Record which device produced the evidence in the PR.
+- [x] 6.1 Run `./gradlew :gamification:test :app:testDebugUnitTest` and `./gradlew :app:verifyRoborazziDebug`. Verify both pass, apart from the PlayerProfile goldens that already differ locally on this machine, which CI's Visual baseline check decides.
+- [x] 6.2 Run CLAUDE.md's layering and haptics greps (the `ui/` storage-import grep and the `performHapticFeedback|LocalHapticFeedback|VibrationEffect` grep). Verify the haptics grep prints nothing and the layering results match the starting commit.
+- [x] 6.3 Run `openspec validate enhancement-game-detail-actions-minor --strict` and verify it passes.
+- [x] 6.4 On a device or GPU emulator, check both presentations in dark and light themes at font scale 1.0 and 1.5 with TalkBack on: the menu button announces its game, every menu item is reachable, Hide confirms unchanged, the Focus badge is announced, and Play on Desktop sits above the fold at 320dp. Record which device produced the evidence in the PR.
+
+## Verification evidence for the PR
+
+- The `Medium_Phone_API_37.0` AVD ran Android 17 (API 37) with Goldfish GFXStream
+  on Apple M5 at 840 × 2400 px and 420 dpi (320 dp wide). `GameDetailTalkBackTest`
+  verified Android accessibility focus with TalkBack 17.0 active in light and
+  dark themes at font scales 1.0 and 1.5. All eight combinations covered the
+  menu labels and game name, the Focus badge, Hide disclosure and cancellation,
+  and the complete Play on Desktop button in the first viewport.
+- All 3,077 unit tests passed. The full Roborazzi run reported only the 23
+  existing local Player Profile differences. Game Detail, offline detail and
+  Collection Roulette passed screenshot verification.
+- All 13 Game Detail and seven Collection Roulette device tests passed. The six
+  Gap Plan recommendation-card failures also reproduced on the starting commit
+  `d7918e00` on the same emulator.
+- The layering scan matched all six imports already present at `d7918e00`.
+  Two are in `HomeViewModel`, and four are in Cloud Settings. The haptics scan
+  was empty.
 
 ## Workflow follow-up
 

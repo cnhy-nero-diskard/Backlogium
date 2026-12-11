@@ -65,7 +65,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -332,6 +334,7 @@ private fun GameDetailList(
 ) {
     val uriHandler = LocalUriHandler.current
     val gameName = state.gameName.ifBlank { "Game $appId" }
+    val compactSummary = LocalConfiguration.current.screenWidthDp <= 320 && LocalDensity.current.fontScale >= 1.5f
     var showArtworkChooser by rememberSaveable(appId) { mutableStateOf(false) }
     if (showArtworkChooser) {
         SteamArtworkChooser(
@@ -349,7 +352,7 @@ private fun GameDetailList(
         modifier = Modifier
             .fillMaxSize()
             .testTag("game-detail-list")
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = if (compactSummary) 8.dp else 16.dp),
         contentPadding = PaddingValues(vertical = 16.dp),
     ) {
         item {
@@ -358,11 +361,11 @@ private fun GameDetailList(
                 appId = appId,
                 artworkFallbackUrls = artworkFallbackUrls,
                 summary = state.summary,
+                compact = compactSummary,
                 desktopBlock = {
                     if (state.installation != null || state.desktopLaunch != null) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(if (compactSummary) 8.dp else 12.dp))
                     }
-                    state.installation?.let { DesktopInstallationLine(it) }
                     state.desktopLaunch?.let { launch ->
                         DesktopLaunchControl(
                             launch,
@@ -370,6 +373,7 @@ private fun GameDetailList(
                             onLaunch = { actions.onLaunchOnDesktop(launch.pairingId) },
                         )
                     }
+                    state.installation?.let { DesktopInstallationLine(it) }
                 },
                 onRemoveSharedGame = actions.onRemoveSharedGame,
                 onSetManualPlaytime = actions.onSetManualPlaytime,
@@ -493,6 +497,7 @@ private fun GameSummarySection(
     appId: Long,
     artworkFallbackUrls: List<String>,
     summary: GameSummaryUi,
+    compact: Boolean,
     desktopBlock: @Composable () -> Unit,
     onRemoveSharedGame: () -> Unit = {},
     onSetManualPlaytime: (Double) -> Unit = {},
@@ -509,6 +514,7 @@ private fun GameSummarySection(
     rarityStanding: RarityStanding.Result? = null,
     completed: Boolean = false,
 ) {
+    val progressSpacing = if (compact) 12.dp else 16.dp
     Card(modifier = Modifier.fillMaxWidth()) {
         Column {
             if (summary.headerUrl.isNotBlank() || artworkFallbackUrls.isNotEmpty() || summary.activePlayers != null) {
@@ -539,7 +545,7 @@ private fun GameSummarySection(
                     }
                 }
             }
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Unconditional: GameIcon's own themed placeholder covers a blank icon (e.g. a
                     // family-shared game, whose small icon hash Steam never reports for a game the
@@ -581,12 +587,12 @@ private fun GameSummarySection(
                     TextButton(onClick = onToggleFocus) { Text(stringResource(R.string.detail_focus_retry)) }
                 }
                 artworkStatus()
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(progressSpacing))
                 DetailGroupLabel("Playtime", divider = false)
                 PlaytimeLine(summary)
                 CompletionistProgress(summary)
                 LastPlayedLine(summary)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(progressSpacing))
                 DetailGroupLabel("Achievement progress", divider = false)
                 AchievementProgress(summary, completed)
                 rarityStanding?.let { RarityStandingStat(it) }
