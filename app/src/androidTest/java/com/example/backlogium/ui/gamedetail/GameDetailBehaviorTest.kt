@@ -30,10 +30,13 @@ import coil.decode.DataSource
 import coil.request.ErrorResult
 import coil.request.SuccessResult
 import coil.request.CachePolicy
+import com.example.backlogium.data.backup.RoomDatabaseTransactionScope
 import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.data.local.entity.Collection
 import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.local.entity.PlayerProfile
 import com.example.backlogium.data.repo.AccountDataWriteGuard
+import com.example.backlogium.data.repo.CollectionMembershipRepository
 import com.example.backlogium.data.repo.GamePreferenceRepository
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.*
@@ -417,6 +420,103 @@ class GameDetailBehaviorTest {
         compose.runOnIdle { assertEquals(FocusChange.PENDING, change.value) }
         compose.runOnIdle { isGoal.value = false; change.value = FocusChange.IDLE }
         compose.onNodeWithContentDescription("Focus game").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun collectionPickerAddsOnceAndKeepsTheScrolledVisitInBothPresentations() {
+        val (existing, target) = runBlocking {
+            val dao = db.collectionDao()
+            val existing = dao.insert(Collection(name = "Weekend", mode = CollectionMode.BASIC, sort = CollectionSort.NAME, createdAt = 1))
+            dao.addMember(existing, 10)
+            existing to dao.insert(Collection(name = "After work", mode = CollectionMode.BASIC, sort = CollectionSort.NAME, createdAt = 2))
+        }
+        val picker = CollectionPickerViewModel(CollectionMembershipRepository(db, object : AccountDataWriteGuard {
+            override suspend fun capture() = "fixture"
+            override suspend fun check(steamId: String) { check(steamId == "fixture") }
+        }, RoomDatabaseTransactionScope(db)))
+        val openPicker = { picker.open(10, "Portal") }
+        val visit = DetailVisitState(SavedStateHandle())
+        val presentation = mutableStateOf(GameDetailPresentation.FULL_DESTINATION)
+        val longList = rows + List(5) { index ->
+            rows.first().copy(apiName = "earned-$index", displayName = "Chapter ${index + 2}", unlockPercent = 50.0)
+        }
+        var createRequests = 0
+        try {
+            compose.setContent { Frame {
+                val lens by visit.lens.collectAsState()
+                val detail: @Composable () -> Unit = {
+                    GameDetailContent(
+                        GameDetailUiState(
+                            loading = false,
+                            gameName = "Portal",
+                            summary = GameSummaryUi(mainStoryMinutes = 60, achievementsUnlocked = 6, achievementsTotal = 7),
+                            achievements = longList.visibleThrough(lens),
+                            filter = lens.filter,
+                            sort = lens.sort,
+                            sortReversed = lens.reversed,
+                        ),
+                        appId = 10,
+                        presentation = presentation.value,
+                        actions = GameDetailActions(
+                            onAddToCollection = openPicker,
+                            onFilter = visit::setFilter,
+                            onSort = visit::setSort,
+                            onReverseSort = visit::reverseSort,
+                        ),
+                    )
+                    GameDetailCollectionPicker(picker) { createRequests++ }
+                }
+                if (presentation.value == GameDetailPresentation.COLLECTION_OVERLAY) {
+                    ModalBottomSheet(
+                        onDismissRequest = {},
+                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    ) { detail() }
+                } else detail()
+            } }
+
+            for (mode in GameDetailPresentation.entries) {
+                compose.runOnIdle { presentation.value = mode }
+                openMenu()
+                compose.onNodeWithText("Add to collection").performClick()
+                compose.onNodeWithText("Add Portal to collection").assertIsDisplayed()
+                compose.waitUntil { picker.state.value.picker != null }
+                compose.onNodeWithTag("collection-target-$existing").assertIsNotEnabled()
+                compose.onNodeWithText("Weekend · Already in collection").assertIsDisplayed()
+                if (mode == GameDetailPresentation.FULL_DESTINATION) {
+                    compose.onNodeWithTag("collection-target-$target").assertIsEnabled().performClick()
+                    compose.waitUntil {
+                        picker.state.value.picker?.targets?.any { it.id == target && it.alreadyMember } == true
+                    }
+                }
+                compose.onNodeWithTag("collection-target-$target").assertIsNotEnabled()
+                compose.onNodeWithText("After work · Already in collection").assertIsDisplayed()
+                compose.waitUntil { !picker.state.value.pending }
+                compose.onNodeWithText("Done").performClick()
+
+                scroll("Unlocked").performClick()
+                scroll("Current rarity").performClick()
+                val earned = scroll("First steps").assertIsDisplayed()
+                val before = earned.getUnclippedBoundsInRoot()
+                // Invoke the same picker action with the banner scrolled away.
+                compose.runOnIdle(openPicker)
+                compose.onNodeWithText("Add Portal to collection").assertIsDisplayed()
+                compose.onNodeWithText("Done").performClick()
+                assertEquals(before, earned.assertIsDisplayed().getUnclippedBoundsInRoot())
+                compose.onNodeWithText("The hidden route").assertDoesNotExist()
+                scroll("Unlocked").assertIsSelected()
+                scroll("Current rarity").assertIsSelected()
+            }
+            openMenu()
+            compose.onNodeWithText("Add to collection").performClick()
+            compose.onNodeWithText("New collection").performClick()
+            compose.runOnIdle { assertEquals(1, createRequests) }
+            runBlocking {
+                assertEquals(listOf(10L), db.collectionDao().getMembers(existing).map { it.appId })
+                assertEquals(listOf(10L), db.collectionDao().getMembers(target).map { it.appId })
+            }
+        } finally {
+            picker.viewModelScope.cancel()
+        }
     }
 
     private fun openMenu() {

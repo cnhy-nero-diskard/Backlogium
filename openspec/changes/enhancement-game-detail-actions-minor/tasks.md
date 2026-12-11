@@ -27,8 +27,8 @@ Commands used below:
 
 ## 4. Add to collection on detail
 
-- [ ] 4.1 Host `CollectionPickerViewModel` (keyed by `appId`) and `CollectionPickerDialog` in `GameDetailScreen`, opened from the menu item. Add an `onCreateCollection` callback, wired in `BacklogiumAppRoot` to `collectionRoute(0L)` for the full route and through `CollectionScreen` for the overlay. Verify a `BEHAVIOR` case: the picker lists collections, marks existing membership, and adds without a duplicate.
-- [ ] 4.2 Verify that closing the picker keeps the detail visit's scroll position, filter and sort, both full-screen and in the overlay, with a `BEHAVIOR` case that scrolls, opens and closes the picker, then asserts the same achievement row is still displayed.
+- [x] 4.1 Host `CollectionPickerViewModel` (keyed by `appId`) and `CollectionPickerDialog` in `GameDetailScreen`, opened from the menu item. Add an `onCreateCollection` callback, wired in `BacklogiumAppRoot` to `collectionRoute(0L)` for the full route and through `CollectionScreen` for the overlay. Verify a `BEHAVIOR` case: the picker lists collections, marks existing membership, and adds without a duplicate.
+- [x] 4.2 Verify that closing the picker keeps the detail visit's scroll position, filter and sort, both full-screen and in the overlay, with a `BEHAVIOR` case that scrolls, opens and closes the picker, then asserts the same achievement row is still displayed.
 
 ## 5. Find completion time
 

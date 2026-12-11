@@ -97,6 +97,7 @@ data class GapPlanActions(
 fun GapPlanScreen(
     onDone: () -> Unit,
     onOpenCollection: (Long) -> Unit,
+    onCreateCollection: () -> Unit,
     viewModel: GapPlanViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -125,7 +126,16 @@ fun GapPlanScreen(
             onDismissConfirmation = viewModel::dismissConfirmation,
             onDone = onDone,
         ),
-    )
+    ) { appId ->
+        GameDetailScreen(
+            onCreateCollection = onCreateCollection,
+            appId = appId,
+            presentation = GameDetailPresentation.COLLECTION_OVERLAY,
+            viewModel = hiltViewModel(key = appId.toString()),
+            onRemoved = viewModel::dismissInspection,
+            onDismiss = viewModel::dismissInspection,
+        )
+    }
 }
 
 /**
@@ -140,8 +150,7 @@ fun GapPlanScreen(
  * Deliberately silent: every control here is navigation, filtering, or list interaction, none of
  * which is in the app's haptic vocabulary. No platform haptic call appears in this package.
  *
- * [detail] is the inspection overlay's body, defaulting to the existing collection game-detail
- * screen. It is a slot rather than a hard call because that screen resolves its own
+ * [detail] is the inspection overlay's body. The production game-detail screen resolves its own
  * `hiltViewModel`, which a behaviour test driving this composable from hoisted state cannot
  * provide — and the behaviour worth testing here is the overlay's *lifecycle*: that activating a
  * pick opens it, that both dismissal routes close it, and that neither rerolls. What the detail
@@ -151,15 +160,7 @@ fun GapPlanScreen(
 fun GapPlanContent(
     state: GapPlanUiState,
     actions: GapPlanActions,
-    detail: @Composable (Long) -> Unit = { appId ->
-        GameDetailScreen(
-            appId = appId,
-            presentation = GameDetailPresentation.COLLECTION_OVERLAY,
-            viewModel = hiltViewModel(key = appId.toString()),
-            onRemoved = actions.onDismissInspection,
-            onDismiss = actions.onDismissInspection,
-        )
-    },
+    detail: @Composable (Long) -> Unit,
 ) {
     if (state.loading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -142,6 +142,7 @@ import androidx.compose.ui.text.style.TextDecoration
 @Composable
 fun CollectionScreen(
     onDone: () -> Unit,
+    onCreateCollection: () -> Unit,
     onOpenGameDetail: ((Long) -> Unit)? = null,
     viewModel: CollectionViewModel = hiltViewModel(),
     memberActions: CollectionMemberActionsViewModel = hiltViewModel(),
@@ -307,6 +308,7 @@ fun CollectionScreen(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
         ) {
             GameDetailScreen(
+                onCreateCollection = onCreateCollection,
                 appId = appId,
                 presentation = GameDetailPresentation.COLLECTION_OVERLAY,
                 onRemoved = { selectedGameAppId = null },

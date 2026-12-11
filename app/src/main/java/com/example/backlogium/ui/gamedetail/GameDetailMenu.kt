@@ -62,8 +62,8 @@ internal fun BoxScope.GameDetailMenu(
     onViewOnSteam: () -> Unit,
     onChangeCover: () -> Unit,
     onHide: () -> Unit,
-    onAddToCollection: (() -> Unit)? = null,
-    onToggleFocus: (() -> Unit)? = null,
+    onAddToCollection: () -> Unit,
+    onToggleFocus: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val label = stringResource(R.string.detail_more_actions, gameName)

@@ -93,6 +93,8 @@ import com.example.backlogium.ui.components.GameIcon
 import com.example.backlogium.ui.components.RecencyBadge
 import com.example.backlogium.ui.components.SteamArtworkWithFallback
 import com.example.backlogium.ui.components.VisibilityChangeDialog
+import com.example.backlogium.ui.library.CollectionPickerDialog
+import com.example.backlogium.ui.library.CollectionPickerViewModel
 import com.example.backlogium.ui.theme.SpaceGroteskFontFamily
 import com.example.backlogium.ui.theme.achievementProgress
 import com.example.backlogium.ui.theme.overrunExcess
@@ -129,6 +131,7 @@ enum class GameDetailPresentation {
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun GameDetailScreen(
+    onCreateCollection: () -> Unit,
     appId: Long? = null,
     presentation: GameDetailPresentation = GameDetailPresentation.FULL_DESTINATION,
     viewModel: GameDetailViewModel = hiltViewModel(),
@@ -158,6 +161,7 @@ fun GameDetailScreen(
     val artworkViewModel: GameArtworkViewModel = hiltViewModel(key = "artwork-$detailAppId")
     val artworkState by artworkViewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(detailAppId) { artworkViewModel.show(detailAppId) }
+    val collectionPicker: CollectionPickerViewModel = hiltViewModel(key = "collection-picker-$detailAppId")
 
     LaunchedEffect(viewModel, appId) {
         appId?.let(viewModel::setAppId)
@@ -176,6 +180,7 @@ fun GameDetailScreen(
         onDispose { viewModel.endPresentation() }
     }
 
+    GameDetailCollectionPicker(collectionPicker, onCreateCollection)
     GameDetailContent(state.copy(desktopLaunch = desktopLaunch.takeUnless { state.loading }),
         detailAppId, presentation, favoriteState, artworkState,
         GameDetailActions(
@@ -183,6 +188,7 @@ fun GameDetailScreen(
             onRemoveSharedGame = viewModel::removeSharedGame, onSetManualPlaytime = viewModel::setManualPlaytime,
             onHide = viewModel::requestHide, onConfirmHide = viewModel::confirmHide, onDismissHide = viewModel::dismissHide,
             onToggleFocus = viewModel::toggleFocus,
+            onAddToCollection = { collectionPicker.open(detailAppId, state.gameName) },
             onSort = viewModel::setSort, onReverseSort = viewModel::reverseSort, onFilter = viewModel::setFilter,
             onRefreshAchievements = viewModel::refreshAchievements,
             onRetryAchievementCatalogue = viewModel::retryAchievements,
@@ -190,6 +196,22 @@ fun GameDetailScreen(
             onCheckDesktop = viewModel::checkDesktop,
             onLaunchOnDesktop = { pairingId -> viewModel.launchOnDesktop(detailAppId, pairingId) },
         ), onAccentColorChanged)
+}
+
+@Composable
+internal fun GameDetailCollectionPicker(picker: CollectionPickerViewModel, onCreateCollection: () -> Unit) {
+    val state by picker.state.collectAsStateWithLifecycle()
+    if (state.appId != null) {
+        CollectionPickerDialog(
+            state = state,
+            onAdd = picker::add,
+            onDismiss = picker::close,
+            onCreate = {
+                picker.close()
+                onCreateCollection()
+            },
+        )
+    }
 }
 
 internal data class GameDetailActions(
@@ -201,6 +223,7 @@ internal data class GameDetailActions(
     val onConfirmHide: () -> Unit = {},
     val onDismissHide: () -> Unit = {},
     val onToggleFocus: () -> Unit = {},
+    val onAddToCollection: () -> Unit = {},
     val onSort: (AchievementSort) -> Unit = {},
     val onReverseSort: () -> Unit = {},
     val onFilter: (AchievementFilter) -> Unit = {},
@@ -354,6 +377,7 @@ private fun GameDetailList(
                             onViewOnSteam = { uriHandler.openUri("$STEAM_STORE_URL_PREFIX$appId") },
                             onChangeCover = { showArtworkChooser = true },
                             onHide = actions.onHide,
+                            onAddToCollection = actions.onAddToCollection,
                             onToggleFocus = actions.onToggleFocus.takeUnless { state.focusChange == FocusChange.PENDING },
                         )
                     }
