@@ -7,77 +7,34 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.GameArtworkVariant
-import compose.icons.TablerIcons
-import compose.icons.tablericons.Edit
 
-/**
- * The cover affordance, drawn on the banner it changes so it never sits between the player and
- * their progress. A placeholder banner gets a labeled button in its middle; a banner showing a
- * saved choice gets a corner edit button, with the choice itself and Reset inside the chooser.
- */
+/** A placeholder banner has a labelled entry to the cover chooser. */
 @Composable
 internal fun BoxScope.GameArtworkControls(
-    appId: Long,
-    placeholder: Boolean,
     state: ArtworkActionState,
-    onSelect: (GameArtworkVariant?) -> Unit,
+    onChooseCover: () -> Unit,
 ) {
-    var chooser by rememberSaveable(appId) { mutableStateOf(false) }
-    val selected = state.preference?.variant
-    val enabled = state.preference != null && !state.pending
-    val label = when {
-        state.pending -> "Saving cover…"
-        selected == null -> "Choose cover"
-        else -> "Manage cover"
-    }
-    // Opaque surface behind the control, like the player-count capsule: art underneath is arbitrary.
-    val container = MaterialTheme.colorScheme.surface
-    val content = MaterialTheme.colorScheme.onSurface
-    if (placeholder) {
-        FilledTonalButton(
-            onClick = { chooser = true },
-            enabled = enabled,
-            modifier = Modifier.align(Alignment.Center),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = container, contentColor = content),
-        ) { Text(label) }
-    } else if (selected != null || state.pending) {
-        FilledIconButton(
-            onClick = { chooser = true },
-            enabled = enabled,
-            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = container,
-                contentColor = content,
-                disabledContainerColor = container,
-            ),
-        ) {
-            if (state.pending) {
-                CircularProgressIndicator(
-                    Modifier.size(20.dp).semantics { contentDescription = label },
-                    strokeWidth = 2.dp,
-                )
-            } else {
-                Icon(TablerIcons.Edit, contentDescription = label, modifier = Modifier.size(20.dp))
-            }
-        }
-    }
-    if (chooser) {
-        SteamArtworkChooser(appId, selected, state.pending, onDismiss = { chooser = false },
-            onSelect = { onSelect(it); chooser = false })
+    FilledTonalButton(
+        onClick = onChooseCover,
+        enabled = state.preference != null && !state.pending,
+        modifier = Modifier.align(Alignment.Center),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Text(if (state.pending) "Saving cover…" else "Choose cover")
     }
 }
 

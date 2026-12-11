@@ -1,0 +1,111 @@
+package com.example.backlogium.ui.gamedetail
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import com.example.backlogium.R
+import compose.icons.TablerIcons
+import compose.icons.tablericons.DotsVertical
+
+internal enum class GameDetailMenuAction(@get:StringRes val label: Int) {
+    VIEW_ON_STEAM(R.string.detail_view_on_steam),
+    ADD_TO_COLLECTION(R.string.detail_add_to_collection),
+    ADD_TO_FOCUS(R.string.detail_add_to_focus),
+    REMOVE_FROM_FOCUS(R.string.detail_remove_from_focus),
+    CHANGE_COVER(R.string.detail_change_cover),
+    HIDE(R.string.detail_hide_game),
+}
+
+internal data class GameDetailMenuItem(
+    val action: GameDetailMenuAction,
+    val enabled: Boolean = true,
+)
+
+internal fun gameDetailMenuItems(savedCover: Boolean, isFocus: Boolean, hidePending: Boolean) = buildList {
+    add(GameDetailMenuItem(GameDetailMenuAction.VIEW_ON_STEAM))
+    add(GameDetailMenuItem(GameDetailMenuAction.ADD_TO_COLLECTION))
+    add(GameDetailMenuItem(if (isFocus) GameDetailMenuAction.REMOVE_FROM_FOCUS else GameDetailMenuAction.ADD_TO_FOCUS))
+    if (savedCover) add(GameDetailMenuItem(GameDetailMenuAction.CHANGE_COVER))
+    add(GameDetailMenuItem(GameDetailMenuAction.HIDE, enabled = !hidePending))
+}
+
+@Composable
+internal fun BoxScope.GameDetailMenu(
+    gameName: String,
+    savedCover: Boolean,
+    isFocus: Boolean,
+    hidePending: Boolean,
+    coverPending: Boolean,
+    onViewOnSteam: () -> Unit,
+    onChangeCover: () -> Unit,
+    onHide: () -> Unit,
+    onAddToCollection: (() -> Unit)? = null,
+    onToggleFocus: (() -> Unit)? = null,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.detail_more_actions, gameName)
+    val pendingLabel = when {
+        hidePending -> stringResource(R.string.detail_checking_hide)
+        coverPending -> stringResource(R.string.detail_saving_cover)
+        else -> null
+    }
+    Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+        FilledIconButton(
+            onClick = { expanded = true },
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            modifier = Modifier.semantics {
+                contentDescription = label
+                if (pendingLabel != null) stateDescription = pendingLabel
+            },
+        ) {
+            if (pendingLabel != null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Icon(TablerIcons.DotsVertical, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for ((action, enabled) in gameDetailMenuItems(savedCover, isFocus, hidePending)) {
+                val onClick = when (action) {
+                    GameDetailMenuAction.VIEW_ON_STEAM -> onViewOnSteam
+                    GameDetailMenuAction.ADD_TO_COLLECTION -> onAddToCollection
+                    GameDetailMenuAction.ADD_TO_FOCUS, GameDetailMenuAction.REMOVE_FROM_FOCUS -> onToggleFocus
+                    GameDetailMenuAction.CHANGE_COVER -> onChangeCover.takeUnless { coverPending }
+                    GameDetailMenuAction.HIDE -> onHide
+                }
+                if (action == GameDetailMenuAction.HIDE) HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(action.label)) },
+                    enabled = enabled && onClick != null,
+                    onClick = {
+                        expanded = false
+                        onClick?.invoke()
+                    },
+                )
+            }
+        }
+    }
+}

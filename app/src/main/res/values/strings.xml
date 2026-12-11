@@ -1373,6 +1373,15 @@
     <string name="favorite_account_changed">Account changed. Reopen the game.</string>
     <string name="favorite_write_failed">Could not update favorites.</string>
     <string name="detail_steam_players">%1$s playing now on Steam</string>
+    <string name="detail_more_actions">More actions for %1$s</string>
+    <string name="detail_view_on_steam">View on Steam</string>
+    <string name="detail_add_to_collection">Add to collection</string>
+    <string name="detail_add_to_focus">Add to Focus</string>
+    <string name="detail_remove_from_focus">Remove from Focus</string>
+    <string name="detail_change_cover">Change cover</string>
+    <string name="detail_hide_game">Hide this game</string>
+    <string name="detail_checking_hide">Checking effect…</string>
+    <string name="detail_saving_cover">Saving cover…</string>
     <string name="detail_show_playtime">Show tracked and imported playtime</string>
     <string name="detail_hide_playtime">Hide tracked and imported playtime</string>
     <string name="detail_playtime_steam">Steam lifetime</string>

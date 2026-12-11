@@ -75,20 +75,7 @@ internal abstract class MainScreenshotTestBase {
         darkTheme: Boolean,
         beforeCapture: () -> Unit = {},
     ) {
-        val fixture = MainScreenshotFixture(kind = kind, darkTheme = darkTheme)
-        composeRule.setContent {
-            BacklogiumTheme(darkTheme = fixture.darkTheme) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    MainScreenshotFixtureHost(fixture)
-                }
-            }
-        }
-        // Compose needs one frame to install the content; subsequent animation frames stay frozen.
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
+        showFixture(kind, darkTheme)
         beforeCapture()
         val root = composeRule.onRoot()
         if (kind in setOf(
@@ -109,6 +96,23 @@ internal abstract class MainScreenshotTestBase {
         } else {
             root.captureRoboImage(path)
         }
+    }
+
+    protected fun showFixture(kind: MainFixtureKind, darkTheme: Boolean) {
+        val fixture = MainScreenshotFixture(kind = kind, darkTheme = darkTheme)
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = fixture.darkTheme) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    MainScreenshotFixtureHost(fixture)
+                }
+            }
+        }
+        // Compose needs one frame to install the content; subsequent animation frames stay frozen.
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
     }
 
     @After

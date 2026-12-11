@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
@@ -171,12 +174,15 @@ class GameDetailBehaviorTest {
         compose.waitUntil { compose.onAllNodes(hasTestTag("steam-cover-WIDE_CAPSULE") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("steam-cover-WIDE_CAPSULE").performClick()
         compose.waitUntil { artwork.state.value.preference?.variant == GameArtworkVariant.WIDE_CAPSULE }
-        compose.onNodeWithContentDescription("Manage cover").performScrollTo().assertIsDisplayed()
+        openMenu()
+        compose.onNodeWithText("Change cover").assertIsDisplayed()
         capture("cover-selected-large-font")
-        compose.onNodeWithContentDescription("Manage cover").performClick()
+        compose.onNodeWithText("Change cover").performClick()
         compose.onNodeWithText("Reset cover").performClick()
         compose.waitUntil { artwork.state.value.preference?.variant == null && !artwork.state.value.pending }
         compose.onNodeWithContentDescription("Remove from favorites").performScrollTo().assertIsDisplayed()
+        openMenu()
+        compose.onNodeWithText("Change cover").assertDoesNotExist()
         runBlocking { assertEquals(null, db.gamePreferenceDao().get(10)?.artworkVariant); assertTrue(db.gamePreferenceDao().get(10)!!.isFavorite) }
     }
 
@@ -314,7 +320,73 @@ class GameDetailBehaviorTest {
         capture("missing-data")
         scroll("Achievement data is unavailable.").assertIsDisplayed()
         scroll("Retry achievements").assertIsDisplayed()
-        scroll("View on Steam").assertIsDisplayed()
+        openMenu()
+        compose.onNodeWithText("View on Steam").assertIsDisplayed()
+    }
+
+    @Test fun bannerMenuOpensSteamAndCancelsHideInBothPresentations() {
+        val presentation = mutableStateOf(GameDetailPresentation.FULL_DESTINATION)
+        val previewing = mutableStateOf(false)
+        val effect = mutableStateOf<VisibilityChangeEffect?>(null)
+        var openedUri: String? = null
+        var hidden = false
+        val uriHandler = object : UriHandler {
+            override fun openUri(uri: String) { openedUri = uri }
+        }
+        compose.setContent { Frame(largeFont = true) {
+            CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                GameDetailContent(
+                    state = GameDetailUiState(
+                        loading = false,
+                        gameName = "Portal",
+                        summary = summary,
+                        hidePreviewing = previewing.value,
+                        hideEffect = effect.value,
+                    ),
+                    appId = 10,
+                    presentation = presentation.value,
+                    actions = GameDetailActions(
+                        onHide = { previewing.value = true },
+                        onConfirmHide = { hidden = true },
+                        onDismissHide = { effect.value = null },
+                    ),
+                )
+            }
+        } }
+
+        for (mode in GameDetailPresentation.entries) {
+            compose.runOnIdle { presentation.value = mode; openedUri = null }
+            compose.onNodeWithText("View on Steam").assertDoesNotExist()
+            compose.onNodeWithText("Hide this game").assertDoesNotExist()
+            openMenu()
+            compose.onNodeWithText("View on Steam").assertIsDisplayed().performClick()
+            compose.runOnIdle { assertEquals("https://store.steampowered.com/app/10", openedUri) }
+
+            openMenu()
+            compose.onNodeWithText("Hide this game").performClick()
+            compose.onNodeWithContentDescription("More actions for Portal")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Checking effect…"))
+            openMenu()
+            compose.onNodeWithText("Hide this game").assertIsNotEnabled()
+            compose.onNodeWithText("View on Steam").assertIsEnabled().performClick()
+            compose.runOnIdle {
+                previewing.value = false
+                effect.value = VisibilityChangeEffect(listOf(10), listOf("Portal"), true, 1_000, 500, 3, 2, listOf("Portal"))
+            }
+            compose.onNodeWithText("Hide Portal?").assertIsDisplayed()
+            compose.onNodeWithText("XP: 1000 → 500").assertIsDisplayed()
+            compose.onNodeWithText("Level drops: 3 → 2").assertIsDisplayed()
+            compose.onNodeWithText("Portal stops being a Focus game. Unhiding does not restore that.").assertIsDisplayed()
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("Hide Portal?").assertDoesNotExist()
+            compose.onNodeWithText("Portal").assertIsDisplayed()
+            compose.runOnIdle { assertFalse(hidden) }
+        }
+    }
+
+    private fun openMenu() {
+        compose.onNodeWithTag("game-detail-list").performScrollToIndex(0)
+        compose.onNodeWithContentDescription("More actions for Portal").assertIsDisplayed().performClick()
     }
 
     @Suppress("DEPRECATION")

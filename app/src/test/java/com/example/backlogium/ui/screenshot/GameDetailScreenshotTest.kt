@@ -1,7 +1,8 @@
 package com.example.backlogium.ui.screenshot
 
 import androidx.compose.ui.test.*
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,6 +39,18 @@ internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
 internal class GameDetailScreenshotStandardTest : MainScreenshotTestBase() {
     @Test fun owned() = captureFixture("detail/owned/light/standard.png", MainFixtureKind.DETAIL_OWNED, false)
     @Test fun shared() = captureFixture("detail/shared/dark/standard.png", MainFixtureKind.DETAIL_SHARED, true)
+    @OptIn(ExperimentalRoborazziApi::class)
+    @Test fun menu() {
+        showFixture(MainFixtureKind.DETAIL_OWNED, darkTheme = true)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithContentDescription("More actions for Portal: The Lost Chapter").performClick()
+        composeRule.onNodeWithText("View on Steam").assertIsDisplayed()
+        composeRule.onNodeWithText("Change cover").assertIsDisplayed()
+        composeRule.onNodeWithText("Hide this game").assertIsDisplayed()
+        composeRule.waitForIdle()
+        captureScreenRoboImage("detail/menu/dark/standard.png")
+    }
+
     @Test fun achievements() {
         captureFixture("detail/achievements/dark/standard.png", MainFixtureKind.DETAIL_OWNED, true) {
             composeRule.mainClock.autoAdvance = true

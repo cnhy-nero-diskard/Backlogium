@@ -3,7 +3,6 @@ package com.example.backlogium.ui.gamedetail
 import androidx.compose.ui.semantics.stateDescription
 import compose.icons.tablericons.InfoCircle
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.FilledTonalButton
 import android.text.format.Formatter
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
@@ -98,10 +97,8 @@ import com.example.backlogium.ui.theme.overrunExcess
 import com.example.backlogium.ui.theme.rarityHalo
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
-import compose.icons.tablericons.CircleMinus
 import compose.icons.tablericons.Clock
 import compose.icons.tablericons.ArrowsSort
-import compose.icons.tablericons.ExternalLink
 import compose.icons.tablericons.Trash
 import compose.icons.tablericons.TrendingUp
 import compose.icons.tablericons.Trophy
@@ -177,20 +174,13 @@ fun GameDetailScreen(
         onDispose { viewModel.endPresentation() }
     }
 
-    state.hideEffect?.let { effect ->
-        VisibilityChangeDialog(
-            effect = effect,
-            onConfirm = viewModel::confirmHide,
-            onDismiss = viewModel::dismissHide,
-        )
-    }
-
     GameDetailContent(state.copy(desktopLaunch = desktopLaunch.takeUnless { state.loading }),
         detailAppId, presentation, favoriteState, artworkState,
         GameDetailActions(
             onFavorite = favoriteViewModel::toggle, onArtwork = artworkViewModel::select,
             onRemoveSharedGame = viewModel::removeSharedGame, onSetManualPlaytime = viewModel::setManualPlaytime,
-            onHide = viewModel::requestHide, onSort = viewModel::setSort, onReverseSort = viewModel::reverseSort, onFilter = viewModel::setFilter,
+            onHide = viewModel::requestHide, onConfirmHide = viewModel::confirmHide, onDismissHide = viewModel::dismissHide,
+            onSort = viewModel::setSort, onReverseSort = viewModel::reverseSort, onFilter = viewModel::setFilter,
             onRefreshAchievements = viewModel::refreshAchievements,
             onRetryAchievementCatalogue = viewModel::retryAchievements,
             onRefreshPlayerCount = viewModel::refreshPlayerCount,
@@ -205,6 +195,8 @@ internal data class GameDetailActions(
     val onRemoveSharedGame: () -> Unit = {},
     val onSetManualPlaytime: (Double) -> Unit = {},
     val onHide: () -> Unit = {},
+    val onConfirmHide: () -> Unit = {},
+    val onDismissHide: () -> Unit = {},
     val onSort: (AchievementSort) -> Unit = {},
     val onReverseSort: () -> Unit = {},
     val onFilter: (AchievementFilter) -> Unit = {},
@@ -239,6 +231,9 @@ internal fun GameDetailContent(
     }
     LaunchedEffect(presentation, accentColor) {
         if (!overlay) onAccentColorChanged(accentColor)
+    }
+    state.hideEffect?.let { effect ->
+        VisibilityChangeDialog(effect, onConfirm = actions.onConfirmHide, onDismiss = actions.onDismissHide)
     }
     GameDetailPresentationLayout(
         presentation = presentation,
@@ -295,6 +290,21 @@ private fun GameDetailList(
     actions: GameDetailActions,
     onCoverResolved: (Bitmap?, Boolean) -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
+    val gameName = state.gameName.ifBlank { "Game $appId" }
+    var showArtworkChooser by rememberSaveable(appId) { mutableStateOf(false) }
+    if (showArtworkChooser) {
+        SteamArtworkChooser(
+            appId = appId,
+            selected = artworkState.preference?.variant,
+            pending = artworkState.pending,
+            onDismiss = { showArtworkChooser = false },
+            onSelect = { variant ->
+                actions.onArtwork(variant)
+                showArtworkChooser = false
+            },
+        )
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -320,12 +330,24 @@ private fun GameDetailList(
                 },
                 onRemoveSharedGame = actions.onRemoveSharedGame,
                 onSetManualPlaytime = actions.onSetManualPlaytime,
-                hidePending = state.hidePreviewing,
-                onHide = actions.onHide,
                 favoriteState = favoriteState,
                 onFavorite = actions.onFavorite,
                 onCoverResolved = onCoverResolved,
-                artworkControls = { GameArtworkControls(appId, placeholder, artworkState, actions.onArtwork) },
+                artworkControls = {
+                    if (placeholder) GameArtworkControls(artworkState) { showArtworkChooser = true }
+                    if (!state.loading && !state.dismissed) {
+                        GameDetailMenu(
+                            gameName = gameName,
+                            savedCover = artworkState.preference?.variant != null,
+                            isFocus = false,
+                            hidePending = state.hidePreviewing,
+                            coverPending = artworkState.pending,
+                            onViewOnSteam = { uriHandler.openUri("$STEAM_STORE_URL_PREFIX$appId") },
+                            onChangeCover = { showArtworkChooser = true },
+                            onHide = actions.onHide,
+                        )
+                    }
+                },
                 artworkStatus = { GameArtworkFailure(artworkState) },
                 aboutNumbers = { GameDetailAboutNumbers(state) },
                 rarityStanding = state.rarityStanding,
@@ -415,7 +437,6 @@ private fun Color.mutedForBackdrop(): Color {
  * The two progress groups sit together under the title with no rules between them; dividers begin
  * where the reference material does.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GameSummarySection(
     name: String,
@@ -426,8 +447,6 @@ private fun GameSummarySection(
     desktopLaunchControl: @Composable () -> Unit,
     onRemoveSharedGame: () -> Unit = {},
     onSetManualPlaytime: (Double) -> Unit = {},
-    hidePending: Boolean = false,
-    onHide: () -> Unit = {},
     favoriteState: FavoriteActionState = FavoriteActionState(),
     onFavorite: () -> Unit = {},
     onCoverResolved: (Bitmap?, Boolean) -> Unit = { _, _ -> },
@@ -437,10 +456,6 @@ private fun GameSummarySection(
     rarityStanding: RarityStanding.Result? = null,
     completed: Boolean = false,
 ) {
-    val uriHandler = LocalUriHandler.current
-    val linkLabel = name.takeIf { it.isNotBlank() }?.let { "Open $it on Steam" } ?: "Open game on Steam"
-    val hideLabel = name.takeIf { it.isNotBlank() }?.let { "Hide $it" } ?: "Hide this game"
-
     Card(modifier = Modifier.fillMaxWidth()) {
         Column {
             if (summary.headerUrl.isNotBlank() || artworkFallbackUrls.isNotEmpty() || summary.activePlayers != null) {
@@ -529,40 +544,6 @@ private fun GameSummarySection(
                 // A footnote to the whole card, so it follows the figures it explains instead of
                 // heading one group of them. Pulled left by the button's own padding to align.
                 Box(Modifier.padding(top = 4.dp).offset(x = (-8).dp)) { aboutNumbers() }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = { uriHandler.openUri("$STEAM_STORE_URL_PREFIX$appId") },
-                        modifier = Modifier
-                            .semantics { contentDescription = linkLabel },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Icon(
-                            imageVector = TablerIcons.ExternalLink,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("View on Steam")
-                    }
-                    // Hiding is reachable from the game's own surface, which is where the player is
-                    // when they decide a thing is not a game they want to see. The action is never
-                    // offered for an already-hidden game, since that game is not reachable.
-                    FilledTonalButton(
-                        onClick = onHide,
-                        enabled = !hidePending,
-                        modifier = Modifier
-                            .semantics { contentDescription = hideLabel },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Icon(
-                            imageVector = TablerIcons.CircleMinus,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (hidePending) "Checking effect…" else "Hide this game")
-                    }
-                }
             }
         }
     }
