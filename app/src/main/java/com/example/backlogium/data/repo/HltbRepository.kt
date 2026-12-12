@@ -150,6 +150,7 @@ class HltbRepository @Inject constructor(
             cached?.matchStatus == HltbMatchStatus.NEEDS_REVIEW ||
                 cached?.matchStatus == HltbMatchStatus.UNMATCHED -> cached
             cached.hasCompletionLengths() -> cached
+            cached?.origin == HltbDataOrigin.MANUAL -> refreshManualMatch(cached)
             cached != null -> query(appId, name)
             else -> {
                 val datasetRow = datasetLookup.find(appId)
@@ -351,7 +352,9 @@ class HltbRepository @Inject constructor(
         val failureClasses = mutableSetOf<HltbFailureClass>()
         visible.forEachIndexed { index, (appId, name) ->
             if (index > 0) delay(INTER_REQUEST_DELAY_MS)
-            val outcome = queryResult(appId, name).outcome
+            val outcome = withGameLookupLock(appId) {
+                queryResult(appId, name).outcome
+            }
             when (outcome) {
                 is HltbRefreshOutcome.Refreshed -> refreshed++
                 HltbRefreshOutcome.NoMatch -> noMatch++
@@ -373,6 +376,36 @@ class HltbRepository @Inject constructor(
 
     private suspend fun query(appId: Long, name: String): HltbData? {
         return queryResult(appId, name).row
+    }
+
+    /** Refresh lengths for the user's chosen HLTB id without re-running name matching. */
+    private suspend fun refreshManualMatch(cached: HltbData): HltbData {
+        val hltbId = cached.hltbId ?: return cached
+        val candidate = try {
+            when (val result = dataSource.lookupById(hltbId)) {
+                is HltbDirectLookupResult.Success -> result.candidate
+                HltbDirectLookupResult.NotFound -> return cached
+                is HltbDirectLookupResult.Failure -> return cached
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            return cached
+        }
+        if (candidate.hltbId != hltbId ||
+            (candidate.mainStoryMinutes == null && candidate.mainExtraMinutes == null &&
+                candidate.completionistMinutes == null && candidate.allStylesMinutes == null)
+        ) return cached
+
+        val refreshed = cached.copy(
+            mainStoryMinutes = candidate.mainStoryMinutes,
+            mainExtraMinutes = candidate.mainExtraMinutes,
+            completionistMinutes = candidate.completionistMinutes,
+            allStylesMinutes = candidate.allStylesMinutes,
+            fetchedAt = time.nowMillis(),
+        )
+        hltbDataDao.upsert(refreshed)
+        return refreshed
     }
 
     private suspend fun <T> withGameLookupLock(appId: Long, block: suspend () -> T): T {
