@@ -595,7 +595,7 @@ private fun GameSummarySection(
                 Spacer(Modifier.height(progressSpacing))
                 DetailGroupLabel("Achievement progress", divider = false)
                 AchievementProgress(summary, completed)
-                rarityStanding?.let { RarityStandingStat(it) }
+                rarityStanding?.let { OwnerComparison(it) }
                 desktopBlock()
                 if (summary.isFamilyShared) {
                     HorizontalDivider(Modifier.padding(top = 12.dp))
@@ -610,9 +610,8 @@ private fun GameSummarySection(
                 DetailGroupLabel("Completion estimates")
                 if (summary.hasHltb) HltbLengths(summary)
                 else CompletionTimeAction(completionTimeLookup, onFindCompletionTime)
-                // A footnote to the whole card, so it follows the figures it explains instead of
-                // heading one group of them. Pulled left by the button's own padding to align.
-                Box(Modifier.padding(top = 4.dp).offset(x = (-8).dp)) { aboutNumbers() }
+                HorizontalDivider(Modifier.padding(top = 8.dp))
+                Box(Modifier.offset(x = (-8).dp)) { aboutNumbers() }
             }
         }
     }
@@ -626,7 +625,10 @@ private fun GameDetailAboutNumbers(state: GameDetailUiState) {
         stringResource(R.string.provenance_steam_synced, UiFormat.dateTime(it))
     }
     val hltbSaved = summary.hltbSavedAt?.let { stringResource(R.string.provenance_hltb_saved, UiFormat.dateTime(it)) }
-    AboutTheseNumbers(gameDetailProvenanceSections(state, steamSynced, hltbSaved))
+    val lastPlayedTime = (summary.lastPlayed as? LastPlayed.At)?.let {
+        stringResource(R.string.provenance_last_played, UiFormat.dateTime(it.epochMillis))
+    }
+    AboutTheseNumbers(gameDetailProvenanceSections(state, steamSynced, hltbSaved, lastPlayedTime))
 }
 
 @Composable
@@ -1028,9 +1030,10 @@ private fun CompletionistProgress(summary: GameSummaryUi) {
         }
         Text(
             text = stringResource(
-                R.string.detail_completionist_progress, percent, UiFormat.localizedMinutes(completionist),
+                R.string.detail_completionist_progress, percent, UiFormat.minutes(completionist),
             ),
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -1078,30 +1081,19 @@ private fun XpContribution(xp: Long) {
     )
 }
 
-/**
- * When the game was last played — the single most common question about a backlog, and one the
- * summary previously could not answer at all: it showed a total and a completion length but no date,
- * so forty hours gave no hint whether that was last week or four years ago.
- *
- * All three cases render, none of them as a blank or a dash. "Never played" and "date unknown" are
- * deliberately different sentences: conflating them would tell a player they had never played a
- * game they have hours in.
- */
 @Composable
 private fun LastPlayedLine(summary: GameSummaryUi) {
     val text = when (val lastPlayed = summary.lastPlayed) {
-        LastPlayed.Never -> "Never played"
-        LastPlayed.Unknown -> "Last played: unknown"
-        // Formatted through UiFormat like every other date in the app, rather than introducing a
-        // second date format on one row.
-        is LastPlayed.At -> stringResource(R.string.provenance_last_played, UiFormat.dateTime(lastPlayed.epochMillis))
+        LastPlayed.Never -> stringResource(R.string.detail_never_played)
+        LastPlayed.Unknown -> stringResource(R.string.detail_last_played_unknown)
+        is LastPlayed.At -> stringResource(R.string.provenance_last_played, UiFormat.date(lastPlayed.epochMillis))
     }
-    if (summary.lastPlayed is LastPlayed.At) {
-        QualifiedText(
-            if (summary.isFamilyShared) ProvenanceFigure.TRACKED_RECENCY else ProvenanceFigure.STEAM_LAST_PLAYED, text,
-            style = MaterialTheme.typography.bodySmall,
-        )
-    } else Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        text = text,
+        modifier = Modifier.padding(top = 4.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -1122,7 +1114,7 @@ private fun CompletionTimeAction(lookup: CompletionTimeLookup, onFind: (() -> Un
         TextButton(
             onClick = onFind,
             enabled = lookup != CompletionTimeLookup.IN_PROGRESS,
-            modifier = Modifier.offset(x = (-8).dp),
+            contentPadding = PaddingValues(vertical = 8.dp),
         ) {
             Text(stringResource(if (failed) R.string.detail_completion_time_retry else R.string.detail_completion_time_find))
         }
@@ -1141,23 +1133,33 @@ private fun HltbLengths(summary: GameSummaryUi) {
         summary.completionistMinutes?.let { R.string.provenance_completionist to it },
         summary.allStylesMinutes?.let { R.string.provenance_all_styles to it },
     )
-    QualifiedFigure(ProvenanceFigure.HLTB, stringResource(R.string.provenance_hltb_estimates)) {
-        lengths.forEach { (label, minutes) ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
-            ) {
-                Text(
-                    text = stringResource(label),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = UiFormat.minutes(minutes),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+    Column(
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(R.string.detail_hltb_source),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            lengths.forEach { (label, minutes) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(label),
+                        modifier = Modifier.weight(1f).alignByBaseline(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = UiFormat.minutes(minutes),
+                        modifier = Modifier.alignByBaseline(),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
             }
         }
     }
@@ -1276,51 +1278,45 @@ internal fun AchievementAvailability(state: GameDetailUiState, onRetry: () -> Un
     }
 }
 
-/**
- * Where the player stands among owners, as a compact stat beneath their achievement count rather
- * than a card of its own. Shared by the full destination and the collection detail overlay. The
- * population footnote stays in both: it explains what the bound does and is part of the claim, not
- * optional decoration.
- *
- * The tier is named in words and only the trophy takes its colour, so the headline keeps full
- * contrast in both themes.
- */
 @Composable
-private fun RarityStandingStat(standing: RarityStanding.Result) {
-    val tier = rarityStandingTier(standing)
-    val accent = tier?.let(MaterialTheme.colorScheme::rarityHalo)
-        ?: MaterialTheme.colorScheme.onSurfaceVariant
-    val label = tier?.let {
-        stringResource(R.string.detail_rarity_standing_tier, it.name.lowercase().replaceFirstChar(Char::uppercase))
-    } ?: stringResource(R.string.detail_rarity_standing)
+private fun OwnerComparison(standing: RarityStanding.Result) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
     val headline = rarityStandingHeadline(standing)
+    val accent = rarityStandingTier(standing)?.takeIf { headline != null }?.let(colors::rarityHalo)
+        ?: colors.onSurfaceVariant
     val average = stringResource(
         R.string.detail_rarity_average,
         formatAverageOwnerUnlockCount(standing.averageOwnerUnlockCount),
         UiFormat.count(standing.totalAchievements),
     )
 
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp)
-            .semantics(mergeDescendants = true) {},
+    Column(
+        modifier = Modifier.padding(top = 12.dp).semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(
-            imageVector = TablerIcons.Trophy,
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Text(headline ?: label, style = MaterialTheme.typography.bodyMedium)
-            if (headline != null) Text(label, style = MaterialTheme.typography.bodySmall)
-            Text(average, style = MaterialTheme.typography.bodySmall)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(TablerIcons.Trophy, contentDescription = null, modifier = Modifier.size(16.dp), tint = accent)
+                Text(
+                    stringResource(R.string.provenance_rarity_standing),
+                    style = type.labelMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            Text(headline ?: average, style = type.titleMedium)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (headline != null) {
+                Text(average, style = type.bodySmall, color = colors.onSurfaceVariant)
+            }
             Text(
                 text = stringResource(R.string.detail_rarity_population),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = type.labelSmall,
+                color = colors.onSurfaceVariant,
             )
         }
     }
@@ -1337,9 +1333,9 @@ internal fun rarityStandingHeadline(standing: RarityStanding.Result): String? {
     return if (standing.totalAchievements > 0 &&
         standing.unlockedAchievements == standing.totalAchievements
     ) {
-        "At most $formatted% of owners completed it"
+        "Up to $formatted% unlocked them all"
     } else {
-        "Top $formatted% of owners or better"
+        "You’re in the top $formatted%"
     }
 }
 
@@ -1385,48 +1381,67 @@ private fun GameCompletedBanner() {
     }
 }
 
-/**
- * One achievement: icon, name, description, and a status line carrying tier/XP plus how rare it is.
- *
- * Locked state is named explicitly; descriptions retain readable contrast.
- */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 private fun AchievementRow(achievement: AchievementUi) {
+    val type = MaterialTheme.typography
+    val colors = MaterialTheme.colorScheme
+    val tier = achievement.tier
+    val unlockDate = achievement.unlockedAt?.takeIf { achievement.progressKnown && achievement.unlocked }?.let {
+        stringResource(R.string.provenance_unlock_value, UiFormat.date(it))
+    }
+    val result = when {
+        !achievement.progressKnown -> stringResource(R.string.detail_achievement_unknown)
+        !achievement.unlocked -> stringResource(R.string.detail_achievement_locked)
+        tier != null -> stringResource(
+            R.string.detail_achievement_reward,
+            tier.name.lowercase().replaceFirstChar(Char::uppercase),
+            UiFormat.count(achievement.xp),
+        )
+        else -> unlockDate ?: stringResource(R.string.detail_achievement_unlocked)
+    }
+    val earnedRate = achievement.earnedPercent?.let(::formatPercent)
+    val currentRate = achievement.unlockPercent?.let(::formatPercent)
+    val rates = when {
+        earnedRate != null && currentRate != null ->
+            stringResource(R.string.detail_achievement_rates, earnedRate, currentRate)
+        earnedRate != null -> stringResource(R.string.detail_achievement_rate_at_unlock, earnedRate)
+        currentRate != null -> stringResource(R.string.provenance_current_rarity, currentRate)
+        else -> null
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 4.dp)
+            .semantics(mergeDescendants = true) {},
     ) {
-        Row(
-            modifier = Modifier
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AchievementIcon(achievement.apiName, achievement.iconUrl, achievement.tier)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(achievement.displayName, style = MaterialTheme.typography.bodyLarge)
-                AchievementDescription(achievement)
-                val status = achievementStatusLabel(achievement, includeRates = false)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    achievement.unlockedAt?.let {
-                        val unlocked = stringResource(R.string.provenance_unlock_value, UiFormat.date(it))
-                        QualifiedText(ProvenanceFigure.UNLOCK_DATE, unlocked, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (achievement.tier != null) {
-                        QualifiedText(ProvenanceFigure.ACHIEVEMENT_TIER_XP, status,
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    } else Text(status, style = MaterialTheme.typography.bodySmall)
-                    achievement.earnedPercent?.let {
-                        val rate = stringResource(R.string.provenance_earned_rarity, formatPercent(it))
-                        QualifiedText(ProvenanceFigure.EARNED_PERCENT, rate, style = MaterialTheme.typography.bodySmall)
-                    }
-                    achievement.unlockPercent?.let {
-                        val rate = stringResource(R.string.provenance_current_rarity, formatPercent(it))
-                        QualifiedText(ProvenanceFigure.GLOBAL_PERCENT, rate, style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AchievementIcon(achievement.apiName, achievement.iconUrl, tier)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(achievement.displayName, style = type.titleMedium)
+                    AchievementDescription(achievement)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(result, style = type.labelLarge, color = if (tier != null) colors.primary else colors.onSurface)
+                        if (tier != null) {
+                            Text(
+                                unlockDate ?: stringResource(R.string.detail_achievement_unlocked),
+                                style = type.labelSmall, color = colors.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
+            }
+            if (rates != null) {
+                HorizontalDivider(Modifier.padding(top = 6.dp, bottom = 6.dp))
+                Text(rates, style = type.labelSmall, color = colors.onSurfaceVariant)
             }
         }
     }
@@ -1449,20 +1464,6 @@ private fun AchievementDescription(achievement: AchievementUi) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-/** Separately labels current rarity and the earned observation behind tier/XP. */
-internal fun achievementStatusLabel(achievement: AchievementUi, includeRates: Boolean = true): String {
-    val rate = achievement.unlockPercent?.takeIf { includeRates }?.let { "Current: ${formatPercent(it)}" }
-    val earned = achievement.earnedPercent?.takeIf { includeRates }?.let { "Earned rarity: ${formatPercent(it)}" }
-    if (!achievement.progressKnown) return listOfNotNull("Progress unavailable", rate).joinToString(" · ")
-    if (!achievement.unlocked) {
-        return listOfNotNull("Locked", rate).joinToString(" · ")
-    }
-    val tier = achievement.tier
-        ?: return listOfNotNull("Unlocked", earned, rate).joinToString(" · ")
-    val tierLabel = tier.name.lowercase().replaceFirstChar { it.uppercase() }
-    return listOfNotNull("$tierLabel · +${achievement.xp} XP", earned, rate).joinToString(" · ")
 }
 
 /** One decimal: rarity's whole point is the difference between 0.8% and 8%. */

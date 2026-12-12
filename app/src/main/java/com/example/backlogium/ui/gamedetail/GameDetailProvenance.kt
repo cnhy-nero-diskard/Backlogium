@@ -8,13 +8,14 @@ import com.example.backlogium.ui.components.ProvenanceSection
 /**
  * The game detail's "About these numbers" panel: one entry per figure the page is currently
  * rendering, under the page's own groups. Kept beside the screen's render conditions so the panel
- * never explains a figure the player cannot see. [steamSynced] and [hltbSaved] are the already
- * formatted screen-wide freshness lines.
+ * never explains a figure the player cannot see. Freshness and the exact last-played time
+ * are formatted by the caller.
  */
 internal fun gameDetailProvenanceSections(
     state: GameDetailUiState,
     steamSynced: String? = null,
     hltbSaved: String? = null,
+    lastPlayedTime: String? = null,
 ): List<ProvenanceSection> {
     val summary = state.summary
     val owned = !summary.isFamilyShared
@@ -38,6 +39,7 @@ internal fun gameDetailProvenanceSections(
             add(
                 ProvenanceEntry(
                     if (summary.isFamilyShared) ProvenanceFigure.TRACKED_RECENCY else ProvenanceFigure.STEAM_LAST_PLAYED,
+                    details = listOfNotNull(lastPlayedTime),
                 ),
             )
         }

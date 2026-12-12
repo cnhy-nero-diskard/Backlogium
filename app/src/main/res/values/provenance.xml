@@ -73,10 +73,9 @@
     <string name="provenance_hltb_saved">Estimate saved %1$s</string>
     <string name="provenance_last_played">Last played %1$s</string>
     <string name="provenance_current_rarity">Current rarity %1$s</string>
-    <string name="provenance_earned_rarity">Earned rarity %1$s</string>
     <string name="provenance_unlock_value">Unlocked %1$s</string>
     <string name="provenance_xp_value">%1$s XP</string>
-    <string name="provenance_rarity_standing">Rarity standing</string>
+    <string name="provenance_rarity_standing">How you compare</string>
     <string name="provenance_personal_pace">Personal Pace</string>
     <string name="provenance_deadline_forecast">Deadline forecast</string>
     <string name="provenance_recent_pace">Recent pace is about %1$s per active day.</string>
@@ -123,7 +122,7 @@
     <string name="provenance_manual_detail">You entered these hours as an estimate of earlier play.</string>
     <string name="provenance_shared_combined_detail">Backlogium adds the hours you estimated to playtime tracked from available observations.</string>
     <string name="provenance_game_completion_detail">Backlogium counts the unlocked achievements from the synced Steam achievement list to calculate progress.</string>
-    <string name="provenance_rarity_standing_detail">Backlogium estimates standing from your unlocked count and Steam’s current global unlock percentages.</string>
+    <string name="provenance_rarity_standing_detail">The top percentage is an upper limit based on your achievement count and Steam’s current unlock rates. The average uses the rates Steam has published.</string>
     <string name="provenance_xp_detail">Backlogium applies the XP rules to eligible credited minutes, applicable completion estimates, and achievements with saved rarity.</string>
     <string name="provenance_achievement_tier_xp_detail">Backlogium applies its rarity tier thresholds to the saved Steam percentage and uses that tier’s XP award.</string>
     <string name="provenance_pace_detail">Backlogium estimates pace from recent tracked play on completed local days and how often those days are active. Remaining work uses the applicable HowLongToBeat estimates and the play credited so far.</string>

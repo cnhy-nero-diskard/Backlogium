@@ -219,7 +219,7 @@ class GameDetailBehaviorTest {
             compose.runOnIdle { refresh.value = AchievementRefreshActionState(outcome = outcome) }
             compose.onNodeWithTag("game-detail-list").performScrollToNode(hasText("First steps"))
             compose.onNodeWithText("First steps").assertIsDisplayed()
-            compose.onNodeWithText("Current rarity 35.0%").assertIsDisplayed()
+            compose.onNodeWithText("8.0% at unlock · 35.0% current").assertIsDisplayed()
             val expected = when (outcome) {
                 AchievementRefreshOutcome.UPDATED -> "Achievements updated."
                 AchievementRefreshOutcome.NO_CHANGE -> "Achievements are up to date. No changes."

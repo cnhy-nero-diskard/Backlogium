@@ -39,6 +39,17 @@ internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertFalse(layouts.single().hasVisualOverflow)
     }
+    @Test fun achievementsAtLargeText() = captureFixture(
+        "detail/achievements-large/light/narrow.png", MainFixtureKind.DETAIL_OWNED, false, fontScale = 1.5f,
+    ) {
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithTag("game-detail-list").performScrollToNode(hasText("The hidden route"))
+        composeRule.onNode(hasText("First steps") and hasText("8.0% at unlock · 35.0% current")).assertIsDisplayed()
+        composeRule.onNode(hasText("The hidden route") and hasText("Locked") and hasText("Current rarity 1.5%"))
+            .assertIsDisplayed()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.waitForIdle()
+    }
     @Test fun missing() = captureFixture("detail/missing/light/narrow.png", MainFixtureKind.DETAIL_MISSING, false) {
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Choose cover").fetchSemanticsNodes().isNotEmpty() }
@@ -53,7 +64,11 @@ internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(sdk = [35], qualifiers = STANDARD_SCREEN_QUALIFIERS)
 internal class GameDetailScreenshotStandardTest : MainScreenshotTestBase() {
-    @Test fun owned() = captureFixture("detail/owned/light/standard.png", MainFixtureKind.DETAIL_OWNED, false)
+    @Test fun owned() = captureFixture("detail/owned/light/standard.png", MainFixtureKind.DETAIL_OWNED, false) {
+        composeRule.onNodeWithText("Last played Jan 15, 2026").assertIsDisplayed()
+        composeRule.onNodeWithText("You’re in the top 37%").assertIsDisplayed()
+        composeRule.onNode(hasText("From HowLongToBeat") and hasText("Main Story") and hasText("8h")).assertIsDisplayed()
+    }
     @Test fun shared() = captureFixture("detail/shared/dark/standard.png", MainFixtureKind.DETAIL_SHARED, true)
     @OptIn(ExperimentalRoborazziApi::class)
     @Test fun menu() {
@@ -71,6 +86,10 @@ internal class GameDetailScreenshotStandardTest : MainScreenshotTestBase() {
         captureFixture("detail/achievements/dark/standard.png", MainFixtureKind.DETAIL_OWNED, true) {
             composeRule.mainClock.autoAdvance = true
             composeRule.onNodeWithTag("game-detail-list").performScrollToNode(hasText("First steps"))
+            composeRule.onNode(
+                hasText("First steps") and hasText("Rare · +120 XP") and
+                    hasText("8.0% at unlock · 35.0% current"),
+            ).assertIsDisplayed()
             composeRule.mainClock.autoAdvance = false
             composeRule.waitForIdle()
         }
