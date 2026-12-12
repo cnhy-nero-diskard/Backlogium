@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.example.backlogium.gamification.Gamification
 import com.example.backlogium.ui.theme.overrunExcess
 
@@ -16,10 +17,16 @@ import com.example.backlogium.ui.theme.overrunExcess
  * nothing about how far past you were. The whole bar becomes your playtime: the HowLongToBeat
  * length keeps the accent gold, and the excess beyond it fills the rest in a darker, redder shade
  * of that same gold. So the bar stays full — no empty track — and the gold segment shrinking is
- * exactly the "how far past am I" signal.
+ * exactly the "how far past am I" signal. Callers with an accurate adjacent caption can mark the
+ * visual segment as decorative rather than exposing its fraction as completion progress.
  */
 @Composable
-internal fun CompletionBar(playtimeMinutes: Int, completionistMinutes: Int, modifier: Modifier = Modifier) {
+internal fun CompletionBar(
+    playtimeMinutes: Int,
+    completionistMinutes: Int,
+    modifier: Modifier = Modifier,
+    decorative: Boolean = false,
+) {
     val overrun = isPastCompletion(playtimeMinutes, completionistMinutes)
     val fraction = if (overrun) {
         // Bar spans the playtime; the gold portion is the completion length's share of it.
@@ -29,7 +36,9 @@ internal fun CompletionBar(playtimeMinutes: Int, completionistMinutes: Int, modi
     }
     LinearProgressIndicator(
         progress = { fraction },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().then(
+            if (decorative) Modifier.clearAndSetSemantics {} else Modifier,
+        ),
         // Under the length, the track is "still to play" and keeps its default treatment. Past it,
         // the track *is* the excess, so it takes the overrun color instead.
         trackColor = if (overrun) {

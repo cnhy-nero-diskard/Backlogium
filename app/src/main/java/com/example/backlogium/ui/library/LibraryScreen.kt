@@ -2235,7 +2235,7 @@ private fun CompletionProgress(playtimeMinutes: Int, completionistMinutes: Int?)
     val completionist = completionistMinutes ?: return
     val overrun = isPastCompletion(playtimeMinutes, completionist)
     Spacer(Modifier.height(6.dp))
-    CompletionBar(playtimeMinutes, completionist)
+    CompletionBar(playtimeMinutes, completionist, decorative = true)
     Spacer(Modifier.height(2.dp))
     val percent = (playtimeMinutes.toLong() * 100 / completionist).toInt()
     val completionText = UiFormat.localizedMinutes(completionist)

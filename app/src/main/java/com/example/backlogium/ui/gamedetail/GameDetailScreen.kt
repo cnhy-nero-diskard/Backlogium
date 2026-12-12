@@ -208,7 +208,7 @@ fun GameDetailScreen(
             onRefreshPlayerCount = viewModel::refreshPlayerCount,
             onCheckDesktop = viewModel::checkDesktop,
             onLaunchOnDesktop = { pairingId -> viewModel.launchOnDesktop(detailAppId, pairingId) },
-        ), onAccentColorChanged)
+        ), onAccentColorChanged, visitToken)
 }
 
 @Composable
@@ -261,6 +261,7 @@ internal fun GameDetailContent(
     artworkState: ArtworkActionState = ArtworkActionState(),
     actions: GameDetailActions = GameDetailActions(),
     onAccentColorChanged: (Color?) -> Unit = {},
+    visitToken: String? = null,
 ) {
     val overlay = presentation == GameDetailPresentation.COLLECTION_OVERLAY
     val urls = remember(appId, artworkState.preference?.variant) {
@@ -275,8 +276,15 @@ internal fun GameDetailContent(
     LaunchedEffect(presentation, accentColor) {
         if (!overlay) onAccentColorChanged(accentColor)
     }
-    LaunchedEffect(state.completionTime.openMatchCenter, state.dismissed) {
-        if (!state.dismissed && state.completionTime.openMatchCenter == appId) {
+    LaunchedEffect(
+        state.completionTime.openMatchCenter,
+        state.completionTime.visitToken,
+        visitToken,
+        state.dismissed,
+    ) {
+        if (!state.dismissed && state.completionTime.openMatchCenter == appId &&
+            state.completionTime.visitToken == visitToken
+        ) {
             actions.onConsumeOpenMatchCenter(appId)
             actions.onOpenMatchCenter(appId)
         }
@@ -1024,11 +1032,11 @@ private fun ProgressFigure(
 private fun CompletionistProgress(summary: GameSummaryUi) {
     val completionist = summary.completionistMinutes?.takeIf { it > 0 } ?: return
     val played = summary.headlineMinutes
-    val percent = (played.toLong() * 100 / completionist).toInt()
+    val percent = played.toLong() * 100 / completionist
     val spokenProgress = stringResource(
         R.string.detail_completionist_progress_description, percent, UiFormat.localizedMinutes(completionist),
     )
-    CompletionBar(played, completionist, Modifier.padding(top = 8.dp))
+    CompletionBar(played, completionist, Modifier.padding(top = 8.dp), decorative = true)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),

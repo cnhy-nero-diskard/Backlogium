@@ -15,11 +15,14 @@ import com.example.backlogium.data.local.entity.HltbData
 import com.example.backlogium.data.local.entity.HltbDataOrigin
 import com.example.backlogium.data.local.entity.HltbMatchStatus
 import com.example.backlogium.domain.TimeProvider
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -84,6 +87,8 @@ class HltbRepository @Inject constructor(
     private val json: Json,
     private val time: TimeProvider,
 ) {
+    private val lookupLocks = ConcurrentHashMap<Long, Mutex>()
+
     /** Games flagged for manual match review, with their candidates; hidden games excluded. */
     val reviewQueue: Flow<List<HltbReviewGame>> = combine(
         hltbDataDao.observeNeedsReview(),
@@ -122,18 +127,46 @@ class HltbRepository @Inject constructor(
      * dataset (which would write) or the network, so hiding never creates a row and unhiding
      * restores the normal cache → dataset → network order (add-hidden-games).
      */
-    suspend fun fetchForGame(appId: Long, name: String): HltbData? {
-        if (hiddenGameDao.isHidden(appId)) return hltbDataDao.getByAppId(appId)
-        hltbDataDao.getByAppId(appId)?.let { return it }
+    suspend fun fetchForGame(appId: Long, name: String): HltbData? = withGameLookupLock(appId) {
+        if (hiddenGameDao.isHidden(appId)) return@withGameLookupLock hltbDataDao.getByAppId(appId)
+        hltbDataDao.getByAppId(appId)?.let { return@withGameLookupLock it }
         datasetLookup.find(appId)?.let { datasetRow ->
             hltbDataDao.upsert(datasetRow)
-            return datasetRow
+            return@withGameLookupLock datasetRow
         }
-        return query(appId, name)
+        query(appId, name)
+    }
+
+    /**
+     * Detail's explicit missing-time action: use a stored or dataset answer first, while allowing
+     * a resolved mapping with no lengths to retry the live source. A stored review/no-match result
+     * is returned as-is so navigation reflects the latest persisted actionable state.
+     */
+    suspend fun lookupForGame(appId: Long, name: String): HltbData? = withGameLookupLock(appId) {
+        if (hiddenGameDao.isHidden(appId)) return@withGameLookupLock hltbDataDao.getByAppId(appId)
+
+        val cached = hltbDataDao.getByAppId(appId)
+        when {
+            cached?.matchStatus == HltbMatchStatus.NEEDS_REVIEW ||
+                cached?.matchStatus == HltbMatchStatus.UNMATCHED -> cached
+            cached.hasCompletionLengths() -> cached
+            cached != null -> query(appId, name)
+            else -> {
+                val datasetRow = datasetLookup.find(appId)
+                if (datasetRow != null) {
+                    hltbDataDao.upsert(datasetRow)
+                    if (datasetRow.hasCompletionLengths()) datasetRow else query(appId, name)
+                } else {
+                    query(appId, name)
+                }
+            }
+        }
     }
 
     /** Force a network lookup regardless of cache; never clears cache on failure. */
-    suspend fun refresh(appId: Long, name: String): HltbData? = query(appId, name)
+    suspend fun refresh(appId: Long, name: String): HltbData? = withGameLookupLock(appId) {
+        query(appId, name)
+    }
 
     /** Search and score candidates for a fresh pick without changing any stored HLTB row. */
     suspend fun searchCandidates(name: String): List<HltbCandidate> =
@@ -342,6 +375,11 @@ class HltbRepository @Inject constructor(
         return queryResult(appId, name).row
     }
 
+    private suspend fun <T> withGameLookupLock(appId: Long, block: suspend () -> T): T {
+        val lock = lookupLocks.computeIfAbsent(appId) { Mutex() }
+        return lock.withLock { block() }
+    }
+
     private data class QueryResult(
         val row: HltbData?,
         val outcome: HltbRefreshOutcome,
@@ -414,3 +452,8 @@ class HltbRepository @Inject constructor(
         private val CANDIDATE_LIST_SERIALIZER = ListSerializer(HltbCandidate.serializer())
     }
 }
+
+private fun HltbData?.hasCompletionLengths(): Boolean = this?.let {
+    it.mainStoryMinutes != null || it.mainExtraMinutes != null ||
+        it.completionistMinutes != null || it.allStylesMinutes != null
+} == true

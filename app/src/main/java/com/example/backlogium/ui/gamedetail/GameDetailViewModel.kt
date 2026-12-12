@@ -193,6 +193,7 @@ enum class CompletionTimeLookup { IDLE, IN_PROGRESS, FAILED }
 data class CompletionTimeActionState(
     val lookup: CompletionTimeLookup = CompletionTimeLookup.IDLE,
     val openMatchCenter: Long? = null,
+    val visitToken: String? = null,
 )
 
 data class GameDetailUiState(
@@ -271,6 +272,7 @@ class GameDetailViewModel @Inject constructor(
 
     /** Transient: a lens on the list, reset every visit rather than persisted as a preference. */
     private val visit = DetailVisitState(savedStateHandle)
+    private var activeVisitToken: String? = savedStateHandle["detailVisit"]
     private val achievementAction = AchievementRefreshController(viewModelScope, refreshAchievements::invoke)
 
     /**
@@ -469,7 +471,10 @@ class GameDetailViewModel @Inject constructor(
 
     fun setFilter(value: AchievementFilter) = visit.setFilter(value)
     internal fun beginVisit(token: String) {
-        visit.open(token)
+        if (visit.open(token)) {
+            activeVisitToken = token
+            completionTime.value = CompletionTimeActionState()
+        }
         appIdState.value?.let { achievementAction.show(it, token) }
     }
 
@@ -501,26 +506,30 @@ class GameDetailViewModel @Inject constructor(
         val action = completionTime.value
         if (action.lookup == CompletionTimeLookup.IN_PROGRESS || action.openMatchCenter != null) return
 
+        val requestVisitToken = activeVisitToken
         completionTime.value = CompletionTimeActionState(CompletionTimeLookup.IN_PROGRESS)
         viewModelScope.launch {
             var result = CompletionTimeActionState()
             try {
-                // Read the current queue on tap, including a match saved since the last render.
-                val awaitingReview = hltbRepository.matchCenterQueue.first().any { it.appId == id }
-                result = if (awaitingReview) {
-                    CompletionTimeActionState(openMatchCenter = id)
-                } else when (hltbRepository.refresh(id, current.gameName)?.matchStatus.toDomain()) {
-                    HltbMatchState.NEEDS_REVIEW, HltbMatchState.UNMATCHED ->
-                        CompletionTimeActionState(openMatchCenter = id)
-                    HltbMatchState.RESOLVED -> CompletionTimeActionState()
-                    HltbMatchState.NOT_COVERED -> CompletionTimeActionState(CompletionTimeLookup.FAILED)
+                val found = hltbRepository.lookupForGame(id, current.gameName)
+                // Decide from the persisted outcome, not a stale pre-request queue snapshot.
+                result = if (hltbRepository.matchCenterQueue.first().any { it.appId == id }) {
+                    CompletionTimeActionState(openMatchCenter = id, visitToken = requestVisitToken)
+                } else if (found?.let {
+                    it.matchStatus.toDomain() == HltbMatchState.RESOLVED &&
+                        (it.mainStoryMinutes != null || it.mainExtraMinutes != null ||
+                            it.completionistMinutes != null || it.allStylesMinutes != null)
+                } == true) {
+                    CompletionTimeActionState()
+                } else {
+                    CompletionTimeActionState(CompletionTimeLookup.FAILED)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 result = CompletionTimeActionState(CompletionTimeLookup.FAILED)
             } finally {
-                if (appIdState.value == id) completionTime.value = result
+                if (appIdState.value == id && activeVisitToken == requestVisitToken) completionTime.value = result
             }
         }
     }

@@ -18,6 +18,7 @@ import com.example.backlogium.data.local.dao.GameDao
 import com.example.backlogium.data.local.dao.HltbDataDao
 import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.local.entity.HltbData
+import com.example.backlogium.data.local.entity.HltbDataOrigin
 import com.example.backlogium.data.local.entity.HltbMatchStatus
 import com.example.backlogium.data.repo.*
 import com.example.backlogium.domain.*
@@ -101,8 +102,8 @@ class GameDetailViewModelTest {
         assertEquals(FocusChange.IDLE, model.uiState.value.focusChange)
     }
 
-    @Test fun confidentLookupShowsLengthsWithoutRequestingNavigation() = withDetail { model, _, lookup ->
-        lookup.upsert(HltbData(99, fetchedAt = 1, matchStatus = HltbMatchStatus.UNMATCHED))
+    @Test fun resolvedMappingWithoutLengthsCanBeRetriedExplicitly() = withDetail { model, _, lookup ->
+        lookup.upsert(HltbData(10, hltbId = 99, fetchedAt = 1, matchStatus = HltbMatchStatus.RESOLVED))
         lookup.searchResult = { listOf(HltbCandidate(1, "Portal", mainStoryMinutes = 180)) }
         model.findCompletionTime()
         runCurrent()
@@ -111,6 +112,71 @@ class GameDetailViewModelTest {
         model.findCompletionTime()
         runCurrent()
         assertEquals(listOf("Portal"), lookup.queries)
+    }
+
+    @Test fun lookupThenFocusShareOneLookupAndKeepTheFirstPersistedResult() = withDetail { model, games, lookup ->
+        val firstResult = CompletableDeferred<List<HltbCandidate>>()
+        lookup.searchResult = {
+            if (lookup.queries.size == 1) firstResult.await()
+            else listOf(HltbCandidate(3, "Conflicting confident result", mainStoryMinutes = 240))
+        }
+        model.beginVisit("overlay-visit")
+        model.findCompletionTime()
+        runCurrent()
+        model.toggleFocus()
+        runCurrent()
+
+        assertTrue(model.uiState.value.summary.isGoal)
+        assertEquals(listOf(true), games.writes)
+        assertEquals(listOf("Portal"), lookup.queries)
+
+        firstResult.complete(listOf(HltbCandidate(1, "Portal"), HltbCandidate(2, "Portal")))
+        runCurrent()
+        assertEquals(listOf("Portal"), lookup.queries)
+        assertEquals(HltbMatchStatus.NEEDS_REVIEW, lookup.getByAppId(10)?.matchStatus)
+        assertEquals(10L, model.uiState.value.completionTime.openMatchCenter)
+    }
+
+    @Test fun focusThenLookupShareOneLookupAndKeepTheFirstPersistedResult() = withDetail { model, _, lookup ->
+        val firstResult = CompletableDeferred<List<HltbCandidate>>()
+        lookup.searchResult = {
+            if (lookup.queries.size == 1) firstResult.await()
+            else emptyList()
+        }
+        model.beginVisit("overlay-visit")
+        model.toggleFocus()
+        runCurrent()
+        model.findCompletionTime()
+        runCurrent()
+        assertTrue(model.uiState.value.summary.isGoal)
+        assertEquals(listOf("Portal"), lookup.queries)
+
+        firstResult.complete(listOf(HltbCandidate(1, "Portal", mainStoryMinutes = 180)))
+        runCurrent()
+        assertEquals(listOf("Portal"), lookup.queries)
+        assertEquals(180, model.uiState.value.summary.mainStoryMinutes)
+        assertNull(model.uiState.value.completionTime.openMatchCenter)
+    }
+
+    @Test fun detailLookupUsesAStoredCacheHitWithoutASecondRequest() = withDetail { model, _, lookup ->
+        lookup.upsert(HltbData(10, hltbId = 1, mainStoryMinutes = 180, fetchedAt = 1,
+            matchStatus = HltbMatchStatus.RESOLVED))
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(180, model.uiState.value.summary.mainStoryMinutes)
+        assertTrue(lookup.queries.isEmpty())
+    }
+
+    @Test fun detailLookupUsesDatasetCoverageBeforeTheLiveSource() = withDetail(
+        datasetLookup = HltbDatasetLookup {
+            HltbData(10, hltbId = 1, mainStoryMinutes = 180, fetchedAt = 1,
+                matchStatus = HltbMatchStatus.RESOLVED, origin = HltbDataOrigin.DATASET)
+        },
+    ) { model, _, lookup ->
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(180, model.uiState.value.summary.mainStoryMinutes)
+        assertTrue(lookup.queries.isEmpty())
     }
 
     @Test fun ambiguousLookupRequestsScopedMatchCenter() = withDetail { model, _, lookup ->
@@ -169,13 +235,48 @@ class GameDetailViewModelTest {
         assertEquals(10L, model.uiState.value.completionTime.openMatchCenter)
     }
 
-    private fun withDetail(block: suspend TestScope.(GameDetailViewModel, GoalStore, LookupStore) -> Unit) = runTest {
+    @Test fun retainedOverlayDropsOldVisitNavigationButKeepsItsStoredMatch() = withDetail { model, _, lookup ->
+        val result = CompletableDeferred<List<HltbCandidate>>()
+        lookup.searchResult = { result.await() }
+        model.beginVisit("dismissed-overlay")
+        model.findCompletionTime()
+        runCurrent()
+
+        model.endPresentation()
+        result.complete(listOf(HltbCandidate(1, "Portal"), HltbCandidate(2, "Portal")))
+        runCurrent()
+        assertEquals(10L, model.uiState.value.completionTime.openMatchCenter)
+
+        model.beginVisit("reopened-overlay")
+        runCurrent()
+        assertNull(model.uiState.value.completionTime.openMatchCenter)
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(10L, model.uiState.value.completionTime.openMatchCenter)
+        assertEquals(listOf("Portal"), lookup.queries)
+    }
+
+    @Test fun recreatingTheSameVisitPreservesPendingMatchCenterNavigation() = withDetail { model, _, lookup ->
+        lookup.searchResult = { emptyList() }
+        model.beginVisit("same-overlay")
+        model.findCompletionTime()
+        runCurrent()
+        assertEquals(10L, model.uiState.value.completionTime.openMatchCenter)
+
+        model.beginVisit("same-overlay")
+        assertEquals(10L, model.uiState.value.completionTime.openMatchCenter)
+    }
+
+    private fun withDetail(
+        datasetLookup: HltbDatasetLookup = HltbDatasetLookup { null },
+        block: suspend TestScope.(GameDetailViewModel, GoalStore, LookupStore) -> Unit,
+    ) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BacklogiumDatabase::class.java).build()
         try {
             val games = GoalStore()
             val lookup = LookupStore()
-            val model = detailModel(db, games, lookup)
+            val model = detailModel(db, games, lookup, datasetLookup)
             val collector = backgroundScope.launch { model.uiState.collect {} }
             try {
                 runCurrent()
@@ -191,7 +292,12 @@ class GameDetailViewModelTest {
         }
     }
 
-    private fun TestScope.detailModel(db: BacklogiumDatabase, games: GoalStore, lookup: LookupStore): GameDetailViewModel {
+    private fun TestScope.detailModel(
+        db: BacklogiumDatabase,
+        games: GoalStore,
+        lookup: LookupStore,
+        datasetLookup: HltbDatasetLookup,
+    ): GameDetailViewModel {
         val time = HiddenGamesTestTime
         val settings = FakeSettingsRepository()
         val hiddenDao = FakeHiddenGameDao()
@@ -204,7 +310,7 @@ class GameDetailViewModelTest {
         val hltb = HltbRepository(
             dataSource = lookup,
             hltbDataDao = lookup,
-            datasetLookup = HltbDatasetLookup { null },
+            datasetLookup = datasetLookup,
             hiddenGameDao = hiddenDao,
             json = Json,
             time = time,
