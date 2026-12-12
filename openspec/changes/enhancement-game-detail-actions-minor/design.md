@@ -60,8 +60,10 @@ See proposal.md for the motivation. These facts about the current code constrain
   2. Add to collection
   3. Add to Focus / Remove from Focus
   4. Change cover, only when a saved choice exists
-  5. A divider, then Hide this game
-- **Labels:** each item's visible label is its accessible name. This also fixes the critique's
+  5. About these numbers
+  6. A divider, then Hide this game
+- **Labels:** each item's visible label is its accessible name, with an icon to help find it.
+  This also fixes the critique's
   WCAG 2.5.3 mismatch, where the old buttons overrode their names. The menu button is described as
   "More actions for <game>".
 - **Placeholder banners** keep the centred labelled "Choose cover" button that the "Placeholder
@@ -146,9 +148,9 @@ Completion estimates group already shows that status and updates when the tag's 
   - This follows Library's `needsAttention` pattern: state rather than a captured callback, so a
     lookup that outlives a recomposition still navigates.
 - **Group copy:**
-  - Idle: "No completion estimate yet" with a "Find completion time" text button.
-  - Running: "Looking up completion time…" with the button disabled.
-  - Failed: "Couldn't look up the completion time" with "Try again".
+  - Idle shows a search icon with the "Find completion time" button.
+  - Running shows "Looking up times…" and disables the button.
+  - Failure shows "Couldn’t check times" and offers "Try again".
 
 ### 6. The summary card's order after the change
 
@@ -156,11 +158,11 @@ Completion estimates group already shows that status and updates when the tag's 
 2. Progress (playtime, achievements, rarity standing)
 3. Desktop block
 4. Shared-game measurement block
-5. Game information
-6. Completion estimates
-7. About these numbers
+5. Genres when known
+6. Time to beat
 
-The card no longer ends in an action row.
+About these numbers opens the screen's measurement explanations from the banner menu when
+the player wants context for the figures. The card ends with the estimates or their lookup.
 
 ### 7. Pending menu work shows on the menu button
 

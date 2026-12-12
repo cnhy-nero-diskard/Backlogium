@@ -7,7 +7,7 @@ Commands used below:
 
 ## 1. Banner menu replaces the Steam + Hide row
 
-- [x] 1.1 Add a pure `gameDetailMenuItems(savedCover, isFocus, hidePending)` in `ui/gamedetail/`. It returns View on Steam, Add to collection, the Focus item, Change cover (only with a saved choice), and Hide this game last. Verify with a new unit test covering the saved-cover, Focus and pending-hide combinations (`UNIT`).
+- [x] 1.1 Add a pure `gameDetailMenuItems(savedCover, isFocus, hidePending)` in `ui/gamedetail/`. It returns View on Steam, Add to collection, the Focus item, Change cover (only with a saved choice), About these numbers, and Hide this game last. Verify with a unit test covering the saved-cover, Focus and pending-hide combinations (`UNIT`).
 - [x] 1.2 Add the banner menu composable. It is a `FilledIconButton` at the banner's top-end on an opaque `surface` container, described as "More actions for <game>", opening a `DropdownMenu` that renders 1.1's items with a divider before Hide. It replaces the corner edit button in `GameArtworkControls`; the placeholder's centred "Choose cover" button stays. Verify both presentations render it through the shared `GameDetailContent`, with no presentation-specific branch.
 - [x] 1.3 Wire View on Steam to the existing store URI, Hide this game to `requestHide`, and Change cover to the existing `SteamArtworkChooser`. While a hide preview or cover save is pending, the menu button shows a progress ring labelled with the pending work. Verify a `BEHAVIOR` case: open the menu, choose Hide, see the unchanged confirmation, cancel, and find the game still visible.
 - [x] 1.4 Remove the View on Steam + Hide `FlowRow` and its content-description overrides from `GameSummarySection`. Update `GameDetailBehaviorTest`'s assertions that expected those buttons on the card so they reach both actions through the menu. Verify the updated `BEHAVIOR` cases pass.
@@ -33,7 +33,7 @@ Commands used below:
 ## 5. Find completion time
 
 - [x] 5.1 Derive the game's awaiting-review state in `GameDetailViewModel` from `HltbRepository.matchCenterQueue`. Add `findCompletionTime()` with lookup states (idle, in progress, failed) and a one-shot `openMatchCenter` state consumed by the screen, following Library's `needsAttention` pattern. Verify with ViewModel unit tests for: a confident match (no navigation), a needs-review or unmatched result (opens the Match Center), an already-awaiting-review game (opens without calling `refresh`), a null result (failed), and no duplicate lookup while one is in progress (`UNIT`).
-- [x] 5.2 Replace "No completion estimates cached." in the Completion estimates group with "No completion estimate yet" and a "Find completion time" text button, plus the "Looking up completion time…" and "Couldn't look up the completion time" / "Try again" states. Add strings to `strings.xml`. Verify the missing-metadata golden and a `BEHAVIOR` case for the failed state.
+- [x] 5.2 Offer "Find completion time" with a search icon in Time to beat. Show "Looking up times…" during the lookup and "Couldn’t check times" with "Try again" after failure. Verify the missing-metadata golden and the failed state in `BEHAVIOR`.
 - [x] 5.3 Add an `onOpenMatchCenter(appId)` callback, wired in `BacklogiumAppRoot` to `hltbReviewRoute(appId)` and through `CollectionScreen` for the overlay. Verify a `BEHAVIOR` case: an awaiting-review game opens the Match Center scoped to it, and Back returns to the same detail visit, with the overlay still open when started from a collection.
 - [x] 5.4 Re-record the affected goldens (`RECORD`) and verify `verifyRoborazziDebug` passes.
 
@@ -50,8 +50,8 @@ Commands used below:
   on Apple M5 at 840 × 2400 px and 420 dpi (320 dp wide). `GameDetailTalkBackTest`
   verified Android accessibility focus with TalkBack 17.0 active in light and
   dark themes at font scales 1.0 and 1.5. All eight combinations covered the
-  menu labels and game name, the Focus badge, Hide disclosure and cancellation,
-  and the complete Play on Desktop button in the first viewport.
+  menu labels and game name, opening and closing About these numbers, the Focus badge,
+  Hide disclosure and cancellation, and the complete Play on Desktop button in the first viewport.
 - All 3,077 unit tests passed. The full Roborazzi run reported only the 23
   existing local Player Profile differences. Game Detail, offline detail and
   Collection Roulette passed screenshot verification.

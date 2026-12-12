@@ -117,10 +117,20 @@ class GameDetailTalkBackTest {
                     val menu = focus(automation, "More actions for Portal")
                     assertEquals("android.widget.Button", menu.className.toString())
                     assertTrue(menu.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                    for (label in listOf("View on Steam", "Add to collection", "Remove from Focus", "Change cover", "Hide this game")) {
+                    val menuItems = listOf(
+                        "View on Steam", "Add to collection", "Remove from Focus", "Change cover",
+                        "About these numbers", "Hide this game",
+                    )
+                    for (label in menuItems) {
                         focus(automation, label)
                     }
 
+                    click(automation, "About these numbers")
+                    compose.onNodeWithTag("about-these-numbers-panel").assertIsDisplayed()
+                    focus(automation, "About these numbers")
+                    click(automation, "Close")
+                    compose.onNodeWithTag("about-these-numbers-panel").assertDoesNotExist()
+                    click(automation, "More actions for Portal")
                     click(automation, "Hide this game")
                     compose.onNodeWithText("Hide Portal?").assertIsDisplayed()
                     focus(automation, "Hide Portal?")

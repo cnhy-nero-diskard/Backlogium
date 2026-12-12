@@ -23,7 +23,7 @@ cached." and offers nothing to do, although the Match Center can already open on
   stops competing with it.
 - **Secondary actions move into a banner menu.** A menu button on the banner art holds View on
   Steam, Add to collection, Add to or Remove from Focus, Change cover (when a saved cover choice
-  exists), and Hide this game.
+  exists), About these numbers, and Hide this game.
   - The menu replaces the banner's corner cover-edit button, and is the same in the full screen
     and the collection overlay.
   - The emphasised View on Steam + Hide row is removed from the summary card.
@@ -35,7 +35,7 @@ cached." and offers nothing to do, although the Match Center can already open on
     HowLongToBeat lookup.
   - A Focus game shows a visible Focus marker in its title block, so the committed state explains
     itself.
-- **A missing completion estimate offers a lookup.** The empty "Completion estimates" group offers
+- **A missing completion estimate offers a lookup.** The "Time to beat" group offers
   "Find completion time". It runs the existing single-game lookup (cache, then dataset, then
   HowLongToBeat) that Library's Focus dialog runs.
   - A confident match fills the group in place.
@@ -52,7 +52,6 @@ cached." and offers nothing to do, although the Match Center can already open on
   - Pull-to-refresh
 - **Out of scope** (separate follow-ups from the same critique):
   - Shared-game measurement actions: Edit hours played and Stop tracking this game
-  - The genre placeholder that the genre-tiles requirement forbids
   - App-wide colour roles
 
 ## Capabilities

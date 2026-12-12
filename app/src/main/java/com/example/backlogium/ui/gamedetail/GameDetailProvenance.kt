@@ -60,6 +60,6 @@ internal fun gameDetailProvenanceSections(
         ProvenanceSection(R.string.provenance_section_playtime, playtime),
         ProvenanceSection(R.string.provenance_section_time_to_beat, estimates),
         ProvenanceSection(R.string.provenance_section_achievements, achievements),
-        ProvenanceSection(R.string.provenance_section_progression, listOf(ProvenanceEntry(ProvenanceFigure.XP))),
+        ProvenanceSection(R.string.detail_rewards, listOf(ProvenanceEntry(ProvenanceFigure.XP))),
     )
 }

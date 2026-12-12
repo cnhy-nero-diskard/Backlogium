@@ -33,6 +33,7 @@ internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
     }
     @Test fun focus() = captureFixture("detail/focus/dark/narrow.png", MainFixtureKind.DETAIL_FOCUS, true, fontScale = 1.5f) {
         composeRule.onNodeWithContentDescription("Focus game").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("25% of an estimated 20 hrs to do it all").assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule.onNodeWithText("Portal: The Lost Chapter")
             .assertIsDisplayed()
@@ -44,8 +45,8 @@ internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
     ) {
         composeRule.mainClock.autoAdvance = true
         composeRule.onNodeWithTag("game-detail-list").performScrollToNode(hasText("The hidden route"))
-        composeRule.onNode(hasText("First steps") and hasText("8.0% at unlock · 35.0% current")).assertIsDisplayed()
-        composeRule.onNode(hasText("The hidden route") and hasText("Locked") and hasText("Current rarity 1.5%"))
+        composeRule.onNode(hasText("First steps") and hasText("8.0% saved · 35.0% now")).assertIsDisplayed()
+        composeRule.onNode(hasText("The hidden route") and hasText("Locked") and hasText("1.5% unlocked now"))
             .assertIsDisplayed()
         composeRule.mainClock.autoAdvance = false
         composeRule.waitForIdle()
@@ -54,8 +55,21 @@ internal class GameDetailScreenshotNarrowTest : MainScreenshotTestBase() {
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Choose cover").fetchSemanticsNodes().isNotEmpty() }
         composeRule.mainClock.autoAdvance = false
-        composeRule.onNodeWithText("No completion estimate yet").assertIsDisplayed()
-        composeRule.onNodeWithText("Find completion time").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithText("Time to beat").assertIsDisplayed()
+        composeRule.onNodeWithText("Genres").assertDoesNotExist()
+        composeRule.onNodeWithText("Find completion time").assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithText("About these numbers").assertDoesNotExist()
+    }
+
+    @Test fun aboutNumbersIsInTheBannerMenuAtLargeText() {
+        showFixture(MainFixtureKind.DETAIL_MISSING, darkTheme = true, fontScale = 1.5f)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithText("About these numbers").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("More actions for A game without cached metadata").performClick()
+        composeRule.onNodeWithText("About these numbers").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithTag("about-these-numbers-panel").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.onNodeWithText("About these numbers").assertDoesNotExist()
     }
 }
 
@@ -67,7 +81,15 @@ internal class GameDetailScreenshotStandardTest : MainScreenshotTestBase() {
     @Test fun owned() = captureFixture("detail/owned/light/standard.png", MainFixtureKind.DETAIL_OWNED, false) {
         composeRule.onNodeWithText("Last played Jan 15, 2026").assertIsDisplayed()
         composeRule.onNodeWithText("You’re in the top 37%").assertIsDisplayed()
-        composeRule.onNode(hasText("From HowLongToBeat") and hasText("Main Story") and hasText("8h")).assertIsDisplayed()
+        composeRule.onNode(hasText("From HowLongToBeat") and hasText("Main story") and hasText("8h")).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Refresh achievements").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithText("About these numbers").assertDoesNotExist()
+    }
+    @Test fun missing() = captureFixture("detail/missing/light/standard.png", MainFixtureKind.DETAIL_MISSING, false) {
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithText("Choose cover").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("Find completion time").assertIsDisplayed().assertIsEnabled()
     }
     @Test fun shared() = captureFixture("detail/shared/dark/standard.png", MainFixtureKind.DETAIL_SHARED, true)
     @OptIn(ExperimentalRoborazziApi::class)
@@ -77,6 +99,7 @@ internal class GameDetailScreenshotStandardTest : MainScreenshotTestBase() {
         composeRule.onNodeWithContentDescription("More actions for Portal: The Lost Chapter").performClick()
         composeRule.onNodeWithText("View on Steam").assertIsDisplayed()
         composeRule.onNodeWithText("Change cover").assertIsDisplayed()
+        composeRule.onNodeWithText("About these numbers").assertIsDisplayed()
         composeRule.onNodeWithText("Hide this game").assertIsDisplayed()
         composeRule.waitForIdle()
         captureScreenRoboImage("detail/menu/dark/standard.png")
@@ -88,7 +111,7 @@ internal class GameDetailScreenshotStandardTest : MainScreenshotTestBase() {
             composeRule.onNodeWithTag("game-detail-list").performScrollToNode(hasText("First steps"))
             composeRule.onNode(
                 hasText("First steps") and hasText("Rare · +120 XP") and
-                    hasText("8.0% at unlock · 35.0% current"),
+                    hasText("8.0% saved · 35.0% now"),
             ).assertIsDisplayed()
             composeRule.mainClock.autoAdvance = false
             composeRule.waitForIdle()

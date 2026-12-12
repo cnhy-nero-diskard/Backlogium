@@ -19,7 +19,8 @@ Game Detail SHALL put the formatted Steam concurrent player count and a person i
 
 #### Scenario: Secondary actions in the banner menu
 - **WHEN** the player opens the banner menu on a tracked game's detail
-- **THEN** it offers View on Steam, Add to collection, the game's Focus action, and Hide this game, with Hide this game last
+- **THEN** it offers View on Steam, Add to collection, the game's Focus action, About these numbers, and Hide this game, with Hide this game last
+- **AND** About these numbers opens the explanation of the detail figures
 - **AND** it offers changing the cover only when the game has a saved cover choice
 - **AND** the summary card shows no separate View on Steam or Hide this game buttons
 
@@ -71,7 +72,7 @@ Every tracked-game detail presentation SHALL offer Add to collection and a Focus
 - **THEN** Add to collection and the Focus action remain available and apply locally
 
 ### Requirement: Missing completion estimates offer a lookup
-When Game Detail has no completion estimates for a game, its Completion estimates group SHALL offer a labelled Find completion time action. The action SHALL run the existing single-game lookup, show its progress in the group, and show lengths from a confident match in place. When the result needs the player's choice or has no match, it SHALL open the HowLongToBeat Match Center for that game.
+When Game Detail has no completion estimates for a game, its Time to beat group SHALL offer a labelled Find completion time action. The action SHALL run the existing single-game lookup, show its progress in the group, and show lengths from a confident match in place. When the result needs the player's choice or has no match, it SHALL open the HowLongToBeat Match Center for that game.
 
 #### Scenario: Confident match
 - **WHEN** the player chooses Find completion time and the lookup resolves a confident match

@@ -212,27 +212,28 @@ class GameDetailBehaviorTest {
                 actions = GameDetailActions(onRefreshAchievements = { requests++; refresh.value = AchievementRefreshActionState(pending = true) },
                     onRefreshPlayerCount = { players++ }))
         } }
-        scroll("Refresh achievements").performClick()
-        compose.onNodeWithText("Refreshing achievements…").assertIsNotEnabled()
+        scrollTo(hasContentDescription("Refresh achievements")).performClick()
+        compose.onNodeWithContentDescription("Refresh achievements").assertIsNotEnabled()
+        scroll("Refreshing…").assertIsDisplayed()
         assertEquals(1, requests); assertEquals(0, players)
         for (outcome in AchievementRefreshOutcome.entries) {
             compose.runOnIdle { refresh.value = AchievementRefreshActionState(outcome = outcome) }
             compose.onNodeWithTag("game-detail-list").performScrollToNode(hasText("First steps"))
             compose.onNodeWithText("First steps").assertIsDisplayed()
-            compose.onNodeWithText("8.0% at unlock · 35.0% current").assertIsDisplayed()
+            compose.onNodeWithText("8.0% saved · 35.0% now").assertIsDisplayed()
             val expected = when (outcome) {
                 AchievementRefreshOutcome.UPDATED -> "Achievements updated."
-                AchievementRefreshOutcome.NO_CHANGE -> "Achievements are up to date. No changes."
-                AchievementRefreshOutcome.NO_USABLE_DATA -> "Steam returned no usable"
-                AchievementRefreshOutcome.FAILED -> "Could not refresh achievements."
-                AchievementRefreshOutcome.NEEDS_CREDENTIALS -> "Configure Steam credentials"
+                AchievementRefreshOutcome.NO_CHANGE -> "You’re up to date."
+                AchievementRefreshOutcome.NO_USABLE_DATA -> "Steam didn’t share achievements."
+                AchievementRefreshOutcome.FAILED -> "Couldn’t refresh."
+                AchievementRefreshOutcome.NEEDS_CREDENTIALS -> "Set up your Steam account"
                 AchievementRefreshOutcome.DISCARDED -> "Account or game changed."
             }
             scroll(expected, substring = true).assertIsDisplayed()
             capture("refresh-${outcome.name.lowercase()}")
         }
         compose.runOnIdle { refresh.value = AchievementRefreshActionState(outcome = AchievementRefreshOutcome.FAILED) }
-        scroll("Retry achievement refresh").performClick()
+        scrollTo(hasContentDescription("Retry achievement refresh")).performClick()
         assertEquals(2, requests); assertEquals(0, players)
     }
 
@@ -304,7 +305,7 @@ class GameDetailBehaviorTest {
                 summary = summary.copy(activePlayers = count.value)), 10)
         } }
         compose.onNodeWithContentDescription("0 playing now on Steam", substring = true).assertIsDisplayed()
-        compose.onNodeWithContentDescription("Show tracked and imported playtime").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Show playtime breakdown").performScrollTo().performClick()
         scroll("1h tracked").assertIsDisplayed()
         scroll("4h imported").assertIsDisplayed()
         compose.runOnIdle { count.value = null }
@@ -318,23 +319,25 @@ class GameDetailBehaviorTest {
                 GameSummaryUi(isFamilyShared = true, trackedMinutes = 60, manualMinutes = 120) else GameSummaryUi()), 10)
         } }
         scroll("1h tracked").assertIsDisplayed()
-        scroll("2h manual estimate").assertIsDisplayed()
+        scroll("2h you added").assertIsDisplayed()
         capture("shared-provenance")
-        scroll("Tracked time is what Backlogium observed", substring = true).assertIsDisplayed()
+        scroll("Tracked hours only cover play Backlogium saw.", substring = true).assertIsDisplayed()
         // Figures carry no classification marker; the sources are explained once, in the page's panel.
         compose.onAllNodesWithText("Inferred", substring = true).assertCountEquals(0)
-        scroll("About these numbers").performClick()
-        compose.onNodeWithText("You entered these hours as an estimate of earlier play.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("About these numbers").assertDoesNotExist()
+        openMenu()
+        compose.onNodeWithText("About these numbers").performClick()
+        compose.onNodeWithText("The hours you added for earlier play.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()
         scroll("Edit hours played").performClick()
         compose.onNodeWithText("Your own estimate", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { shared.value = false }
-        scroll("No completion estimate yet").assertIsDisplayed()
-        scroll("No genre metadata cached.").assertIsDisplayed()
+        scroll("Find completion time").assertIsDisplayed()
+        compose.onNodeWithText("Genres").assertDoesNotExist()
         scroll("Never played").assertIsDisplayed()
         capture("missing-data")
-        scroll("Achievement data is unavailable.").assertIsDisplayed()
+        scroll("Couldn’t load achievements.").assertIsDisplayed()
         scroll("Retry achievements").assertIsDisplayed()
         openMenu()
         compose.onNodeWithText("View on Steam").assertIsDisplayed()
@@ -428,7 +431,7 @@ class GameDetailBehaviorTest {
         compose.onNodeWithText("Remove from Focus").performClick()
         compose.runOnIdle { change.value = FocusChange.FAILED }
         compose.onNodeWithContentDescription("Focus game").assertIsDisplayed()
-        compose.onNodeWithText("Could not update this game’s Focus status.").assertIsDisplayed()
+        compose.onNodeWithText("Couldn’t change Focus for this game.").assertIsDisplayed()
         compose.onNodeWithText("Retry").performClick()
         compose.runOnIdle { assertEquals(FocusChange.PENDING, change.value) }
         compose.runOnIdle { isGoal.value = false; change.value = FocusChange.IDLE }
@@ -550,12 +553,12 @@ class GameDetailBehaviorTest {
             )
         } }
         scroll("Find completion time").performClick()
-        scroll("Looking up completion time…").assertIsDisplayed()
+        scroll("Looking up times…").assertIsDisplayed()
         compose.onNodeWithText("Find completion time").assertIsNotEnabled()
         compose.runOnIdle { lookup.value = CompletionTimeLookup.FAILED }
-        scroll("Couldn't look up the completion time").assertIsDisplayed()
+        scroll("Couldn’t check times").assertIsDisplayed()
         scroll("Try again").performClick()
-        scroll("Looking up completion time…").assertIsDisplayed()
+        scroll("Looking up times…").assertIsDisplayed()
         compose.runOnIdle { assertEquals(2, requests) }
     }
 
@@ -723,11 +726,14 @@ class GameDetailBehaviorTest {
             compose.onNode(card).performScrollTo().performClick()
         } else compose.onNodeWithContentDescription("Open Portal details").performScrollTo().performClick()
     }
-    private fun scroll(text: String, substring: Boolean = false): SemanticsNodeInteraction {
+    private fun scroll(text: String, substring: Boolean = false): SemanticsNodeInteraction =
+        scrollTo(hasText(text, substring = substring))
+
+    private fun scrollTo(matcher: SemanticsMatcher): SemanticsNodeInteraction {
         // Lazy prefetch can expose an unplaced node; scroll to a placed match before assertions.
         val placed = SemanticsMatcher("placed detail node") { it.layoutInfo.isPlaced }
-        compose.onNodeWithTag("game-detail-list").performScrollToNode(hasText(text, substring = substring) and placed)
-        return compose.onNodeWithText(text, substring = substring).performScrollTo()
+        compose.onNodeWithTag("game-detail-list").performScrollToNode(matcher and placed)
+        return compose.onNode(matcher).performScrollTo()
     }
     private fun shell(command: String): String =
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use { descriptor ->

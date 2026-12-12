@@ -1,7 +1,6 @@
 package com.example.backlogium.ui.gamedetail
 
 import androidx.compose.ui.semantics.stateDescription
-import compose.icons.tablericons.InfoCircle
 import androidx.compose.material3.IconButton
 import android.text.format.Formatter
 import android.graphics.Bitmap
@@ -19,7 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -42,10 +42,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.example.backlogium.R
-import com.example.backlogium.ui.components.AboutTheseNumbers
+import com.example.backlogium.ui.components.AboutPanel
 import com.example.backlogium.ui.components.CompletionBar
 import com.example.backlogium.ui.components.isPastCompletion
 import com.example.backlogium.ui.components.ProvenanceFigure
+import com.example.backlogium.ui.components.ProvenanceSections
 import com.example.backlogium.ui.components.QualifiedFigure
 import com.example.backlogium.ui.components.QualifiedText
 import com.example.backlogium.domain.AchievementHydrationState
@@ -71,6 +72,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -105,10 +107,15 @@ import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
 import compose.icons.tablericons.Clock
 import compose.icons.tablericons.ArrowsSort
+import compose.icons.tablericons.ChevronDown
+import compose.icons.tablericons.ChevronUp
+import compose.icons.tablericons.Refresh
+import compose.icons.tablericons.Search
 import compose.icons.tablericons.Trash
 import compose.icons.tablericons.TrendingUp
 import compose.icons.tablericons.Trophy
 import compose.icons.tablericons.User
+import compose.icons.tablericons.Users
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
@@ -336,6 +343,7 @@ private fun GameDetailList(
     val gameName = state.gameName.ifBlank { "Game $appId" }
     val compactSummary = LocalConfiguration.current.screenWidthDp <= 320 && LocalDensity.current.fontScale >= 1.5f
     var showArtworkChooser by rememberSaveable(appId) { mutableStateOf(false) }
+    var showAboutNumbers by rememberSaveable(appId) { mutableStateOf(false) }
     if (showArtworkChooser) {
         SteamArtworkChooser(
             appId = appId,
@@ -347,6 +355,9 @@ private fun GameDetailList(
                 showArtworkChooser = false
             },
         )
+    }
+    if (showAboutNumbers) {
+        GameDetailAboutNumbers(state, onDismiss = { showAboutNumbers = false })
     }
     LazyColumn(
         modifier = Modifier
@@ -398,11 +409,11 @@ private fun GameDetailList(
                             onHide = actions.onHide,
                             onAddToCollection = actions.onAddToCollection,
                             onToggleFocus = actions.onToggleFocus.takeUnless { state.focusChange == FocusChange.PENDING },
+                            onAboutNumbers = { showAboutNumbers = true },
                         )
                     }
                 },
                 artworkStatus = { GameArtworkFailure(artworkState) },
-                aboutNumbers = { GameDetailAboutNumbers(state) },
                 rarityStanding = state.rarityStanding,
                 completed = state.allUnlocked,
             )
@@ -510,7 +521,6 @@ private fun GameSummarySection(
     onCoverResolved: (Bitmap?, Boolean) -> Unit = { _, _ -> },
     artworkControls: @Composable BoxScope.() -> Unit = {},
     artworkStatus: @Composable () -> Unit = {},
-    aboutNumbers: @Composable () -> Unit = {},
     rarityStanding: RarityStanding.Result? = null,
     completed: Boolean = false,
 ) {
@@ -560,8 +570,6 @@ private fun GameSummarySection(
                         )
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                             if (summary.isFamilyShared) TitleBadge("Family Sharing", "Played through Family Sharing")
-                            else Text("Steam library", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (summary.isGoal) {
                                 TitleBadge(stringResource(R.string.detail_focus), stringResource(R.string.detail_focus_badge))
                             }
@@ -603,15 +611,13 @@ private fun GameSummarySection(
                     SetManualPlaytimeAction(summary.manualMinutes, onSetManualPlaytime)
                     RemoveSharedGameAction(name, onRemoveSharedGame)
                 }
-                DetailGroupLabel("Game information")
-                if (summary.genres.isEmpty()) Text("No genre metadata cached.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else GenreTiles(summary.genres)
-                DetailGroupLabel("Completion estimates")
+                if (summary.genres.isNotEmpty()) {
+                    DetailGroupLabel(stringResource(R.string.detail_genres))
+                    GenreTiles(summary.genres)
+                }
+                DetailGroupLabel(stringResource(R.string.provenance_section_time_to_beat))
                 if (summary.hasHltb) HltbLengths(summary)
                 else CompletionTimeAction(completionTimeLookup, onFindCompletionTime)
-                HorizontalDivider(Modifier.padding(top = 8.dp))
-                Box(Modifier.offset(x = (-8).dp)) { aboutNumbers() }
             }
         }
     }
@@ -619,7 +625,7 @@ private fun GameSummarySection(
 
 /** The page's single explanation of where its figures come from, with the freshness of each source. */
 @Composable
-private fun GameDetailAboutNumbers(state: GameDetailUiState) {
+private fun GameDetailAboutNumbers(state: GameDetailUiState, onDismiss: () -> Unit) {
     val summary = state.summary
     val steamSynced = summary.steamSyncedAt?.takeIf { !summary.isFamilyShared }?.let {
         stringResource(R.string.provenance_steam_synced, UiFormat.dateTime(it))
@@ -628,7 +634,9 @@ private fun GameDetailAboutNumbers(state: GameDetailUiState) {
     val lastPlayedTime = (summary.lastPlayed as? LastPlayed.At)?.let {
         stringResource(R.string.provenance_last_played, UiFormat.dateTime(it.epochMillis))
     }
-    AboutTheseNumbers(gameDetailProvenanceSections(state, steamSynced, hltbSaved, lastPlayedTime))
+    AboutPanel(stringResource(R.string.provenance_about), onDismiss) {
+        ProvenanceSections(gameDetailProvenanceSections(state, steamSynced, hltbSaved, lastPlayedTime))
+    }
 }
 
 @Composable
@@ -645,7 +653,6 @@ private fun DetailGroupLabel(label: String, divider: Boolean = true) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GenreTiles(genres: List<com.example.backlogium.data.repo.GameGenre>) {
-    if (genres.isEmpty()) return
     Spacer(Modifier.height(2.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         genres.forEach { genre ->
@@ -747,9 +754,14 @@ private fun PlaytimeLine(summary: GameSummaryUi) {
             // sits as close to this number as it does to the achievement count.
             Box(Modifier.height(32.dp).wrapContentHeight(unbounded = true)) {
                 IconButton(onClick = { splitExpanded = !splitExpanded }) {
-                    Icon(TablerIcons.InfoCircle, stringResource(
-                        if (splitExpanded) R.string.detail_hide_playtime else R.string.detail_show_playtime,
-                    ))
+                    Icon(
+                        if (splitExpanded) TablerIcons.ChevronUp else TablerIcons.ChevronDown,
+                        contentDescription = stringResource(
+                            if (splitExpanded) R.string.detail_hide_playtime else R.string.detail_show_playtime,
+                        ),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -761,7 +773,6 @@ private fun PlaytimeLine(summary: GameSummaryUi) {
             val other = if (summary.isFamilyShared) {
                 stringResource(R.string.provenance_manual_value, UiFormat.minutes(summary.manualMinutes))
             } else stringResource(R.string.provenance_imported_value, UiFormat.minutes(summary.importedMinutes))
-            // The line already says "manual estimate" or "imported", so it carries no second qualifier.
             Text(other, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -801,7 +812,7 @@ private fun ObservedCoverageNotice(summary: GameSummaryUi) {
         cloudPresenceConfigured = summary.cloudPresenceConfigured,
     )
     Text(
-        text = "Tracked time is what Backlogium observed, not your total time in this game." + remedy,
+        text = stringResource(R.string.detail_shared_coverage) + remedy,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 10.dp),
@@ -1014,6 +1025,9 @@ private fun CompletionistProgress(summary: GameSummaryUi) {
     val completionist = summary.completionistMinutes?.takeIf { it > 0 } ?: return
     val played = summary.headlineMinutes
     val percent = (played.toLong() * 100 / completionist).toInt()
+    val spokenProgress = stringResource(
+        R.string.detail_completionist_progress_description, percent, UiFormat.localizedMinutes(completionist),
+    )
     CompletionBar(played, completionist, Modifier.padding(top = 8.dp))
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1032,6 +1046,7 @@ private fun CompletionistProgress(summary: GameSummaryUi) {
             text = stringResource(
                 R.string.detail_completionist_progress, percent, UiFormat.minutes(completionist),
             ),
+            modifier = Modifier.clearAndSetSemantics { contentDescription = spokenProgress },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1099,23 +1114,29 @@ private fun LastPlayedLine(summary: GameSummaryUi) {
 @Composable
 private fun CompletionTimeAction(lookup: CompletionTimeLookup, onFind: (() -> Unit)?) {
     val message = when (lookup) {
-        CompletionTimeLookup.IDLE -> R.string.detail_completion_time_missing
+        CompletionTimeLookup.IDLE -> R.string.detail_completion_time_missing.takeIf { onFind == null }
         CompletionTimeLookup.IN_PROGRESS -> R.string.detail_completion_time_pending
         CompletionTimeLookup.FAILED -> R.string.detail_completion_time_failed
     }
     val failed = lookup == CompletionTimeLookup.FAILED
-    Text(
-        text = stringResource(message),
-        style = MaterialTheme.typography.bodySmall,
-        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
+    val colors = MaterialTheme.colorScheme
+    if (message != null) {
+        Text(
+            text = stringResource(message),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (failed) colors.error else colors.onSurfaceVariant,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
     if (onFind != null) {
         TextButton(
             onClick = onFind,
+            modifier = Modifier.heightIn(min = 48.dp),
             enabled = lookup != CompletionTimeLookup.IN_PROGRESS,
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
+            Icon(if (failed) TablerIcons.Refresh else TablerIcons.Search, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
             Text(stringResource(if (failed) R.string.detail_completion_time_retry else R.string.detail_completion_time_find))
         }
     }
@@ -1128,10 +1149,10 @@ private fun CompletionTimeAction(lookup: CompletionTimeLookup, onFind: (() -> Un
 @Composable
 private fun HltbLengths(summary: GameSummaryUi) {
     val lengths = listOfNotNull(
-        summary.mainStoryMinutes?.let { R.string.provenance_main_story to it },
-        summary.mainExtraMinutes?.let { R.string.provenance_main_extra to it },
-        summary.completionistMinutes?.let { R.string.provenance_completionist to it },
-        summary.allStylesMinutes?.let { R.string.provenance_all_styles to it },
+        summary.mainStoryMinutes?.let { R.string.detail_time_story to it },
+        summary.mainExtraMinutes?.let { R.string.detail_time_extras to it },
+        summary.completionistMinutes?.let { R.string.detail_time_everything to it },
+        summary.allStylesMinutes?.let { R.string.detail_time_all_styles to it },
     )
     Column(
         modifier = Modifier.semantics(mergeDescendants = true) {},
@@ -1165,28 +1186,46 @@ private fun HltbLengths(summary: GameSummaryUi) {
     }
 }
 
-/**
- * Sort lens for the achievement list. Transient by design — a lens, not a preference — so it resets
- * to date-achieved on the next visit rather than costing a persisted key and a settings surface.
- */
 @Composable
 internal fun AchievementRefreshControl(state: AchievementRefreshActionState, onRefresh: () -> Unit) {
+    val canRetry = state.outcome == AchievementRefreshOutcome.FAILED ||
+        state.outcome == AchievementRefreshOutcome.NO_USABLE_DATA
+    val label = stringResource(if (canRetry) R.string.detail_retry_achievement_refresh else R.string.detail_refresh_achievements)
+    val feedback = if (state.pending) R.string.settings_refreshing else when (state.outcome) {
+        AchievementRefreshOutcome.UPDATED -> R.string.detail_achievement_refresh_updated
+        AchievementRefreshOutcome.NO_CHANGE -> R.string.detail_achievement_refresh_current
+        AchievementRefreshOutcome.NO_USABLE_DATA -> R.string.detail_achievement_refresh_no_data
+        AchievementRefreshOutcome.FAILED -> R.string.detail_achievement_refresh_failed
+        AchievementRefreshOutcome.NEEDS_CREDENTIALS -> R.string.detail_achievement_refresh_credentials
+        AchievementRefreshOutcome.DISCARDED -> R.string.detail_achievement_refresh_discarded
+        null -> null
+    }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Text("Achievements", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        TextButton(onClick = onRefresh, enabled = !state.pending) {
-            Text(if (state.pending) "Refreshing achievements…" else if (state.outcome in listOf(
-                AchievementRefreshOutcome.FAILED, AchievementRefreshOutcome.NO_USABLE_DATA,
-            )) "Retry achievement refresh" else "Refresh achievements")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.detail_achievements_heading),
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+            )
+            IconButton(
+                onClick = onRefresh,
+                enabled = !state.pending,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+            ) {
+                if (state.pending) {
+                    CircularProgressIndicator(Modifier.size(18.dp).clearAndSetSemantics {}, strokeWidth = 2.dp)
+                } else {
+                    Icon(TablerIcons.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+            }
         }
-        state.outcome?.let { outcome ->
-            Text(when (outcome) {
-                AchievementRefreshOutcome.UPDATED -> "Achievements updated."
-                AchievementRefreshOutcome.NO_CHANGE -> "Achievements are up to date. No changes."
-                AchievementRefreshOutcome.NO_USABLE_DATA -> "Steam returned no usable achievement data. Check your profile privacy or retry. Cached achievements are retained."
-                AchievementRefreshOutcome.FAILED -> "Could not refresh achievements. Check your connection and retry. Cached achievements are retained."
-                AchievementRefreshOutcome.NEEDS_CREDENTIALS -> "Configure Steam credentials in Settings to refresh achievements."
-                AchievementRefreshOutcome.DISCARDED -> "Account or game changed. Reopen this game to refresh."
-            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (feedback != null) {
+            Text(
+                stringResource(feedback),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 }
@@ -1252,27 +1291,30 @@ private val AchievementSort.label: String
  */
 @Composable
 internal fun AchievementAvailability(state: GameDetailUiState, onRetry: () -> Unit) {
-    val cached = state.hasAchievementRows
+    val hasRows = state.hasAchievementRows
     val message = when {
         state.hydration is AchievementHydrationState.Loading ->
-            if (cached) "Showing cached achievements. Refreshing…" else "Loading achievements…"
+            if (hasRows) R.string.detail_achievement_updating else R.string.detail_achievement_loading
         state.hydration is AchievementHydrationState.Unavailable -> {
             val offline = state.hydration.offline
-            if (cached) "Showing cached achievements. ${if (offline) "You’re offline." else "Fresh data is unavailable."}"
-            else if (offline) "Achievements unavailable while offline." else "Achievements unavailable. Try again."
+            when {
+                hasRows && offline -> R.string.detail_achievement_saved_offline
+                hasRows -> R.string.detail_achievement_saved_failed
+                offline -> R.string.detail_achievement_load_offline
+                else -> R.string.detail_achievement_load_failed
+            }
         }
-        state.catalogue.confirmedEmpty -> "This game has no achievements."
-        state.hasUnknownAchievementProgress -> "Cached objectives. Personal achievement progress is unavailable."
-        cached && state.catalogue.fetchedAt != null -> "Achievements cached for offline browsing."
-        !cached && !state.loading -> "Achievement data is unavailable."
+        state.catalogue.confirmedEmpty -> R.string.detail_achievement_none
+        state.hasUnknownAchievementProgress -> R.string.detail_achievement_unknown_progress
+        !hasRows && !state.loading -> R.string.detail_achievement_load_failed
         else -> null
     }
     if (message != null) {
         Column(Modifier.padding(vertical = 16.dp)) {
-            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(message), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (state.hydration is AchievementHydrationState.Unavailable ||
-                (!cached && !state.catalogue.confirmedEmpty && state.hydration !is AchievementHydrationState.Loading)) {
-                TextButton(onClick = onRetry) { Text("Retry achievements") }
+                (!hasRows && !state.catalogue.confirmedEmpty && state.hydration !is AchievementHydrationState.Loading)) {
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.detail_retry_achievements)) }
             }
         }
     }
@@ -1405,8 +1447,8 @@ private fun AchievementRow(achievement: AchievementUi) {
     val rates = when {
         earnedRate != null && currentRate != null ->
             stringResource(R.string.detail_achievement_rates, earnedRate, currentRate)
-        earnedRate != null -> stringResource(R.string.detail_achievement_rate_at_unlock, earnedRate)
-        currentRate != null -> stringResource(R.string.provenance_current_rarity, currentRate)
+        earnedRate != null -> stringResource(R.string.detail_achievement_rate_saved, earnedRate)
+        currentRate != null -> stringResource(R.string.detail_achievement_rate_current, currentRate)
         else -> null
     }
     Card(
@@ -1441,7 +1483,13 @@ private fun AchievementRow(achievement: AchievementUi) {
             }
             if (rates != null) {
                 HorizontalDivider(Modifier.padding(top = 6.dp, bottom = 6.dp))
-                Text(rates, style = type.labelSmall, color = colors.onSurfaceVariant)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(TablerIcons.Users, contentDescription = null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                    Text(rates, style = type.labelSmall, color = colors.onSurfaceVariant)
+                }
             }
         }
     }
