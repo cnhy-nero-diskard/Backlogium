@@ -385,6 +385,72 @@ class HltbRepositoryTest {
     }
 
     @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun replaceMatchDuringManualIdRefreshWinsAfterTheRefreshCompletes() = runTest {
+        val requestStarted = CompletableDeferred<Unit>()
+        val response = CompletableDeferred<HltbDirectLookupResult>()
+        val source = object : HltbDataSource {
+            override suspend fun search(name: String): List<HltbCandidate> = emptyList()
+
+            override suspend fun lookupById(hltbId: Long): HltbDirectLookupResult {
+                requestStarted.complete(Unit)
+                return response.await()
+            }
+        }
+        val original = HltbData(
+            appId = 1L,
+            hltbId = 101L,
+            fetchedAt = 1_000L,
+            matchStatus = HltbMatchStatus.RESOLVED,
+            origin = HltbDataOrigin.MANUAL,
+        )
+        val replacement = HltbCandidate(
+            hltbId = 202L,
+            name = "Manual choice B",
+            mainStoryMinutes = 120,
+            mainExtraMinutes = 240,
+            completionistMinutes = 360,
+            allStylesMinutes = 480,
+        )
+        val dao = FakeHltbDataDao(listOf(original))
+        val repository = repository(dao = dao, source = source)
+        val refresh = async { repository.lookupForGame(1L, "Game A") }
+        requestStarted.await()
+
+        val replacementStarted = CompletableDeferred<Unit>()
+        val replace = async {
+            replacementStarted.complete(Unit)
+            repository.replaceMatch(1L, replacement)
+        }
+        replacementStarted.await()
+        runCurrent()
+        assertFalse("manual replacement waits for the in-flight lookup", replace.isCompleted)
+
+        response.complete(
+            HltbDirectLookupResult.Success(
+                HltbCandidate(
+                    hltbId = 101L,
+                    name = "Manual choice A refreshed",
+                    mainStoryMinutes = 600,
+                    mainExtraMinutes = 900,
+                    completionistMinutes = 1_200,
+                    allStylesMinutes = 1_800,
+                ),
+            ),
+        )
+        refresh.await()
+        replace.await()
+
+        val persisted = dao.getByAppId(1L)
+        assertEquals(202L, persisted?.hltbId)
+        assertEquals(120, persisted?.mainStoryMinutes)
+        assertEquals(240, persisted?.mainExtraMinutes)
+        assertEquals(360, persisted?.completionistMinutes)
+        assertEquals(480, persisted?.allStylesMinutes)
+        assertEquals(HltbDataOrigin.MANUAL, persisted?.origin)
+    }
+
+    @Test
     fun fetchForGame_makesNoRequestForAHiddenGame() = runTest {
         val dao = FakeHltbDataDao()
         val searches = mutableListOf<String>()

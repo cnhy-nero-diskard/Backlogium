@@ -576,10 +576,16 @@ private fun GameSummarySection(
                             text = name.ifBlank { "Game $appId" },
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                            if (summary.isFamilyShared) TitleBadge("Family Sharing", "Played through Family Sharing")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (summary.isFamilyShared) {
+                                Box(Modifier.align(Alignment.CenterVertically)) {
+                                    TitleBadge("Family Sharing", "Played through Family Sharing")
+                                }
+                            }
                             if (summary.isGoal) {
-                                TitleBadge(stringResource(R.string.detail_focus), stringResource(R.string.detail_focus_badge))
+                                Box(Modifier.align(Alignment.CenterVertically)) {
+                                    TitleBadge(stringResource(R.string.detail_focus), stringResource(R.string.detail_focus_badge))
+                                }
                             }
                         }
                     }
@@ -1477,14 +1483,17 @@ private fun AchievementRow(achievement: AchievementUi) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(result, style = type.labelLarge, color = if (tier != null) colors.primary else colors.onSurface)
+                        Box(Modifier.align(Alignment.CenterVertically)) {
+                            Text(result, style = type.labelLarge, color = if (tier != null) colors.primary else colors.onSurface)
+                        }
                         if (tier != null) {
-                            Text(
-                                unlockDate ?: stringResource(R.string.detail_achievement_unlocked),
-                                style = type.labelSmall, color = colors.onSurfaceVariant,
-                            )
+                            Box(Modifier.align(Alignment.CenterVertically)) {
+                                Text(
+                                    unlockDate ?: stringResource(R.string.detail_achievement_unlocked),
+                                    style = type.labelSmall, color = colors.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

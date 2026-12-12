@@ -290,8 +290,8 @@ class HltbRepository @Inject constructor(
         ) > 0
     }
 
-    /** Explicit replacement path for Library's already-resolved "change match" picker. */
-    suspend fun replaceMatch(appId: Long, chosen: HltbCandidate) {
+    /** Explicit replacement path; serialize with refresh so this newer choice is written last. */
+    suspend fun replaceMatch(appId: Long, chosen: HltbCandidate) = withGameLookupLock(appId) {
         val existing = hltbDataDao.getByAppId(appId)
         hltbDataDao.upsert(
             HltbData(
