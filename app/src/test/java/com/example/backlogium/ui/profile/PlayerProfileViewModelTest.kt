@@ -208,7 +208,10 @@ class PlayerProfileViewModelTest {
         assertNull(switched.highlights)
 
         env.seedProfile(OTHER_ACCOUNT, personaName = "Second Player", totalXp = 50, steamLevel = 7)
-        val synced = viewModel.uiState.ready { it.hero.personaName == "Second Player" && it.lifetime.settled() }
+        // Steam's figures are a separate read of the same row, so they can land after the name.
+        val synced = viewModel.uiState.ready {
+            it.hero.personaName == "Second Player" && it.lifetime.settled() && it.lifetime?.steam != null
+        }
         assertEquals(backlogiumLevelState(50, RuleConfig()).level, synced.hero.progression?.level)
         assertEquals(7, synced.lifetime?.steam?.steamLevel)
     }
