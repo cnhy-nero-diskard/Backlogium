@@ -4,7 +4,7 @@ import com.example.backlogium.ui.search.gameSearchMatchTier
 import com.example.backlogium.ui.search.GameSearchMatchTier
 import java.util.Locale
 
-/** Search the cache only; changing a query never opens or refreshes the wishlist. */
+/** Search the cache only; changing a query never shows or refreshes the Wishlist tab. */
 internal fun wishlistForLibrary(library: LibraryUiState, wishlist: WishlistUiState): WishlistUiState {
     val query = library.filters.query.trim()
     if (query.isEmpty()) return wishlist
@@ -23,5 +23,5 @@ internal fun wishlistForLibrary(library: LibraryUiState, wishlist: WishlistUiSta
             it.second.ordinal
         }.thenBy { it.first.name.lowercase(Locale.ROOT) }.thenBy { it.first.appId })
         .map { it.first }
-    return wishlist.copy(entries = matches, expanded = true)
+    return wishlist.copy(entries = matches)
 }

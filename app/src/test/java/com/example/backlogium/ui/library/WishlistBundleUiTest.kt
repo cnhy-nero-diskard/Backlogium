@@ -48,6 +48,7 @@ class WishlistBundleUiTest {
     @get:Rule val compose = createAndroidComposeRule<ScreenshotTestActivity>()
 
     private val wishlist = mutableStateOf(screenshotBundleWishlistState(expanded = false))
+    private val wishlistTab = LibraryVisitState().apply { selectTab(LibraryTab.WISHLIST) }
     private val library = mutableStateOf(LibraryUiState(loading = false, libraryEmpty = true))
     private val fontScale = mutableStateOf(1f)
     private val opened = mutableListOf<String>()
@@ -203,7 +204,7 @@ class WishlistBundleUiTest {
             )
         }
 
-        compose.onNodeWithText("Wishlist results").assertIsDisplayed()
+        compose.onNodeWithText("1 match").assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(BUNDLE_FIXTURE_LONG_NAME, useUnmergedTree = true)
             .performScrollTo().assertIsDisplayed()
@@ -250,13 +251,13 @@ class WishlistBundleUiTest {
                     LibraryContent(
                         state = library.value,
                         wishlistState = wishlist.value,
+                        visit = wishlistTab,
                         actions = LibraryContentActions(
                             onToggleWishlistBundles = { id ->
                                 wishlist.value = wishlist.value.copy(
                                     expandedBundleAppId = id.takeUnless { it == wishlist.value.expandedBundleAppId },
                                 )
                             },
-                            onSetWishlistExpanded = { error("showing cached results did not open the wishlist") },
                             onOpenStore = { opened += it },
                         ),
                     )

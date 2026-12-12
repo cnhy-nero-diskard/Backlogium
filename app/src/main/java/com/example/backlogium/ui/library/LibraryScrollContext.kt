@@ -16,33 +16,13 @@ internal data class LibraryScrollItem(val key: String, val gameIds: List<Long> =
 internal fun libraryGameItemKey(ids: List<Long>, density: GameListDensity, row: Int): String =
     if (density.isGrid) "library-grid-row-$row-${ids.first()}" else "library-game-${ids.first()}"
 
-/** Mirrors the lazy sections, including optional rows above the games. */
-internal fun libraryScrollItems(state: LibraryUiState, wishlist: WishlistUiState): List<LibraryScrollItem> =
+/** Mirrors the Your games lazy sections, including optional rows above the games. */
+internal fun libraryScrollItems(state: LibraryUiState): List<LibraryScrollItem> =
     buildList {
         add(LibraryScrollItem("library-controls"))
         if (!state.libraryEmpty) {
             if (state.matchCenterCount > 0) add(LibraryScrollItem("library-attention"))
             if (state.refreshing) add(LibraryScrollItem("library-lookup"))
-        }
-        if (shouldShowWishlistSection(state, wishlist, state.filters.selectedGenreIds)) {
-            val visibleWishlist = wishlistForLibrary(state, wishlist)
-            add(LibraryScrollItem("wishlist-header"))
-            if (visibleWishlist.expanded) {
-                val searching = state.query.isNotBlank()
-                if (!searching) add(LibraryScrollItem("wishlist-sort"))
-                if (visibleWishlist.staleNotice || (searching &&
-                        visibleWishlist.entries.isNotEmpty() &&
-                        visibleWishlist.availability == WishlistAvailability.UNKNOWN)) {
-                    add(LibraryScrollItem("wishlist-notice"))
-                }
-                if (visibleWishlist.entries.isEmpty()) add(LibraryScrollItem("wishlist-empty"))
-                else wishlistRows(visibleWishlist, state.density, searching).forEach { row ->
-                    add(when (row) {
-                        is WishlistRow.GroupHeading -> LibraryScrollItem(row.key)
-                        is WishlistRow.Games -> LibraryScrollItem(row.key, row.entries.map { it.appId })
-                    })
-                }
-            }
         }
         if (state.libraryEmpty) add(LibraryScrollItem("library-empty"))
         else {
@@ -59,6 +39,37 @@ internal fun libraryScrollItems(state: LibraryUiState, wishlist: WishlistUiState
         }
     }
 
+/** Mirrors the Wishlist tab's lazy rows; [wishlist] is the unsearched state. */
+internal fun wishlistScrollItems(state: LibraryUiState, wishlist: WishlistUiState): List<LibraryScrollItem> =
+    buildList {
+        add(LibraryScrollItem("library-controls"))
+        if (!wishlist.configured) return@buildList
+        val visibleWishlist = wishlistForLibrary(state, wishlist)
+        val searching = state.query.isNotBlank()
+        add(LibraryScrollItem("wishlist-header"))
+        if (visibleWishlist.staleNotice || (searching &&
+                visibleWishlist.entries.isNotEmpty() &&
+                visibleWishlist.availability == WishlistAvailability.UNKNOWN)) {
+            add(LibraryScrollItem("wishlist-notice"))
+        }
+        if (visibleWishlist.entries.isEmpty()) add(LibraryScrollItem("wishlist-empty"))
+        else wishlistRows(visibleWishlist, state.density, searching).forEach { row ->
+            add(when (row) {
+                is WishlistRow.GroupHeading -> LibraryScrollItem(row.key)
+                is WishlistRow.Games -> LibraryScrollItem(row.key, row.entries.map { it.appId })
+            })
+        }
+    }
+
+internal fun libraryTabScrollItems(
+    tab: LibraryTab,
+    state: LibraryUiState,
+    wishlist: WishlistUiState,
+): List<LibraryScrollItem> = when (tab) {
+    LibraryTab.YOUR_GAMES -> libraryScrollItems(state)
+    LibraryTab.WISHLIST -> wishlistScrollItems(state, wishlist)
+}
+
 internal fun resolveLibraryScroll(
     anchor: LibraryScrollAnchor?,
     items: List<LibraryScrollItem>,
@@ -73,45 +84,35 @@ internal fun resolveLibraryScroll(
 }
 
 /**
- * The Library can be ready before WishlistViewModel emits its first combined state. If the saved
- * row is not present yet, its old index is not a safe substitute: wait for wishlist hydration
- * before restoring or capturing a new anchor.
+ * A saved row that is not present yet must not be replaced by its old index. Owned rows wait for
+ * the library to load; wishlist rows also wait for WishlistViewModel's first combined state.
  */
 internal fun shouldDeferLibraryScrollRestore(
     anchor: LibraryScrollAnchor?,
-    items: List<LibraryScrollItem>,
+    tab: LibraryTab,
     state: LibraryUiState,
     wishlist: WishlistUiState,
-): Boolean {
-    if (anchor == null) return false
-    if (state.loading) return true
-    if (!state.configured || wishlist.configured) return false
-
-    return if (anchor.gameId != null) {
-        items.none { anchor.gameId in it.gameIds }
-    } else {
-        anchor.itemKey?.startsWith("wishlist-") == true
-    }
-}
+): Boolean = anchor != null && (state.loading || (tab == LibraryTab.WISHLIST && !wishlist.configured))
 
 @Composable
 internal fun rememberLibraryScrollState(
     visit: LibraryVisitState,
     generation: Long,
     state: LibraryUiState,
-    wishlist: WishlistUiState,
+    tab: LibraryTab = LibraryTab.YOUR_GAMES,
+    wishlist: WishlistUiState = WishlistUiState(),
 ): LazyListState {
-    val items = remember(state, wishlist) { libraryScrollItems(state, wishlist) }
-    val deferRestore = shouldDeferLibraryScrollRestore(visit.scrollAnchor, items, state, wishlist)
+    val items = remember(state, wishlist, tab) { libraryTabScrollItems(tab, state, wishlist) }
+    val deferRestore = shouldDeferLibraryScrollRestore(visit.scrollAnchor(tab), tab, state, wishlist)
     // No rememberSaveable: a newly launched process must never resurrect navigation's saved scroll.
-    val listState = remember(visit, generation, state.density) {
+    val listState = remember(visit, generation, state.density, tab) {
         if (deferRestore) LazyListState()
         else {
-            val (index, offset) = resolveLibraryScroll(visit.scrollAnchor, items, state.density)
+            val (index, offset) = resolveLibraryScroll(visit.scrollAnchor(tab), items, state.density)
             LazyListState(index, offset)
         }
     }
-    val restorationComplete = remember(visit, generation, state.density) {
+    val restorationComplete = remember(visit, generation, state.density, tab) {
         mutableStateOf(!deferRestore)
     }
     val currentItems = rememberUpdatedState(items)
@@ -126,7 +127,7 @@ internal fun rememberLibraryScrollState(
             gameId = item.gameIds.firstOrNull(), itemKey = item.key,
             index = index, offset = listState.firstVisibleItemScrollOffset,
             density = currentDensity.value,
-        ), generation)
+        ), generation, tab)
     }
     LaunchedEffect(listState, items, generation, deferRestore) {
         if (deferRestore) {
@@ -134,7 +135,7 @@ internal fun rememberLibraryScrollState(
             return@LaunchedEffect
         }
         if (!restorationComplete.value) {
-            val (index, offset) = resolveLibraryScroll(visit.scrollAnchor, items, state.density)
+            val (index, offset) = resolveLibraryScroll(visit.scrollAnchor(tab), items, state.density)
             listState.scrollToItem(index, offset)
             restorationComplete.value = true
         }

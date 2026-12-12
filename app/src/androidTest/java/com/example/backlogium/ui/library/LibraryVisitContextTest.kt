@@ -80,7 +80,7 @@ class LibraryVisitContextTest {
         selectionMode = selection.value,
     )
     private fun wishlist() = if (!discoveryEnabled.value) WishlistUiState() else WishlistUiState(
-        configured = true, expanded = false, availability = WishlistAvailability.AVAILABLE,
+        configured = true, availability = WishlistAvailability.AVAILABLE,
         entries = (1L..60L).map {
             WishlistEntryUi(10_000 + it, "Game wanted %03d".format(it), "", WishlistPriceUi.NeverObserved,
                 "https://store.steampowered.com/app/${10_000 + it}")
@@ -138,7 +138,7 @@ class LibraryVisitContextTest {
             navigation.navigateToTopLevelDestination("library")
         }
         compose.waitForIdle()
-        val rows = libraryScrollItems(state(visit.filters.value), WishlistUiState())
+        val rows = libraryScrollItems(state(visit.filters.value))
         val index = rows.indexOfFirst { 40L in it.gameIds }
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
         compose.onNodeWithText("Game 040").assertIsDisplayed()
@@ -259,7 +259,7 @@ class LibraryVisitContextTest {
                 navigation.navigateToTopLevelDestination("library")
             }
             compose.waitForIdle()
-            val rows = libraryScrollItems(state(visit.filters.value), wishlist())
+            val rows = wishlistScrollItems(state(visit.filters.value), wishlist())
             val wantedIndex = rows.indexOfFirst { 10_040L in it.gameIds }
             compose.onNode(hasScrollToIndexAction()).performScrollToIndex(wantedIndex)
             compose.onNodeWithText("Game wanted 040").assertIsDisplayed()

@@ -77,7 +77,6 @@ enum class WishlistSortMode(@get:StringRes internal val labelRes: Int) {
 data class WishlistUiState(
     /** False hides the section outright: with no Steam account there is no wishlist to speak of. */
     val configured: Boolean = false,
-    val expanded: Boolean = false,
     val refreshing: Boolean = false,
     val entries: List<WishlistEntryUi> = emptyList(),
     val availability: WishlistAvailability = WishlistAvailability.UNKNOWN,
@@ -89,7 +88,7 @@ data class WishlistUiState(
         get() = entries.isEmpty() && availability == WishlistAvailability.AVAILABLE
 
     /**
-     * True when entries are on screen but the last read failed. The section keeps showing them —
+     * True when entries are on screen but the last read failed. The tab keeps showing them —
      * with their dated prices — and says separately that it could not refresh, rather than
      * choosing between a stale list and an empty one.
      */
@@ -99,11 +98,11 @@ data class WishlistUiState(
 }
 
 /**
- * The wishlist section's own state, kept apart from [LibraryViewModel] so nothing about wanting a
+ * The Wishlist tab's own state, kept apart from [LibraryViewModel] so nothing about wanting a
  * game can reach the owned library's sorting, grouping, filtering, or selection.
  *
- * The section is collapsed until the player opens it, and opening it is what triggers a refresh —
- * the freshness window then keeps repeated opening from re-requesting.
+ * Nothing is read from Steam until the player shows the Wishlist tab; showing it is what triggers
+ * a refresh, and the freshness window then keeps repeated visits from re-requesting.
  */
 @HiltViewModel
 class WishlistViewModel internal constructor(
@@ -113,9 +112,7 @@ class WishlistViewModel internal constructor(
     @Inject constructor(repository: WishlistRepository, credentials: CredentialsRepository) :
         this(repository, credentials.credentialsStateFlow)
 
-    private data class Expansion(val section: Boolean = false, val appId: Long? = null)
-
-    private val expanded = MutableStateFlow(Expansion())
+    private val expandedBundleAppId = MutableStateFlow<Long?>(null)
     private val refreshing = MutableStateFlow(false)
     private val refreshingStorefronts = mutableSetOf<String?>()
     private val sortMode = MutableStateFlow(WishlistSortMode.DEALS_FIRST)
@@ -134,17 +131,16 @@ class WishlistViewModel internal constructor(
         credentials,
         sortedEntries,
         repository.availability,
-        expanded,
+        expandedBundleAppId,
         refreshing,
-    ) { credentialsState, (mode, entries), availability, expansion, isRefreshing ->
+    ) { credentialsState, (mode, entries), availability, bundleAppId, isRefreshing ->
         WishlistUiState(
             configured = credentialsState is CredentialsState.Configured,
-            expanded = expansion.section,
             refreshing = isRefreshing,
             entries = entries,
             availability = availability,
             sortMode = mode,
-            expandedBundleAppId = expansion.appId,
+            expandedBundleAppId = bundleAppId,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WishlistUiState())
 
@@ -152,14 +148,16 @@ class WishlistViewModel internal constructor(
         sortMode.value = mode
     }
 
-    /** Opening the section is the refresh trigger; closing it is not, and cancels nothing. */
-    fun setExpanded(value: Boolean) {
-        expanded.update { it.copy(section = value) }
-        if (value) refresh()
+    /**
+     * Showing the Wishlist tab — by tap, by a search link, or by resuming a visit onto it — is the
+     * refresh trigger. Leaving it cancels nothing; the repository's freshness gate absorbs repeats.
+     */
+    fun onWishlistShown() {
+        refresh()
     }
 
     fun toggleBundles(appId: Long) {
-        expanded.update { it.copy(appId = appId.takeUnless { id -> id == it.appId }) }
+        expandedBundleAppId.update { current -> appId.takeUnless { it == current } }
     }
 
     private fun refresh() {

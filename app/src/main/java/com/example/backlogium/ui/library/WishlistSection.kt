@@ -64,28 +64,24 @@ import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ArrowsSort
 import compose.icons.tablericons.Check
-import compose.icons.tablericons.ChevronDown
-import compose.icons.tablericons.ChevronUp
 import compose.icons.tablericons.ExternalLink
 
 /**
- * The wishlist, as a section of the Library.
+ * The body of Library's Wishlist tab.
  *
- * Collapsed by default and placed above the owned lists, which is what lets it be reachable
- * without displacing them: a wishlist of any size costs one header row until the player asks for
- * it, and the owned lists keep the position, sorting, grouping, density, and search they have
- * today. Expanding is also the "opened" event the refresh policy hangs off.
+ * The wishlist is a peer of the owned games rather than a section among them, which is what keeps
+ * it reachable without displacing them: Your games never carries a wishlist row, so Focus leads.
+ * The tab becoming visible is the "opened" event the refresh policy hangs off.
  *
  * Entries follow the Library's own density control, so switching to grid does not leave a list of
- * wanted games sitting under a grid of owned ones.
+ * wanted games beside a grid of owned ones.
  *
- * The section heading identifies the games. Each card keeps the price and the sale deadline
- * in separate areas that follow the same hierarchy across densities.
+ * Each card keeps the price and the sale deadline in separate areas that follow the same
+ * hierarchy across densities.
  */
 fun LazyListScope.wishlistSection(
     state: WishlistUiState,
     density: GameListDensity,
-    onToggle: (Boolean) -> Unit,
     onSortChange: (WishlistSortMode) -> Unit,
     onOpenStore: (WishlistEntryUi) -> Unit,
     searching: Boolean = false,
@@ -95,38 +91,13 @@ fun LazyListScope.wishlistSection(
     if (!state.configured) return
 
     item(key = "wishlist-header") {
-        if (searching) {
-            Column(Modifier.padding(vertical = 8.dp).semantics(mergeDescendants = true) { heading() }) {
-                Text(
-                    text = "Wishlist results",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                val count = state.entries.size
-                if (count > 0) {
-                    Text(
-                        text = pluralStringResource(R.plurals.library_wishlist_match_count, count, count),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        } else WishlistSectionHeader(
-            expanded = state.expanded,
+        WishlistTabHeader(
             count = state.entries.size,
             refreshing = state.refreshing,
-            onToggle = { onToggle(!state.expanded) },
+            searching = searching,
+            sortMode = state.sortMode,
+            onSortChange = onSortChange,
         )
-    }
-
-    if (!state.expanded) return
-
-    if (!searching) {
-        item(key = "wishlist-sort") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                WishlistSortControl(state.sortMode, onSortChange)
-            }
-        }
     }
 
     if (state.staleNotice) {
@@ -157,8 +128,7 @@ fun LazyListScope.wishlistSection(
 
                 else -> WishlistMessage(
                     title = "Wishlist not loaded yet",
-                    message = if (searching) "Clear your search and open Wishlist to read it from Steam."
-                        else "It is read from Steam when this section is opened.",
+                    message = "It is read from Steam when this tab is opened.",
                 )
             }
         }
@@ -288,41 +258,37 @@ private fun WishlistGroupHeading(group: WishlistPriceGroup?) {
 }
 
 @Composable
-private fun WishlistSectionHeader(
-    expanded: Boolean,
+private fun WishlistTabHeader(
     count: Int,
     refreshing: Boolean,
-    onToggle: () -> Unit,
+    searching: Boolean,
+    sortMode: WishlistSortMode,
+    onSortChange: (WishlistSortMode) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .heightIn(min = 48.dp)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val status = when {
+            // While searching, how many cached titles matched is the answer the player asked for.
+            searching -> pluralStringResource(R.plurals.library_wishlist_match_count, count, count)
+            refreshing -> stringResource(R.string.library_wishlist_checking)
+            // The count is only meaningful once something has been read; a bare "0" before the
+            // first read would assert an empty wishlist that is not known yet.
+            count > 0 -> pluralStringResource(R.plurals.library_wishlist_wanted_count, count, count)
+            else -> ""
+        }
         Text(
-            text = "Wishlist",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            text = status,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onToggle) {
-            Text(
-                text = when {
-                    refreshing -> "Checking…"
-                    // The count is only meaningful once something has been read; a bare "0"
-                    // before the first read would assert an empty wishlist that is not known yet.
-                    count > 0 -> "$count wanted"
-                    else -> "Show"
-                },
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                imageVector = if (expanded) TablerIcons.ChevronUp else TablerIcons.ChevronDown,
-                contentDescription = if (expanded) "Hide wishlist" else "Show wishlist",
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        // Search results keep relevance order, so the price order is offered only when browsing.
+        if (!searching) WishlistSortControl(sortMode, onSortChange)
     }
 }
 

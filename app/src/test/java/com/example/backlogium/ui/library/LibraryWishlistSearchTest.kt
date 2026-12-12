@@ -11,18 +11,15 @@ class LibraryWishlistSearchTest {
         id, name, "", WishlistPriceUi.Retained("$5", null, 0, 1_000), "https://store.steampowered.com/app/$id",
     )
     private val wishlist = WishlistUiState(
-        configured = true, expanded = false,
+        configured = true,
         entries = listOf(entry(1, "Portal"), entry(2, "Portal 2"), entry(3, "A Portal Story"), entry(4, "Hades")),
         availability = WishlistAvailability.AVAILABLE,
     )
 
-    @Test fun titleMatchesUseTrimmedCaseInsensitiveRelevanceAndOpenCollapsedCache() {
+    @Test fun titleMatchesUseTrimmedCaseInsensitiveRelevance() {
         val library = LibraryUiState(filters = LibraryFilters(query = "  pOrTaL  "))
         val result = wishlistForLibrary(library, wishlist)
         assertEquals(listOf(1L, 2L, 3L), result.entries.map { it.appId })
-        assertTrue(result.expanded)
-        assertFalse(wishlist.expanded)
-        assertTrue(shouldShowWishlistSection(library, wishlist, emptySet()))
     }
 
     @Test fun ownedAndSharedIdsWinAndCacheDuplicatesAreRemoved() {
@@ -46,7 +43,7 @@ class LibraryWishlistSearchTest {
         assertSame(bundle, results.entries.last().bundles)
     }
 
-    @Test fun ownedOnlyPredicatesSuppressWishlistEvenWithNoOwnedGames() {
+    @Test fun ownedOnlyFiltersRetainedInTheVisitDoNotNarrowTheWishlistTab() {
         for (filters in listOf(
             LibraryFilters("portal", setOf("puzzle")),
             LibraryFilters("portal", notCoveredOnly = true),
@@ -54,7 +51,7 @@ class LibraryWishlistSearchTest {
         )) {
             for (empty in listOf(false, true)) {
                 val library = LibraryUiState(filters = filters, libraryEmpty = empty)
-                assertFalse(shouldShowWishlistSection(library, wishlist, filters.selectedGenreIds))
+                assertEquals(listOf(1L, 2L, 3L), wishlistForLibrary(library, wishlist).entries.map { it.appId })
             }
         }
     }
@@ -94,8 +91,9 @@ class LibraryWishlistSearchTest {
             val library = LibraryUiState(
                 loading = false, libraryEmpty = false, filters = LibraryFilters("portal"), density = density,
             )
-            val rows = libraryScrollItems(library, wishlist)
+            val rows = wishlistScrollItems(library, wishlist)
             assertTrue(rows.any { it.key == "wishlist-header" })
+            assertTrue(libraryScrollItems(library).none { it.key.startsWith("wishlist-") })
             assertEquals(listOf(1L, 2L, 3L), rows.filter { it.key.startsWith("wishlist-") }.flatMap { it.gameIds })
         }
     }

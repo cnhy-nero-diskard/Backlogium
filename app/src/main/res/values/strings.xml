@@ -461,6 +461,13 @@
         <item quantity="one">%1$d match</item>
         <item quantity="other">%1$d matches</item>
     </plurals>
+    <plurals name="library_wishlist_wanted_count">
+        <item quantity="one">%1$d wanted</item>
+        <item quantity="other">%1$d wanted</item>
+    </plurals>
+    <string name="library_wishlist_checking">Checking your wishlist…</string>
+    <string name="library_tab_your_games">Your games</string>
+    <string name="library_tab_wishlist">Wishlist</string>
     <string name="cached_library_title">Cached library · All time</string>
     <plurals name="cached_library_entries">
         <item quantity="one">%1$d cached entry</item>

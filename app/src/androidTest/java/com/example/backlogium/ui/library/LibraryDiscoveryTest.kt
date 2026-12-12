@@ -38,9 +38,10 @@ class LibraryDiscoveryTest {
         backlog = listOf(BacklogGameUi(1, "Portal owned", "", playtimeForever = 1)),
     ))
     private val wishlist = mutableStateOf(WishlistUiState(
-        configured = true, expanded = false, availability = WishlistAvailability.AVAILABLE,
+        configured = true, availability = WishlistAvailability.AVAILABLE,
         entries = listOf(entry(1, "Portal owned"), entry(2, "Portal wanted")),
     ))
+    private val visit = LibraryVisitState()
     private var openedDetail: Long? = null
     private var openedStore: String? = null
     private var expansions = 0
@@ -51,10 +52,10 @@ class LibraryDiscoveryTest {
     private fun showLibrary() = compose.setContent {
         BacklogiumTheme {
             LibraryContent(
-                state = library.value, wishlistState = wishlist.value,
+                state = library.value, wishlistState = wishlist.value, visit = visit,
                 actions = LibraryContentActions(
                     onOpenGameDetail = { openedDetail = it }, onOpenStore = { openedStore = it },
-                    onSetWishlistExpanded = { expansions++ }, onToggleSelection = { selectionCalls++ },
+                    onWishlistShown = { expansions++ }, onToggleSelection = { selectionCalls++ },
                     onClearFilters = { library.value = library.value.copy(filters = LibraryFilters()) },
                     onSetFocusSort = { library.value = library.value.copy(focusSort = it, focusSortDirection = it.defaultDirection); resort() },
                     onSetLibrarySort = { library.value = library.value.copy(librarySort = it, librarySortDirection = it.defaultDirection); resort() },
@@ -72,7 +73,7 @@ class LibraryDiscoveryTest {
         )
     }
     private fun scrollTo(key: String) {
-        val rows = libraryScrollItems(library.value, wishlist.value)
+        val rows = libraryTabScrollItems(visit.selectedTab.value, library.value, wishlist.value)
         val index = rows.indexOfFirst { it.key == key }
         assertTrue("Missing lazy row $key", index >= 0)
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
@@ -93,7 +94,7 @@ class LibraryDiscoveryTest {
                 assertEquals(0, selectionCalls)
                 assertNull(openedDetail)
             }
-            val rows = libraryScrollItems(library.value, wishlist.value)
+            val rows = libraryTabScrollItems(visit.selectedTab.value, library.value, wishlist.value)
             val owned = rows.first { 1L in it.gameIds }.key
             scrollTo(owned)
             compose.onAllNodesWithText("Portal owned").assertCountEquals(1)

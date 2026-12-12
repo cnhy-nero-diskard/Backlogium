@@ -167,7 +167,7 @@ class HltbReviewEntryTest {
     }
 
     private fun scrollToGame(id: Long) {
-        val index = libraryScrollItems(libraryState(), WishlistUiState()).indexOfFirst { id in it.gameIds }
+        val index = libraryScrollItems(libraryState()).indexOfFirst { id in it.gameIds }
         assertTrue(index >= 0)
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
     }

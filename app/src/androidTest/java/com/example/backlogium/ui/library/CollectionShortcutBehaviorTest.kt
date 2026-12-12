@@ -78,7 +78,7 @@ class CollectionShortcutBehaviorTest {
         val picker = CollectionPickerViewModel(memberships)
         compose.setContent {
             BacklogiumTheme {
-                LibraryContent(library.value, wishlistState = WishlistUiState(configured = true, expanded = true,
+                LibraryContent(library.value, wishlistState = WishlistUiState(configured = true,
                     availability = WishlistAvailability.AVAILABLE, entries = listOf(WishlistEntryUi(20, "Portal wanted", "",
                         WishlistPriceUi.Retained("$5", null, 0, 1_000), "https://store.steampowered.com/app/20"))),
                     actions = LibraryContentActions(onAddToCollection = picker::open))

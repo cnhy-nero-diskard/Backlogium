@@ -12,7 +12,7 @@ class LibraryScrollContextTest {
 
     @Test fun gameIdentitySurvivesReorderingAndRegroupingInEveryDensity() {
         for (density in GameListDensity.entries) {
-            val items = libraryScrollItems(state(density, (1L..20L).toList().reversed()), WishlistUiState())
+            val items = libraryScrollItems(state(density, (1L..20L).toList().reversed()))
             val (index, offset) = resolveLibraryScroll(LibraryScrollAnchor(gameId = 8, index = 4, offset = 23), items)
             assertTrue(8L in items[index].gameIds)
             assertEquals(23, offset)
@@ -21,7 +21,7 @@ class LibraryScrollContextTest {
 
     @Test fun missingGameClampsToNearestValidRowInEveryDensity() {
         for (density in GameListDensity.entries) {
-            val items = libraryScrollItems(state(density, listOf(1, 2, 3)), WishlistUiState())
+            val items = libraryScrollItems(state(density, listOf(1, 2, 3)))
             assertEquals(items.lastIndex to 9, resolveLibraryScroll(
                 LibraryScrollAnchor(gameId = 99, index = 80, offset = 9), items,
             ))
@@ -37,7 +37,7 @@ class LibraryScrollContextTest {
     }
 
     @Test fun densityChangeKeepsGameButDropsIncompatiblePixelOffset() {
-        val items = libraryScrollItems(state(GameListDensity.COMPACT_GRID, (1L..80L).toList()), WishlistUiState())
+        val items = libraryScrollItems(state(GameListDensity.COMPACT_GRID, (1L..80L).toList()))
         val (index, offset) = resolveLibraryScroll(
             LibraryScrollAnchor(gameId = 40, offset = 250, density = GameListDensity.LIST),
             items, GameListDensity.COMPACT_GRID,
@@ -48,7 +48,7 @@ class LibraryScrollContextTest {
 
     @Test fun sectionAnchorAccountsForChangingOptionalRows() {
         val state = state(GameListDensity.LIST, listOf(1, 2)).copy(matchCenterCount = 1)
-        val items = libraryScrollItems(state, WishlistUiState())
+        val items = libraryScrollItems(state)
         assertEquals(2 to 14, resolveLibraryScroll(LibraryScrollAnchor(itemKey = "library-backlog", offset = 14), items))
     }
 }

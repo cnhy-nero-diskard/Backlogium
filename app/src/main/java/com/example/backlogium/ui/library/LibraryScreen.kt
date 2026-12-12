@@ -4,6 +4,8 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -53,6 +55,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -174,7 +178,7 @@ internal data class LibraryDisplayGame(
     val recencyState: GameRecencyState? = null,
 )
 
-/** Keep the owned-library empty state from hiding a separately readable wishlist. */
+/** Keep the owned-library empty state from hiding the separately readable Wishlist tab. */
 internal fun shouldShowFullScreenLibraryEmptyState(
     libraryState: LibraryUiState,
     wishlistState: WishlistUiState,
@@ -182,15 +186,6 @@ internal fun shouldShowFullScreenLibraryEmptyState(
     !wishlistState.configured &&
     libraryState.readyToPlayConfirmedAt == null &&
     !libraryState.filters.hasActiveFilters
-
-internal fun shouldShowWishlistSection(
-    libraryState: LibraryUiState,
-    wishlistState: WishlistUiState,
-    selectedGenreSet: Set<String>,
-): Boolean = wishlistState.configured &&
-    selectedGenreSet.isEmpty() &&
-    !libraryState.filters.notCoveredOnly && !libraryState.filters.familySharedOnly &&
-    !libraryState.filters.readyToPlayOnly
 
 /**
  * Whether Library's transient selection resets when the screen's
@@ -296,7 +291,7 @@ fun LibraryScreen(
                 onSelectAll = viewModel::selectAll,
                 onAddSelectionToFocus = { viewModel.addSelectionToFocus() },
                 onConsumeBatchSummary = viewModel::consumeBatchSummary,
-                onSetWishlistExpanded = wishlistViewModel::setExpanded,
+                onWishlistShown = wishlistViewModel::onWishlistShown,
                 onToggleWishlistBundles = wishlistViewModel::toggleBundles,
                 onSetWishlistSort = wishlistViewModel::setSortMode,
                 onOpenStore = { uriHandler.openUri(it) },
@@ -343,7 +338,7 @@ internal data class LibraryContentActions(
     val onSelectAll: () -> Unit = {},
     val onAddSelectionToFocus: () -> Unit = {},
     val onConsumeBatchSummary: () -> Unit = {},
-    val onSetWishlistExpanded: (Boolean) -> Unit = {},
+    val onWishlistShown: () -> Unit = {},
     val onToggleWishlistBundles: (Long) -> Unit = {},
     val onSetWishlistSort: (WishlistSortMode) -> Unit = {},
     val onOpenStore: (String) -> Unit = {},
@@ -388,7 +383,15 @@ internal fun LibraryContent(
     val visibleBacklog = state.backlog
     val noVisibleMatches = state.noMatches
     val generation by visit.generation.collectAsStateWithLifecycle()
-    val listState = rememberLibraryScrollState(visit, generation, state, wishlistState)
+    val selectedTab by visit.selectedTab.collectAsStateWithLifecycle()
+    // Without a Steam account there is no wishlist, so no tab row and no way onto that tab.
+    val tab = if (wishlistState.configured) selectedTab else LibraryTab.YOUR_GAMES
+
+    // Showing the tab is the one event allowed to read the wishlist from Steam. A visit resumed
+    // directly onto it counts, because this runs on first composition too.
+    LaunchedEffect(tab) {
+        if (tab == LibraryTab.WISHLIST) actions.onWishlistShown()
+    }
 
     // A finished per-game lookup can raise a one-shot "needs the match center" request as state:
     // its ViewModel job lives in `viewModelScope` and may outlive the dialog composition that
@@ -480,51 +483,10 @@ internal fun LibraryContent(
         start = 16.dp, end = 16.dp, top = 16.dp,
         bottom = 16.dp + LocalNavigationClearance.current,
     )
-    if (state.libraryEmpty && state.readyToPlayConfirmedAt == null) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = listPadding,
-            ) {
-                item(key = "library-controls") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SearchField(
-                            query = state.query,
-                            onQueryChange = actions.onSetQuery,
-                            onClear = actions.onClearQuery,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (filters.hasActiveFilters) {
-                            ActiveFilterChips(
-                                filters = filters,
-                                availableGenres = state.availableGenres,
-                                onRemove = removeFilter,
-                                onClearAll = actions.onClearFilters,
-                            )
-                        }
-                    }
-                }
-                if (shouldShowWishlistSection(state, wishlistState, selectedGenreSet)) {
-                    wishlistSection(
-                        state = visibleWishlist,
-                        density = state.density,
-                        onToggle = actions.onSetWishlistExpanded,
-                        onSortChange = actions.onSetWishlistSort,
-                        onOpenStore = { actions.onOpenStore(it.storeUrl) },
-                        onToggleBundles = actions.onToggleWishlistBundles,
-                        onOpenStoreUrl = actions.onOpenStore,
-                        searching = filters.query.isNotBlank(),
-                    )
-                }
-                item(key = "library-empty") { LibraryEmptyNotice() }
-            }
-        }
-        return
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // The contextual bar owns the top while selecting; selection exists only on Your games,
+            // so hiding the tabs means a switch can never strand a selection.
             if (state.selectionMode) {
                 val selectedGames = state.allGames.filter { it.appId in state.selection }
                 SelectionTopBar(
@@ -540,189 +502,240 @@ internal fun LibraryContent(
                     },
                     onClose = { exitSelectionMode(actions.onClearSelection) },
                 )
+            } else if (wishlistState.configured) {
+                LibraryTabRow(selected = tab, onSelect = visit::selectTab)
             }
-
-            LazyColumn(
-                state = listState,
-                // Spacing scrolls with the content; the viewport itself reaches the shell's bar.
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = listPadding,
-            ) {
-                item(key = "library-controls") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+            Crossfade(
+                targetState = tab,
+                animationSpec = tween(durationMillis = 150),
+                label = "library-tab",
+            ) { shownTab ->
+                if (shownTab == LibraryTab.WISHLIST) {
+                    val listState = rememberLibraryScrollState(
+                        visit, generation, state, LibraryTab.WISHLIST, wishlistState,
+                    )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = listPadding,
+                    ) {
+                        // Owned-only filters stay set in the visit but are neither shown nor applied here.
+                        item(key = "library-controls") {
                             SearchField(
                                 query = state.query,
                                 onQueryChange = actions.onSetQuery,
                                 onClear = actions.onClearQuery,
-                                modifier = Modifier.weight(1f),
-                            )
-                            GenreFilterButton(
-                                selectedCount = filters.activeFilterCount,
-                                enabled = true,
-                                onClick = { showFilterSheet = true },
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            OutlinedButton(
-                                onClick = { showToolsSheet = true },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(stringResource(R.string.library_tools))
-                            }
-                            if (filters.hasActiveFilters) {
-                                TextButton(onClick = actions.onClearFilters) {
-                                    Text(stringResource(R.string.library_clear_all_filters))
+                        wishlistSection(
+                            state = visibleWishlist,
+                            density = state.density,
+                            onSortChange = actions.onSetWishlistSort,
+                            onOpenStore = { actions.onOpenStore(it.storeUrl) },
+                            onToggleBundles = actions.onToggleWishlistBundles,
+                            onOpenStoreUrl = actions.onOpenStore,
+                            searching = filters.query.isNotBlank(),
+                        )
+                    }
+                } else if (state.libraryEmpty && state.readyToPlayConfirmedAt == null) {
+                    val listState = rememberLibraryScrollState(visit, generation, state)
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = listPadding,
+                    ) {
+                        item(key = "library-controls") {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                SearchField(
+                                    query = state.query,
+                                    onQueryChange = actions.onSetQuery,
+                                    onClear = actions.onClearQuery,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (filters.hasActiveFilters) {
+                                    ActiveFilterChips(
+                                        filters = filters,
+                                        availableGenres = state.availableGenres,
+                                        onRemove = removeFilter,
+                                        onClearAll = actions.onClearFilters,
+                                    )
                                 }
                             }
                         }
-                        if (filters.hasActiveFilters) {
-                            ActiveFilterChips(
-                                filters = filters,
-                                availableGenres = state.availableGenres,
-                                onRemove = removeFilter,
-                                onClearAll = actions.onClearFilters,
-                            )
+                        item(key = "library-empty") { LibraryEmptyNotice() }
+                    }
+                } else {
+                    val listState = rememberLibraryScrollState(visit, generation, state)
+                    LazyColumn(
+                        state = listState,
+                        // Spacing scrolls with the content; the viewport itself reaches the shell's bar.
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = listPadding,
+                    ) {
+                        item(key = "library-controls") {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    SearchField(
+                                        query = state.query,
+                                        onQueryChange = actions.onSetQuery,
+                                        onClear = actions.onClearQuery,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    GenreFilterButton(
+                                        selectedCount = filters.activeFilterCount,
+                                        enabled = true,
+                                        onClick = { showFilterSheet = true },
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { showToolsSheet = true },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(stringResource(R.string.library_tools))
+                                    }
+                                    if (filters.hasActiveFilters) {
+                                        TextButton(onClick = actions.onClearFilters) {
+                                            Text(stringResource(R.string.library_clear_all_filters))
+                                        }
+                                    }
+                                }
+                                if (filters.hasActiveFilters) {
+                                    ActiveFilterChips(
+                                        filters = filters,
+                                        availableGenres = state.availableGenres,
+                                        onRemove = removeFilter,
+                                        onClearAll = actions.onClearFilters,
+                                    )
+                                }
+                                if (filters.readyToPlayOnly) {
+                                    state.readyToPlayConfirmedAt?.let {
+                                        Text(
+                                            stringResource(R.string.library_ready_to_play_confirmed, UiFormat.dateTime(it)),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        if (filters.readyToPlayOnly) {
-                            state.readyToPlayConfirmedAt?.let {
-                                Text(
-                                    stringResource(R.string.library_ready_to_play_confirmed, UiFormat.dateTime(it)),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                        // Gated on the actionable match-center count: an unmatched-only queue leaves
+                        // reviewCount at 0 while rescue entries still need a main-flow entry point.
+                        if (state.matchCenterCount > 0) {
+                            item(key = "library-attention") {
+                                HltbAttentionRow(
+                                    reviewCount = state.reviewCount,
+                                    onOpenReview = { actions.onOpenReview(null) },
                                 )
                             }
                         }
-                    }
-                }
 
-                // Gated on the actionable match-center count: an unmatched-only queue leaves
-                // reviewCount at 0 while rescue entries still need a main-flow entry point.
-                if (state.matchCenterCount > 0) {
-                    item(key = "library-attention") {
-                        HltbAttentionRow(
-                            reviewCount = state.reviewCount,
-                            onOpenReview = { actions.onOpenReview(null) },
-                        )
-                    }
-                }
+                        if (state.refreshing) {
+                            item(key = "library-lookup") {
+                                SelectionLookupPanel(
+                                    progress = state.batchProgress,
+                                    log = state.batchLog,
+                                    onStop = actions.onStopHltbRefresh,
+                                )
+                            }
+                        }
 
-                if (state.refreshing) {
-                    item(key = "library-lookup") {
-                        SelectionLookupPanel(
-                            progress = state.batchProgress,
-                            log = state.batchLog,
-                            onStop = actions.onStopHltbRefresh,
-                        )
-                    }
-                }
-
-                // Wishlist titles match the query independently; owned-only predicates exclude them.
-                if (shouldShowWishlistSection(state, wishlistState, selectedGenreSet)) {
-                    wishlistSection(
-                        state = visibleWishlist,
-                        density = state.density,
-                        onToggle = actions.onSetWishlistExpanded,
-                        onSortChange = actions.onSetWishlistSort,
-                        onOpenStore = { actions.onOpenStore(it.storeUrl) },
-                        onToggleBundles = actions.onToggleWishlistBundles,
-                        onOpenStoreUrl = actions.onOpenStore,
-                        searching = filters.query.isNotBlank(),
-                    )
-                }
-
-                if (visibleGoalGames.isNotEmpty()) {
-                    item(key = "library-focus") {
-                        SectionHeader(
-                            text = stringResource(R.string.library_focus_section),
-                            count = visibleGoalGames.size,
-                            baselineCount = state.focusBaselineCount.takeIf { filters.hasActiveFilters },
-                            sort = state.focusSort,
-                            direction = state.focusSortDirection,
-                            onSortChange = actions.onSetFocusSort,
-                            onDirectionChange = actions.onSetFocusSortDirection,
-                        )
-                    }
-                    libraryGameItems(
-                        games = visibleGoalGames.map(GoalGameUi::toDisplayGame),
-                        density = state.density,
-                        selectedIds = state.selection,
-                        selectionMode = state.selectionMode,
-                        onClick = { game ->
-                            if (state.selectionMode) toggleSelection(game.appId)
-                            else actions.onOpenGameDetail(game.appId)
-                        },
-                        onLongClick = { game -> toggleSelection(game.appId) },
-                        onAddCollection = { game -> actions.onAddToCollection(game.appId, game.name) },
-                        onManageGoal = { game ->
-                            dialogTarget = GoalDialogTarget(
-                                appId = game.appId,
-                                name = game.name,
-                                isGoal = true,
+                        if (visibleGoalGames.isNotEmpty()) {
+                            item(key = "library-focus") {
+                                SectionHeader(
+                                    text = stringResource(R.string.library_focus_section),
+                                    count = visibleGoalGames.size,
+                                    baselineCount = state.focusBaselineCount.takeIf { filters.hasActiveFilters },
+                                    sort = state.focusSort,
+                                    direction = state.focusSortDirection,
+                                    onSortChange = actions.onSetFocusSort,
+                                    onDirectionChange = actions.onSetFocusSortDirection,
+                                )
+                            }
+                            libraryGameItems(
+                                games = visibleGoalGames.map(GoalGameUi::toDisplayGame),
+                                density = state.density,
+                                selectedIds = state.selection,
+                                selectionMode = state.selectionMode,
+                                onClick = { game ->
+                                    if (state.selectionMode) toggleSelection(game.appId)
+                                    else actions.onOpenGameDetail(game.appId)
+                                },
+                                onLongClick = { game -> toggleSelection(game.appId) },
+                                onAddCollection = { game -> actions.onAddToCollection(game.appId, game.name) },
+                                onManageGoal = { game ->
+                                    dialogTarget = GoalDialogTarget(
+                                        appId = game.appId,
+                                        name = game.name,
+                                        isGoal = true,
+                                    )
+                                },
                             )
-                        },
-                    )
-                }
+                        }
 
-                // Heading only for a section that has matches — with a filter active, an empty
-                // "Your games" heading would describe nothing.
-                if (visibleBacklog.isNotEmpty()) {
-                    item(key = "library-backlog") {
-                        SectionHeader(
-                            text = stringResource(R.string.library_your_games_section),
-                            count = visibleBacklog.size,
-                            baselineCount = state.libraryBaselineCount.takeIf { filters.hasActiveFilters },
-                            sort = state.librarySort,
-                            direction = state.librarySortDirection,
-                            onSortChange = actions.onSetLibrarySort,
-                            onDirectionChange = actions.onSetLibrarySortDirection,
-                        )
-                    }
-                    libraryGameItems(
-                        games = visibleBacklog.map(BacklogGameUi::toDisplayGame),
-                        density = state.density,
-                        selectedIds = state.selection,
-                        selectionMode = state.selectionMode,
-                        onClick = { game ->
-                            if (state.selectionMode) toggleSelection(game.appId)
-                            else actions.onOpenGameDetail(game.appId)
-                        },
-                        onLongClick = { game -> toggleSelection(game.appId) },
-                        onAddCollection = { game -> actions.onAddToCollection(game.appId, game.name) },
-                        onManageGoal = { game ->
-                            dialogTarget = GoalDialogTarget(
-                                appId = game.appId,
-                                name = game.name,
-                                isGoal = false,
+                        // Heading only for a section that has matches — with a filter active, an empty
+                        // "Your games" heading would describe nothing.
+                        if (visibleBacklog.isNotEmpty()) {
+                            item(key = "library-backlog") {
+                                SectionHeader(
+                                    text = stringResource(R.string.library_your_games_section),
+                                    count = visibleBacklog.size,
+                                    baselineCount = state.libraryBaselineCount.takeIf { filters.hasActiveFilters },
+                                    sort = state.librarySort,
+                                    direction = state.librarySortDirection,
+                                    onSortChange = actions.onSetLibrarySort,
+                                    onDirectionChange = actions.onSetLibrarySortDirection,
+                                )
+                            }
+                            libraryGameItems(
+                                games = visibleBacklog.map(BacklogGameUi::toDisplayGame),
+                                density = state.density,
+                                selectedIds = state.selection,
+                                selectionMode = state.selectionMode,
+                                onClick = { game ->
+                                    if (state.selectionMode) toggleSelection(game.appId)
+                                    else actions.onOpenGameDetail(game.appId)
+                                },
+                                onLongClick = { game -> toggleSelection(game.appId) },
+                                onAddCollection = { game -> actions.onAddToCollection(game.appId, game.name) },
+                                onManageGoal = { game ->
+                                    dialogTarget = GoalDialogTarget(
+                                        appId = game.appId,
+                                        name = game.name,
+                                        isGoal = false,
+                                    )
+                                },
                             )
-                        },
-                    )
-                }
+                        }
 
-                // Inside the column, beneath the search field: the query that produced no matches
-                // stays visible and clearable.
-                if (state.libraryEmpty && !noVisibleMatches) {
-                    item(key = "library-empty") { LibraryEmptyNotice() }
-                }
-                if (noVisibleMatches) {
-                    item(key = "library-no-matches") {
-                        NoMatchesRow(
-                            filters = filters,
-                            reason = filters.emptyReason() ?: LibraryEmptyReason.COMBINED,
-                            onClearAll = actions.onClearFilters,
-                            onClearQuery = actions.onClearQuery,
-                            onClearGenres = actions.onClearGenreFilters,
-                            onClearCoverage = { actions.onSetNotCoveredOnly(false) },
-                            onClearFamilyShared = { actions.onSetFamilySharedOnly(false) },
-                            onClearReadyToPlay = { actions.onSetReadyToPlayOnly(false) },
-                        )
+                        // Inside the column, beneath the search field: the query that produced no matches
+                        // stays visible and clearable.
+                        if (state.libraryEmpty && !noVisibleMatches) {
+                            item(key = "library-empty") { LibraryEmptyNotice() }
+                        }
+                        if (noVisibleMatches) {
+                            item(key = "library-no-matches") {
+                                NoMatchesRow(
+                                    filters = filters,
+                                    reason = filters.emptyReason() ?: LibraryEmptyReason.COMBINED,
+                                    onClearAll = actions.onClearFilters,
+                                    onClearQuery = actions.onClearQuery,
+                                    onClearGenres = actions.onClearGenreFilters,
+                                    onClearCoverage = { actions.onSetNotCoveredOnly(false) },
+                                    onClearFamilyShared = { actions.onSetFamilySharedOnly(false) },
+                                    onClearReadyToPlay = { actions.onSetReadyToPlayOnly(false) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1566,6 +1579,33 @@ private fun outcomeLabel(outcome: HltbRefreshOutcome): String = when (outcome) {
         R.string.library_hltb_outcome_failed,
         outcome.failureClass.name.lowercase(),
     )
+}
+
+/**
+ * Library's two peer views. Pinned above the lists so the wishlist stays one tap away at any
+ * scroll depth in Your games, which is what lets it live outside the owned sections entirely.
+ */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun LibraryTabRow(selected: LibraryTab, onSelect: (LibraryTab) -> Unit) {
+    PrimaryTabRow(selectedTabIndex = selected.ordinal) {
+        LibraryTab.entries.forEach { tab ->
+            Tab(
+                selected = tab == selected,
+                onClick = { onSelect(tab) },
+                text = {
+                    Text(
+                        stringResource(
+                            when (tab) {
+                                LibraryTab.YOUR_GAMES -> R.string.library_tab_your_games
+                                LibraryTab.WISHLIST -> R.string.library_tab_wishlist
+                            },
+                        ),
+                    )
+                },
+            )
+        }
+    }
 }
 
 /**
