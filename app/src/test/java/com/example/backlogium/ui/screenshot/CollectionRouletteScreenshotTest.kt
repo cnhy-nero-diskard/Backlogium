@@ -47,14 +47,16 @@ class CollectionRouletteScreenshotTest {
             signals, LocalDate.of(2026, 12, 7))
         compose.setContent {
             BacklogiumTheme(darkTheme = true) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    CollectionOverview(
-                        state = CollectionUiState(loading = false, isNew = false, collectionId = 1,
-                            name = "Weekend", members = members, banner = banner),
-                        removal = MemberRemovalState(ready = true),
-                        onCustomize = {}, onDeadlineChanged = {}, onDensityChanged = {},
-                        onOpenGameDetail = {}, onRemoveMember = {}, onPickGame = {},
-                    )
+                WithFixtureArtwork(unavailable = true) {
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        CollectionOverview(
+                            state = CollectionUiState(loading = false, isNew = false, collectionId = 1,
+                                name = "Weekend", members = members, banner = banner),
+                            removal = MemberRemovalState(ready = true),
+                            onCustomize = {}, onDeadlineChanged = {}, onDensityChanged = {},
+                            onOpenGameDetail = {}, onRemoveMember = {}, onPickGame = {},
+                        )
+                    }
                 }
             }
         }

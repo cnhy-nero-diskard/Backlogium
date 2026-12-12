@@ -64,7 +64,7 @@ screen, state, theme, and viewport:
 - `spike/dark-standard/theme-card.png` is the toolchain compatibility spike.
 - `collections/archive-preview/dark/narrow.png` covers the deadline result, hidden member evidence and permanent archive confirmation.
 - `collections/roulette-{overview,result}/dark/narrow.png` covers the random-choice entry and the queue result with actual sampled-pool disclosure.
-- `detail/<state>/<theme>/<viewport>.png` covers owned, shared-overlay, missing-data, and achievement states.
+- `detail/<state>/<theme>/<viewport>.png` covers owned, shared-overlay, missing-data, completed-game, and achievement states.
 - `setup/<state>/<theme>/<viewport>.png` covers waiting, backoff, failure/recovery, and the optional history decision (ready, not ready, error). Every state has its own isolated composition, with actionable controls asserted before capture.
 
 - `profile/<state>/<theme>/<viewport>.png` covers the player profile's first viewport, unscrolled, in populated, sparse, never-synced, latest-sync-failed, and identity-hidden states. Below the hero, the lifetime record shows Steam's figures labelled as Steam's and the days Backlogium has tracked since it began; `sparse` has no Steam level, no tracked history, and no unlocks, so the record explains itself instead of showing zeros. At default type each capture must hold the whole hero and freshness line. `large-font` shows the 2× layout with the single "About stats" action.

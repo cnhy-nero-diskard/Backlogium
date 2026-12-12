@@ -299,22 +299,31 @@ internal fun AboutPanelAction(
         Text(label)
     }
     if (open) {
-        AlertDialog(
-            onDismissRequest = { open = false },
-            modifier = Modifier.testTag("about-these-numbers-panel"),
-            title = { Text(label) },
-            text = {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    content = content,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { open = false }) { Text(stringResource(R.string.provenance_close)) }
-            },
-        )
+        AboutPanel(label, onDismiss = { open = false }, content = content)
     }
+}
+
+@Composable
+internal fun AboutPanel(
+    label: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("about-these-numbers-panel"),
+        title = { Text(label) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                content = content,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.provenance_close)) }
+        },
+    )
 }
 
 /** The panel body, also embedded where a screen already has a details dialog of its own. */

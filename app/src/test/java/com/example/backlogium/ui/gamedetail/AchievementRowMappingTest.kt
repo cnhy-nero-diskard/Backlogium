@@ -98,12 +98,11 @@ class AchievementRowMappingTest {
         assertNull(ui.description)
     }
 
-    @Test fun snapshotOnlyUnlockedRowHasUnknownCurrentSortKeyAndLabeledEarnedRate() {
+    @Test fun snapshotOnlyUnlockedRowRetainsEarnedRateAndHasNoCurrentSortKey() {
         val ui = achievement(unlocked = true, snapshot = 0.8, global = null).toUi(config)
         assertNull(ui.unlockPercent)
         assertEquals(RarityTier.LEGENDARY, ui.tier)
-        assertTrue(achievementStatusLabel(ui).contains("Earned rarity: 0.8%"))
-        assertFalse(achievementStatusLabel(ui).contains("Current:"))
+        assertEquals(0.8, ui.earnedPercent!!, 0.0001)
     }
 
     private fun achievement(

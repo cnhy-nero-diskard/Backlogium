@@ -276,7 +276,14 @@ class CollectionRouletteBehaviorTest {
         val (collection, archive) = createScreenViewModels()
         compose.setContent {
             BacklogiumTheme {
-                CollectionScreen(onDone = {}, viewModel = collection, memberActions = actions, archiveViewModel = archive)
+                CollectionScreen(
+                    onDone = {},
+                    onCreateCollection = {},
+                    onOpenMatchCenter = {},
+                    viewModel = collection,
+                    memberActions = actions,
+                    archiveViewModel = archive,
+                )
             }
         }
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodes(hasText("Ordered queue")).fetchSemanticsNodes().isNotEmpty() }

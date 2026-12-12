@@ -4,9 +4,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
@@ -73,22 +76,10 @@ internal abstract class MainScreenshotTestBase {
         path: String,
         kind: MainFixtureKind,
         darkTheme: Boolean,
+        fontScale: Float = 1f,
         beforeCapture: () -> Unit = {},
     ) {
-        val fixture = MainScreenshotFixture(kind = kind, darkTheme = darkTheme)
-        composeRule.setContent {
-            BacklogiumTheme(darkTheme = fixture.darkTheme) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    MainScreenshotFixtureHost(fixture)
-                }
-            }
-        }
-        // Compose needs one frame to install the content; subsequent animation frames stay frozen.
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
+        showFixture(kind, darkTheme, fontScale)
         beforeCapture()
         val root = composeRule.onRoot()
         if (kind in setOf(
@@ -109,6 +100,25 @@ internal abstract class MainScreenshotTestBase {
         } else {
             root.captureRoboImage(path)
         }
+    }
+
+    protected fun showFixture(kind: MainFixtureKind, darkTheme: Boolean, fontScale: Float = 1f) {
+        val fixture = MainScreenshotFixture(kind = kind, darkTheme = darkTheme)
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = fixture.darkTheme) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                        MainScreenshotFixtureHost(fixture)
+                    }
+                }
+            }
+        }
+        // Compose needs one frame to install the content; subsequent animation frames stay frozen.
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
     }
 
     @After

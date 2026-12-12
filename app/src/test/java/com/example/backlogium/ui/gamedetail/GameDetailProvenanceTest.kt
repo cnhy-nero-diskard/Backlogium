@@ -37,6 +37,15 @@ class GameDetailProvenanceTest {
         assertFalse(ProvenanceFigure.STEAM_LIFETIME in figures)
     }
 
+    @Test fun lastPlayedExplanationRetainsTheFullTimestamp() {
+        val timestamp = "Last played Jan 15, 2026, 8:00 AM"
+        val playtime = gameDetailProvenanceSections(
+            GameDetailUiState(summary = GameSummaryUi(playtimeMinutes = 60, lastPlayedAt = 1L)),
+            lastPlayedTime = timestamp,
+        ).first { it.heading == R.string.provenance_section_playtime }
+        assertEquals(listOf(timestamp), playtime.entries.single { it.figure == ProvenanceFigure.STEAM_LAST_PLAYED }.details)
+    }
+
     @Test fun achievementFiguresAppearOnlyWhenARowShowsThem() {
         val none = gameDetailProvenanceSections(GameDetailUiState()).consolidated().flatMap { it.entries }
             .map { it.figure }

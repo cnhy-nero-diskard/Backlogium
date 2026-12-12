@@ -9,15 +9,25 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.*
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,18 +37,27 @@ import coil.decode.DataSource
 import coil.request.ErrorResult
 import coil.request.SuccessResult
 import coil.request.CachePolicy
+import com.example.backlogium.data.backup.RoomDatabaseTransactionScope
 import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.data.local.entity.Collection
 import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.local.entity.PlayerProfile
 import com.example.backlogium.data.repo.AccountDataWriteGuard
+import com.example.backlogium.data.repo.CollectionMembershipRepository
 import com.example.backlogium.data.repo.GamePreferenceRepository
+import com.example.backlogium.data.repo.HltbMatchState
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.*
 import com.example.backlogium.gamification.RarityTier
+import com.example.backlogium.ui.ROUTE_HLTB_REVIEW
 import com.example.backlogium.ui.collections.CollectionMemberUi
 import com.example.backlogium.ui.collections.collectionMemberItems
 import com.example.backlogium.ui.home.*
+import com.example.backlogium.ui.hltbReviewRoute
 import com.example.backlogium.ui.library.*
+import com.example.backlogium.ui.review.HltbMatchCenterUiState
+import com.example.backlogium.ui.review.HltbReviewContent
+import com.example.backlogium.ui.review.MatchCenterGameUi
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import kotlinx.coroutines.*
@@ -127,7 +146,7 @@ class GameDetailBehaviorTest {
             compose.onNodeWithContentDescription("Reverse sort direction").performClick()
             scroll("The hidden route").assertIsDisplayed()
             compose.onNodeWithText("First steps").assertDoesNotExist()
-            scroll("1/2 achievements", substring = true).assertIsDisplayed()
+            scroll("1 of 2").assertIsDisplayed()
             capture("${origin.lowercase()}-detail")
             if (origin == "Library") {
                 compose.activityRule.scenario.recreate()
@@ -171,11 +190,15 @@ class GameDetailBehaviorTest {
         compose.waitUntil { compose.onAllNodes(hasTestTag("steam-cover-WIDE_CAPSULE") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("steam-cover-WIDE_CAPSULE").performClick()
         compose.waitUntil { artwork.state.value.preference?.variant == GameArtworkVariant.WIDE_CAPSULE }
-        scroll("Manage cover").assertIsDisplayed()
+        openMenu()
+        compose.onNodeWithText("Change cover").assertIsDisplayed()
         capture("cover-selected-large-font")
-        scroll("Reset cover").performClick()
+        compose.onNodeWithText("Change cover").performClick()
+        compose.onNodeWithText("Reset cover").performClick()
         compose.waitUntil { artwork.state.value.preference?.variant == null && !artwork.state.value.pending }
         compose.onNodeWithContentDescription("Remove from favorites").performScrollTo().assertIsDisplayed()
+        openMenu()
+        compose.onNodeWithText("Change cover").assertDoesNotExist()
         runBlocking { assertEquals(null, db.gamePreferenceDao().get(10)?.artworkVariant); assertTrue(db.gamePreferenceDao().get(10)!!.isFavorite) }
     }
 
@@ -189,27 +212,28 @@ class GameDetailBehaviorTest {
                 actions = GameDetailActions(onRefreshAchievements = { requests++; refresh.value = AchievementRefreshActionState(pending = true) },
                     onRefreshPlayerCount = { players++ }))
         } }
-        scroll("Refresh achievements").performClick()
-        compose.onNodeWithText("Refreshing achievements…").assertIsNotEnabled()
+        scrollTo(hasContentDescription("Refresh achievements")).performClick()
+        compose.onNodeWithContentDescription("Refresh achievements").assertIsNotEnabled()
+        scroll("Refreshing…").assertIsDisplayed()
         assertEquals(1, requests); assertEquals(0, players)
         for (outcome in AchievementRefreshOutcome.entries) {
             compose.runOnIdle { refresh.value = AchievementRefreshActionState(outcome = outcome) }
             compose.onNodeWithTag("game-detail-list").performScrollToNode(hasText("First steps"))
             compose.onNodeWithText("First steps").assertIsDisplayed()
-            compose.onNodeWithText("Current rarity 35.0%").assertIsDisplayed()
+            compose.onNodeWithText("8.0% saved · 35.0% now").assertIsDisplayed()
             val expected = when (outcome) {
                 AchievementRefreshOutcome.UPDATED -> "Achievements updated."
-                AchievementRefreshOutcome.NO_CHANGE -> "Achievements are up to date. No changes."
-                AchievementRefreshOutcome.NO_USABLE_DATA -> "Steam returned no usable"
-                AchievementRefreshOutcome.FAILED -> "Could not refresh achievements."
-                AchievementRefreshOutcome.NEEDS_CREDENTIALS -> "Configure Steam credentials"
+                AchievementRefreshOutcome.NO_CHANGE -> "You’re up to date."
+                AchievementRefreshOutcome.NO_USABLE_DATA -> "Steam didn’t share achievements."
+                AchievementRefreshOutcome.FAILED -> "Couldn’t refresh."
+                AchievementRefreshOutcome.NEEDS_CREDENTIALS -> "Set up your Steam account"
                 AchievementRefreshOutcome.DISCARDED -> "Account or game changed."
             }
             scroll(expected, substring = true).assertIsDisplayed()
             capture("refresh-${outcome.name.lowercase()}")
         }
         compose.runOnIdle { refresh.value = AchievementRefreshActionState(outcome = AchievementRefreshOutcome.FAILED) }
-        scroll("Retry achievement refresh").performClick()
+        scrollTo(hasContentDescription("Retry achievement refresh")).performClick()
         assertEquals(2, requests); assertEquals(0, players)
     }
 
@@ -220,7 +244,7 @@ class GameDetailBehaviorTest {
         } }
         scroll("No locked achievements.").assertIsDisplayed()
         scroll("Every achievement unlocked").assertIsDisplayed()
-        scroll("2/2 achievements", substring = true).assertIsDisplayed()
+        scroll("2 of 2").assertIsDisplayed()
         capture("completed-filter-large-font")
     }
 
@@ -281,7 +305,7 @@ class GameDetailBehaviorTest {
                 summary = summary.copy(activePlayers = count.value)), 10)
         } }
         compose.onNodeWithContentDescription("0 playing now on Steam", substring = true).assertIsDisplayed()
-        compose.onNodeWithContentDescription("Show tracked and imported playtime").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Show playtime breakdown").performScrollTo().performClick()
         scroll("1h tracked").assertIsDisplayed()
         scroll("4h imported").assertIsDisplayed()
         compose.runOnIdle { count.value = null }
@@ -295,25 +319,344 @@ class GameDetailBehaviorTest {
                 GameSummaryUi(isFamilyShared = true, trackedMinutes = 60, manualMinutes = 120) else GameSummaryUi()), 10)
         } }
         scroll("1h tracked").assertIsDisplayed()
-        scroll("2h manual estimate").assertIsDisplayed()
+        scroll("2h you added").assertIsDisplayed()
         capture("shared-provenance")
-        scroll("Tracked time is what Backlogium observed", substring = true).assertIsDisplayed()
+        scroll("Tracked hours only cover play Backlogium saw.", substring = true).assertIsDisplayed()
         // Figures carry no classification marker; the sources are explained once, in the page's panel.
         compose.onAllNodesWithText("Inferred", substring = true).assertCountEquals(0)
-        scroll("About these numbers").performClick()
-        compose.onNodeWithText("You entered these hours as an estimate of earlier play.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("About these numbers").assertDoesNotExist()
+        openMenu()
+        compose.onNodeWithText("About these numbers").performClick()
+        compose.onNodeWithText("The hours you added for earlier play.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()
         scroll("Edit hours played").performClick()
         compose.onNodeWithText("Your own estimate", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { shared.value = false }
-        scroll("No completion estimates cached.").assertIsDisplayed()
-        scroll("No genre metadata cached.").assertIsDisplayed()
+        scroll("Find completion time").assertIsDisplayed()
+        compose.onNodeWithText("Genres").assertDoesNotExist()
         scroll("Never played").assertIsDisplayed()
         capture("missing-data")
-        scroll("Achievement data is unavailable.").assertIsDisplayed()
+        scroll("Couldn’t load achievements.").assertIsDisplayed()
         scroll("Retry achievements").assertIsDisplayed()
-        scroll("View on Steam").assertIsDisplayed()
+        openMenu()
+        compose.onNodeWithText("View on Steam").assertIsDisplayed()
+    }
+
+    @Test fun bannerMenuOpensSteamAndCancelsHideInBothPresentations() {
+        val presentation = mutableStateOf(GameDetailPresentation.FULL_DESTINATION)
+        val previewing = mutableStateOf(false)
+        val effect = mutableStateOf<VisibilityChangeEffect?>(null)
+        var openedUri: String? = null
+        var hidden = false
+        val uriHandler = object : UriHandler {
+            override fun openUri(uri: String) { openedUri = uri }
+        }
+        compose.setContent { Frame(largeFont = true) {
+            CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                GameDetailContent(
+                    state = GameDetailUiState(
+                        loading = false,
+                        gameName = "Portal",
+                        summary = summary,
+                        hidePreviewing = previewing.value,
+                        hideEffect = effect.value,
+                    ),
+                    appId = 10,
+                    presentation = presentation.value,
+                    actions = GameDetailActions(
+                        onHide = { previewing.value = true },
+                        onConfirmHide = { hidden = true },
+                        onDismissHide = { effect.value = null },
+                    ),
+                )
+            }
+        } }
+
+        for (mode in GameDetailPresentation.entries) {
+            compose.runOnIdle { presentation.value = mode; openedUri = null }
+            compose.onNodeWithText("View on Steam").assertDoesNotExist()
+            compose.onNodeWithText("Hide this game").assertDoesNotExist()
+            openMenu()
+            compose.onNodeWithText("View on Steam").assertIsDisplayed().performClick()
+            compose.runOnIdle { assertEquals("https://store.steampowered.com/app/10", openedUri) }
+
+            openMenu()
+            compose.onNodeWithText("Hide this game").performClick()
+            compose.onNodeWithContentDescription("More actions for Portal")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Checking effect…"))
+            openMenu()
+            compose.onNodeWithText("Hide this game").assertIsNotEnabled()
+            compose.onNodeWithText("View on Steam").assertIsEnabled().performClick()
+            compose.runOnIdle {
+                previewing.value = false
+                effect.value = VisibilityChangeEffect(listOf(10), listOf("Portal"), true, 1_000, 500, 3, 2, listOf("Portal"))
+            }
+            compose.onNodeWithText("Hide Portal?").assertIsDisplayed()
+            compose.onNodeWithText("XP: 1000 → 500").assertIsDisplayed()
+            compose.onNodeWithText("Level drops: 3 → 2").assertIsDisplayed()
+            compose.onNodeWithText("Portal stops being a Focus game. Unhiding does not restore that.").assertIsDisplayed()
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("Hide Portal?").assertDoesNotExist()
+            compose.onNodeWithText("Portal").assertIsDisplayed()
+            compose.runOnIdle { assertFalse(hidden) }
+        }
+    }
+
+    @Test fun focusMenuShowsCommittedBadgeAndKeepsItOnFailure() {
+        val isGoal = mutableStateOf(false)
+        val change = mutableStateOf(FocusChange.IDLE)
+        compose.setContent { Frame(largeFont = true) {
+            GameDetailContent(
+                GameDetailUiState(
+                    loading = false,
+                    gameName = "Portal",
+                    summary = summary.copy(isGoal = isGoal.value),
+                    focusChange = change.value,
+                ),
+                10,
+                actions = GameDetailActions(onToggleFocus = { change.value = FocusChange.PENDING }),
+            )
+        } }
+
+        openMenu()
+        compose.onNodeWithText("Add to Focus").performClick()
+        openMenu()
+        compose.onNodeWithText("Add to Focus").assertIsNotEnabled()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.runOnIdle { isGoal.value = true; change.value = FocusChange.IDLE }
+        compose.onNodeWithContentDescription("Focus game").assertIsDisplayed()
+
+        openMenu()
+        compose.onNodeWithText("Remove from Focus").performClick()
+        compose.runOnIdle { change.value = FocusChange.FAILED }
+        compose.onNodeWithContentDescription("Focus game").assertIsDisplayed()
+        compose.onNodeWithText("Couldn’t change Focus for this game.").assertIsDisplayed()
+        compose.onNodeWithText("Retry").performClick()
+        compose.runOnIdle { assertEquals(FocusChange.PENDING, change.value) }
+        compose.runOnIdle { isGoal.value = false; change.value = FocusChange.IDLE }
+        compose.onNodeWithContentDescription("Focus game").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun collectionPickerAddsOnceAndKeepsTheScrolledVisitInBothPresentations() {
+        val (existing, target) = runBlocking {
+            val dao = db.collectionDao()
+            val existing = dao.insert(Collection(name = "Weekend", mode = CollectionMode.BASIC, sort = CollectionSort.NAME, createdAt = 1))
+            dao.addMember(existing, 10)
+            existing to dao.insert(Collection(name = "After work", mode = CollectionMode.BASIC, sort = CollectionSort.NAME, createdAt = 2))
+        }
+        val picker = CollectionPickerViewModel(CollectionMembershipRepository(db, object : AccountDataWriteGuard {
+            override suspend fun capture() = "fixture"
+            override suspend fun check(steamId: String) { check(steamId == "fixture") }
+        }, RoomDatabaseTransactionScope(db)))
+        val openPicker = { picker.open(10, "Portal") }
+        val visit = DetailVisitState(SavedStateHandle())
+        val presentation = mutableStateOf(GameDetailPresentation.FULL_DESTINATION)
+        val longList = rows + List(5) { index ->
+            rows.first().copy(apiName = "earned-$index", displayName = "Chapter ${index + 2}", unlockPercent = 50.0)
+        }
+        var createRequests = 0
+        try {
+            compose.setContent { Frame {
+                val lens by visit.lens.collectAsState()
+                val detail: @Composable () -> Unit = {
+                    GameDetailContent(
+                        GameDetailUiState(
+                            loading = false,
+                            gameName = "Portal",
+                            summary = GameSummaryUi(mainStoryMinutes = 60, achievementsUnlocked = 6, achievementsTotal = 7),
+                            achievements = longList.visibleThrough(lens),
+                            filter = lens.filter,
+                            sort = lens.sort,
+                            sortReversed = lens.reversed,
+                        ),
+                        appId = 10,
+                        presentation = presentation.value,
+                        actions = GameDetailActions(
+                            onAddToCollection = openPicker,
+                            onFilter = visit::setFilter,
+                            onSort = visit::setSort,
+                            onReverseSort = visit::reverseSort,
+                        ),
+                    )
+                    GameDetailCollectionPicker(picker) { createRequests++ }
+                }
+                if (presentation.value == GameDetailPresentation.COLLECTION_OVERLAY) {
+                    ModalBottomSheet(
+                        onDismissRequest = {},
+                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    ) { detail() }
+                } else detail()
+            } }
+
+            for (mode in GameDetailPresentation.entries) {
+                compose.runOnIdle { presentation.value = mode }
+                openMenu()
+                compose.onNodeWithText("Add to collection").performClick()
+                compose.onNodeWithText("Add Portal to collection").assertIsDisplayed()
+                compose.waitUntil { picker.state.value.picker != null }
+                compose.onNodeWithTag("collection-target-$existing").assertIsNotEnabled()
+                compose.onNodeWithText("Weekend · Already in collection").assertIsDisplayed()
+                if (mode == GameDetailPresentation.FULL_DESTINATION) {
+                    compose.onNodeWithTag("collection-target-$target").assertIsEnabled().performClick()
+                    compose.waitUntil {
+                        picker.state.value.picker?.targets?.any { it.id == target && it.alreadyMember } == true
+                    }
+                }
+                compose.onNodeWithTag("collection-target-$target").assertIsNotEnabled()
+                compose.onNodeWithText("After work · Already in collection").assertIsDisplayed()
+                compose.waitUntil { !picker.state.value.pending }
+                compose.onNodeWithText("Done").performClick()
+
+                scroll("Unlocked").performClick()
+                scroll("Current rarity").performClick()
+                val earned = scroll("First steps").assertIsDisplayed()
+                val before = earned.getUnclippedBoundsInRoot()
+                // Invoke the same picker action with the banner scrolled away.
+                compose.runOnIdle(openPicker)
+                compose.onNodeWithText("Add Portal to collection").assertIsDisplayed()
+                compose.onNodeWithText("Done").performClick()
+                assertEquals(before, earned.assertIsDisplayed().getUnclippedBoundsInRoot())
+                compose.onNodeWithText("The hidden route").assertDoesNotExist()
+                scroll("Unlocked").assertIsSelected()
+                scroll("Current rarity").assertIsSelected()
+            }
+            openMenu()
+            compose.onNodeWithText("Add to collection").performClick()
+            compose.onNodeWithText("New collection").performClick()
+            compose.runOnIdle { assertEquals(1, createRequests) }
+            runBlocking {
+                assertEquals(listOf(10L), db.collectionDao().getMembers(existing).map { it.appId })
+                assertEquals(listOf(10L), db.collectionDao().getMembers(target).map { it.appId })
+            }
+        } finally {
+            picker.viewModelScope.cancel()
+        }
+    }
+
+    @Test fun completionLookupShowsProgressAndOffersRetryAfterFailure() {
+        val lookup = mutableStateOf(CompletionTimeLookup.IDLE)
+        var requests = 0
+        compose.setContent { Frame {
+            GameDetailContent(
+                GameDetailUiState(
+                    loading = false,
+                    gameName = "Portal",
+                    completionTime = CompletionTimeActionState(lookup.value),
+                ),
+                appId = 10,
+                actions = GameDetailActions(onFindCompletionTime = {
+                    requests++
+                    lookup.value = CompletionTimeLookup.IN_PROGRESS
+                }),
+            )
+        } }
+        scroll("Find completion time").performClick()
+        scroll("Looking up times…").assertIsDisplayed()
+        compose.onNodeWithText("Find completion time").assertIsNotEnabled()
+        compose.runOnIdle { lookup.value = CompletionTimeLookup.FAILED }
+        scroll("Couldn’t check times").assertIsDisplayed()
+        scroll("Try again").performClick()
+        scroll("Looking up times…").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(2, requests) }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun scopedMatchCenterBackRestoresTheDetailVisitInBothPresentations() {
+        val presentation = mutableStateOf(GameDetailPresentation.FULL_DESTINATION)
+        var openMatchCenter by mutableStateOf<Long?>(null)
+        val visit = DetailVisitState(SavedStateHandle())
+        val queue = listOf(
+            MatchCenterGameUi(20, "Another game", matchStatus = HltbMatchState.UNMATCHED, candidates = emptyList()),
+            MatchCenterGameUi(10, "Portal", matchStatus = HltbMatchState.UNMATCHED, candidates = emptyList()),
+        )
+        compose.setContent { Frame {
+            val nav = rememberNavController()
+            NavHost(navController = nav, startDestination = "detail") {
+                composable("detail") {
+                    val lens by visit.lens.collectAsState()
+                    var overlayOpen by rememberSaveable { mutableStateOf(true) }
+                    val detail: @Composable () -> Unit = {
+                        val token = rememberSaveable { java.util.UUID.randomUUID().toString() }
+                        LaunchedEffect(token) { visit.open(token) }
+                        GameDetailContent(
+                            GameDetailUiState(
+                                loading = false,
+                                gameName = "Portal",
+                                summary = summary.copy(mainStoryMinutes = null),
+                                completionTime = CompletionTimeActionState(openMatchCenter = openMatchCenter),
+                                achievements = rows.visibleThrough(lens),
+                                filter = lens.filter,
+                                sort = lens.sort,
+                                sortReversed = lens.reversed,
+                            ),
+                            appId = 10,
+                            presentation = presentation.value,
+                            actions = GameDetailActions(
+                                onFilter = visit::setFilter,
+                                onSort = visit::setSort,
+                                onFindCompletionTime = { openMatchCenter = 10 },
+                                onConsumeOpenMatchCenter = { id -> if (openMatchCenter == id) openMatchCenter = null },
+                                onOpenMatchCenter = { id -> nav.navigate(hltbReviewRoute(id)) },
+                            ),
+                        )
+                    }
+                    if (presentation.value == GameDetailPresentation.COLLECTION_OVERLAY) {
+                        if (overlayOpen) GameDetailOverlay(
+                            appId = 10,
+                            onDismiss = { overlayOpen = false },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        ) { detail() }
+                    } else detail()
+                }
+                composable(
+                    ROUTE_HLTB_REVIEW,
+                    arguments = listOf(navArgument("appId") { type = NavType.LongType; defaultValue = 0L }),
+                ) { entry ->
+                    val id = entry.arguments?.getLong("appId")
+                    HltbReviewContent(
+                        HltbMatchCenterUiState(
+                            loading = false,
+                            unmatched = queue,
+                            selectedIndex = queue.indexOfFirst { it.appId == id },
+                            scopedAppId = id,
+                        ),
+                        onDone = { nav.popBackStack() },
+                    )
+                }
+            }
+        } }
+
+        for (mode in GameDetailPresentation.entries) {
+            compose.runOnIdle { presentation.value = mode }
+            scroll("Unlocked").performClick()
+            scroll("Current rarity").performClick()
+            scroll("Find completion time")
+            val list = compose.onNodeWithTag("game-detail-list")
+            val scrollPixels = 64f * compose.activity.resources.displayMetrics.density
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, scrollPixels)) }
+            val find = compose.onNodeWithText("Find completion time").assertIsDisplayed()
+            val before = find.getUnclippedBoundsInRoot()
+            val offset = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+            assertTrue("Lookup is opened from a scrolled $mode", offset > 0f)
+            find.performClick()
+            compose.onNodeWithText("Portal").assertIsDisplayed()
+            compose.onNodeWithText("Another game").assertDoesNotExist()
+            compose.onNodeWithText("Find completion time").assertDoesNotExist()
+
+            androidx.test.espresso.Espresso.pressBack()
+            assertEquals("$mode restored the scroll offset", offset,
+                list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value(), 0f)
+            assertEquals("$mode restored the completion section", before, find.assertIsDisplayed().getUnclippedBoundsInRoot())
+            scroll("Unlocked").assertIsSelected()
+            scroll("Current rarity").assertIsSelected()
+        }
+    }
+
+    private fun openMenu() {
+        compose.onNodeWithTag("game-detail-list").performScrollToIndex(0)
+        compose.onNodeWithContentDescription("More actions for Portal").assertIsDisplayed().performClick()
     }
 
     @Suppress("DEPRECATION")
@@ -383,11 +726,14 @@ class GameDetailBehaviorTest {
             compose.onNode(card).performScrollTo().performClick()
         } else compose.onNodeWithContentDescription("Open Portal details").performScrollTo().performClick()
     }
-    private fun scroll(text: String, substring: Boolean = false): SemanticsNodeInteraction {
+    private fun scroll(text: String, substring: Boolean = false): SemanticsNodeInteraction =
+        scrollTo(hasText(text, substring = substring))
+
+    private fun scrollTo(matcher: SemanticsMatcher): SemanticsNodeInteraction {
         // Lazy prefetch can expose an unplaced node; scroll to a placed match before assertions.
         val placed = SemanticsMatcher("placed detail node") { it.layoutInfo.isPlaced }
-        compose.onNodeWithTag("game-detail-list").performScrollToNode(hasText(text, substring = substring) and placed)
-        return compose.onNodeWithText(text, substring = substring).performScrollTo()
+        compose.onNodeWithTag("game-detail-list").performScrollToNode(matcher and placed)
+        return compose.onNode(matcher).performScrollTo()
     }
     private fun shell(command: String): String =
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use { descriptor ->

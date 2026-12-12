@@ -24,14 +24,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +46,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.backlogium.domain.gapplan.GapPlanIntent
 import com.example.backlogium.domain.gapplan.PlanIntensity
+import com.example.backlogium.ui.gamedetail.GameDetailOverlay
 import com.example.backlogium.ui.gamedetail.GameDetailPresentation
 import com.example.backlogium.ui.gamedetail.GameDetailScreen
 import compose.icons.TablerIcons
@@ -97,6 +96,8 @@ data class GapPlanActions(
 fun GapPlanScreen(
     onDone: () -> Unit,
     onOpenCollection: (Long) -> Unit,
+    onCreateCollection: () -> Unit,
+    onOpenMatchCenter: (Long) -> Unit,
     viewModel: GapPlanViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -125,7 +126,17 @@ fun GapPlanScreen(
             onDismissConfirmation = viewModel::dismissConfirmation,
             onDone = onDone,
         ),
-    )
+    ) { appId ->
+        GameDetailScreen(
+            onCreateCollection = onCreateCollection,
+            onOpenMatchCenter = onOpenMatchCenter,
+            appId = appId,
+            presentation = GameDetailPresentation.COLLECTION_OVERLAY,
+            viewModel = hiltViewModel(key = appId.toString()),
+            onRemoved = viewModel::dismissInspection,
+            onDismiss = viewModel::dismissInspection,
+        )
+    }
 }
 
 /**
@@ -140,8 +151,7 @@ fun GapPlanScreen(
  * Deliberately silent: every control here is navigation, filtering, or list interaction, none of
  * which is in the app's haptic vocabulary. No platform haptic call appears in this package.
  *
- * [detail] is the inspection overlay's body, defaulting to the existing collection game-detail
- * screen. It is a slot rather than a hard call because that screen resolves its own
+ * [detail] is the inspection overlay's body. The production game-detail screen resolves its own
  * `hiltViewModel`, which a behaviour test driving this composable from hoisted state cannot
  * provide — and the behaviour worth testing here is the overlay's *lifecycle*: that activating a
  * pick opens it, that both dismissal routes close it, and that neither rerolls. What the detail
@@ -151,15 +161,7 @@ fun GapPlanScreen(
 fun GapPlanContent(
     state: GapPlanUiState,
     actions: GapPlanActions,
-    detail: @Composable (Long) -> Unit = { appId ->
-        GameDetailScreen(
-            appId = appId,
-            presentation = GameDetailPresentation.COLLECTION_OVERLAY,
-            viewModel = hiltViewModel(key = appId.toString()),
-            onRemoved = actions.onDismissInspection,
-            onDismiss = actions.onDismissInspection,
-        )
-    },
+    detail: @Composable (Long) -> Unit,
 ) {
     if (state.loading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -261,7 +263,7 @@ fun GapPlanContent(
     }
 
     state.inspectingAppId?.let { appId ->
-        GapPlanDetailOverlay(onDismiss = actions.onDismissInspection) { detail(appId) }
+        GapPlanDetailOverlay(appId, onDismiss = actions.onDismissInspection) { detail(appId) }
     }
 
     state.confirmation?.let { confirmation ->
@@ -618,15 +620,14 @@ private fun GapPlanToggleRow(label: String, checked: Boolean, onCheckedChange: (
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GapPlanDetailOverlay(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun GapPlanDetailOverlay(appId: Long, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     BackHandler(onBack = onDismiss)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+    GameDetailOverlay(
+        appId = appId,
+        onDismiss = onDismiss,
         modifier = Modifier.testTag(TAG_DETAIL_OVERLAY),
-    ) {
-        content()
-    }
+        content = content,
+    )
 }
 
 /** Restates exactly what is about to be written, before anything is. */
