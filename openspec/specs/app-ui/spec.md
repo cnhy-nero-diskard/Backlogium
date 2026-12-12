@@ -2977,15 +2977,29 @@ from the screen where the effect is visible.
 - **THEN** custom collections are presented exactly as they are today
 
 ### Requirement: Wishlist section
-The Library SHALL provide a wishlist section presenting the player's wishlisted games with their
-artwork, name, current price, and any active discount. It SHALL be reachable without displacing the
-owned-library lists, and its entries SHALL be visually distinguishable from owned games so the two
+The Library SHALL present the player's wishlisted games in a Wishlist tab beside a Your games tab,
+with their artwork, name, current price, and any active discount. The wishlist SHALL be reachable in
+one action from Library without displacing the owned-library lists: no wishlist content SHALL appear
+within Your games. Wishlist entries SHALL be visually distinguishable from owned games so the two
 are never mistaken for one another. Its entries SHALL follow the Library's own density control
 rather than keeping a presentation of their own.
 
 #### Scenario: Viewing the wishlist
-- **WHEN** the player opens the wishlist section
+- **WHEN** the player selects the Wishlist tab
 - **THEN** their wishlisted games are listed with artwork, name, and price where one is available
+
+#### Scenario: Focus leads Your games
+- **WHEN** the player views Your games with a configured wishlist of any size
+- **THEN** no wishlist entry, count, or header precedes or follows the owned sections, and Focus is
+  the first section after Library's controls
+
+#### Scenario: Tabs offered only with a wishlist source
+- **WHEN** Steam credentials are not configured
+- **THEN** Library shows no tab row and presents the owned library alone
+
+#### Scenario: Independent scroll position
+- **WHEN** the player scrolls one tab, switches to the other, and switches back
+- **THEN** each tab resumes at its own previous position
 
 #### Scenario: Discount shown
 - **WHEN** a wishlisted game is discounted
@@ -3006,14 +3020,20 @@ rather than keeping a presentation of their own.
   density, by whatever means that density affords
 
 #### Scenario: Owned lists unaffected
-- **WHEN** the wishlist section exists
+- **WHEN** the wishlist tab exists
 - **THEN** the owned-library lists, their sorting, grouping, density, and search behave exactly as
-  they do today
+  they do today within Your games
+
+#### Scenario: Owned-only controls stay with owned games
+- **WHEN** the player views the Wishlist tab
+- **THEN** genre, HLTB coverage, Family Shared, and ready-to-play filters and owned-game
+  multi-select are not offered there, and any such filters active on Your games remain set for
+  when the player returns
 
 #### Scenario: Empty owned library does not hide the wishlist
 - **WHEN** Steam credentials are configured, the wishlist has entries, and the owned library is empty
-- **THEN** the wishlist section remains reachable while the owned library still explains that no
-  games have been loaded yet
+- **THEN** the Wishlist tab remains reachable while Your games still explains that no games have
+  been loaded yet
 
 #### Scenario: Wishlist games absent from library statistics
 - **WHEN** any library count, completion figure, or analytic is computed
@@ -3582,13 +3602,14 @@ or showing the app bar SHALL not leave stale padding or apply bottom space twice
 
 ### Requirement: Library visit context retention
 The system SHALL preserve the Library text query, selected genres, coverage-only and Family
-Shared-only filters, and the current useful scroll position during a Library visit. A pushed screen
+Shared-only filters, the selected Your games or Wishlist tab, and each tab's current useful scroll
+position during a Library visit. A pushed screen
 opened from Library, including game detail or HLTB review, SHALL remain part of that visit. Switching
 to another top-level tab or backgrounding the app SHALL start a five-minute absence interval. If
 both happen, the earliest departure time SHALL govern; backgrounding SHALL NOT extend an interval
 already running. Returning while less than five minutes have elapsed SHALL resume the visit. At
-five minutes or later, the next Library presentation SHALL start a fresh visit with those filters
-cleared and scroll reset to the top. A cold launch SHALL start a fresh visit. Library sort and
+five minutes or later, the next Library presentation SHALL start a fresh visit on Your games with
+those filters cleared and scroll reset to the top. A cold launch SHALL start a fresh visit. Library sort and
 density preferences SHALL retain their existing persistence behavior.
 
 #### Scenario: Return from a pushed screen
@@ -3642,39 +3663,55 @@ density preferences SHALL retain their existing persistence behavior.
 - **THEN** the retained query and filters apply to current content and the scroll position stays near
   the previously visible item when possible, or at the nearest valid position when that item is gone
 
+#### Scenario: Selected tab resumes with the visit
+- **WHEN** the player leaves Library from the Wishlist tab and returns before the visit expires
+- **THEN** Library reopens on the Wishlist tab at its previous scroll position
+
+#### Scenario: Fresh visit opens on Your games
+- **WHEN** a fresh Library visit starts after expiry or a cold launch
+- **THEN** Library opens on Your games, with Focus first
+
 ### Requirement: Wishlist matches in Library search
-Library text search SHALL include cached wishlist titles alongside owned and Family Shared games.
-Wishlist-only matches SHALL appear in a clearly labeled wishlist result section and SHALL use
-wishlist-appropriate store actions rather than owned-game tracking or collection actions. A title
-present in both sources SHALL not appear as two indistinguishable results. Search SHALL preserve
-the existing owned-game ranking and grouping behavior.
+Library text search SHALL apply to the tab being viewed: owned and Family Shared games on Your games,
+cached wishlist titles on Wishlist. When the other tab has matches for the same query, Library SHALL
+show a labelled link stating how many, which switches to that tab with the query kept. A title in
+both sources SHALL appear only on Your games. Search SHALL preserve owned-game ranking and grouping.
 
 #### Scenario: Wishlist title matches
-- **WHEN** a text query matches a cached wishlist-only title
-- **THEN** that title appears as a labeled wishlist result in list and both grid densities
+- **WHEN** a text query on Your games matches cached wishlist-only titles
+- **THEN** a link states the number of wishlist matches, and selecting it opens the Wishlist tab
+  with the same query applied, in list and both grid densities
+
+#### Scenario: Owned title matches while on Wishlist
+- **WHEN** a text query on the Wishlist tab matches owned or Family Shared games
+- **THEN** a link states the number of matches in Your games and switches there with the query kept
+
+#### Scenario: No matches elsewhere
+- **WHEN** the other tab has no matches for the query
+- **THEN** no cross-tab link is shown
 
 #### Scenario: Owned and wishlist title overlap
 - **WHEN** a Steam app ID appears in both owned/shared results and the cached wishlist
-- **THEN** its owned/shared result retains the Library detail and tracking actions, and no duplicate
-  wishlist-only result is shown
+- **THEN** its owned/shared result retains the Library detail and tracking actions, and it is not
+  counted or shown as a wishlist match
 
 #### Scenario: Wishlist-only action
-- **WHEN** the player opens a wishlist-only search result
+- **WHEN** the player opens a wishlist search result
 - **THEN** its available store action is offered without owned-game tracking or collection controls
 
 #### Scenario: Owned-only filters with a query
 - **WHEN** an owned-game genre, HLTB coverage, or Family Shared filter is active with a text query
-- **THEN** wishlist-only titles are not presented as if they satisfied that filter
+- **THEN** wishlist titles are not counted toward the cross-tab link as if they satisfied that filter
 
 #### Scenario: Wishlist read fails with cached entries
 - **WHEN** the latest wishlist read fails but cached wishlist entries exist
-- **THEN** matching cached entries remain searchable and the wishlist's unavailable or stale state
-  remains distinguishable from a fresh result
+- **THEN** matching cached entries remain searchable and countable, and the wishlist's unavailable
+  or stale state remains distinguishable from a fresh result on the Wishlist tab
 
 #### Scenario: Wishlist read fails without cached entries
 - **WHEN** the wishlist cannot be read and has no cached entries
-- **THEN** search does not claim there are no matching wishlist games; it identifies wishlist
-  unavailability separately from an owned-game no-match state
+- **THEN** search does not claim there are no matching wishlist games; the Wishlist tab identifies
+  wishlist unavailability separately from a no-match state
 
 ### Requirement: Added recently Library sorting
 Each owned/shared Library section SHALL offer an Added recently sort based on the game's recorded
