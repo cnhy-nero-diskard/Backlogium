@@ -488,7 +488,6 @@
     <string name="library_filters">Filters</string>
     <string name="library_filters_count">Filters (%1$d)</string>
     <string name="library_active_filters">Active filters</string>
-    <string name="library_clear_all_filters">Clear all filters</string>
     <string name="library_clear_all">Clear all</string>
     <string name="library_search_genres">Search genres</string>
     <string name="library_clear_genre_search">Clear genre search</string>

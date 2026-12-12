@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -95,10 +96,10 @@ class LibraryWishlistTabUiTest {
     @Test fun ownedOnlyControlsStayOnYourGamesAndTheirFiltersSurviveTheTrip() {
         library.value = library.value.copy(filters = LibraryFilters(familySharedOnly = true))
         show()
-        compose.onNodeWithText("Library tools").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Library tools").assertIsDisplayed()
 
         tab("Wishlist").performClick()
-        compose.onNodeWithText("Library tools").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Library tools").assertDoesNotExist()
         compose.onNodeWithText("Filters (1)").assertDoesNotExist()
         compose.onNodeWithText("Family Shared").assertDoesNotExist()
         compose.onNodeWithText("Wanted 100").assertIsDisplayed()

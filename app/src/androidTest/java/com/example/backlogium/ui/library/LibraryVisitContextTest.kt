@@ -240,7 +240,7 @@ class LibraryVisitContextTest {
         verifyRetained()
         compose.runOnIdle { assertSame(original, visit) }
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
-        compose.onNodeWithText("Clear all filters").performClick()
+        compose.onNodeWithText("Clear all").performClick()
         compose.runOnIdle {
             assertEquals(LibraryFilters(), visit.filters.value)
             selection.value = true
