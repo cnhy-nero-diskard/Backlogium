@@ -83,17 +83,25 @@ class LibraryDiscoveryTest {
         showLibrary()
         for (density in GameListDensity.entries) {
             compose.runOnIdle { library.value = library.value.copy(density = density) }
+            compose.runOnIdle { visit.selectTab(LibraryTab.YOUR_GAMES) }
+            // Owned results carry no wishlist rows; the link names the other tab's matches.
+            compose.onNodeWithContentDescription("Open Portal wanted on Steam").assertDoesNotExist()
+            scrollTo("library-cross-tab")
+            compose.onNodeWithText("1 wishlist match").performClick()
+            compose.runOnIdle { assertEquals(LibraryTab.WISHLIST, visit.selectedTab.value) }
             scrollTo("wishlist-header")
-            compose.onNodeWithText("Wishlist results").assertIsDisplayed()
             compose.onNodeWithText("1 match").assertIsDisplayed()
             capture("${density.name}-wishlist-results")
             compose.onNodeWithContentDescription("Open Portal wanted on Steam").performClick()
             compose.runOnIdle {
                 assertEquals("https://store.steampowered.com/app/2", openedStore)
-                assertEquals(0, expansions)
+                // Following the link onto the Wishlist tab is a showing, which may refresh it.
+                assertTrue(expansions > 0)
                 assertEquals(0, selectionCalls)
                 assertNull(openedDetail)
             }
+            scrollTo("library-cross-tab")
+            compose.onNodeWithText("1 match in Your games").performClick()
             val rows = libraryTabScrollItems(visit.selectedTab.value, library.value, wishlist.value)
             val owned = rows.first { 1L in it.gameIds }.key
             scrollTo(owned)
@@ -105,6 +113,7 @@ class LibraryDiscoveryTest {
     }
 
     @Test fun readFailurePreservesCachedMatchesAndNeverClaimsWishlistNoMatch() {
+        visit.selectTab(LibraryTab.WISHLIST)
         showLibrary()
         for (availability in listOf(WishlistAvailability.UNREACHABLE, WishlistAvailability.NOT_READABLE)) {
             for (density in GameListDensity.entries) {
@@ -130,13 +139,14 @@ class LibraryDiscoveryTest {
     @Test fun retainedWishlistAnchorWaitsForCachedWishlistBeforeCapturingFallback() {
         val retainedVisit = LibraryVisitState()
         val retainedAnchor = LibraryScrollAnchor(gameId = 3, index = 2)
-        retainedVisit.captureScroll(retainedAnchor, retainedVisit.generation.value)
+        retainedVisit.selectTab(LibraryTab.WISHLIST)
+        retainedVisit.captureScroll(retainedAnchor, retainedVisit.generation.value, LibraryTab.WISHLIST)
         library.value = LibraryUiState(
             loading = false,
             configured = true,
             libraryEmpty = false,
             filters = LibraryFilters("Portal"),
-            // Leave enough content below the wishlist for the target to reach the top of the viewport.
+            // Owned rows render on Your games until the wishlist has a source to show its tab.
             backlog = (100L..115L).map { BacklogGameUi(it, "Portal owned $it", "", playtimeForever = 1) },
         )
         wishlist.value = WishlistUiState()
@@ -151,19 +161,21 @@ class LibraryDiscoveryTest {
             }
         }
         compose.waitForIdle()
-        compose.runOnIdle { assertEquals(retainedAnchor, retainedVisit.scrollAnchor) }
+        compose.runOnIdle { assertEquals(retainedAnchor, retainedVisit.scrollAnchor(LibraryTab.WISHLIST)) }
 
         compose.runOnIdle {
             wishlist.value = WishlistUiState(
                 configured = true,
                 availability = WishlistAvailability.AVAILABLE,
-                entries = listOf(entry(2, "Portal early"), entry(3, "Portal wanted")),
+                // Rows sorting after the target leave room for it to reach the top of the viewport.
+                entries = listOf(entry(2, "Portal early"), entry(3, "Portal wanted")) +
+                    (4L..30L).map { entry(it, "Portal zone $it") },
             )
         }
         compose.waitForIdle()
 
         compose.onNodeWithText("Portal wanted").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(3L, retainedVisit.scrollAnchor?.gameId) }
+        compose.runOnIdle { assertEquals(3L, retainedVisit.scrollAnchor(LibraryTab.WISHLIST)?.gameId) }
     }
 
     @Test fun ownedOnlyFiltersExcludeWishlistResultsInAllDensities() {
@@ -174,7 +186,7 @@ class LibraryDiscoveryTest {
                 LibraryFilters("portal", familySharedOnly = true),
             )) {
                 compose.runOnIdle { library.value = library.value.copy(density = density, filters = filters) }
-                compose.onNodeWithText("Wishlist results").assertDoesNotExist()
+                compose.onNodeWithText("wishlist match", substring = true).assertDoesNotExist()
                 compose.onNodeWithContentDescription("Open Portal wanted on Steam").assertDoesNotExist()
             }
         }
@@ -204,7 +216,8 @@ class LibraryDiscoveryTest {
 
         compose.onNodeWithText("Search games or genres").assertIsDisplayed()
         compose.onNodeWithText("Family Shared").assertIsDisplayed()
-        compose.onNodeWithText("Wishlist").assertDoesNotExist()
+        // The Wishlist tab stays reachable whatever owned-only filter is retained.
+        compose.onNodeWithText("Wishlist").assertIsDisplayed()
         compose.onNodeWithText("Clear all").performClick()
 
         compose.runOnIdle { assertEquals(LibraryFilters(), library.value.filters) }

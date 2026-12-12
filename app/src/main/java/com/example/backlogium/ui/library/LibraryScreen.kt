@@ -127,6 +127,7 @@ import com.example.backlogium.ui.util.rememberHaptics
 import com.example.backlogium.R
 import compose.icons.TablerIcons
 import compose.icons.tablericons.AlertCircle
+import compose.icons.tablericons.ArrowRight
 import compose.icons.tablericons.ArrowsSort
 import compose.icons.tablericons.Bolt
 import compose.icons.tablericons.Check
@@ -528,6 +529,7 @@ internal fun LibraryContent(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
+                        crossTabLink(LibraryTab.WISHLIST, state, wishlistState, visit::selectTab)
                         wishlistSection(
                             state = visibleWishlist,
                             density = state.density,
@@ -539,7 +541,7 @@ internal fun LibraryContent(
                         )
                     }
                 } else if (state.libraryEmpty && state.readyToPlayConfirmedAt == null) {
-                    val listState = rememberLibraryScrollState(visit, generation, state)
+                    val listState = rememberLibraryScrollState(visit, generation, state, LibraryTab.YOUR_GAMES, wishlistState)
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -563,10 +565,11 @@ internal fun LibraryContent(
                                 }
                             }
                         }
+                        crossTabLink(LibraryTab.YOUR_GAMES, state, wishlistState, visit::selectTab)
                         item(key = "library-empty") { LibraryEmptyNotice() }
                     }
                 } else {
-                    val listState = rememberLibraryScrollState(visit, generation, state)
+                    val listState = rememberLibraryScrollState(visit, generation, state, LibraryTab.YOUR_GAMES, wishlistState)
                     LazyColumn(
                         state = listState,
                         // Spacing scrolls with the content; the viewport itself reaches the shell's bar.
@@ -627,6 +630,8 @@ internal fun LibraryContent(
                                 }
                             }
                         }
+
+                        crossTabLink(LibraryTab.YOUR_GAMES, state, wishlistState, visit::selectTab)
 
                         // Gated on the actionable match-center count: an unmatched-only queue leaves
                         // reviewCount at 0 while rescue entries still need a main-flow entry point.
@@ -1579,6 +1584,35 @@ private fun outcomeLabel(outcome: HltbRefreshOutcome): String = when (outcome) {
         R.string.library_hltb_outcome_failed,
         outcome.failureClass.name.lowercase(),
     )
+}
+
+/**
+ * While searching, one row says how many results the other tab holds and switches there with the
+ * query kept — the wishlist stays discoverable from a search without mixing into owned results.
+ */
+private fun LazyListScope.crossTabLink(
+    tab: LibraryTab,
+    state: LibraryUiState,
+    wishlist: WishlistUiState,
+    onSelectTab: (LibraryTab) -> Unit,
+) {
+    val count = crossTabMatchCount(tab, state, wishlist)
+    if (count == 0) return
+    item(key = "library-cross-tab") {
+        val other = if (tab == LibraryTab.YOUR_GAMES) LibraryTab.WISHLIST else LibraryTab.YOUR_GAMES
+        TextButton(onClick = { onSelectTab(other) }) {
+            Text(
+                pluralStringResource(
+                    if (other == LibraryTab.WISHLIST) R.plurals.library_cross_tab_wishlist_matches
+                    else R.plurals.library_cross_tab_owned_matches,
+                    count,
+                    count,
+                ),
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(TablerIcons.ArrowRight, contentDescription = null, modifier = Modifier.size(16.dp))
+        }
+    }
 }
 
 /**

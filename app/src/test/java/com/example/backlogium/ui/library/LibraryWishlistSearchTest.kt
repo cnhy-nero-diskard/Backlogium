@@ -97,4 +97,35 @@ class LibraryWishlistSearchTest {
             assertEquals(listOf(1L, 2L, 3L), rows.filter { it.key.startsWith("wishlist-") }.flatMap { it.gameIds })
         }
     }
+
+    @Test fun crossTabCountsUseOverlapSuppressionAndOwnedOnlyFilters() {
+        val library = LibraryUiState(
+            filters = LibraryFilters(query = "portal"),
+            backlog = listOf(BacklogGameUi(1, "Portal", "", playtimeForever = 0)),
+        )
+        // Portal is owned, so only Portal 2 and A Portal Story count as wishlist matches.
+        assertEquals(2, crossTabMatchCount(LibraryTab.YOUR_GAMES, library, wishlist))
+        assertEquals(1, crossTabMatchCount(LibraryTab.WISHLIST, library, wishlist))
+        assertTrue(libraryScrollItems(library, wishlist).any { it.key == "library-cross-tab" })
+        assertTrue(wishlistScrollItems(library, wishlist).any { it.key == "library-cross-tab" })
+
+        for (filters in listOf(
+            LibraryFilters("portal", setOf("puzzle")),
+            LibraryFilters("portal", notCoveredOnly = true),
+            LibraryFilters("portal", familySharedOnly = true),
+            LibraryFilters("portal", readyToPlayPairingId = "desk"),
+        )) {
+            assertEquals(0, crossTabMatchCount(LibraryTab.YOUR_GAMES, library.copy(filters = filters), wishlist))
+        }
+    }
+
+    @Test fun noQueryOrNoSourceShowsNoCrossTabLink() {
+        val library = LibraryUiState(backlog = listOf(BacklogGameUi(1, "Portal", "", playtimeForever = 0)))
+        assertEquals(0, crossTabMatchCount(LibraryTab.YOUR_GAMES, library, wishlist))
+        assertEquals(0, crossTabMatchCount(LibraryTab.WISHLIST, library, wishlist))
+        val searching = library.copy(filters = LibraryFilters("portal"))
+        assertEquals(0, crossTabMatchCount(LibraryTab.YOUR_GAMES, searching, WishlistUiState()))
+        assertEquals(0, crossTabMatchCount(LibraryTab.YOUR_GAMES, searching.copy(filters = LibraryFilters("hades")), wishlist.copy(entries = emptyList())))
+        assertTrue(libraryScrollItems(library, wishlist).none { it.key == "library-cross-tab" })
+    }
 }

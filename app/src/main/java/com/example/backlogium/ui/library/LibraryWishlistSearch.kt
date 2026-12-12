@@ -25,3 +25,23 @@ internal fun wishlistForLibrary(library: LibraryUiState, wishlist: WishlistUiSta
         .map { it.first }
     return wishlist.copy(entries = matches)
 }
+
+/** Owned-only predicates say nothing about wanted games, so no wishlist title can satisfy them. */
+internal val LibraryFilters.restrictsToOwnedGames: Boolean
+    get() = selectedGenreIds.isNotEmpty() || notCoveredOnly || familySharedOnly || readyToPlayOnly
+
+/**
+ * How many results the *other* tab holds for the active query, for the link that switches to it.
+ * Your games counts cached wishlist-only titles (owned overlap already removed); Wishlist counts
+ * the owned and Family Shared games the query and the visit's owned filters leave visible.
+ * Zero hides the link, including when the wishlist has no source or no cache to search.
+ */
+internal fun crossTabMatchCount(tab: LibraryTab, library: LibraryUiState, wishlist: WishlistUiState): Int {
+    if (library.filters.query.isBlank() || !wishlist.configured) return 0
+    return when (tab) {
+        LibraryTab.YOUR_GAMES ->
+            if (library.filters.restrictsToOwnedGames) 0
+            else wishlistForLibrary(library, wishlist).entries.size
+        LibraryTab.WISHLIST -> library.goalGames.size + library.backlog.size
+    }
+}

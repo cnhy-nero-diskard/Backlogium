@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import com.example.backlogium.data.repo.WishlistAvailability
+import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import org.junit.Assert.assertEquals
@@ -147,5 +148,31 @@ class LibraryWishlistTabUiTest {
         show()
         tab("Wishlist").assertIsSelected()
         assertEquals(1, shown)
+    }
+
+    @Test fun searchLinksSwitchTabsKeepTheQueryAndAppearOnlyWithMatchesInEveryDensity() {
+        show()
+        for (density in GameListDensity.entries) {
+            compose.runOnIdle {
+                visit.selectTab(LibraryTab.YOUR_GAMES)
+                library.value = library.value.copy(
+                    density = density,
+                    filters = LibraryFilters("wanted 12"),
+                    goalGames = emptyList(),
+                    backlog = listOf(BacklogGameUi(11, "Owned 11", "", playtimeForever = 0)),
+                )
+            }
+            // "wanted 12" matches Wanted 120–129: ten cached wishlist titles.
+            compose.onNodeWithText("10 wishlist matches").assertIsDisplayed().performClick()
+            tab("Wishlist").assertIsSelected()
+            assertEquals("wanted 12", library.value.filters.query)
+            compose.onNodeWithText("1 match in Your games").assertIsDisplayed().performClick()
+            tab("Your games").assertIsSelected()
+
+            compose.runOnIdle { library.value = library.value.copy(filters = LibraryFilters("zzz"), backlog = emptyList()) }
+            compose.onNodeWithText("wishlist match", substring = true).assertDoesNotExist()
+            tab("Wishlist").performClick()
+            compose.onNodeWithText("in Your games", substring = true).assertDoesNotExist()
+        }
     }
 }

@@ -17,9 +17,13 @@ internal fun libraryGameItemKey(ids: List<Long>, density: GameListDensity, row: 
     if (density.isGrid) "library-grid-row-$row-${ids.first()}" else "library-game-${ids.first()}"
 
 /** Mirrors the Your games lazy sections, including optional rows above the games. */
-internal fun libraryScrollItems(state: LibraryUiState): List<LibraryScrollItem> =
+internal fun libraryScrollItems(
+    state: LibraryUiState,
+    wishlist: WishlistUiState = WishlistUiState(),
+): List<LibraryScrollItem> =
     buildList {
         add(LibraryScrollItem("library-controls"))
+        if (crossTabMatchCount(LibraryTab.YOUR_GAMES, state, wishlist) > 0) add(LibraryScrollItem("library-cross-tab"))
         if (!state.libraryEmpty) {
             if (state.matchCenterCount > 0) add(LibraryScrollItem("library-attention"))
             if (state.refreshing) add(LibraryScrollItem("library-lookup"))
@@ -44,6 +48,7 @@ internal fun wishlistScrollItems(state: LibraryUiState, wishlist: WishlistUiStat
     buildList {
         add(LibraryScrollItem("library-controls"))
         if (!wishlist.configured) return@buildList
+        if (crossTabMatchCount(LibraryTab.WISHLIST, state, wishlist) > 0) add(LibraryScrollItem("library-cross-tab"))
         val visibleWishlist = wishlistForLibrary(state, wishlist)
         val searching = state.query.isNotBlank()
         add(LibraryScrollItem("wishlist-header"))
@@ -66,7 +71,7 @@ internal fun libraryTabScrollItems(
     state: LibraryUiState,
     wishlist: WishlistUiState,
 ): List<LibraryScrollItem> = when (tab) {
-    LibraryTab.YOUR_GAMES -> libraryScrollItems(state)
+    LibraryTab.YOUR_GAMES -> libraryScrollItems(state, wishlist)
     LibraryTab.WISHLIST -> wishlistScrollItems(state, wishlist)
 }
 

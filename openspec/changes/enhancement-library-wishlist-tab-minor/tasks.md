@@ -14,9 +14,9 @@
 
 ## 3. Cross-tab search
 
-- [ ] 3.1 Extend `LibraryWishlistSearch` to return the wishlist-only match count for Your games and the owned/shared match count for Wishlist, honouring overlap suppression and owned-only filters. Update `LibraryWishlistSearchTest` for the counts, the overlap case, and the filter exclusion.
-- [ ] 3.2 Render one labelled link row at the top of each tab's search results when the other tab has matches, for example "3 wishlist matches" or "2 matches in Your games", which switches tabs and keeps the query. Verify with a UI test in list and both grid densities, including no link when the other tab has no matches.
-- [ ] 3.3 Keep `WishlistSortUiTest` green with the sort retained across tab switches, density changes, and search entry/exit. Run `./gradlew :gamification:test :app:testDebugUnitTest`.
+- [x] 3.1 Extend `LibraryWishlistSearch` to return the wishlist-only match count for Your games and the owned/shared match count for Wishlist, honouring overlap suppression and owned-only filters. Update `LibraryWishlistSearchTest` for the counts, the overlap case, and the filter exclusion.
+- [x] 3.2 Render one labelled link row at the top of each tab's search results when the other tab has matches, for example "3 wishlist matches" or "2 matches in Your games", which switches tabs and keeps the query. Verify with a UI test in list and both grid densities, including no link when the other tab has no matches.
+- [x] 3.3 Keep `WishlistSortUiTest` green with the sort retained across tab switches, density changes, and search entry/exit. Run `./gradlew :gamification:test :app:testDebugUnitTest`.
 
 ## 4. Goldens and integration
 
