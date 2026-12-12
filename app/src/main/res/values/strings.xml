@@ -544,6 +544,28 @@
     </plurals>
     <string name="library_hltb_lookup_selected">HowLongToBeat lookup (%1$d)</string>
     <string name="library_clear_selection">Clear selection</string>
+    <string name="library_select_all">Select all</string>
+    <plurals name="library_add_selection_to_focus_confirm">
+        <item quantity="one">Add %d game to Focus? Its playtime is then tracked separately.</item>
+        <item quantity="other">Add %d games to Focus? Their playtime is then tracked separately.</item>
+    </plurals>
+    <string name="library_force_refresh_confirm_title">Refresh all HLTB data?</string>
+    <plurals name="library_force_refresh_confirm_body">
+        <item quantity="one">Looks up %d game on HowLongToBeat again, even if it already has times. You can stop at any point; games already looked up keep their results.</item>
+        <item quantity="other">Looks up all %d games on HowLongToBeat again, even ones that already have times. You can stop at any point; games already looked up keep their results.</item>
+    </plurals>
+    <string name="library_force_refresh_confirm_action">Refresh all</string>
+    <string name="library_hltb_summary_finished">Lookup finished: %1$s</string>
+    <string name="library_hltb_summary_stopped">Lookup stopped after %1$d of %2$d: %3$s</string>
+    <string name="library_hltb_summary_separator">" · "</string>
+    <string name="library_hltb_summary_matched">%1$d matched</string>
+    <plurals name="library_hltb_summary_needs_review">
+        <item quantity="one">%d needs review</item>
+        <item quantity="other">%d need review</item>
+    </plurals>
+    <string name="library_hltb_summary_no_match">%1$d no match</string>
+    <string name="library_hltb_summary_failed">%1$d failed</string>
+    <string name="library_hltb_summary_review">Review</string>
     <string name="wishlist_sort">Sort wishlist</string>
     <string name="wishlist_sort_deals_first">Deals first</string>
     <string name="wishlist_sort_price_low_to_high">Price low to high</string>

@@ -31,6 +31,7 @@ import com.example.backlogium.domain.LibraryXp
 import com.example.backlogium.gamification.RuleConfig
 import com.example.backlogium.ui.search.gameSearchMatchTier
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -162,7 +163,37 @@ data class LibraryBatchGame(
     val appId: Long,
     val name: String,
     val hltbStatus: HltbMatchState,
+    val isGoal: Boolean = false,
 )
+
+/**
+ * How a finished (or stopped) selection lookup went, tallied over every processed game rather
+ * than the capped progress log. Raised once as state and consumed by the screen's snackbar, so the
+ * result outlives the progress panel that disappears when the run ends.
+ */
+data class HltbBatchSummary(
+    val processed: Int,
+    val total: Int,
+    val matched: Int,
+    val needsReview: Int,
+    val noMatch: Int,
+    val failed: Int,
+    val stopped: Boolean,
+)
+
+/** Folds one processed game's outcome into the running tallies. */
+internal fun HltbBatchSummary.plus(outcome: HltbRefreshOutcome, done: Int, total: Int): HltbBatchSummary {
+    val next = copy(processed = done, total = total)
+    return when (outcome) {
+        is HltbRefreshOutcome.Refreshed -> when (outcome.state) {
+            HltbMatchState.RESOLVED -> next.copy(matched = matched + 1)
+            HltbMatchState.NEEDS_REVIEW -> next.copy(needsReview = needsReview + 1)
+            HltbMatchState.UNMATCHED, HltbMatchState.NOT_COVERED -> next.copy(noMatch = noMatch + 1)
+        }
+        HltbRefreshOutcome.NoMatch -> next.copy(noMatch = noMatch + 1)
+        is HltbRefreshOutcome.Failed -> next.copy(failed = failed + 1)
+    }
+}
 
 data class LibraryUiState(
     val loading: Boolean = true,
@@ -210,6 +241,8 @@ data class LibraryUiState(
     val libraryEmpty: Boolean = true,
     val batchProgress: HltbSelectionProgress? = null,
     val batchLog: List<HltbLogEntry> = emptyList(),
+    /** One-shot result of the last selection lookup; see [LibraryViewModel.consumeBatchSummary]. */
+    val batchSummary: HltbBatchSummary? = null,
     val focusBaselineCount: Int = goalGames.size,
     val libraryBaselineCount: Int = backlog.size,
 ) {
@@ -281,7 +314,7 @@ class LibraryViewModel @Inject constructor(
             configured = credState is CredentialsState.Configured,
             goals = goals,
             backlog = backlog,
-            batchGames = batchGames.map { LibraryBatchGame(it.appId, it.name, it.hltbMatchState) },
+            batchGames = batchGames.map { LibraryBatchGame(it.appId, it.name, it.hltbMatchState, it.isGoal) },
             reviewCount = reviewQueue.size,
             matchCenterCount = matchCenterQueue.size,
             hltbCandidatesByAppId = reviewQueue.associate { it.appId to it.candidates },
@@ -391,6 +424,7 @@ class LibraryViewModel @Inject constructor(
             libraryEmpty = content.goals.isEmpty() && content.backlog.isEmpty(),
             batchProgress = lookup.progress,
             batchLog = lookup.log,
+            batchSummary = lookup.summary,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -476,6 +510,30 @@ class LibraryViewModel @Inject constructor(
         selectionMode.value = true
     }
 
+    /** Select every game in the library, including games the active filters hide. */
+    fun selectAll() {
+        selection.value = uiState.value.allGames.mapTo(LinkedHashSet()) { it.appId }
+        selectionMode.value = true
+    }
+
+    /**
+     * Tag every selected game that is not already in Focus, through the same per-game path as the
+     * single-game action, and end selection. Returns the newly tagged appIds so the caller can offer
+     * an undo that touches only those: games already in Focus keep their targets untouched.
+     */
+    fun addSelectionToFocus(): List<Long> {
+        val goals = uiState.value.allGames.filter { it.isGoal }.mapTo(HashSet()) { it.appId }
+        val added = selection.value.filterNot { it in goals }
+        clearSelection()
+        if (added.isNotEmpty()) viewModelScope.launch { added.forEach { gameRepository.tagGoal(it) } }
+        return added
+    }
+
+    /** Undo of [addSelectionToFocus]: the games it tagged had no target, so untagging loses nothing. */
+    fun removeFromFocus(appIds: List<Long>) = viewModelScope.launch {
+        appIds.forEach { gameRepository.untagGoal(it) }
+    }
+
     /** Drop the whole selection. Called on navigation away, so nothing outlives the screen. */
     fun clearSelection() {
         selection.value = emptySet()
@@ -496,8 +554,10 @@ class LibraryViewModel @Inject constructor(
         selectionLookupJob?.cancel()
         selectionLookupJob = viewModelScope.launch {
             selectionLookup.value = SelectionLookupState(running = true)
+            var tally = HltbBatchSummary(0, games.size, 0, 0, 0, 0, stopped = false)
             try {
                 hltbRepository.refreshSelection(games) { done, total, name, outcome ->
+                    tally = tally.plus(outcome, done, total)
                     selectionLookup.update { current ->
                         current.copy(
                             progress = HltbSelectionProgress(done, total, name, outcome),
@@ -505,8 +565,12 @@ class LibraryViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                tally = tally.copy(stopped = true)
+                throw cancelled
             } finally {
-                selectionLookup.value = SelectionLookupState()
+                // A run that processed nothing has nothing to report.
+                selectionLookup.value = SelectionLookupState(summary = tally.takeIf { it.processed > 0 })
             }
         }
     }
@@ -641,6 +705,9 @@ class LibraryViewModel @Inject constructor(
         clearPicker(appId)
     }
 
+    /** The screen has shown the last lookup's summary. */
+    fun consumeBatchSummary() = selectionLookup.update { it.copy(summary = null) }
+
     /** Stop a running selection lookup. Every game already processed keeps its data. */
     fun stopHltbRefresh() = selectionLookupJob?.cancel()
 
@@ -695,6 +762,7 @@ private data class SelectionLookupState(
     val running: Boolean = false,
     val progress: HltbSelectionProgress? = null,
     val log: List<HltbLogEntry> = emptyList(),
+    val summary: HltbBatchSummary? = null,
 )
 
 internal fun LibraryGame.toGoalUi(
