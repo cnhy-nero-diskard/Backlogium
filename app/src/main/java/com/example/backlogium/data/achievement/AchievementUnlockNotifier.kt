@@ -38,7 +38,7 @@ class AndroidAchievementUnlockNotifier @Inject constructor(@ApplicationContext p
             )
             val contentIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val text = unlockGroupText(group)
-            val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
+            val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_backlogium)
                 .setContentTitle(group.gameName).setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setOnlyAlertOnce(true).setAutoCancel(true).setContentIntent(contentIntent).build()

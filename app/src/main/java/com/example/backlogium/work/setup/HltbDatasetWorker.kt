@@ -61,7 +61,7 @@ class HltbDatasetWorker @AssistedInject constructor(
             ),
         )
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_backlogium)
             .setContentTitle("Updating completion times")
             .setContentText(text)
             .setOngoing(true)

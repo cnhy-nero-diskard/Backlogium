@@ -30,7 +30,7 @@ class HltbDatasetAvailabilityNotifier @Inject constructor(@ApplicationContext pr
                 context, NOTIFICATION_ID, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             manager.notify(NOTIFICATION_ID, NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_backlogium)
                 .setContentTitle(context.getString(R.string.hltb_update_title, version))
                 .setContentText(context.getString(R.string.hltb_update_body))
                 .setContentIntent(action)
