@@ -20,8 +20,8 @@
 
 ## 4. Goldens and integration
 
-- [ ] 4.1 Update `MainScreenScreenshotTest` wishlist fixtures to select the Wishlist tab, add a Your games capture with a configured wishlist, and re-record the Library baselines with `./gradlew :app:recordRoborazziDebug` (see `docs/visual-regression-screenshots.md`). Verify `./gradlew :app:verifyRoborazziDebug` passes, and check by eye that `alternatives/library/wishlist-prices/dark/standard.png` shows the wishlist on its own tab.
-- [ ] 4.2 Run the CLAUDE.md storage-boundary and haptics greps. Both must show no new matches. Run `./gradlew assembleDebug`.
+- [x] 4.1 Update `MainScreenScreenshotTest` wishlist fixtures to select the Wishlist tab, add a Your games capture with a configured wishlist, and re-record the Library baselines with `./gradlew :app:recordRoborazziDebug` (see `docs/visual-regression-screenshots.md`). Verify `./gradlew :app:verifyRoborazziDebug` passes, and check by eye that `alternatives/library/wishlist-prices/dark/standard.png` shows the wishlist on its own tab.
+- [x] 4.2 Run the CLAUDE.md storage-boundary and haptics greps. Both must show no new matches. Run `./gradlew assembleDebug`.
 - [ ] 4.3 On device, check that the tab switch, Back from each tab, visit resume onto Wishlist, and the offline Wishlist tab with cached entries behave as the delta specs describe.
 
 ## Workflow follow-up

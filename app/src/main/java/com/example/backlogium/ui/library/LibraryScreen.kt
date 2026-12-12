@@ -1627,6 +1627,10 @@ private fun LibraryTabRow(selected: LibraryTab, onSelect: (LibraryTab) -> Unit) 
             Tab(
                 selected = tab == selected,
                 onClick = { onSelect(tab) },
+                // Tab defaults the unselected colour to the selected one; mute it so the current
+                // place reads at a glance, with the indicator carrying it without colour too.
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 text = {
                     Text(
                         stringResource(

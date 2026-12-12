@@ -73,7 +73,12 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
 
     @Test
     fun libraryPopulatedDarkBaseline() {
-        captureFixture("main/library/populated/dark/narrow.png", MainFixtureKind.LIBRARY_POPULATED, darkTheme = true)
+        captureFixture("main/library/populated/dark/narrow.png", MainFixtureKind.LIBRARY_POPULATED, darkTheme = true) {
+            // A configured wishlist adds only its tab: Your games leads with Focus and no wanted rows.
+            composeRule.onNodeWithText("Wishlist").assertIsDisplayed()
+            composeRule.onNodeWithText("Focus").assertIsDisplayed()
+            composeRule.onNodeWithText("Silksong").assertDoesNotExist()
+        }
     }
 
     @Test
