@@ -59,7 +59,7 @@ class SteamAssetDownloadWorker @AssistedInject constructor(
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         manager?.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Offline Steam assets", NotificationManager.IMPORTANCE_LOW))
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_backlogium)
             .setContentTitle("Downloading Steam assets")
             .setContentText(text)
             .setOngoing(true)

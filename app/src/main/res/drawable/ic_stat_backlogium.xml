@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Notification small icon: the block stack as a white silhouette on a 24dp grid. The controller
+    cuts are left out: at status-bar size they would be under a pixel. Android draws small icons
+    from alpha only, so the adaptive launcher icon renders as a blank square there.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.8"
+        android:scaleY="1.8">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M79.00,39.50 L79.00,43.90 A2.60,2.60 0 0 1 76.40,46.50 L54.22,46.50 A3.00,3.00 0 0 1 51.59,44.95 L50.55,43.05 A3.00,3.00 0 0 0 47.92,41.50 L31.46,41.50 A2.46,2.46 0 0 1 29.00,39.04 L29.00,39.03 A8.53,8.53 0 0 1 37.53,30.50 L70.00,30.50 A9.00,9.00 0 0 1 79.00,39.50 Z M29.00,54.40 L29.00,48.60 A2.60,2.60 0 0 1 31.60,46.00 L46.09,46.00 A1.60,1.60 0 0 1 47.49,46.83 L51.78,54.63 A1.60,1.60 0 0 1 50.38,57.00 L31.60,57.00 A2.60,2.60 0 0 1 29.00,54.40 Z M79.00,53.60 L79.00,59.40 A2.60,2.60 0 0 1 76.40,62.00 L61.91,62.00 A1.60,1.60 0 0 1 60.51,61.17 L56.22,53.37 A1.60,1.60 0 0 1 57.62,51.00 L76.40,51.00 A2.60,2.60 0 0 1 79.00,53.60 Z M29.00,68.50 L29.00,64.10 A2.60,2.60 0 0 1 31.60,61.50 L53.78,61.50 A3.00,3.00 0 0 1 56.41,63.05 L57.45,64.95 A3.00,3.00 0 0 0 60.08,66.50 L76.54,66.50 A2.46,2.46 0 0 1 79.00,68.96 L79.00,68.97 A8.53,8.53 0 0 1 70.47,77.50 L38.00,77.50 A9.00,9.00 0 0 1 29.00,68.50 Z" />
+    </group>
+</vector>

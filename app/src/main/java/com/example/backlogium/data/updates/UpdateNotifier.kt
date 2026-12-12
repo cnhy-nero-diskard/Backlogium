@@ -54,7 +54,7 @@ class AndroidUpdateNotifier @Inject constructor(
             )
             val summary = update.releaseSummary()
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_backlogium)
                 .setContentTitle("Backlogium ${update.versionName} is available")
                 .setContentText(summary)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
@@ -80,7 +80,7 @@ class AndroidUpdateNotifier @Inject constructor(
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_backlogium)
                 .setContentTitle("Confirm Backlogium update")
                 .setContentText("Tap to continue installing the downloaded update.")
                 .setContentIntent(contentIntent)
@@ -112,7 +112,7 @@ class AndroidUpdateNotifier @Inject constructor(
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_backlogium)
                 .setContentTitle("Backlogium updated to $versionName")
                 .setContentText("Tap to open.")
                 .setContentIntent(contentIntent)
