@@ -22,6 +22,29 @@ class LibraryVisitStateTest {
         }
     }
 
+    @Test fun selectedTabAndItsAnchorResumeWithinTheVisit() {
+        val visit = active()
+        visit.selectTab(LibraryTab.WISHLIST)
+        visit.captureScroll(LibraryScrollAnchor(itemKey = "wishlist-7", index = 4), 0, LibraryTab.WISHLIST)
+        visit.routeChanged(false, 100)
+        visit.routeChanged(true, 299_999)
+        assertEquals(LibraryTab.WISHLIST, visit.selectedTab.value)
+        assertEquals(4, visit.scrollAnchor(LibraryTab.WISHLIST)?.index)
+        assertEquals(42L, visit.scrollAnchor(LibraryTab.YOUR_GAMES)?.gameId)
+    }
+
+    @Test fun expiredVisitReopensOnYourGamesWithBothAnchorsCleared() {
+        val visit = active()
+        visit.selectTab(LibraryTab.WISHLIST)
+        visit.captureScroll(LibraryScrollAnchor(itemKey = "wishlist-7"), 0, LibraryTab.WISHLIST)
+        visit.background(0)
+        visit.foreground(300_000)
+        assertEquals(LibraryTab.YOUR_GAMES, visit.selectedTab.value)
+        assertNull(visit.scrollAnchor(LibraryTab.WISHLIST))
+        assertNull(visit.scrollAnchor(LibraryTab.YOUR_GAMES))
+        assertEquals(LibraryTab.YOUR_GAMES, LibraryVisitState().selectedTab.value)
+    }
+
     @Test fun foregroundChildrenHaveNoTimeout() {
         val visit = active()
         visit.routeChanged(true, 900_000)

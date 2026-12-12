@@ -13,8 +13,14 @@ import javax.inject.Inject
 class LibraryVisitState @Inject constructor() {
     internal val filters = MutableStateFlow(LibraryFilters())
     val generation = MutableStateFlow(0L)
-    var scrollAnchor: LibraryScrollAnchor? = null
-        private set
+
+    /** The visible Library tab. A fresh visit opens on owned games so Focus leads. */
+    val selectedTab = MutableStateFlow(LibraryTab.YOUR_GAMES)
+    private val scrollAnchors = mutableMapOf<LibraryTab, LibraryScrollAnchor>()
+
+    /** The owned-games anchor; each tab keeps its own, read through [scrollAnchor]. */
+    val scrollAnchor: LibraryScrollAnchor?
+        get() = scrollAnchors[LibraryTab.YOUR_GAMES]
     var absenceStartedAt: Long? = null
         private set
     private var inLibraryFlow = false
@@ -36,8 +42,18 @@ class LibraryVisitState @Inject constructor() {
         if (inLibraryFlow) resume(now)
     }
 
-    fun captureScroll(anchor: LibraryScrollAnchor, forGeneration: Long) {
-        if (forGeneration == generation.value) scrollAnchor = anchor
+    fun scrollAnchor(tab: LibraryTab): LibraryScrollAnchor? = scrollAnchors[tab]
+
+    fun captureScroll(
+        anchor: LibraryScrollAnchor,
+        forGeneration: Long,
+        tab: LibraryTab = LibraryTab.YOUR_GAMES,
+    ) {
+        if (forGeneration == generation.value) scrollAnchors[tab] = anchor
+    }
+
+    fun selectTab(tab: LibraryTab) {
+        selectedTab.value = tab
     }
 
     private fun depart(now: Long) {
@@ -48,7 +64,8 @@ class LibraryVisitState @Inject constructor() {
         val start = absenceStartedAt ?: return
         if (now - start >= ABSENCE_TIMEOUT_MS) {
             filters.value = LibraryFilters()
-            scrollAnchor = null
+            selectedTab.value = LibraryTab.YOUR_GAMES
+            scrollAnchors.clear()
             generation.value += 1
         }
         absenceStartedAt = null
@@ -58,6 +75,9 @@ class LibraryVisitState @Inject constructor() {
         const val ABSENCE_TIMEOUT_MS = 300_000L
     }
 }
+
+/** Library's two peer views. The wishlist is a place of its own, never a section of owned games. */
+enum class LibraryTab { YOUR_GAMES, WISHLIST }
 
 data class LibraryScrollAnchor(
     val gameId: Long? = null,

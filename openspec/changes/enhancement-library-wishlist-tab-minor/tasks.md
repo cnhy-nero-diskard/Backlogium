@@ -2,7 +2,7 @@
 
 ## 1. Visit state and refresh trigger
 
-- [ ] 1.1 Add `selectedTab` (Your games | Wishlist) and a per-tab scroll anchor to `LibraryVisitState`, both reset by a fresh visit and kept across configuration recreation. Verify with new `LibraryScrollContextTest` cases: tab resumes within the window, resets to Your games after expiry or cold start, and each tab restores its own anchor.
+- [x] 1.1 Add `selectedTab` (Your games | Wishlist) and a per-tab scroll anchor to `LibraryVisitState`, both reset by a fresh visit and kept across configuration recreation. Verify with new `LibraryScrollContextTest` cases: tab resumes within the window, resets to Your games after expiry or cold start, and each tab restores its own anchor.
 - [ ] 1.2 Replace `WishlistViewModel.setExpanded` and the `expanded` flag with `onWishlistShown()`, which calls the existing gated `refresh()`. Verify with a ViewModel test that no repository refresh runs until `onWishlistShown()`, and that repeated calls inside the freshness window make no further membership or price request.
 
 ## 2. Tabbed Library layout
