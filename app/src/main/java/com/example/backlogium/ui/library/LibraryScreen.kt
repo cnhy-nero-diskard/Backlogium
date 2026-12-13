@@ -41,8 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -1548,13 +1546,6 @@ private fun LibraryToolsSheet(
     }
 }
 
-private fun <T : LibraryRow> List<T>.filterByGenres(selectedGenreIds: Set<String>): List<T> =
-    if (selectedGenreIds.isEmpty()) {
-        this
-    } else {
-        filter { game -> game.genres.any { it.id in selectedGenreIds } }
-    }
-
 /** Pure presentation filter: selected IDs live in the ViewModel and are intentionally untouched. */
 internal fun <T> List<T>.filterByHltbCoverage(
     notCoveredOnly: Boolean,
@@ -1574,35 +1565,6 @@ internal fun <T> List<T>.filterByFamilySharedOnly(
     familySharedOnly: Boolean,
     isFamilyShared: (T) -> Boolean,
 ): List<T> = if (familySharedOnly) filter { isFamilyShared(it) } else this
-
-/**
- * Always-accessible entry point into the HLTB match center. The attention badge counts only
- * ambiguous (`NEEDS_REVIEW`) games, while unmatched games remain discoverable without inflating
- * the badge — per `hltb-data` / `app-ui` spec.
- */
-@Composable
-private fun HltbMatchCenterEntryPoint(reviewCount: Int, onOpenReview: () -> Unit) {
-    IconButton(onClick = onOpenReview) {
-        if (reviewCount > 0) {
-            BadgedBox(badge = { Badge { Text(stringResource(R.string.library_count_value, reviewCount)) } }) {
-                Icon(
-                    imageVector = TablerIcons.Clock,
-                    contentDescription = stringResource(R.string.library_hltb_match_center_review, reviewCount),
-                )
-            }
-        } else {
-            Icon(
-                imageVector = TablerIcons.Clock,
-                contentDescription = stringResource(R.string.library_hltb_match_center),
-            )
-        }
-    }
-}
-
-@Deprecated("Use HltbMatchCenterEntryPoint")
-@Composable
-private fun HltbReviewEntryPoint(reviewCount: Int, onOpenReview: () -> Unit) =
-    HltbMatchCenterEntryPoint(reviewCount, onOpenReview)
 
 /**
  * Live state of a running explicit-selection lookup: how far it has got, and what each processed
@@ -2650,17 +2612,6 @@ private fun GameCard(
     }
 }
 
-/**
- * The game's store header art, anchored to the right edge of the card and dissolving to nothing
- * before it reaches the text on the left.
- *
- * The fade is a real alpha mask (`DstIn` against a horizontal gradient) drawn inside an offscreen
- * layer, not a colored scrim over the top — a scrim would have to match the card's fill, and would
- * break the moment a row is selected and its container turns `secondaryContainer`.
- *
- * Games with no header on the CDN simply render nothing; the row is designed to look right without
- * it, so no placeholder is drawn.
- */
 /** While selecting, the 3-dot menu gives way to the row's selected state. */
 @Composable
 private fun RowTrailing(selected: Boolean, selectionMode: Boolean, onManageGoal: () -> Unit,

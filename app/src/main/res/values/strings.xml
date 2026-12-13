@@ -506,7 +506,6 @@
         <item quantity="other">%d HowLongToBeat matches need review</item>
     </plurals>
     <string name="library_open_hltb_review">Open HLTB review (%1$d)</string>
-    <string name="library_count_value">%1$d</string>
     <string name="library_display_density">Display density</string>
     <string name="library_select_games">Select games</string>
     <string name="library_refresh_uncovered_hltb">Refresh uncovered HLTB data</string>
@@ -712,7 +711,6 @@
     <string name="library_hltb_needs_review_status">Needs match review</string>
     <string name="library_hltb_needs_review_accessibility">Needs HowLongToBeat match review</string>
     <string name="library_hltb_no_match_status">No HowLongToBeat match</string>
-    <string name="library_hltb_match_center_review">HLTB match center (%1$d awaiting review)</string>
     <string name="library_hltb_match_center">HLTB match center</string>
     <string name="library_playing_now">Playing now</string>
     <string name="library_xp_contributed">%1$d XP contributed</string>
