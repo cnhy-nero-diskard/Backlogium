@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.domain.GameRecencyState
@@ -33,10 +34,26 @@ import compose.icons.tablericons.AlertCircle
 import compose.icons.tablericons.Bolt
 import compose.icons.tablericons.ChevronDown
 import compose.icons.tablericons.ChevronUp
+import compose.icons.tablericons.CircleDashed
+import compose.icons.tablericons.CircleX
 import compose.icons.tablericons.Clock
+import compose.icons.tablericons.Help
 import compose.icons.tablericons.Percentage
 import compose.icons.tablericons.TrendingUp
 import compose.icons.tablericons.Trophy
+
+/**
+ * One glyph per HowLongToBeat state, shared by the row badge and the legend so the two cannot
+ * drift. The shapes differ, not only the tints: at 10dp on a game icon, four tints of one clock
+ * were the only thing telling matched, review, no-match and failed apart.
+ */
+internal object HltbGlyphs {
+    val Matched: ImageVector get() = TablerIcons.Clock
+    val NeedsReview: ImageVector get() = TablerIcons.Help
+    val NoMatch: ImageVector get() = TablerIcons.CircleDashed
+    val Failed: ImageVector get() = TablerIcons.CircleX
+    val NotCovered: ImageVector get() = TablerIcons.AlertCircle
+}
 
 /**
  * The key to the glyphs and percentages on Library rows and tiles. Collapsed until asked for: it
@@ -45,8 +62,12 @@ import compose.icons.tablericons.Trophy
 @Composable
 internal fun LibrarySymbolLegend() {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val state = stringResource(if (expanded) R.string.library_legend_expanded else R.string.library_legend_collapsed)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { expanded = !expanded }) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.semantics { stateDescription = state },
+        ) {
             Text(stringResource(R.string.library_legend_title))
             Spacer(Modifier.width(4.dp))
             Icon(
@@ -68,11 +89,11 @@ internal fun LibrarySymbolLegend() {
         LegendRow(TablerIcons.TrendingUp, colors.overrunExcess, R.string.library_legend_overrun)
         LegendRow(TablerIcons.Bolt, colors.onSurfaceVariant, R.string.library_legend_xp)
         LegendRow(TablerIcons.Trophy, colors.onSurfaceVariant, R.string.library_legend_achievements)
-        LegendRow(TablerIcons.Clock, colors.primary, R.string.library_legend_matched)
-        LegendRow(TablerIcons.Clock, colors.tertiary, R.string.library_legend_needs_review)
-        LegendRow(TablerIcons.Clock, faded, R.string.library_legend_no_match)
-        LegendRow(TablerIcons.Clock, colors.error, R.string.library_legend_failed)
-        LegendRow(TablerIcons.AlertCircle, faded, R.string.library_legend_not_covered)
+        LegendRow(HltbGlyphs.Matched, colors.primary, R.string.library_legend_matched)
+        LegendRow(HltbGlyphs.NeedsReview, colors.tertiary, R.string.library_legend_needs_review)
+        LegendRow(HltbGlyphs.NoMatch, faded, R.string.library_legend_no_match)
+        LegendRow(HltbGlyphs.Failed, colors.error, R.string.library_legend_failed)
+        LegendRow(HltbGlyphs.NotCovered, faded, R.string.library_legend_not_covered)
         GameRecencyState.entries.forEach { state ->
             LegendRow(state.accessibilityLabel) { // The row text already names the state.
                 RecencyBadge(state = state, size = 20.dp, modifier = Modifier.clearAndSetSemantics {})

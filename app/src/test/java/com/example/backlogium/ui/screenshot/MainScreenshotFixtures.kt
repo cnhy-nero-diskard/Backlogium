@@ -129,6 +129,8 @@ internal enum class MainFixtureKind {
     LIBRARY_NO_RESULTS,
     LIBRARY_READY_TO_PLAY,
     LIBRARY_SELECTION,
+    LIBRARY_GRID,
+    LIBRARY_COMPACT_GRID,
     LIBRARY_WISHLIST_PRICE_SORT,
     LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
     LIBRARY_WISHLIST_BUNDLES_LIST,
@@ -249,6 +251,16 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                 state = populatedLibraryState().copy(
                     selectionMode = true,
                     selection = setOf(220L, 610L),
+                ),
+                wishlistState = screenshotWishlistState(),
+            )
+            MainFixtureKind.LIBRARY_GRID, MainFixtureKind.LIBRARY_COMPACT_GRID -> LibraryContent(
+                state = populatedLibraryState().copy(
+                    density = if (fixture.kind == MainFixtureKind.LIBRARY_GRID) {
+                        GameListDensity.GRID
+                    } else {
+                        GameListDensity.COMPACT_GRID
+                    },
                 ),
                 wishlistState = screenshotWishlistState(),
             )

@@ -714,7 +714,7 @@
     <string name="library_hltb_no_match_status">No HowLongToBeat match</string>
     <string name="library_hltb_match_center_review">HLTB match center (%1$d awaiting review)</string>
     <string name="library_hltb_match_center">HLTB match center</string>
-    <string name="library_currently_playing">Currently playing</string>
+    <string name="library_playing_now">Playing now</string>
     <string name="library_xp_contributed">%1$d XP contributed</string>
     <string name="library_xp_value">%1$d</string>
     <string name="library_completed_percent" formatted="false">100% completed</string>
