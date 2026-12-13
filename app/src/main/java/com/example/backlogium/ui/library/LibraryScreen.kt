@@ -274,6 +274,7 @@ fun LibraryScreen(
     collectionPickerViewModel: CollectionPickerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val focusWrite by viewModel.focusWrite.collectAsStateWithLifecycle()
     val visitFilters by viewModel.visit.filters.collectAsStateWithLifecycle()
     val generation by viewModel.visit.generation.collectAsStateWithLifecycle()
     val wishlistState by wishlistViewModel.uiState.collectAsStateWithLifecycle()
@@ -292,6 +293,7 @@ fun LibraryScreen(
     key(generation) {
         LibraryContent(
             state = state,
+            focusWrite = focusWrite,
             wishlistState = wishlistState,
             visit = viewModel.visit,
             actions = LibraryContentActions(
@@ -328,7 +330,8 @@ fun LibraryScreen(
                 onConfirmPickerManualLink = viewModel::confirmPickerManualLink,
                 onEnterSelectionMode = viewModel::enterSelectionMode,
                 onSelectAll = viewModel::selectAll,
-                onAddSelectionToFocus = { viewModel.addSelectionToFocus() },
+                onAddSelectionToFocus = viewModel::addSelectionToFocus,
+                onConsumeFocusResult = viewModel::consumeFocusResult,
                 onConsumeBatchSummary = viewModel::consumeBatchSummary,
                 onWishlistShown = wishlistViewModel::onWishlistShown,
                 onToggleWishlistBundles = wishlistViewModel::toggleBundles,
@@ -376,6 +379,7 @@ internal data class LibraryContentActions(
     val onEnterSelectionMode: () -> Unit = {},
     val onSelectAll: () -> Unit = {},
     val onAddSelectionToFocus: () -> Unit = {},
+    val onConsumeFocusResult: (FocusWrite) -> Unit = {},
     val onConsumeBatchSummary: (Long) -> Unit = {},
     val onWishlistShown: () -> Unit = {},
     val onToggleWishlistBundles: (Long) -> Unit = {},
@@ -392,6 +396,7 @@ internal fun LibraryContent(
     wishlistState: WishlistUiState = WishlistUiState(),
     actions: LibraryContentActions = LibraryContentActions(),
     visit: LibraryVisitState = remember { LibraryVisitState() },
+    focusWrite: FocusWrite = FocusWrite.IDLE,
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -556,7 +561,7 @@ internal fun LibraryContent(
                     SelectionTopBar(
                         count = selection.count,
                         allSelected = selection.allSelected,
-                        canAddToFocus = selection.games.any { !it.isGoal },
+                        canAddToFocus = focusWrite != FocusWrite.SAVING && selection.games.any { !it.isGoal },
                         refreshing = selection.refreshing,
                         height = maxOf(tabRowHeight, SELECTION_BAR_MIN_HEIGHT),
                         onSelectAll = actions.onSelectAll,
@@ -812,6 +817,15 @@ internal fun LibraryContent(
         )
     }
 
+    LaunchedEffect(focusWrite) {
+        when (focusWrite) {
+            FocusWrite.ADDED -> haptics.play(HapticIntent.Toggle(enabled = false))
+            FocusWrite.FAILED -> snackbarHostState.showSnackbar(context.getString(R.string.library_add_to_focus_failed))
+            else -> return@LaunchedEffect
+        }
+        actions.onConsumeFocusResult(focusWrite)
+    }
+
     if (confirmAddToFocus) {
         val adding = state.allGames.count { it.appId in state.selection && !it.isGoal }
         AlertDialog(
@@ -822,7 +836,7 @@ internal fun LibraryContent(
             confirmButton = {
                 TextButton(onClick = {
                     confirmAddToFocus = false
-                    exitSelectionMode(actions.onAddSelectionToFocus)
+                    actions.onAddSelectionToFocus()
                 }) { Text(stringResource(R.string.library_add_to_focus)) }
             },
             dismissButton = {

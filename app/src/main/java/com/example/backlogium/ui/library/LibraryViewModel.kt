@@ -196,6 +196,8 @@ internal fun HltbBatchSummary.plus(outcome: HltbRefreshOutcome, done: Int, total
     }
 }
 
+enum class FocusWrite { IDLE, SAVING, ADDED, FAILED }
+
 data class LibraryUiState(
     val loading: Boolean = true,
     val configured: Boolean = true,
@@ -518,22 +520,34 @@ class LibraryViewModel @Inject constructor(
         selectionMode.value = true
     }
 
-    /**
-     * Tag every selected game that is not already in Focus, through the same per-game path as the
-     * single-game action, and end selection. Returns the newly tagged appIds so the caller can offer
-     * an undo that touches only those: games already in Focus keep their targets untouched.
-     */
-    fun addSelectionToFocus(): List<Long> {
-        val goals = uiState.value.allGames.filter { it.isGoal }.mapTo(HashSet()) { it.appId }
-        val added = selection.value.filterNot { it in goals }
-        clearSelection()
-        if (added.isNotEmpty()) viewModelScope.launch { added.forEach { gameRepository.tagGoal(it) } }
-        return added
+    private val focusWriteState = MutableStateFlow(FocusWrite.IDLE)
+    val focusWrite: StateFlow<FocusWrite> = focusWriteState
+
+    fun consumeFocusResult(result: FocusWrite) {
+        focusWriteState.compareAndSet(result, FocusWrite.IDLE)
     }
 
-    /** Undo of [addSelectionToFocus]: the games it tagged had no target, so untagging loses nothing. */
-    fun removeFromFocus(appIds: List<Long>) = viewModelScope.launch {
-        appIds.forEach { gameRepository.untagGoal(it) }
+    fun addSelectionToFocus() {
+        val selected = selection.value
+        if (selected.isEmpty() || focusWriteState.value == FocusWrite.SAVING) return
+        focusWriteState.value = FocusWrite.SAVING
+        viewModelScope.launch {
+            try {
+                gameRepository.tagGoals(selected) {
+                    // A later selection belongs to the user, even if the previous write just finished.
+                    if (selection.value === selected) {
+                        clearSelection()
+                        focusWriteState.value = FocusWrite.ADDED
+                    } else {
+                        focusWriteState.value = FocusWrite.IDLE
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                focusWriteState.value = FocusWrite.FAILED
+            }
+        }
     }
 
     /** Drop the whole selection. Called on navigation away, so nothing outlives the screen. */

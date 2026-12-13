@@ -27,6 +27,10 @@ import com.example.backlogium.data.remote.dto.StoreItemsResponse
 import com.example.backlogium.data.remote.dto.WishlistResponse
 import com.example.backlogium.domain.GameSource
 import com.example.backlogium.domain.TimeProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -59,6 +63,7 @@ class GameRepositoryGenreJoinTest {
     private lateinit var db: BacklogiumDatabase
     private lateinit var repository: GameRepository
 
+    private var beforeSearch: suspend (String) -> Unit = {}
     private val action = GameGenre("1", "Action")
     private val indie = GameGenre("23", "Indie")
     private val casual = GameGenre("4", "Casual")
@@ -76,7 +81,12 @@ class GameRepositoryGenreJoinTest {
         repository = GameRepository(
             gameDao = db.gameDao(),
             hltbRepository = HltbRepository(
-                dataSource = OfflineHltb,
+                dataSource = object : HltbDataSource by OfflineHltb {
+                    override suspend fun search(name: String): List<HltbCandidate> {
+                        beforeSearch(name)
+                        return OfflineHltb.search(name)
+                    }
+                },
                 hltbDataDao = db.hltbDataDao(),
                 datasetLookup = HltbDatasetLookup { null },
                 hiddenGameDao = db.hiddenGameDao(),
@@ -99,6 +109,45 @@ class GameRepositoryGenreJoinTest {
                 override suspend fun check(steamId: String) = Unit
             }),
         )
+    }
+
+    @Test fun bulkFocusCommitsBeforeFirstLookupAndPreservesExistingTarget() = runBlocking {
+        val games = db.gameDao()
+        games.upsertAll(listOf(game(1), game(2), game(3, isGoal = true).copy(targetMinutes = 120)))
+        val started = CompletableDeferred<String>()
+        val release = CompletableDeferred<Unit>()
+        beforeSearch = { name ->
+            started.complete(name)
+            release.await()
+        }
+        var committed = false
+        val batch = launch { repository.tagGoals(setOf(1L, 2L, 3L)) { committed = true } }
+        try {
+            assertEquals("Game 1", withTimeout(10_000) { started.await() })
+            assertEquals(true, committed)
+            assertEquals(3, games.getAll().count { it.isGoal })
+            assertEquals(120, games.getById(3)?.targetMinutes)
+        } finally {
+            release.complete(Unit)
+        }
+        batch.join()
+    }
+
+    @Test fun bulkFocusRollsBackBeforeAcknowledgingOrLookingUpGames() = runBlocking {
+        val games = db.gameDao()
+        games.upsertAll(listOf(game(1), game(2)))
+        db.openHelper.writableDatabase.execSQL(
+            """CREATE TRIGGER fail_focus BEFORE UPDATE OF isGoal ON games WHEN NEW.appId = 2
+               BEGIN SELECT RAISE(ABORT, 'test write failure'); END""",
+        )
+        var committed = false
+        var searched = false
+        beforeSearch = { searched = true }
+        val result = runCatching { repository.tagGoals(setOf(1L, 2L)) { committed = true } }
+        assertEquals(true, result.isFailure)
+        assertEquals(false, committed)
+        assertEquals(false, searched)
+        assertEquals(0, games.getAll().count { it.isGoal })
     }
 
     @After fun tearDown() = db.close()
