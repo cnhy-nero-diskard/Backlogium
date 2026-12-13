@@ -92,7 +92,9 @@ import com.example.backlogium.ui.library.GoalGameUi
 import com.example.backlogium.ui.library.LibraryBatchGame
 import com.example.backlogium.ui.library.LibraryContent
 import com.example.backlogium.ui.library.LibraryFilters
+import com.example.backlogium.ui.library.LibraryTab
 import com.example.backlogium.ui.library.LibraryUiState
+import com.example.backlogium.ui.library.LibraryVisitState
 import com.example.backlogium.ui.library.WishlistEntryUi
 import com.example.backlogium.ui.library.WishlistPriceGroup
 import com.example.backlogium.ui.library.WishlistPriceUi
@@ -127,6 +129,8 @@ internal enum class MainFixtureKind {
     LIBRARY_NO_RESULTS,
     LIBRARY_READY_TO_PLAY,
     LIBRARY_SELECTION,
+    LIBRARY_GRID,
+    LIBRARY_COMPACT_GRID,
     LIBRARY_WISHLIST_PRICE_SORT,
     LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
     LIBRARY_WISHLIST_BUNDLES_LIST,
@@ -250,6 +254,16 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                 ),
                 wishlistState = screenshotWishlistState(),
             )
+            MainFixtureKind.LIBRARY_GRID, MainFixtureKind.LIBRARY_COMPACT_GRID -> LibraryContent(
+                state = populatedLibraryState().copy(
+                    density = if (fixture.kind == MainFixtureKind.LIBRARY_GRID) {
+                        GameListDensity.GRID
+                    } else {
+                        GameListDensity.COMPACT_GRID
+                    },
+                ),
+                wishlistState = screenshotWishlistState(),
+            )
             MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT,
             MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT -> LibraryContent(
                 state = populatedLibraryState().copy(
@@ -259,6 +273,7 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                     } else GameListDensity.LIST,
                 ),
                 wishlistState = screenshotPriceSortedWishlistState(),
+                visit = wishlistTabVisit(),
             )
             MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST,
             MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST_EXPANDED,
@@ -281,6 +296,7 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                 LibraryContent(
                     state = populatedLibraryState().copy(matchCenterCount = 0, density = density),
                     wishlistState = screenshotBundleWishlistState(expanded),
+                    visit = wishlistTabVisit(),
                 )
             }
             MainFixtureKind.HISTORY_POPULATED -> HistoryContent(populatedHistoryState())
@@ -489,9 +505,11 @@ private fun noResultsLibraryState(): LibraryUiState = populatedLibraryState().co
     ),
 )
 
+/** The wishlist is its own Library tab; fixtures that capture it open the visit there. */
+private fun wishlistTabVisit() = LibraryVisitState().apply { selectTab(LibraryTab.WISHLIST) }
+
 private fun screenshotWishlistState(): WishlistUiState = WishlistUiState(
     configured = true,
-    expanded = false,
     entries = listOf(
         WishlistEntryUi(
             appId = 999L,
@@ -515,7 +533,6 @@ private fun screenshotPriceSortedWishlistState(): WishlistUiState {
     val currentUsd = WishlistPriceGroup("USD", current = true)
     val retainedUsd = WishlistPriceGroup("USD", current = false)
     return wishlist.copy(
-        expanded = true,
         sortMode = WishlistSortMode.PRICE_LOW_TO_HIGH,
         entries = listOf(
             wishlist.entries.single().let { entry ->

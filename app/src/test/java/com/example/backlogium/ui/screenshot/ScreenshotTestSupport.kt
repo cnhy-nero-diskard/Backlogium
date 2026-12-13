@@ -84,8 +84,12 @@ internal abstract class MainScreenshotTestBase {
         val root = composeRule.onRoot()
         if (kind in setOf(
                 MainFixtureKind.LIBRARY_POPULATED,
+                // The filter chip row fades out at the edge it scrolls past.
+                MainFixtureKind.LIBRARY_NO_RESULTS,
                 MainFixtureKind.LIBRARY_READY_TO_PLAY,
                 MainFixtureKind.LIBRARY_SELECTION,
+                MainFixtureKind.LIBRARY_GRID,
+                MainFixtureKind.LIBRARY_COMPACT_GRID,
                 MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT,
                 MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
                 MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST,

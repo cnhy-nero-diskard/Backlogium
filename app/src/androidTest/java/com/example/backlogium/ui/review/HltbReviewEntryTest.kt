@@ -160,14 +160,14 @@ class HltbReviewEntryTest {
         capture("${density.value.name}-library-action-$id")
         if (density.value == GameListDensity.LIST) {
             compose.onNodeWithContentDescription("Actions for Steam game $id").performClick()
-            compose.onNodeWithText("Manage Focus and completion times").performClick()
+            compose.onNodeWithText("Completion times").performClick()
         } else {
             compose.onNodeWithContentDescription("Completion times for Steam game $id").performClick()
         }
     }
 
     private fun scrollToGame(id: Long) {
-        val index = libraryScrollItems(libraryState(), WishlistUiState()).indexOfFirst { id in it.gameIds }
+        val index = libraryScrollItems(libraryState()).indexOfFirst { id in it.gameIds }
         assertTrue(index >= 0)
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
     }
@@ -198,7 +198,7 @@ class HltbReviewEntryTest {
                 assertEquals(listOf(1L), queue.value.map { it.appId })
             }
             openGameAction(3)
-            compose.onNodeWithText("Refresh HowLongToBeat").performClick()
+            compose.onNodeWithText("Refresh HLTB data").performClick()
             selected(3)
             compose.runOnIdle { assertEquals(3L, lookupId); assertNull(needsAttention.value) }
             Espresso.pressBack()

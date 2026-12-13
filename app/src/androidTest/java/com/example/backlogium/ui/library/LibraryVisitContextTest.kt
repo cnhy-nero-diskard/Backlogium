@@ -80,7 +80,7 @@ class LibraryVisitContextTest {
         selectionMode = selection.value,
     )
     private fun wishlist() = if (!discoveryEnabled.value) WishlistUiState() else WishlistUiState(
-        configured = true, expanded = false, availability = WishlistAvailability.AVAILABLE,
+        configured = true, availability = WishlistAvailability.AVAILABLE,
         entries = (1L..60L).map {
             WishlistEntryUi(10_000 + it, "Game wanted %03d".format(it), "", WishlistPriceUi.NeverObserved,
                 "https://store.steampowered.com/app/${10_000 + it}")
@@ -138,7 +138,7 @@ class LibraryVisitContextTest {
             navigation.navigateToTopLevelDestination("library")
         }
         compose.waitForIdle()
-        val rows = libraryScrollItems(state(visit.filters.value), WishlistUiState())
+        val rows = libraryScrollItems(state(visit.filters.value))
         val index = rows.indexOfFirst { 40L in it.gameIds }
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
         compose.onNodeWithText("Game 040").assertIsDisplayed()
@@ -161,7 +161,7 @@ class LibraryVisitContextTest {
 
     private fun verifyExpired() {
         compose.runOnIdle { assertEquals(LibraryFilters(), visit.filters.value) }
-        compose.onNodeWithText("Search games or genres").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, visit.scrollAnchor?.index) }
     }
 
@@ -240,7 +240,7 @@ class LibraryVisitContextTest {
         verifyRetained()
         compose.runOnIdle { assertSame(original, visit) }
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
-        compose.onNodeWithText("Clear all filters").performClick()
+        compose.onNodeWithText("Clear all").performClick()
         compose.runOnIdle {
             assertEquals(LibraryFilters(), visit.filters.value)
             selection.value = true
@@ -259,7 +259,10 @@ class LibraryVisitContextTest {
                 navigation.navigateToTopLevelDestination("library")
             }
             compose.waitForIdle()
-            val rows = libraryScrollItems(state(visit.filters.value), wishlist())
+            // The search link is the cross-tab route onto the wishlist, keeping the query.
+            compose.onNodeWithText("60 wishlist matches").performClick()
+            compose.waitForIdle()
+            val rows = wishlistScrollItems(state(visit.filters.value), wishlist())
             val wantedIndex = rows.indexOfFirst { 10_040L in it.gameIds }
             compose.onNode(hasScrollToIndexAction()).performScrollToIndex(wantedIndex)
             compose.onNodeWithText("Game wanted 040").assertIsDisplayed()
@@ -284,7 +287,8 @@ class LibraryVisitContextTest {
             compose.onNodeWithText("Library").performClick()
             verifyExpired()
             compose.onNodeWithText("Wishlist").assertIsDisplayed()
-            compose.onNodeWithText("Wishlist results").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(LibraryTab.YOUR_GAMES, visit.selectedTab.value) }
+            compose.onNodeWithText("Game wanted 040").assertDoesNotExist()
             compose.runOnIdle {
                 assertEquals(LibrarySortKey.ADDED_RECENTLY, state(visit.filters.value).librarySort)
                 assertEquals(mode, state(visit.filters.value).density)

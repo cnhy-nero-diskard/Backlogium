@@ -22,12 +22,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,12 +37,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -62,30 +56,24 @@ import com.example.backlogium.ui.theme.saleDeadlineUrgent
 import com.example.backlogium.ui.theme.saleDeadlineWarning
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
-import compose.icons.tablericons.ArrowsSort
-import compose.icons.tablericons.Check
-import compose.icons.tablericons.ChevronDown
-import compose.icons.tablericons.ChevronUp
 import compose.icons.tablericons.ExternalLink
 
 /**
- * The wishlist, as a section of the Library.
+ * The body of Library's Wishlist tab.
  *
- * Collapsed by default and placed above the owned lists, which is what lets it be reachable
- * without displacing them: a wishlist of any size costs one header row until the player asks for
- * it, and the owned lists keep the position, sorting, grouping, density, and search they have
- * today. Expanding is also the "opened" event the refresh policy hangs off.
+ * The wishlist is a peer of the owned games rather than a section among them, which is what keeps
+ * it reachable without displacing them: Your games never carries a wishlist row, so Focus leads.
+ * The tab becoming visible is the "opened" event the refresh policy hangs off.
  *
  * Entries follow the Library's own density control, so switching to grid does not leave a list of
- * wanted games sitting under a grid of owned ones.
+ * wanted games beside a grid of owned ones.
  *
- * The section heading identifies the games. Each card keeps the price and the sale deadline
- * in separate areas that follow the same hierarchy across densities.
+ * Each card keeps the price and the sale deadline in separate areas that follow the same
+ * hierarchy across densities.
  */
 fun LazyListScope.wishlistSection(
     state: WishlistUiState,
     density: GameListDensity,
-    onToggle: (Boolean) -> Unit,
     onSortChange: (WishlistSortMode) -> Unit,
     onOpenStore: (WishlistEntryUi) -> Unit,
     searching: Boolean = false,
@@ -95,45 +83,24 @@ fun LazyListScope.wishlistSection(
     if (!state.configured) return
 
     item(key = "wishlist-header") {
-        if (searching) {
-            Column(Modifier.padding(vertical = 8.dp).semantics(mergeDescendants = true) { heading() }) {
-                Text(
-                    text = "Wishlist results",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                val count = state.entries.size
-                if (count > 0) {
-                    Text(
-                        text = pluralStringResource(R.plurals.library_wishlist_match_count, count, count),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        } else WishlistSectionHeader(
-            expanded = state.expanded,
+        WishlistTabHeader(
             count = state.entries.size,
+            availability = state.availability,
             refreshing = state.refreshing,
-            onToggle = { onToggle(!state.expanded) },
+            searching = searching,
+            sortMode = state.sortMode,
+            onSortChange = onSortChange,
         )
-    }
-
-    if (!state.expanded) return
-
-    if (!searching) {
-        item(key = "wishlist-sort") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                WishlistSortControl(state.sortMode, onSortChange)
-            }
-        }
     }
 
     if (state.staleNotice) {
         item(key = "wishlist-notice") { WishlistNotice(state.availability, hasEntries = true) }
     } else if (searching && state.entries.isNotEmpty() && state.availability == WishlistAvailability.UNKNOWN) {
         item(key = "wishlist-notice") {
-            WishlistMessage("Wishlist not refreshed", "Showing cached matches and last-seen prices.")
+            WishlistMessage(
+                stringResource(R.string.wishlist_not_refreshed_title),
+                stringResource(R.string.wishlist_not_refreshed_message),
+            )
         }
     }
 
@@ -141,9 +108,12 @@ fun LazyListScope.wishlistSection(
         item(key = "wishlist-empty") {
             when {
                 state.isEmpty -> WishlistMessage(
-                    title = if (searching) "No cached wishlist matches" else "Nothing wishlisted",
-                    message = if (searching) "No cached wishlist-only titles match your search."
-                        else "Games you add to your Steam wishlist show up here.",
+                    title = stringResource(
+                        if (searching) R.string.wishlist_no_cached_matches_title else R.string.wishlist_empty_title,
+                    ),
+                    message = stringResource(
+                        if (searching) R.string.wishlist_no_cached_matches_message else R.string.wishlist_empty_message,
+                    ),
                 )
 
                 state.availability == WishlistAvailability.NOT_READABLE ||
@@ -151,14 +121,13 @@ fun LazyListScope.wishlistSection(
                     WishlistNotice(state.availability, hasEntries = false)
 
                 state.refreshing -> WishlistMessage(
-                    title = "Checking your wishlist",
-                    message = "Reading it from Steam.",
+                    title = stringResource(R.string.wishlist_checking_title),
+                    message = stringResource(R.string.wishlist_checking_message),
                 )
 
                 else -> WishlistMessage(
-                    title = "Wishlist not loaded yet",
-                    message = if (searching) "Clear your search and open Wishlist to read it from Steam."
-                        else "It is read from Steam when this section is opened.",
+                    title = stringResource(R.string.wishlist_not_loaded_title),
+                    message = stringResource(R.string.wishlist_not_loaded_message),
                 )
             }
         }
@@ -238,41 +207,6 @@ internal fun wishlistRows(
 }
 
 @Composable
-private fun WishlistSortControl(mode: WishlistSortMode, onSortChange: (WishlistSortMode) -> Unit) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val controlLabel = stringResource(R.string.wishlist_sort)
-    val modeLabel = stringResource(mode.labelRes)
-    Box {
-        TextButton(
-            onClick = { menuOpen = true },
-            modifier = Modifier.semantics {
-                contentDescription = controlLabel
-                stateDescription = modeLabel
-            },
-        ) {
-            Icon(TablerIcons.ArrowsSort, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(modeLabel, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            WishlistSortMode.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(option.labelRes)) },
-                    onClick = {
-                        onSortChange(option)
-                        menuOpen = false
-                    },
-                    modifier = Modifier.semantics { selected = option == mode },
-                    trailingIcon = if (option == mode) {
-                        { Icon(TablerIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                    } else null,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun WishlistGroupHeading(group: WishlistPriceGroup?) {
     val label = when {
         group == null -> stringResource(R.string.wishlist_price_group_unranked)
@@ -281,48 +215,46 @@ private fun WishlistGroupHeading(group: WishlistPriceGroup?) {
     }
     Text(
         text = label,
-        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp).semantics { heading() },
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
 @Composable
-private fun WishlistSectionHeader(
-    expanded: Boolean,
+private fun WishlistTabHeader(
     count: Int,
+    availability: WishlistAvailability,
     refreshing: Boolean,
-    onToggle: () -> Unit,
+    searching: Boolean,
+    sortMode: WishlistSortMode,
+    onSortChange: (WishlistSortMode) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .heightIn(min = 48.dp)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val status = when {
+            // Cached matches are useful even after a failed read. Only a successful read confirms zero.
+            searching && (count > 0 || availability == WishlistAvailability.AVAILABLE) ->
+                pluralStringResource(R.plurals.library_wishlist_match_count, count, count)
+            refreshing -> stringResource(R.string.library_wishlist_checking)
+            // The count is only meaningful once something has been read; a bare "0" before the
+            // first read would assert an empty wishlist that is not known yet.
+            count > 0 -> pluralStringResource(R.plurals.library_wishlist_wanted_count, count, count)
+            else -> ""
+        }
         Text(
-            text = "Wishlist",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            text = status,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onToggle) {
-            Text(
-                text = when {
-                    refreshing -> "Checking…"
-                    // The count is only meaningful once something has been read; a bare "0"
-                    // before the first read would assert an empty wishlist that is not known yet.
-                    count > 0 -> "$count wanted"
-                    else -> "Show"
-                },
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                imageVector = if (expanded) TablerIcons.ChevronUp else TablerIcons.ChevronDown,
-                contentDescription = if (expanded) "Hide wishlist" else "Show wishlist",
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        // Search results keep relevance order, so the price order is offered only when browsing.
+        if (!searching) WishlistSortControl(sortMode, onSortChange)
     }
 }
 
@@ -471,12 +403,12 @@ private fun WishlistPrice(
             modifier = modifier,
         )
 
-        WishlistPriceUi.Unavailable -> AbsentPrice("No price available", modifier, compact)
+        WishlistPriceUi.Unavailable -> AbsentPrice(stringResource(R.string.wishlist_price_unavailable), modifier, compact)
         is WishlistPriceUi.RetainedUnavailable -> AbsentPrice(
             stringResource(R.string.wishlist_previous_unavailable, UiFormat.date(price.observedAt)),
             modifier, compact,
         )
-        WishlistPriceUi.NeverObserved -> AbsentPrice("Price not checked yet", modifier, compact)
+        WishlistPriceUi.NeverObserved -> AbsentPrice(stringResource(R.string.wishlist_price_not_checked), modifier, compact)
     }
 }
 
@@ -573,7 +505,15 @@ internal fun PriceCapsule(
 ) {
     val discounted = discountPercent > 0
     // The compact grid exposes the percentage through the spoken price label.
-    val spoken = if (discounted) "$formatted, ${discountLabel ?: "$discountPercent% off"}" else formatted
+    val spoken = if (discounted) {
+        stringResource(
+            R.string.wishlist_price_with_discount,
+            formatted,
+            discountLabel ?: stringResource(R.string.wishlist_discount_off, discountPercent),
+        )
+    } else {
+        formatted
+    }
     val colors = MaterialTheme.colorScheme
     val container = when {
         previousPrice != null -> colors.surfaceVariant
@@ -604,7 +544,7 @@ internal fun PriceCapsule(
             ) {
                 if (discounted && !compact) {
                     Text(
-                        text = discountLabel ?: "-$discountPercent%",
+                        text = discountLabel ?: stringResource(R.string.wishlist_discount_badge, discountPercent),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = onContainer,
@@ -660,24 +600,28 @@ internal fun PriceCapsule(
  */
 @Composable
 private fun WishlistNotice(availability: WishlistAvailability, hasEntries: Boolean) {
-    val message = when (availability) {
+    // Whole sentences per case rather than a suffix glued on: word order is the translator's.
+    val (message, staleMessage) = when (availability) {
         WishlistAvailability.NOT_READABLE ->
-            "Steam will not share this wishlist. It is private, or its profile is."
+            R.string.wishlist_not_readable to R.string.wishlist_not_readable_stale
 
         WishlistAvailability.UNREACHABLE ->
-            "Steam could not be reached."
+            R.string.wishlist_unreachable to R.string.wishlist_unreachable_stale
 
         WishlistAvailability.AVAILABLE, WishlistAvailability.UNKNOWN -> return
     }
     if (hasEntries) {
         Text(
-            text = "$message Showing what was last seen.",
+            text = stringResource(staleMessage),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 4.dp),
         )
     } else {
-        WishlistMessage(title = "Wishlist unavailable", message = message)
+        WishlistMessage(
+            title = stringResource(R.string.wishlist_unavailable_title),
+            message = stringResource(message),
+        )
     }
 }
 
@@ -689,7 +633,8 @@ private fun WishlistMessage(title: String, message: String) {
             .padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(text = title, style = MaterialTheme.typography.titleSmall)
+        // Same rank as the owned tab's "no matches" line.
+        Text(text = title, style = MaterialTheme.typography.titleMedium)
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,

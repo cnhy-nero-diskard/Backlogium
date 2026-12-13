@@ -1,7 +1,9 @@
 package com.example.backlogium.ui.library
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.backlogium.R
 import com.example.backlogium.data.repo.CollectionMembershipRepository
 import com.example.backlogium.domain.CollectionPicker
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,7 +20,8 @@ data class CollectionPickerUiState(
     val gameName: String = "",
     val picker: CollectionPicker? = null,
     val pending: Boolean = false,
-    val feedback: String? = null,
+    /** Resolved in the dialog, so the message follows the device language. */
+    @StringRes val feedback: Int? = null,
     val failed: Boolean = false,
 )
 
@@ -61,7 +64,7 @@ class CollectionPickerViewModel @Inject constructor(
                 memberships.add(collectionId, appId, picker.steamId)
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (_: Exception) {
-                mutableState.update { it.copy(feedback = "Could not add to collection. Refresh the picker and retry.", failed = true) }
+                mutableState.update { it.copy(feedback = R.string.library_collection_add_failed, failed = true) }
             } finally { mutableState.update { it.copy(pending = false) } }
         }
     }

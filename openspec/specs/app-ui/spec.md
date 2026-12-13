@@ -1215,7 +1215,7 @@ text within it.
 - **THEN** the full Library is shown again
 
 ### Requirement: Library presents discovery before enrichment tools
-Library SHALL keep search and active filters in its primary control area. Display density and HowLongToBeat enrichment SHALL remain reachable through labeled secondary controls without competing with the search field for first attention. Independent Focus/Your games sorting SHALL remain beside its section heading. Pending review and active refresh states SHALL remain visible without opening those controls.
+Library SHALL keep search and active filters in its primary control area. Display density and HowLongToBeat enrichment SHALL remain reachable through a labeled secondary action that does not take a row or the search field's rank. Independent Focus/Your games sorting SHALL remain beside its section heading whenever that section shows two or more games. Pending review and active refresh states SHALL remain visible without opening those controls.
 
 #### Scenario: Routine Library entry
 - **WHEN** Library opens with no active batch operation or review queue
@@ -1231,12 +1231,21 @@ Library SHALL keep search and active filters in its primary control area. Displa
 
 #### Scenario: Section-local sorting preserved
 - **WHEN** the player views the Focus and Your games sections
-- **THEN** each section exposes its independent sort options beside its heading and retains its current persistence behavior
+- **THEN** each section showing two or more games exposes its independent sort options beside its heading and retains its current persistence behavior
+
+#### Scenario: Tools do not compete with search
+- **WHEN** Library opens
+- **THEN** the tools entry point is an icon action in the search row with an accessible label naming Library tools, and it opens the same tools sheet
+
+#### Scenario: Sorting a single game is not offered
+- **WHEN** a section shows fewer than two games, including after filtering
+- **THEN** that section shows its heading and count without sort or direction controls, and its saved sort preference is unchanged
 
 ### Requirement: Library filter state has complete recovery
 Library SHALL model the text query, selected genres, coverage-only state, Family Shared-only
 state, and ready-to-play state as one visible active-filter set. Each active filter SHALL be
-removable individually, and a clear-all action SHALL restore the unfiltered library.
+removable individually, and a single clear-all action, presented with the active filters, SHALL
+restore the unfiltered library.
 
 #### Scenario: Family Shared filter has no matches
 - **WHEN** Family Shared-only is active and no visible game matches
@@ -1244,7 +1253,8 @@ removable individually, and a clear-all action SHALL restore the unfiltered libr
 
 #### Scenario: Combined filters have no matches
 - **WHEN** two or more active filters produce no visible games
-- **THEN** the empty result states that the active filters have no matches and offers both individual removal and clear-all recovery
+- **THEN** the empty result states that the active filters have no matches and offers individual removal, while the active-filter row above it keeps the clear-all action in view
+- **AND** every individual removal remains reachable on screen without horizontal scrolling
 
 #### Scenario: Clear all filters
 - **WHEN** the player activates clear all
@@ -2977,15 +2987,29 @@ from the screen where the effect is visible.
 - **THEN** custom collections are presented exactly as they are today
 
 ### Requirement: Wishlist section
-The Library SHALL provide a wishlist section presenting the player's wishlisted games with their
-artwork, name, current price, and any active discount. It SHALL be reachable without displacing the
-owned-library lists, and its entries SHALL be visually distinguishable from owned games so the two
+The Library SHALL present the player's wishlisted games in a Wishlist tab beside a Your games tab,
+with their artwork, name, current price, and any active discount. The wishlist SHALL be reachable in
+one action from Library without displacing the owned-library lists: no wishlist content SHALL appear
+within Your games. Wishlist entries SHALL be visually distinguishable from owned games so the two
 are never mistaken for one another. Its entries SHALL follow the Library's own density control
 rather than keeping a presentation of their own.
 
 #### Scenario: Viewing the wishlist
-- **WHEN** the player opens the wishlist section
+- **WHEN** the player selects the Wishlist tab
 - **THEN** their wishlisted games are listed with artwork, name, and price where one is available
+
+#### Scenario: Focus leads Your games
+- **WHEN** the player views Your games with a configured wishlist of any size
+- **THEN** no wishlist entry, count, or header precedes or follows the owned sections, and Focus is
+  the first section after Library's controls
+
+#### Scenario: Tabs offered only with a wishlist source
+- **WHEN** Steam credentials are not configured
+- **THEN** Library shows no tab row and presents the owned library alone
+
+#### Scenario: Independent scroll position
+- **WHEN** the player scrolls one tab, switches to the other, and switches back
+- **THEN** each tab resumes at its own previous position
 
 #### Scenario: Discount shown
 - **WHEN** a wishlisted game is discounted
@@ -3006,14 +3030,20 @@ rather than keeping a presentation of their own.
   density, by whatever means that density affords
 
 #### Scenario: Owned lists unaffected
-- **WHEN** the wishlist section exists
+- **WHEN** the wishlist tab exists
 - **THEN** the owned-library lists, their sorting, grouping, density, and search behave exactly as
-  they do today
+  they do today within Your games
+
+#### Scenario: Owned-only controls stay with owned games
+- **WHEN** the player views the Wishlist tab
+- **THEN** genre, HLTB coverage, Family Shared, and ready-to-play filters and owned-game
+  multi-select are not offered there, and any such filters active on Your games remain set for
+  when the player returns
 
 #### Scenario: Empty owned library does not hide the wishlist
 - **WHEN** Steam credentials are configured, the wishlist has entries, and the owned library is empty
-- **THEN** the wishlist section remains reachable while the owned library still explains that no
-  games have been loaded yet
+- **THEN** the Wishlist tab remains reachable while Your games still explains that no games have
+  been loaded yet
 
 #### Scenario: Wishlist games absent from library statistics
 - **WHEN** any library count, completion figure, or analytic is computed
@@ -3582,13 +3612,14 @@ or showing the app bar SHALL not leave stale padding or apply bottom space twice
 
 ### Requirement: Library visit context retention
 The system SHALL preserve the Library text query, selected genres, coverage-only and Family
-Shared-only filters, and the current useful scroll position during a Library visit. A pushed screen
+Shared-only filters, the selected Your games or Wishlist tab, and each tab's current useful scroll
+position during a Library visit. A pushed screen
 opened from Library, including game detail or HLTB review, SHALL remain part of that visit. Switching
 to another top-level tab or backgrounding the app SHALL start a five-minute absence interval. If
 both happen, the earliest departure time SHALL govern; backgrounding SHALL NOT extend an interval
 already running. Returning while less than five minutes have elapsed SHALL resume the visit. At
-five minutes or later, the next Library presentation SHALL start a fresh visit with those filters
-cleared and scroll reset to the top. A cold launch SHALL start a fresh visit. Library sort and
+five minutes or later, the next Library presentation SHALL start a fresh visit on Your games with
+those filters cleared and scroll reset to the top. A cold launch SHALL start a fresh visit. Library sort and
 density preferences SHALL retain their existing persistence behavior.
 
 #### Scenario: Return from a pushed screen
@@ -3642,39 +3673,55 @@ density preferences SHALL retain their existing persistence behavior.
 - **THEN** the retained query and filters apply to current content and the scroll position stays near
   the previously visible item when possible, or at the nearest valid position when that item is gone
 
+#### Scenario: Selected tab resumes with the visit
+- **WHEN** the player leaves Library from the Wishlist tab and returns before the visit expires
+- **THEN** Library reopens on the Wishlist tab at its previous scroll position
+
+#### Scenario: Fresh visit opens on Your games
+- **WHEN** a fresh Library visit starts after expiry or a cold launch
+- **THEN** Library opens on Your games, with Focus first
+
 ### Requirement: Wishlist matches in Library search
-Library text search SHALL include cached wishlist titles alongside owned and Family Shared games.
-Wishlist-only matches SHALL appear in a clearly labeled wishlist result section and SHALL use
-wishlist-appropriate store actions rather than owned-game tracking or collection actions. A title
-present in both sources SHALL not appear as two indistinguishable results. Search SHALL preserve
-the existing owned-game ranking and grouping behavior.
+Library text search SHALL apply to the tab being viewed: owned and Family Shared games on Your games,
+cached wishlist titles on Wishlist. When the other tab has matches for the same query, Library SHALL
+show a labelled link stating how many, which switches to that tab with the query kept. A title in
+both sources SHALL appear only on Your games. Search SHALL preserve owned-game ranking and grouping.
 
 #### Scenario: Wishlist title matches
-- **WHEN** a text query matches a cached wishlist-only title
-- **THEN** that title appears as a labeled wishlist result in list and both grid densities
+- **WHEN** a text query on Your games matches cached wishlist-only titles
+- **THEN** a link states the number of wishlist matches, and selecting it opens the Wishlist tab
+  with the same query applied, in list and both grid densities
+
+#### Scenario: Owned title matches while on Wishlist
+- **WHEN** a text query on the Wishlist tab matches owned or Family Shared games
+- **THEN** a link states the number of matches in Your games and switches there with the query kept
+
+#### Scenario: No matches elsewhere
+- **WHEN** the other tab has no matches for the query
+- **THEN** no cross-tab link is shown
 
 #### Scenario: Owned and wishlist title overlap
 - **WHEN** a Steam app ID appears in both owned/shared results and the cached wishlist
-- **THEN** its owned/shared result retains the Library detail and tracking actions, and no duplicate
-  wishlist-only result is shown
+- **THEN** its owned/shared result retains the Library detail and tracking actions, and it is not
+  counted or shown as a wishlist match
 
 #### Scenario: Wishlist-only action
-- **WHEN** the player opens a wishlist-only search result
+- **WHEN** the player opens a wishlist search result
 - **THEN** its available store action is offered without owned-game tracking or collection controls
 
 #### Scenario: Owned-only filters with a query
 - **WHEN** an owned-game genre, HLTB coverage, or Family Shared filter is active with a text query
-- **THEN** wishlist-only titles are not presented as if they satisfied that filter
+- **THEN** wishlist titles are not counted toward the cross-tab link as if they satisfied that filter
 
 #### Scenario: Wishlist read fails with cached entries
 - **WHEN** the latest wishlist read fails but cached wishlist entries exist
-- **THEN** matching cached entries remain searchable and the wishlist's unavailable or stale state
-  remains distinguishable from a fresh result
+- **THEN** matching cached entries remain searchable and countable, and the wishlist's unavailable
+  or stale state remains distinguishable from a fresh result on the Wishlist tab
 
 #### Scenario: Wishlist read fails without cached entries
 - **WHEN** the wishlist cannot be read and has no cached entries
-- **THEN** search does not claim there are no matching wishlist games; it identifies wishlist
-  unavailability separately from an owned-game no-match state
+- **THEN** search does not claim there are no matching wishlist games; the Wishlist tab identifies
+  wishlist unavailability separately from a no-match state
 
 ### Requirement: Added recently Library sorting
 Each owned/shared Library section SHALL offer an Added recently sort based on the game's recorded
@@ -4618,3 +4665,47 @@ Wherever the shell profile header is shown, activating it SHALL open the player 
 #### Scenario: Header unchanged in every other respect
 - **WHEN** the header is shown on any destination other than the player profile
 - **THEN** its avatar, persona name, presence line, sync indicator, fallbacks, and absence of a level number are unchanged
+
+### Requirement: Library keeps Focus and completion times as separate actions
+Each tracked game in Library SHALL offer its Focus action and its completion times as separately named actions, and each SHALL open a surface whose title matches the action. The Focus surface SHALL confirm only the change to Focus. The completion-times surface SHALL show the game's HowLongToBeat state and offer refresh and, where applicable, choosing or changing the match.
+
+#### Scenario: Focus action
+- **WHEN** the player chooses Add to Focus or Remove from Focus from a game's menu
+- **THEN** a confirmation titled with that action is shown without HowLongToBeat controls
+
+#### Scenario: Completion times from the menu
+- **WHEN** the player chooses Completion times from a game's menu at any density
+- **THEN** a surface titled Completion times is shown for that game, and it does not change Focus
+
+#### Scenario: Grid shortcut
+- **WHEN** the player activates the completion-times button on a grid tile
+- **THEN** the same Completion times surface is shown
+
+### Requirement: Library sort and filter controls state what they do
+The sort-direction control SHALL use a directional arrow, not an expand or collapse chevron, and SHALL describe the current direction to accessibility services. Every removable active-filter chip SHALL show a remove icon.
+
+#### Scenario: Sort direction
+- **WHEN** a section offers sorting
+- **THEN** the direction control shows an up arrow for ascending and a down arrow for descending, and its accessible description names the current direction and the one it will change to
+
+#### Scenario: Removing an active filter
+- **WHEN** a filter is active
+- **THEN** its chip shows a trailing remove icon, is announced as removing that filter, and activating it removes only that filter
+
+### Requirement: Library explains its compact symbols
+Library SHALL offer, without onboarding or interruption, an explanation of the symbols and percentages shown on game rows and tiles, and SHALL state what "Not covered" means where that filter is chosen.
+
+#### Scenario: Opening the legend
+- **WHEN** the player opens "What the symbols mean" in Library tools
+- **THEN** it explains the completion percentage and past-estimate mark, the contributed-XP mark, the achievement count, each HowLongToBeat status symbol and each recency symbol
+
+#### Scenario: Not covered filter
+- **WHEN** the player opens Filters
+- **THEN** the Not covered choice is accompanied by a plain explanation that the dataset has no time for those games and they have not been looked up
+
+### Requirement: Library names HowLongToBeat consistently
+Library buttons, menu items, titles and chips SHALL use "HLTB". Library sentences, errors and accessibility descriptions SHALL use "HowLongToBeat", and the symbol legend SHALL state that HLTB means HowLongToBeat.
+
+#### Scenario: Label and sentence
+- **WHEN** Library shows a button that refreshes completion data and a message about a failed lookup
+- **THEN** the button says HLTB and the message says HowLongToBeat

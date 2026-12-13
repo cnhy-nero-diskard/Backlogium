@@ -107,3 +107,7 @@ val CollectionCoralLight = Color(0xFF984D38)
  *  muted sage used for [RarityUncommon] so the two don't get read as the same signal. */
 val PlayingIndicator = Color(0xFF4ADE80)
 val PlayingIndicatorLight = Color(0xFF15803D)
+/** Text on a filled currently-playing badge: near-black green on the vivid dark-theme green,
+ *  white on the deeper light-theme one. Both clear 4.5:1 against their fill. */
+val OnPlayingIndicator = Color(0xFF052E16)
+val OnPlayingIndicatorLight = Color(0xFFFFFFFF)
