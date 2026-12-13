@@ -104,7 +104,10 @@ fun LazyListScope.wishlistSection(
         item(key = "wishlist-notice") { WishlistNotice(state.availability, hasEntries = true) }
     } else if (searching && state.entries.isNotEmpty() && state.availability == WishlistAvailability.UNKNOWN) {
         item(key = "wishlist-notice") {
-            WishlistMessage("Wishlist not refreshed", "Showing cached matches and last-seen prices.")
+            WishlistMessage(
+                stringResource(R.string.wishlist_not_refreshed_title),
+                stringResource(R.string.wishlist_not_refreshed_message),
+            )
         }
     }
 
@@ -112,9 +115,12 @@ fun LazyListScope.wishlistSection(
         item(key = "wishlist-empty") {
             when {
                 state.isEmpty -> WishlistMessage(
-                    title = if (searching) "No cached wishlist matches" else "Nothing wishlisted",
-                    message = if (searching) "No cached wishlist-only titles match your search."
-                        else "Games you add to your Steam wishlist show up here.",
+                    title = stringResource(
+                        if (searching) R.string.wishlist_no_cached_matches_title else R.string.wishlist_empty_title,
+                    ),
+                    message = stringResource(
+                        if (searching) R.string.wishlist_no_cached_matches_message else R.string.wishlist_empty_message,
+                    ),
                 )
 
                 state.availability == WishlistAvailability.NOT_READABLE ||
@@ -122,13 +128,13 @@ fun LazyListScope.wishlistSection(
                     WishlistNotice(state.availability, hasEntries = false)
 
                 state.refreshing -> WishlistMessage(
-                    title = "Checking your wishlist",
-                    message = "Reading it from Steam.",
+                    title = stringResource(R.string.wishlist_checking_title),
+                    message = stringResource(R.string.wishlist_checking_message),
                 )
 
                 else -> WishlistMessage(
-                    title = "Wishlist not loaded yet",
-                    message = "It is read from Steam when this tab is opened.",
+                    title = stringResource(R.string.wishlist_not_loaded_title),
+                    message = stringResource(R.string.wishlist_not_loaded_message),
                 )
             }
         }
@@ -437,12 +443,12 @@ private fun WishlistPrice(
             modifier = modifier,
         )
 
-        WishlistPriceUi.Unavailable -> AbsentPrice("No price available", modifier, compact)
+        WishlistPriceUi.Unavailable -> AbsentPrice(stringResource(R.string.wishlist_price_unavailable), modifier, compact)
         is WishlistPriceUi.RetainedUnavailable -> AbsentPrice(
             stringResource(R.string.wishlist_previous_unavailable, UiFormat.date(price.observedAt)),
             modifier, compact,
         )
-        WishlistPriceUi.NeverObserved -> AbsentPrice("Price not checked yet", modifier, compact)
+        WishlistPriceUi.NeverObserved -> AbsentPrice(stringResource(R.string.wishlist_price_not_checked), modifier, compact)
     }
 }
 
@@ -539,7 +545,15 @@ internal fun PriceCapsule(
 ) {
     val discounted = discountPercent > 0
     // The compact grid exposes the percentage through the spoken price label.
-    val spoken = if (discounted) "$formatted, ${discountLabel ?: "$discountPercent% off"}" else formatted
+    val spoken = if (discounted) {
+        stringResource(
+            R.string.wishlist_price_with_discount,
+            formatted,
+            discountLabel ?: stringResource(R.string.wishlist_discount_off, discountPercent),
+        )
+    } else {
+        formatted
+    }
     val colors = MaterialTheme.colorScheme
     val container = when {
         previousPrice != null -> colors.surfaceVariant
@@ -570,7 +584,7 @@ internal fun PriceCapsule(
             ) {
                 if (discounted && !compact) {
                     Text(
-                        text = discountLabel ?: "-$discountPercent%",
+                        text = discountLabel ?: stringResource(R.string.wishlist_discount_badge, discountPercent),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = onContainer,
@@ -626,24 +640,28 @@ internal fun PriceCapsule(
  */
 @Composable
 private fun WishlistNotice(availability: WishlistAvailability, hasEntries: Boolean) {
-    val message = when (availability) {
+    // Whole sentences per case rather than a suffix glued on: word order is the translator's.
+    val (message, staleMessage) = when (availability) {
         WishlistAvailability.NOT_READABLE ->
-            "Steam will not share this wishlist. It is private, or its profile is."
+            R.string.wishlist_not_readable to R.string.wishlist_not_readable_stale
 
         WishlistAvailability.UNREACHABLE ->
-            "Steam could not be reached."
+            R.string.wishlist_unreachable to R.string.wishlist_unreachable_stale
 
         WishlistAvailability.AVAILABLE, WishlistAvailability.UNKNOWN -> return
     }
     if (hasEntries) {
         Text(
-            text = "$message Showing what was last seen.",
+            text = stringResource(staleMessage),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 4.dp),
         )
     } else {
-        WishlistMessage(title = "Wishlist unavailable", message = message)
+        WishlistMessage(
+            title = stringResource(R.string.wishlist_unavailable_title),
+            message = stringResource(message),
+        )
     }
 }
 

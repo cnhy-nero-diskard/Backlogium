@@ -24,10 +24,10 @@ internal fun LibraryGameMenu(name: String, isFocus: Boolean, onManageFocus: () -
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         IconButton(onClick = { expanded = true }) {
-            Icon(TablerIcons.DotsVertical, contentDescription = "Actions for $name")
+            Icon(TablerIcons.DotsVertical, contentDescription = stringResource(R.string.library_game_actions, name))
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("Add to collection") }, onClick = {
+            DropdownMenuItem(text = { Text(stringResource(R.string.library_add_to_collection)) }, onClick = {
                 expanded = false; onAddCollection()
             })
             DropdownMenuItem(text = {
