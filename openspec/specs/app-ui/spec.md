@@ -1215,7 +1215,7 @@ text within it.
 - **THEN** the full Library is shown again
 
 ### Requirement: Library presents discovery before enrichment tools
-Library SHALL keep search and active filters in its primary control area. Display density and HowLongToBeat enrichment SHALL remain reachable through labeled secondary controls without competing with the search field for first attention. Independent Focus/Your games sorting SHALL remain beside its section heading. Pending review and active refresh states SHALL remain visible without opening those controls.
+Library SHALL keep search and active filters in its primary control area. Display density and HowLongToBeat enrichment SHALL remain reachable through a labeled secondary action that does not take a row or the search field's rank. Independent Focus/Your games sorting SHALL remain beside its section heading whenever that section shows two or more games. Pending review and active refresh states SHALL remain visible without opening those controls.
 
 #### Scenario: Routine Library entry
 - **WHEN** Library opens with no active batch operation or review queue
@@ -1231,12 +1231,21 @@ Library SHALL keep search and active filters in its primary control area. Displa
 
 #### Scenario: Section-local sorting preserved
 - **WHEN** the player views the Focus and Your games sections
-- **THEN** each section exposes its independent sort options beside its heading and retains its current persistence behavior
+- **THEN** each section showing two or more games exposes its independent sort options beside its heading and retains its current persistence behavior
+
+#### Scenario: Tools do not compete with search
+- **WHEN** Library opens
+- **THEN** the tools entry point is an icon action in the search row with an accessible label naming Library tools, and it opens the same tools sheet
+
+#### Scenario: Sorting a single game is not offered
+- **WHEN** a section shows fewer than two games, including after filtering
+- **THEN** that section shows its heading and count without sort or direction controls, and its saved sort preference is unchanged
 
 ### Requirement: Library filter state has complete recovery
 Library SHALL model the text query, selected genres, coverage-only state, Family Shared-only
 state, and ready-to-play state as one visible active-filter set. Each active filter SHALL be
-removable individually, and a clear-all action SHALL restore the unfiltered library.
+removable individually, and a single clear-all action, presented with the active filters, SHALL
+restore the unfiltered library.
 
 #### Scenario: Family Shared filter has no matches
 - **WHEN** Family Shared-only is active and no visible game matches
@@ -1244,7 +1253,8 @@ removable individually, and a clear-all action SHALL restore the unfiltered libr
 
 #### Scenario: Combined filters have no matches
 - **WHEN** two or more active filters produce no visible games
-- **THEN** the empty result states that the active filters have no matches and offers both individual removal and clear-all recovery
+- **THEN** the empty result states that the active filters have no matches and offers individual removal, while the active-filter row above it keeps the clear-all action in view
+- **AND** every individual removal remains reachable on screen without horizontal scrolling
 
 #### Scenario: Clear all filters
 - **WHEN** the player activates clear all
