@@ -13,6 +13,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,8 +57,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -66,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -126,6 +132,7 @@ import com.example.backlogium.ui.util.UiFormat
 import com.example.backlogium.ui.util.rememberHaptics
 import com.example.backlogium.R
 import compose.icons.TablerIcons
+import compose.icons.tablericons.Adjustments
 import compose.icons.tablericons.AlertCircle
 import compose.icons.tablericons.ArrowRight
 import compose.icons.tablericons.ArrowsSort
@@ -593,23 +600,9 @@ internal fun LibraryContent(
                                         enabled = true,
                                         onClick = { showFilterSheet = true },
                                     )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    OutlinedButton(
-                                        onClick = { showToolsSheet = true },
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Text(stringResource(R.string.library_tools))
-                                    }
-                                    if (filters.hasActiveFilters) {
-                                        TextButton(onClick = actions.onClearFilters) {
-                                            Text(stringResource(R.string.library_clear_all_filters))
-                                        }
-                                    }
+                                    // Density and HLTB enrichment are less frequent than finding a
+                                    // game, so they take an icon's rank rather than a row of their own.
+                                    LibraryToolsButton(onClick = { showToolsSheet = true })
                                 }
                                 if (filters.hasActiveFilters) {
                                     ActiveFilterChips(
@@ -732,7 +725,6 @@ internal fun LibraryContent(
                                 NoMatchesRow(
                                     filters = filters,
                                     reason = filters.emptyReason() ?: LibraryEmptyReason.COMBINED,
-                                    onClearAll = actions.onClearFilters,
                                     onClearQuery = actions.onClearQuery,
                                     onClearGenres = actions.onClearGenreFilters,
                                     onClearCoverage = { actions.onSetNotCoveredOnly(false) },
@@ -1232,7 +1224,13 @@ private fun GenreFilterButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    OutlinedButton(onClick = onClick, enabled = enabled) {
+    // Tight horizontal padding: this button shares the row with search and the tools icon, and
+    // every dp it gives up is legible placeholder in the search field on a narrow phone.
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    ) {
         Text(
             if (selectedCount == 0) {
                 stringResource(R.string.library_filters)
@@ -1240,6 +1238,22 @@ private fun GenreFilterButton(
                 stringResource(R.string.library_filters_count, selectedCount)
             },
         )
+    }
+}
+
+/** Icon entry to the tools sheet; its label is announced and shown as a tooltip on long press. */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun LibraryToolsButton(onClick: () -> Unit) {
+    val label = stringResource(R.string.library_tools)
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(onClick = onClick) {
+            Icon(TablerIcons.Adjustments, contentDescription = label)
+        }
     }
 }
 
@@ -1731,12 +1745,15 @@ private fun SectionHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        SortControl(
-            sort = sort,
-            direction = direction,
-            onSortChange = onSortChange,
-            onDirectionChange = onDirectionChange,
-        )
+        // Ordering one game is not a choice; the saved preference still applies once there are two.
+        if (count >= 2) {
+            SortControl(
+                sort = sort,
+                direction = direction,
+                onSortChange = onSortChange,
+                onDirectionChange = onDirectionChange,
+            )
+        }
     }
 }
 
@@ -1825,10 +1842,10 @@ private fun SortControl(
 
 /** Filter matched nothing. Rendered in-list so the search field above it stays reachable. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun NoMatchesRow(
     filters: LibraryFilters,
     reason: LibraryEmptyReason,
-    onClearAll: () -> Unit,
     onClearQuery: () -> Unit,
     onClearGenres: () -> Unit,
     onClearCoverage: () -> Unit,
@@ -1850,13 +1867,12 @@ private fun NoMatchesRow(
             },
             style = MaterialTheme.typography.bodyMedium,
         )
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(top = 4.dp),
+        // Clear all lives once, in the active-filter row above. The per-filter resets wrap rather
+        // than scroll, so none of them hides past the edge on a narrow screen.
+        FlowRow(
+            modifier = Modifier.padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TextButton(onClick = onClearAll) { Text(stringResource(R.string.library_clear_all_filters)) }
             if (filters.query.isNotBlank()) {
                 TextButton(onClick = onClearQuery) { Text(stringResource(R.string.library_clear_search_action)) }
             }
