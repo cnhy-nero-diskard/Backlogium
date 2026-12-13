@@ -85,6 +85,7 @@ fun LazyListScope.wishlistSection(
     item(key = "wishlist-header") {
         WishlistTabHeader(
             count = state.entries.size,
+            availability = state.availability,
             refreshing = state.refreshing,
             searching = searching,
             sortMode = state.sortMode,
@@ -223,6 +224,7 @@ private fun WishlistGroupHeading(group: WishlistPriceGroup?) {
 @Composable
 private fun WishlistTabHeader(
     count: Int,
+    availability: WishlistAvailability,
     refreshing: Boolean,
     searching: Boolean,
     sortMode: WishlistSortMode,
@@ -236,8 +238,9 @@ private fun WishlistTabHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val status = when {
-            // While searching, how many cached titles matched is the answer the player asked for.
-            searching -> pluralStringResource(R.plurals.library_wishlist_match_count, count, count)
+            // Cached matches are useful even after a failed read. Only a successful read confirms zero.
+            searching && (count > 0 || availability == WishlistAvailability.AVAILABLE) ->
+                pluralStringResource(R.plurals.library_wishlist_match_count, count, count)
             refreshing -> stringResource(R.string.library_wishlist_checking)
             // The count is only meaningful once something has been read; a bare "0" before the
             // first read would assert an empty wishlist that is not known yet.

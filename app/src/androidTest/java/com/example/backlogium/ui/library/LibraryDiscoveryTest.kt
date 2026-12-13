@@ -130,12 +130,16 @@ class LibraryDiscoveryTest {
                     library.value = library.value.copy(density = density)
                     wishlist.value = wishlist.value.copy(availability = availability, entries = listOf(entry(2, "Portal wanted")))
                 }
+                scrollTo("wishlist-header")
+                compose.onNodeWithText("1 match").assertIsDisplayed()
                 scrollTo("wishlist-notice")
                 compose.onNodeWithText("Showing what was last seen.", substring = true).assertIsDisplayed()
                 compose.onNodeWithContentDescription("Open Portal wanted on Steam").assertIsDisplayed()
                 compose.onNodeWithText("Previous price ·", substring = true).assertIsDisplayed()
                 for (entries in listOf(emptyList(), listOf(entry(2, "Different title")))) {
                     compose.runOnIdle { wishlist.value = wishlist.value.copy(entries = entries) }
+                    scrollTo("wishlist-header")
+                    compose.onNodeWithText("0 matches").assertDoesNotExist()
                     scrollTo("wishlist-empty")
                     compose.onNodeWithText("Wishlist unavailable").assertIsDisplayed()
                     compose.onNodeWithText("No cached wishlist matches").assertDoesNotExist()
@@ -143,6 +147,26 @@ class LibraryDiscoveryTest {
                 }
             }
         }
+    }
+
+    @Test fun wishlistSearchWaitsForFirstReadBeforeReportingZeroMatches() {
+        visit.selectTab(LibraryTab.WISHLIST)
+        wishlist.value = WishlistUiState(configured = true, availability = WishlistAvailability.UNKNOWN)
+        showLibrary()
+        for (refreshing in listOf(false, true)) {
+            compose.runOnIdle { wishlist.value = wishlist.value.copy(refreshing = refreshing) }
+            scrollTo("wishlist-header")
+            compose.onNodeWithText("0 matches").assertDoesNotExist()
+            scrollTo("wishlist-empty")
+            compose.onNodeWithText(
+                if (refreshing) "Checking your wishlist" else "Wishlist not loaded yet",
+            ).assertIsDisplayed()
+        }
+        compose.runOnIdle {
+            wishlist.value = wishlist.value.copy(refreshing = false, availability = WishlistAvailability.AVAILABLE)
+        }
+        scrollTo("wishlist-header")
+        compose.onNodeWithText("0 matches").assertIsDisplayed()
     }
 
     @Test fun retainedWishlistAnchorWaitsForCachedWishlistBeforeCapturingFallback() {
