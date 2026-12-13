@@ -84,6 +84,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -424,6 +425,12 @@ internal fun LibraryContent(
     // Without a Steam account there is no wishlist, so no tab row and no way onto that tab.
     val tab = if (wishlistState.configured) selectedTab else LibraryTab.YOUR_GAMES
 
+    // The outgoing tab row can still receive taps during the selection header fade.
+    val selecting by rememberUpdatedState(state.selectionMode)
+    val selectTab: (LibraryTab) -> Unit = { target ->
+        if (!selecting) visit.selectTab(target)
+    }
+
     // Showing the tab is the one event allowed to read the wishlist from Steam. A visit resumed
     // directly onto it counts, because this runs on first composition too.
     LaunchedEffect(tab) {
@@ -521,9 +528,7 @@ internal fun LibraryContent(
     )
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // The contextual bar owns the top while selecting; selection exists only on Your games,
-            // so hiding the tabs means a switch can never strand a selection. It takes the tab row's
-            // height, so entering selection doesn't push the list away from the finger.
+            // Match the tab row height so entering selection doesn't move the list under the finger.
             val headerDensity = LocalDensity.current
             var tabRowHeight by remember { mutableStateOf(0.dp) }
             // A snapshot, so the outgoing bar fades out with the count it had rather than "0 selected".
@@ -565,7 +570,7 @@ internal fun LibraryContent(
                 } else if (wishlistState.configured) {
                     LibraryTabRow(
                         selected = tab,
-                        onSelect = visit::selectTab,
+                        onSelect = selectTab,
                         modifier = Modifier.onSizeChanged {
                             tabRowHeight = with(headerDensity) { it.height.toDp() }
                         },
@@ -595,7 +600,7 @@ internal fun LibraryContent(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        crossTabLink(LibraryTab.WISHLIST, state, wishlistState, visit::selectTab)
+                        crossTabLink(LibraryTab.WISHLIST, state, wishlistState, selectTab)
                         wishlistSection(
                             state = visibleWishlist,
                             density = state.density,
@@ -631,7 +636,7 @@ internal fun LibraryContent(
                                 }
                             }
                         }
-                        crossTabLink(LibraryTab.YOUR_GAMES, state, wishlistState, visit::selectTab)
+                        crossTabLink(LibraryTab.YOUR_GAMES, state, wishlistState, selectTab)
                         item(key = "library-empty") { LibraryEmptyNotice() }
                     }
                 } else {
@@ -672,7 +677,7 @@ internal fun LibraryContent(
                             }
                         }
 
-                        crossTabLink(LibraryTab.YOUR_GAMES, state, wishlistState, visit::selectTab)
+                        crossTabLink(LibraryTab.YOUR_GAMES, state, wishlistState, selectTab)
 
                         // Gated on the actionable match-center count: an unmatched-only queue leaves
                         // reviewCount at 0 while rescue entries still need a main-flow entry point.
@@ -1456,7 +1461,11 @@ private fun LazyListScope.crossTabLink(
     if (count == 0) return
     item(key = "library-cross-tab") {
         val other = if (tab == LibraryTab.YOUR_GAMES) LibraryTab.WISHLIST else LibraryTab.YOUR_GAMES
-        TextButton(onClick = { onSelectTab(other) }, contentPadding = FlushTextButtonPadding) {
+        TextButton(
+            onClick = { onSelectTab(other) },
+            enabled = !state.selectionMode,
+            contentPadding = FlushTextButtonPadding,
+        ) {
             Text(
                 pluralStringResource(
                     if (other == LibraryTab.WISHLIST) R.plurals.library_cross_tab_wishlist_matches

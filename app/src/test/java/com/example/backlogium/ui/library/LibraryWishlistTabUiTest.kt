@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -133,14 +134,29 @@ class LibraryWishlistTabUiTest {
     }
 
     @Test fun selectionReplacesTheTabsAndBackLeavesSelectionFirst() {
-        library.value = library.value.copy(selectionMode = true, selection = setOf(2L))
+        library.value = library.value.copy(
+            filters = LibraryFilters("Wanted 12"),
+            goalGames = emptyList(),
+            backlog = listOf(BacklogGameUi(2, "Wanted 12", "", playtimeForever = 0)),
+        )
         show()
+        val link = compose.onNodeWithText("10 wishlist matches")
+        link.assertIsDisplayed()
+        compose.runOnIdle {
+            library.value = library.value.copy(selectionMode = true, selection = setOf(2L))
+        }
         tab("Wishlist").assertDoesNotExist()
+        link.assertIsNotEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(LibraryTab.YOUR_GAMES, visit.selectedTab.value)
+        assertEquals(0, shown)
 
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         tab("Wishlist").assertIsDisplayed()
         tab("Your games").assertIsSelected()
+        link.performClick()
+        tab("Wishlist").assertIsSelected()
     }
 
     @Test fun eachTabResumesAtItsOwnScrollPosition() {
