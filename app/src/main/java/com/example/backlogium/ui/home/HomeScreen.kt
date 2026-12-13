@@ -117,7 +117,7 @@ import com.example.backlogium.ui.components.XpAttributionControl
 import com.example.backlogium.ui.components.smartCollectionCaption
 import com.example.backlogium.ui.components.DerivedCollectionCard
 import com.example.backlogium.ui.components.RecencyBadge
-import com.example.backlogium.ui.components.accessibilityLabel
+import com.example.backlogium.ui.components.accessibilityLabelRes
 import com.example.backlogium.ui.theme.collectionAccentColor
 import com.example.backlogium.ui.theme.deadlineWarning
 import com.example.backlogium.ui.theme.playingIndicator
@@ -1571,6 +1571,7 @@ private fun NowPlayingPanel(
         name,
         elapsedLabel,
     )
+    val recencyLabel = recencyState?.let { stringResource(it.accessibilityLabelRes) }
 
     Box(
         modifier = Modifier
@@ -1633,7 +1634,7 @@ private fun NowPlayingPanel(
             .semantics(mergeDescendants = true) {
                 contentDescription = listOfNotNull(
                     nowPlayingDescription,
-                    recencyState?.accessibilityLabel,
+                    recencyLabel,
                 ).joinToString(", ")
             },
     ) {

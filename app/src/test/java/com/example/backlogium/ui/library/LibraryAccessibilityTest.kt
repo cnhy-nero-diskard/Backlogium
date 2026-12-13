@@ -19,7 +19,7 @@ import com.example.backlogium.data.repo.HltbMatchState
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.domain.LibrarySortKey
-import com.example.backlogium.ui.components.accessibilityLabel
+import com.example.backlogium.ui.components.accessibilityLabelRes
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import org.junit.Assert.assertEquals
@@ -82,7 +82,7 @@ class LibraryAccessibilityTest {
         assertEquals("Hades II", spoken.first())
         assertEquals(string(R.string.library_playing_now), spoken[1])
         assertEquals(
-            "${string(R.string.library_hltb_matched_status)}, ${GameRecencyState.NEWLY_ADDED.accessibilityLabel}",
+            "${string(R.string.library_hltb_matched_status)}, ${string(GameRecencyState.NEWLY_ADDED.accessibilityLabelRes)}",
             spoken.last(),
         )
     }

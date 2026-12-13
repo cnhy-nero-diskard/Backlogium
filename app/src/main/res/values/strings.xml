@@ -754,6 +754,12 @@
     <string name="library_collection_already_member">%1$s · Already in collection</string>
     <string name="library_new_collection">New collection</string>
     <string name="library_collection_add_failed">Could not add to collection. Refresh the picker and retry.</string>
+    <string name="display_density_list">List</string>
+    <string name="display_density_grid">Grid</string>
+    <string name="display_density_compact_grid">Compact grid</string>
+    <string name="recency_newly_added">Newly added</string>
+    <string name="recency_newly_played">Newly played</string>
+    <string name="recency_returned">Returned to play</string>
     <string name="library_legend_expanded">Expanded</string>
     <string name="library_legend_collapsed">Collapsed</string>
     <string name="history_title">History</string>

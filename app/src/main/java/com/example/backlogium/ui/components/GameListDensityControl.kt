@@ -14,7 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.backlogium.R
 import com.example.backlogium.domain.GameListDensity
 import compose.icons.TablerIcons
 import compose.icons.tablericons.Check
@@ -35,6 +37,13 @@ private val GameListDensity.icon: ImageVector
         GameListDensity.LIST -> TablerIcons.LayoutList
         GameListDensity.GRID -> TablerIcons.LayoutGrid
         GameListDensity.COMPACT_GRID -> TablerIcons.GridDots
+    }
+
+private val GameListDensity.labelRes: Int
+    get() = when (this) {
+        GameListDensity.LIST -> R.string.display_density_list
+        GameListDensity.GRID -> R.string.display_density_grid
+        GameListDensity.COMPACT_GRID -> R.string.display_density_compact_grid
     }
 
 /**
@@ -61,7 +70,7 @@ fun GameListDensityControl(
                 imageVector = density.icon,
                 // The glyph is all the button shows, so it has to carry the name for anyone who
                 // cannot see it.
-                contentDescription = density.label,
+                contentDescription = stringResource(density.labelRes),
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -71,7 +80,7 @@ fun GameListDensityControl(
         ) {
             GameListDensity.entries.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(option.label) },
+                    text = { Text(stringResource(option.labelRes)) },
                     onClick = {
                         onDensityChange(option)
                         expanded = false

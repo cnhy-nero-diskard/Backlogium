@@ -134,7 +134,7 @@ import com.example.backlogium.ui.theme.overrunExcess
 import com.example.backlogium.ui.theme.onPlayingIndicator
 import com.example.backlogium.ui.theme.playingIndicator
 import com.example.backlogium.ui.components.RecencyBadge
-import com.example.backlogium.ui.components.accessibilityLabel
+import com.example.backlogium.ui.components.accessibilityLabelRes
 import com.example.backlogium.ui.components.isPastCompletion
 import com.example.backlogium.ui.util.HapticIntent
 import com.example.backlogium.ui.util.UiFormat
@@ -2518,7 +2518,8 @@ private fun PlayingNowLabel(modifier: Modifier = Modifier) {
  */
 @Composable
 private fun TrailingStatusSemantics(hltbDescription: String?, recencyState: GameRecencyState?) {
-    val description = listOfNotNull(hltbDescription, recencyState?.accessibilityLabel)
+    val recency = recencyState?.let { stringResource(it.accessibilityLabelRes) }
+    val description = listOfNotNull(hltbDescription, recency)
         .joinToString(", ")
     if (description.isEmpty()) return
     Box(Modifier.semantics { contentDescription = description })

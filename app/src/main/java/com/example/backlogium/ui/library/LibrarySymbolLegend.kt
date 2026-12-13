@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.ui.components.RecencyBadge
-import com.example.backlogium.ui.components.accessibilityLabel
+import com.example.backlogium.ui.components.accessibilityLabelRes
 import com.example.backlogium.ui.theme.overrunExcess
 import compose.icons.TablerIcons
 import compose.icons.tablericons.AlertCircle
@@ -95,7 +95,7 @@ internal fun LibrarySymbolLegend() {
         LegendRow(HltbGlyphs.Failed, colors.error, R.string.library_legend_failed)
         LegendRow(HltbGlyphs.NotCovered, faded, R.string.library_legend_not_covered)
         GameRecencyState.entries.forEach { state ->
-            LegendRow(state.accessibilityLabel) { // The row text already names the state.
+            LegendRow(stringResource(state.accessibilityLabelRes)) { // The row text already names the state.
                 RecencyBadge(state = state, size = 20.dp, modifier = Modifier.clearAndSetSemantics {})
             }
         }

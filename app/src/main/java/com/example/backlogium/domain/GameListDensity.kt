@@ -8,13 +8,11 @@ package com.example.backlogium.domain
  * present at every density.
  */
 enum class GameListDensity(
-    val label: String,
     val isGrid: Boolean,
     val columns: Int,
     val visibleFields: Set<GameListField>,
 ) {
     LIST(
-        label = "List",
         isGrid = false,
         columns = 1,
         visibleFields = setOf(
@@ -27,7 +25,6 @@ enum class GameListDensity(
         ),
     ),
     GRID(
-        label = "Grid",
         isGrid = true,
         columns = 2,
         visibleFields = setOf(
@@ -39,7 +36,6 @@ enum class GameListDensity(
         ),
     ),
     COMPACT_GRID(
-        label = "Compact grid",
         isGrid = true,
         columns = 3,
         visibleFields = setOf(
