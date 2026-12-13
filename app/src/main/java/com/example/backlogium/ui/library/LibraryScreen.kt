@@ -133,6 +133,7 @@ import com.example.backlogium.ui.components.HltbCandidateRow
 import com.example.backlogium.ui.collections.GenreFilterChoice
 import com.example.backlogium.ui.collections.genreFilterCatalog
 import com.example.backlogium.ui.theme.overrunExcess
+import com.example.backlogium.ui.theme.onPlayingIndicator
 import com.example.backlogium.ui.theme.playingIndicator
 import com.example.backlogium.ui.components.RecencyBadge
 import com.example.backlogium.ui.components.accessibilityLabel
@@ -2514,29 +2515,35 @@ private fun PlaytimeLabel(
 }
 
 /**
- * "Playing now", in words beside the accent dot. The accent title alone was colour-only meaning,
- * and the 6dp dot on the icon was too small to carry it; the words stay in onSurfaceVariant so
- * they keep their contrast over a light header wash.
+ * "Playing now" as a filled badge in the currently-playing green, like Steam's in-game marker:
+ * the game Backlogium has observed running should be found at a glance, not read for. The words
+ * carry the state without colour, and sitting on their own fill they keep their contrast over any
+ * header art, which the green title alone does not.
  */
 @Composable
 private fun PlayingNowLabel(modifier: Modifier = Modifier) {
     val label = stringResource(R.string.library_playing_now)
     Row(
         // Not a merge boundary of its own: the words belong to the row's single reading.
-        modifier = modifier.clearAndSetSemantics { contentDescription = label },
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.playingIndicator)
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .clearAndSetSemantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.playingIndicator),
+        Icon(
+            imageVector = TablerIcons.PlayerPlay,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPlayingIndicator,
+            modifier = Modifier.size(10.dp),
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(3.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPlayingIndicator,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
