@@ -484,14 +484,16 @@
     <string name="cached_library_visibility">%1$d visible · %2$d hidden</string>
     <string name="cached_library_scope">Includes owned and Family Shared library entries. Wishlist has its own count.</string>
     <string name="library_tools">Library tools</string>
-    <string name="library_tools_subtitle">Less-frequent display and enrichment actions</string>
+    <string name="library_close_sheet">Close sheet</string>
     <string name="library_filters">Filters</string>
     <string name="library_filters_count">Filters (%1$d)</string>
     <string name="library_active_filters">Active filters</string>
     <string name="library_clear_all">Clear all</string>
     <string name="library_search_genres">Search genres</string>
     <string name="library_clear_genre_search">Clear genre search</string>
-    <string name="library_no_genres_selected">No genres selected</string>
+    <string name="library_game_filters">Game filters</string>
+    <string name="library_genres">Genres</string>
+    <string name="library_no_genres_available">No genres are available for these games.</string>
     <plurals name="library_genres_selected">
         <item quantity="one">%d genre selected</item>
         <item quantity="other">%d genres selected</item>
@@ -508,9 +510,19 @@
     <string name="library_open_hltb_review">Open HLTB review (%1$d)</string>
     <string name="library_display_density">Display density</string>
     <string name="library_select_games">Select games</string>
+    <string name="library_select_games_detail">Add several games to Focus or look up their completion times.</string>
+    <string name="library_hltb_data">HLTB data</string>
+    <plurals name="library_uncovered_lookup_count">
+        <item quantity="one">%d game to look up</item>
+        <item quantity="other">%d games to look up</item>
+    </plurals>
+    <string name="library_no_uncovered_games">No uncovered games to look up</string>
     <string name="library_refresh_uncovered_hltb">Refresh uncovered HLTB data</string>
-    <string name="library_force_refresh_hltb">Force refresh all HLTB data</string>
+    <string name="library_force_refresh_hltb">Refresh all HLTB data</string>
+    <string name="library_force_refresh_detail">Includes games that already have estimates.</string>
     <string name="library_search_games_or_genres">Search games or genres</string>
+    <string name="library_search_library">Search games</string>
+    <string name="library_search_short">Search</string>
     <string name="library_clear_search">Clear search</string>
     <string name="library_search_filter_chip">Search: %1$s</string>
     <string name="library_filter_chip_not_covered">Not covered</string>
@@ -682,6 +694,7 @@
     </plurals>
     <string name="library_change_sort_order">Change sort order</string>
     <string name="library_sorted_direction">Sorted %1$s; tap for %2$s</string>
+    <string name="library_sort_by">Sort by</string>
     <string name="library_sort_playtime">Playtime</string>
     <string name="library_sort_name">Name</string>
     <string name="library_sort_recently_played">Recently played</string>
@@ -735,8 +748,11 @@
     <string name="library_done">Done</string>
     <string name="library_completion_times">Completion times</string>
     <string name="library_remove_filter">Remove filter</string>
-    <string name="library_not_covered_explanation">Not covered: the completion-times dataset has no entry, and the game hasn\'t been looked up yet.</string>
+    <string name="library_not_covered_explanation">The completion-times dataset has no entry, and the game hasn\'t been looked up yet.</string>
     <string name="library_legend_title">What the symbols mean</string>
+    <string name="library_legend_progress">Progress</string>
+    <string name="library_legend_hltb_status">HLTB status</string>
+    <string name="library_legend_activity">Play activity</string>
     <string name="library_legend_hltb">HLTB is HowLongToBeat, the source of completion times.</string>
     <string name="library_legend_percent">Your playtime as a share of the Completionist time</string>
     <string name="library_legend_overrun">Past the Completionist time. 150% is one and a half times it.</string>

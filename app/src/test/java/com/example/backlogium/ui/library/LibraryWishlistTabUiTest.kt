@@ -100,12 +100,12 @@ class LibraryWishlistTabUiTest {
 
         tab("Wishlist").performClick()
         compose.onNodeWithContentDescription("Library tools").assertDoesNotExist()
-        compose.onNodeWithText("Filters (1)").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Filters (1)").assertDoesNotExist()
         compose.onNodeWithText("Family Shared").assertDoesNotExist()
         compose.onNodeWithText("Wanted 100").assertIsDisplayed()
 
         tab("Your games").performClick()
-        compose.onNodeWithText("Filters (1)").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Filters (1)").assertIsDisplayed()
         assertTrue(library.value.filters.familySharedOnly)
     }
 

@@ -32,14 +32,14 @@ import compose.icons.tablericons.LayoutList
  * glyph depicts the resulting layout instead of the option's wording: stacked rows, a 2×2 grid,
  * and a denser dot grid.
  */
-private val GameListDensity.icon: ImageVector
+internal val GameListDensity.icon: ImageVector
     get() = when (this) {
         GameListDensity.LIST -> TablerIcons.LayoutList
         GameListDensity.GRID -> TablerIcons.LayoutGrid
         GameListDensity.COMPACT_GRID -> TablerIcons.GridDots
     }
 
-private val GameListDensity.labelRes: Int
+internal val GameListDensity.labelRes: Int
     get() = when (this) {
         GameListDensity.LIST -> R.string.display_density_list
         GameListDensity.GRID -> R.string.display_density_grid
@@ -47,7 +47,7 @@ private val GameListDensity.labelRes: Int
     }
 
 /**
- * Compact surface-local selector shared by the Library and collection overview.
+ * Compact selector for collection headers.
  *
  * The collapsed control shows a glyph rather than the active density's name so that its footprint
  * is fixed by construction. A text label made the control as wide as whichever option happened to

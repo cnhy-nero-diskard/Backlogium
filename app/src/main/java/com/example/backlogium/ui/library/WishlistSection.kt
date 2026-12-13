@@ -22,12 +22,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,12 +37,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -62,8 +56,6 @@ import com.example.backlogium.ui.theme.saleDeadlineUrgent
 import com.example.backlogium.ui.theme.saleDeadlineWarning
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
-import compose.icons.tablericons.ArrowsSort
-import compose.icons.tablericons.Check
 import compose.icons.tablericons.ExternalLink
 
 /**
@@ -209,41 +201,6 @@ internal fun wishlistRows(
         for (row in entries.chunked(density.columns)) {
             val prefix = if (density.isGrid) "wishlist-grid-row" else "wishlist"
             add(WishlistRow.Games("$prefix-${row.first().appId}", row))
-        }
-    }
-}
-
-@Composable
-private fun WishlistSortControl(mode: WishlistSortMode, onSortChange: (WishlistSortMode) -> Unit) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val controlLabel = stringResource(R.string.wishlist_sort)
-    val modeLabel = stringResource(mode.labelRes)
-    Box {
-        TextButton(
-            onClick = { menuOpen = true },
-            modifier = Modifier.semantics {
-                contentDescription = controlLabel
-                stateDescription = modeLabel
-            },
-        ) {
-            Icon(TablerIcons.ArrowsSort, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(modeLabel, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            WishlistSortMode.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(option.labelRes)) },
-                    onClick = {
-                        onSortChange(option)
-                        menuOpen = false
-                    },
-                    modifier = Modifier.semantics { selected = option == mode },
-                    trailingIcon = if (option == mode) {
-                        { Icon(TablerIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                    } else null,
-                )
-            }
         }
     }
 }

@@ -161,7 +161,7 @@ class LibraryVisitContextTest {
 
     private fun verifyExpired() {
         compose.runOnIdle { assertEquals(LibraryFilters(), visit.filters.value) }
-        compose.onNodeWithText("Search games or genres").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, visit.scrollAnchor?.index) }
     }
 

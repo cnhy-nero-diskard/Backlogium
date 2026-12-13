@@ -2,15 +2,13 @@ package com.example.backlogium.ui.library
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,44 +62,56 @@ internal object HltbGlyphs {
 internal fun LibrarySymbolLegend() {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val state = stringResource(if (expanded) R.string.library_legend_expanded else R.string.library_legend_collapsed)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(
+    LibraryToolGroup {
+        LibraryToolAction(
+            title = stringResource(R.string.library_legend_title),
+            icon = TablerIcons.Help,
+            trailingIcon = if (expanded) TablerIcons.ChevronUp else TablerIcons.ChevronDown,
             onClick = { expanded = !expanded },
             modifier = Modifier.semantics { stateDescription = state },
-            // Starts where the sheet's title and the legend rows do.
-            contentPadding = PaddingValues(vertical = 8.dp),
-        ) {
-            Text(stringResource(R.string.library_legend_title))
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                imageVector = if (expanded) TablerIcons.ChevronUp else TablerIcons.ChevronDown,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        if (!expanded) return@Column
-
-        val colors = MaterialTheme.colorScheme
-        val faded = colors.onSurfaceVariant.copy(alpha = 0.35f)
-        Text(
-            stringResource(R.string.library_legend_hltb),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
         )
-        LegendRow(TablerIcons.Percentage, colors.onSurfaceVariant, R.string.library_legend_percent)
-        LegendRow(TablerIcons.TrendingUp, colors.overrunExcess, R.string.library_legend_overrun)
-        LegendRow(TablerIcons.Bolt, colors.onSurfaceVariant, R.string.library_legend_xp)
-        LegendRow(TablerIcons.Trophy, colors.onSurfaceVariant, R.string.library_legend_achievements)
-        LegendRow(HltbGlyphs.Matched, colors.primary, R.string.library_legend_matched)
-        LegendRow(HltbGlyphs.NeedsReview, colors.tertiary, R.string.library_legend_needs_review)
-        LegendRow(HltbGlyphs.NoMatch, faded, R.string.library_legend_no_match)
-        LegendRow(HltbGlyphs.Failed, colors.error, R.string.library_legend_failed)
-        LegendRow(HltbGlyphs.NotCovered, faded, R.string.library_legend_not_covered)
-        GameRecencyState.entries.forEach { state ->
-            LegendRow(stringResource(state.accessibilityLabelRes)) { // The row text already names the state.
-                RecencyBadge(state = state, size = 20.dp, modifier = Modifier.clearAndSetSemantics {})
+        if (expanded) {
+            val colors = MaterialTheme.colorScheme
+            val faded = colors.onSurfaceVariant.copy(alpha = 0.35f)
+            Column(
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                LegendGroup(stringResource(R.string.library_legend_progress)) {
+                    LegendRow(TablerIcons.Percentage, colors.onSurfaceVariant, R.string.library_legend_percent)
+                    LegendRow(TablerIcons.TrendingUp, colors.overrunExcess, R.string.library_legend_overrun)
+                    LegendRow(TablerIcons.Bolt, colors.onSurfaceVariant, R.string.library_legend_xp)
+                    LegendRow(TablerIcons.Trophy, colors.onSurfaceVariant, R.string.library_legend_achievements)
+                }
+                LegendGroup(stringResource(R.string.library_legend_hltb_status)) {
+                    Text(
+                        stringResource(R.string.library_legend_hltb),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    LegendRow(HltbGlyphs.Matched, colors.primary, R.string.library_legend_matched)
+                    LegendRow(HltbGlyphs.NeedsReview, colors.tertiary, R.string.library_legend_needs_review)
+                    LegendRow(HltbGlyphs.NoMatch, faded, R.string.library_legend_no_match)
+                    LegendRow(HltbGlyphs.Failed, colors.error, R.string.library_legend_failed)
+                    LegendRow(HltbGlyphs.NotCovered, faded, R.string.library_legend_not_covered)
+                }
+                LegendGroup(stringResource(R.string.library_legend_activity)) {
+                    GameRecencyState.entries.forEach { recency ->
+                        LegendRow(stringResource(recency.accessibilityLabelRes)) {
+                            RecencyBadge(state = recency, size = 20.dp, modifier = Modifier.clearAndSetSemantics {})
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun LegendGroup(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LibraryToolHeading(title)
+        content()
     }
 }
 
@@ -116,10 +126,10 @@ private fun LegendRow(icon: ImageVector, tint: Color, label: Int) {
 private fun LegendRow(text: String, symbol: @Composable () -> Unit) {
     Row(
         modifier = Modifier.semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        symbol()
-        Spacer(Modifier.width(12.dp))
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { symbol() }
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }

@@ -3,6 +3,7 @@ package com.example.backlogium.ui.library
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -43,7 +44,10 @@ class LibraryDistilledControlsUiTest {
             BacklogiumTheme {
                 LibraryContent(
                     state = library.value,
-                    actions = LibraryContentActions(onClearFilters = { cleared++ }),
+                    actions = LibraryContentActions(
+                        onClearFilters = { cleared++ },
+                        onSetDensity = { library.value = library.value.copy(density = it) },
+                    ),
                 )
             }
         }
@@ -54,7 +58,10 @@ class LibraryDistilledControlsUiTest {
         show()
         compose.onNodeWithText("Library tools").assertDoesNotExist()
         compose.onNodeWithContentDescription("Library tools").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Less-frequent display and enrichment actions").assertIsDisplayed()
+        compose.onNodeWithText("Display density").assertIsDisplayed()
+        compose.onNodeWithText("List").assertIsSelected()
+        compose.onNodeWithText("Grid").assertIsDisplayed().performClick().assertIsSelected()
+        compose.onNodeWithText("Compact grid").assertIsDisplayed().performClick().assertIsSelected()
     }
 
     @Test fun sortIsOfferedOnlyForSectionsWithTwoOrMoreGames() {

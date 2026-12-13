@@ -3,9 +3,11 @@ package com.example.backlogium.ui.library
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -13,10 +15,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.onFirst
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.WishlistAvailability
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.domain.LibrarySortKey
@@ -57,6 +62,10 @@ class LibraryDiscoveryTest {
                     onOpenGameDetail = { openedDetail = it }, onOpenStore = { openedStore = it },
                     onWishlistShown = { expansions++ }, onToggleSelection = { selectionCalls++ },
                     onClearFilters = { library.value = library.value.copy(filters = LibraryFilters()) },
+                    onToggleGenreFilter = { id ->
+                        val current = library.value
+                        library.value = current.copy(filters = current.filters.toggleGenre(id))
+                    },
                     onSetFocusSort = { library.value = library.value.copy(focusSort = it, focusSortDirection = it.defaultDirection); resort() },
                     onSetLibrarySort = { library.value = library.value.copy(librarySort = it, librarySortDirection = it.defaultDirection); resort() },
                     onSetFocusSortDirection = { library.value = library.value.copy(focusSortDirection = it); resort() },
@@ -222,6 +231,21 @@ class LibraryDiscoveryTest {
 
         compose.runOnIdle { assertEquals(LibraryFilters(), library.value.filters) }
         compose.onNodeWithText("Wishlist").assertIsDisplayed()
+    }
+
+    @Test fun genreSearchPreservesSelectionsOutsideItsResults() {
+        library.value = library.value.copy(
+            filters = LibraryFilters(),
+            availableGenres = listOf(GameGenre("indie", "Indie"), GameGenre("puzzle", "Puzzle")),
+        )
+        showLibrary()
+        compose.onNodeWithContentDescription("Filters").performClick()
+        val inSheet = hasAnyAncestor(isDialog())
+        compose.onNode(hasText("Indie") and inSheet).performScrollTo().performClick().assertIsOn()
+        compose.onNode(hasText("Search genres") and inSheet).performTextInput("puzzle")
+        compose.onNode(hasText("Indie") and inSheet).assertDoesNotExist()
+        compose.onNode(hasText("Puzzle") and inSheet).performScrollTo().performClick().assertIsOn()
+        compose.runOnIdle { assertEquals(setOf("indie", "puzzle"), library.value.filters.selectedGenreIds) }
     }
 
     @Test fun addedRecentlyControlsExplainObservationAndKeepSectionDirectionsIndependent() {

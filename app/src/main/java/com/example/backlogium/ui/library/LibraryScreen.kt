@@ -41,7 +41,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -51,8 +50,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -140,9 +137,7 @@ import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameHeaderBackdrop
 import com.example.backlogium.ui.components.GameHeroCapsule
 import com.example.backlogium.ui.components.GameIcon
-import com.example.backlogium.ui.components.GameListDensityControl
 import com.example.backlogium.ui.components.HltbCandidateRow
-import com.example.backlogium.ui.collections.GenreFilterChoice
 import com.example.backlogium.ui.collections.genreFilterCatalog
 import com.example.backlogium.ui.theme.overrunExcess
 import com.example.backlogium.ui.theme.onPlayingIndicator
@@ -155,19 +150,15 @@ import com.example.backlogium.ui.util.UiFormat
 import com.example.backlogium.ui.util.rememberHaptics
 import com.example.backlogium.R
 import compose.icons.TablerIcons
-import compose.icons.tablericons.Adjustments
 import compose.icons.tablericons.ArrowRight
-import compose.icons.tablericons.ArrowsSort
 import compose.icons.tablericons.Bolt
 import compose.icons.tablericons.Check
-import compose.icons.tablericons.ArrowDown
-import compose.icons.tablericons.ArrowUp
 import compose.icons.tablericons.Checks
 import compose.icons.tablericons.Clock
 import compose.icons.tablericons.DotsVertical
 import compose.icons.tablericons.PlayerPlay
 import compose.icons.tablericons.PlayerStop
-import compose.icons.tablericons.Search
+import compose.icons.tablericons.Refresh
 import compose.icons.tablericons.TrendingUp
 import compose.icons.tablericons.Target
 import compose.icons.tablericons.X
@@ -408,7 +399,6 @@ internal fun LibraryContent(
     var timesTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showToolsSheet by rememberSaveable { mutableStateOf(false) }
-    var genreSearchQuery by rememberSaveable { mutableStateOf("") }
     var confirmForceRefresh by rememberSaveable { mutableStateOf(false) }
     var confirmAddToFocus by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -423,7 +413,6 @@ internal fun LibraryContent(
         }
     }
     val visibleWishlist = remember(state, wishlistState) { wishlistForLibrary(state, wishlistState) }
-    val selectedGenreSet = filters.selectedGenreIds
     val genreCatalog = remember(state.availableGenres) {
         genreFilterCatalog(state.availableGenres)
     }
@@ -502,7 +491,6 @@ internal fun LibraryContent(
             showToolsSheet = false
             confirmForceRefresh = false
             confirmAddToFocus = false
-            genreSearchQuery = ""
         }
     }
 
@@ -600,7 +588,7 @@ internal fun LibraryContent(
                     ) {
                         // Owned-only filters stay set in the visit but are neither shown nor applied here.
                         item(key = "library-controls") {
-                            SearchField(
+                            LibrarySearchField(
                                 query = state.query,
                                 onQueryChange = actions.onSetQuery,
                                 onClear = actions.onClearQuery,
@@ -627,7 +615,7 @@ internal fun LibraryContent(
                     ) {
                         item(key = "library-controls") {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                SearchField(
+                                LibrarySearchField(
                                     query = state.query,
                                     onQueryChange = actions.onSetQuery,
                                     onClear = actions.onClearQuery,
@@ -656,25 +644,14 @@ internal fun LibraryContent(
                     ) {
                         item(key = "library-controls") {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                LibrarySearchControls(
-                                    search = { fieldModifier ->
-                                        SearchField(
-                                            query = state.query,
-                                            onQueryChange = actions.onSetQuery,
-                                            onClear = actions.onClearQuery,
-                                            modifier = fieldModifier,
-                                        )
-                                    },
-                                ) {
-                                    GenreFilterButton(
-                                        selectedCount = filters.activeFilterCount,
-                                        enabled = true,
-                                        onClick = { showFilterSheet = true },
-                                    )
-                                    // Density and HLTB enrichment are less frequent than finding a
-                                    // game, so they take an icon's rank rather than a row of their own.
-                                    LibraryToolsButton(onClick = { showToolsSheet = true })
-                                }
+                                LibraryToolbar(
+                                    query = state.query,
+                                    activeFilterCount = filters.activeFilterCount,
+                                    onQueryChange = actions.onSetQuery,
+                                    onClearQuery = actions.onClearQuery,
+                                    onFilters = { showFilterSheet = true },
+                                    onTools = { showToolsSheet = true },
+                                )
                                 if (filters.hasActiveFilters) {
                                     ActiveFilterChips(
                                         filters = filters,
@@ -855,10 +832,11 @@ internal fun LibraryContent(
         val count = state.allGames.size
         AlertDialog(
             onDismissRequest = { confirmForceRefresh = false },
+            icon = { Icon(TablerIcons.Refresh, contentDescription = null) },
             title = { Text(stringResource(R.string.library_force_refresh_confirm_title)) },
             text = { Text(pluralStringResource(R.plurals.library_force_refresh_confirm_body, count, count)) },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     confirmForceRefresh = false
                     actions.onRefreshSelection(state.allGames.map { it.appId to it.name })
                 }) { Text(stringResource(R.string.library_force_refresh_confirm_action)) }
@@ -946,143 +924,17 @@ internal fun LibraryContent(
     }
 
     if (showFilterSheet) {
-        ModalBottomSheet(
-            onDismissRequest = {
-                showFilterSheet = false
-                genreSearchQuery = ""
-            },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            val visibleGenres = genreCatalog.filter {
-                genreSearchQuery.isBlank() || it.label.contains(genreSearchQuery.trim(), ignoreCase = true)
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.library_filters),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        onClick = actions.onClearFilters,
-                        enabled = filters.hasActiveFilters,
-                    ) {
-                        Text(stringResource(R.string.library_clear_all))
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = if (selectedGenreSet.isEmpty()) {
-                        stringResource(R.string.library_no_genres_selected)
-                    } else {
-                        pluralStringResource(
-                            R.plurals.library_genres_selected,
-                            selectedGenreSet.size,
-                            selectedGenreSet.size,
-                        )
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                OutlinedTextField(
-                    value = genreSearchQuery,
-                    onValueChange = { genreSearchQuery = it },
-                    placeholder = { Text(stringResource(R.string.library_search_genres)) },
-                    shape = CircleShape,
-                    singleLine = true,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = TablerIcons.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        if (genreSearchQuery.isNotEmpty()) {
-                            IconButton(onClick = { genreSearchQuery = "" }) {
-                                Icon(
-                                    imageVector = TablerIcons.X,
-                                    contentDescription = stringResource(R.string.library_clear_genre_search),
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                ) {
-                    items(visibleGenres, key = { it.id }) { genre ->
-                        val selected = genre.id in selectedGenreSet
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .toggleable(
-                                    value = selected,
-                                    role = Role.Checkbox,
-                                    onValueChange = { actions.onToggleGenreFilter(genre.id) },
-                                ),
-                        ) {
-                            Checkbox(
-                                checked = selected,
-                                onCheckedChange = null,
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = genre.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(vertical = 12.dp),
-                            )
-                        }
-                    }
-                }
-                if (visibleGenres.isEmpty()) {
-                    Text(
-                        stringResource(R.string.library_no_genres_match),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
-                }
-                // A chip that doesn't fit moves down whole rather than wrapping its own label.
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
-                    SheetFilterChip(
-                        selected = filters.notCoveredOnly,
-                        onClick = { actions.onSetNotCoveredOnly(!filters.notCoveredOnly) },
-                        label = stringResource(R.string.library_not_covered),
-                    )
-                    SheetFilterChip(
-                        selected = filters.familySharedOnly,
-                        onClick = { actions.onSetFamilySharedOnly(!filters.familySharedOnly) },
-                        label = stringResource(R.string.library_family_shared),
-                    )
-                }
-                Text(
-                    stringResource(R.string.library_not_covered_explanation),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (state.readyToPlayConfirmedAt != null) {
-                    SheetFilterChip(
-                        selected = filters.readyToPlayOnly,
-                        onClick = { actions.onSetReadyToPlayOnly(!filters.readyToPlayOnly) },
-                        label = stringResource(R.string.library_ready_to_play),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-        }
+        LibraryFiltersSheet(
+            filters = filters,
+            genreCatalog = genreCatalog,
+            showReadyToPlay = state.readyToPlayConfirmedAt != null,
+            onClearFilters = actions.onClearFilters,
+            onToggleGenre = actions.onToggleGenreFilter,
+            onSetFamilyShared = actions.onSetFamilySharedOnly,
+            onSetReadyToPlay = actions.onSetReadyToPlayOnly,
+            onSetNotCovered = actions.onSetNotCoveredOnly,
+            onDismiss = { showFilterSheet = false },
+        )
     }
 
     if (showToolsSheet) {
@@ -1272,139 +1124,6 @@ private fun HltbPickerSheet(
     }
 }
 
-/**
- * Search, Filters and tools share one row while the field keeps room for most of its hint. When a
- * narrow screen or large text would cut the hint to "Sea…" or a bare ellipsis, the field takes a
- * row of its own and Filters and tools sit beneath it, end-aligned.
- */
-@Composable
-private fun LibrarySearchControls(
-    search: @Composable (Modifier) -> Unit,
-    actions: @Composable RowScope.() -> Unit,
-) {
-    val placeholder = stringResource(R.string.library_search_games_or_genres)
-    val filtersLabel = stringResource(R.string.library_filters)
-    val placeholderStyle = MaterialTheme.typography.bodyLarge
-    val buttonStyle = MaterialTheme.typography.labelLarge
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    val (placeholderWidth, filtersWidth) = remember(placeholder, filtersLabel, placeholderStyle, buttonStyle, density) {
-        with(density) {
-            measurer.measure(placeholder, placeholderStyle).size.width.toDp() to
-                measurer.measure(filtersLabel, buttonStyle).size.width.toDp()
-        }
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val hintRoom = maxWidth - filtersWidth - FILTERS_BUTTON_CHROME - TOOLS_BUTTON_WIDTH -
-            SEARCH_FIELD_CHROME - SEARCH_ROW_GAP
-        if (hintRoom >= placeholderWidth * MIN_VISIBLE_SEARCH_HINT) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                search(Modifier.weight(1f))
-                Spacer(Modifier.width(SEARCH_ROW_GAP))
-                actions()
-            }
-        } else {
-            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                search(Modifier.fillMaxWidth())
-                Row(modifier = Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                    actions()
-                }
-            }
-        }
-    }
-}
-
-// What surrounds the measured text: the Filters button's padding and border, the tools icon's
-// target, and the search field's leading icon, trailing clear button and inner padding. The clear
-// button only shows with a query, but the layout mustn't change as one is typed, so it counts here.
-private val FILTERS_BUTTON_CHROME = 26.dp
-private val TOOLS_BUTTON_WIDTH = 48.dp
-private val SEARCH_ROW_GAP = 8.dp
-private val SEARCH_FIELD_CHROME = 104.dp
-
-/** Below this share of the hint showing, a row of its own reads better than a truncated one. */
-private const val MIN_VISIBLE_SEARCH_HINT = 0.6f
-
-/** Name filter over the loaded library. Instant: nothing is re-queried per keystroke. */
-@Composable
-private fun SearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = modifier
-            .fillMaxWidth(),
-        singleLine = true,
-        // Fully rounded, like the Filters pill beside it.
-        shape = CircleShape,
-        placeholder = {
-            Text(
-                text = stringResource(R.string.library_search_games_or_genres),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = TablerIcons.Search,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        },
-        // Only while there is something to clear: an empty slot here cost the hint 48dp.
-        trailingIcon = if (query.isEmpty()) {
-            null
-        } else {
-            {
-                IconButton(onClick = onClear) {
-                    Icon(
-                        imageVector = TablerIcons.X,
-                        contentDescription = stringResource(R.string.library_clear_search),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun GenreFilterButton(
-    selectedCount: Int,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    // Tight horizontal padding: this button shares the row with search and the tools icon, and
-    // every dp it gives up is legible placeholder in the search field on a narrow phone.
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Text(
-            if (selectedCount == 0) {
-                stringResource(R.string.library_filters)
-            } else {
-                stringResource(R.string.library_filters_count, selectedCount)
-            },
-        )
-    }
-}
-
-/** Icon entry to the tools sheet. */
-@Composable
-private fun LibraryToolsButton(onClick: () -> Unit) {
-    val label = stringResource(R.string.library_tools)
-    TooltipIconButton(label, onClick) {
-        Icon(TablerIcons.Adjustments, contentDescription = label)
-    }
-}
-
 /** An icon-only action whose name is shown as a tooltip on long press. */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1421,27 +1140,6 @@ private fun TooltipIconButton(
     ) {
         IconButton(onClick = onClick, enabled = enabled, content = icon)
     }
-}
-
-/** A filter toggle in the sheet: a tick as well as a fill says it is on. */
-@Composable
-private fun SheetFilterChip(selected: Boolean, onClick: () -> Unit, label: String) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        leadingIcon = if (selected) {
-            {
-                Icon(
-                    TablerIcons.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
-            }
-        } else {
-            null
-        },
-    )
 }
 
 /**
@@ -1596,89 +1294,6 @@ private fun HltbAttentionRow(reviewCount: Int, onOpenReview: () -> Unit) {
                     Box(Modifier.align(Alignment.End)) { review() }
                 }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LibraryToolsSheet(
-    density: GameListDensity,
-    allGames: List<LibraryBatchGame>,
-    refreshing: Boolean,
-    reviewCount: Int,
-    matchCenterCount: Int,
-    onDensityChange: (GameListDensity) -> Unit,
-    onSelectGames: () -> Unit,
-    onRefreshUncovered: () -> Unit,
-    onForceRefresh: () -> Unit,
-    onOpenReview: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(stringResource(R.string.library_tools), style = MaterialTheme.typography.titleLarge)
-            Text(
-                stringResource(R.string.library_tools_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.library_display_density), modifier = Modifier.weight(1f))
-                GameListDensityControl(
-                    density = density,
-                    onDensityChange = onDensityChange,
-                )
-            }
-            OutlinedButton(
-                onClick = onSelectGames,
-                enabled = !refreshing && allGames.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.library_select_games))
-            }
-            OutlinedButton(
-                onClick = onRefreshUncovered,
-                enabled = !refreshing && allGames.any { it.hltbStatus == HltbMatchState.NOT_COVERED },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.library_refresh_uncovered_hltb))
-            }
-            OutlinedButton(
-                onClick = onForceRefresh,
-                enabled = !refreshing && allGames.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.library_force_refresh_hltb))
-            }
-            // Gated on the actionable match-center count, not the review-only badge:
-            // an unmatched-only queue leaves reviewCount at 0 while rescue entries still need
-            // a Library entry point. The count itself stays review-only per app-ui spec.
-            if (matchCenterCount > 0) {
-                TextButton(onClick = onOpenReview, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        if (reviewCount > 0) {
-                            stringResource(R.string.library_open_hltb_review, reviewCount)
-                        } else {
-                            stringResource(R.string.library_hltb_match_center)
-                        },
-                    )
-                }
-            }
-            LibrarySymbolLegend()
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -1987,6 +1602,7 @@ private fun SectionHeader(
             .padding(top = 12.dp, bottom = 4.dp)
             .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
             Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -2002,93 +1618,12 @@ private fun SectionHeader(
         }
         // Ordering one game is not a choice; the saved preference still applies once there are two.
         if (count >= 2) {
-            SortControl(
+            LibrarySortControl(
                 sort = sort,
                 direction = direction,
                 onSortChange = onSortChange,
                 onDirectionChange = onDirectionChange,
-            )
-        }
-    }
-}
-
-/**
- * Compact menu showing the active key by name — the sort labels name what they order by — plus a
- * separate toggle for which end comes first.
- *
- * The two are distinct controls rather than one menu of eight options: the menu answers "by what",
- * the arrow answers "which end first". Folding the second into the first would make "Name" and
- * "Name (Z→A)" peers in a list where they are not, and would cost two taps to do what one does.
- */
-@Composable
-private fun SortControl(
-    sort: LibrarySortKey,
-    direction: LibrarySortDirection,
-    onSortChange: (LibrarySortKey) -> Unit,
-    onDirectionChange: (LibrarySortDirection) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box {
-            TextButton(onClick = { expanded = true }) {
-                Icon(
-                    imageVector = TablerIcons.ArrowsSort,
-                    contentDescription = stringResource(R.string.library_change_sort_order),
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(librarySortLabelText(sort), style = MaterialTheme.typography.labelLarge)
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                LibrarySortKey.entries.forEach { key ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(librarySortLabelText(key))
-                                if (key == LibrarySortKey.ADDED_RECENTLY) {
-                                    Text(
-                                        stringResource(R.string.library_sort_added_explanation),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        },
-                        onClick = {
-                            onSortChange(key)
-                            expanded = false
-                        },
-                        trailingIcon = {
-                            if (key == sort) {
-                                Icon(
-                                    imageVector = TablerIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        },
-                    )
-                }
-            }
-        }
-        // Tapping flips without opening the menu: reversing a list is one gesture, not a
-        // trip through a picker.
-        IconButton(
-            onClick = { onDirectionChange(direction.flipped()) },
-        ) {
-            Icon(
-                imageVector = when (direction) {
-                    LibrarySortDirection.ASCENDING -> TablerIcons.ArrowUp
-                    LibrarySortDirection.DESCENDING -> TablerIcons.ArrowDown
-                },
-                // Names where the list stands *and* what the tap will do — a bare arrow on its
-                // own says only the first.
-                contentDescription = stringResource(
-                    R.string.library_sorted_direction,
-                    librarySortDirectionText(sort, direction),
-                    librarySortDirectionText(sort, direction.flipped()),
-                ),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.weight(1.25f, fill = false).padding(start = 8.dp),
             )
         }
     }
@@ -2154,37 +1689,6 @@ private fun NoMatchesRow(
             }
         }
     }
-}
-
-@Composable
-private fun librarySortLabelText(key: LibrarySortKey): String = when (key) {
-    LibrarySortKey.PLAYTIME -> stringResource(R.string.library_sort_playtime)
-    LibrarySortKey.NAME -> stringResource(R.string.library_sort_name)
-    LibrarySortKey.RECENT_ACTIVITY -> stringResource(R.string.library_sort_recently_played)
-    LibrarySortKey.XP_CONTRIBUTED -> stringResource(R.string.library_sort_xp_contributed)
-    LibrarySortKey.ADDED_RECENTLY -> stringResource(R.string.library_sort_added_recently)
-}
-
-@Composable
-private fun librarySortDirectionText(
-    key: LibrarySortKey,
-    direction: LibrarySortDirection,
-): String = when (key) {
-    LibrarySortKey.NAME -> when (direction) {
-        LibrarySortDirection.ASCENDING -> stringResource(R.string.library_sort_a_to_z)
-        LibrarySortDirection.DESCENDING -> stringResource(R.string.library_sort_z_to_a)
-    }
-
-    LibrarySortKey.ADDED_RECENTLY -> when (direction) {
-        LibrarySortDirection.ASCENDING -> stringResource(R.string.library_sort_oldest_first)
-        LibrarySortDirection.DESCENDING -> stringResource(R.string.library_sort_newest_first)
-    }
-
-    LibrarySortKey.PLAYTIME, LibrarySortKey.RECENT_ACTIVITY, LibrarySortKey.XP_CONTRIBUTED ->
-        when (direction) {
-            LibrarySortDirection.ASCENDING -> stringResource(R.string.library_sort_lowest_first)
-            LibrarySortDirection.DESCENDING -> stringResource(R.string.library_sort_highest_first)
-        }
 }
 
 private fun GoalGameUi.toDisplayGame() = LibraryDisplayGame(

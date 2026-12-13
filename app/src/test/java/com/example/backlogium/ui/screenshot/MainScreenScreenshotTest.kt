@@ -2,6 +2,8 @@ package com.example.backlogium.ui.screenshot
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import com.example.backlogium.ui.library.wishlistSaleEndDateTime
+import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +39,26 @@ private fun MainScreenshotTestBase.expandSingleHistoryAllocation() {
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(sdk = [35], qualifiers = NARROW_SCREEN_QUALIFIERS)
 internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
+    @Test
+    fun libraryToolsNarrowBaseline() {
+        showFixture(MainFixtureKind.LIBRARY_POPULATED, darkTheme = true)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithContentDescription("Library tools").performClick()
+        composeRule.onNodeWithText("Compact grid").assertIsDisplayed()
+        composeRule.onNodeWithText("What the symbols mean").assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("alternatives/library/tools/dark/narrow.png")
+    }
+
+    @Test
+    fun libraryFiltersNarrowBaseline() {
+        showFixture(MainFixtureKind.LIBRARY_READY_TO_PLAY, darkTheme = false, fontScale = 1.3f)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithContentDescription("Filters (1)").performClick()
+        composeRule.onNodeWithText("The completion-times dataset has no entry", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Search genres").assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("alternatives/library/filters/light/narrow.png")
+    }
+
     @Test
     fun libraryWishlistBundlesCompactCollapsed() = captureFixture(
         "alternatives/library/wishlist-bundles-compact/dark/narrow.png",
@@ -273,6 +296,25 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(sdk = [35], qualifiers = STANDARD_SCREEN_QUALIFIERS)
 internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
+    @Test
+    fun libraryLegendStandardBaseline() {
+        showFixture(MainFixtureKind.LIBRARY_POPULATED, darkTheme = true)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithContentDescription("Library tools").performClick()
+        composeRule.onNodeWithText("What the symbols mean").performClick()
+        composeRule.onNodeWithText("Returned to play").performScrollTo().assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("alternatives/library/symbols/dark/standard.png")
+    }
+
+    @Test
+    fun librarySortStandardBaseline() {
+        showFixture(MainFixtureKind.LIBRARY_POPULATED, darkTheme = false)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithContentDescription("Change sort order").performClick()
+        composeRule.onNodeWithText("Added recently").assertIsDisplayed()
+        composeRule.onNode(isPopup()).captureLibraryGradientScreenshot("alternatives/library/sort/light/standard.png")
+    }
+
     // Densest grid at default text: two-line titles and the playing tile's "Playing now" line.
     @Test
     fun libraryCompactGridBaseline() = captureFixture(

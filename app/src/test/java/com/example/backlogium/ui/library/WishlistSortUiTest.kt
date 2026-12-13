@@ -12,8 +12,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -338,8 +340,9 @@ class WishlistSortUiTest {
     private fun selectSort(label: String, previouslySelected: String) {
         assertSort(previouslySelected)
         compose.onNodeWithContentDescription("Sort wishlist").performClick()
-        compose.onNodeWithText(previouslySelected).assertIsSelected()
-        compose.onNodeWithText(label).performClick()
+        val inMenu = hasAnyAncestor(isPopup())
+        compose.onNode(hasText(previouslySelected) and inMenu).assertIsSelected()
+        compose.onNode(hasText(label) and inMenu).performClick()
         assertSort(label)
     }
 
