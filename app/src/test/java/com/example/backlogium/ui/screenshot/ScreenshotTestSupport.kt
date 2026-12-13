@@ -86,6 +86,8 @@ internal abstract class MainScreenshotTestBase {
                 MainFixtureKind.LIBRARY_POPULATED,
                 MainFixtureKind.LIBRARY_READY_TO_PLAY,
                 MainFixtureKind.LIBRARY_SELECTION,
+                MainFixtureKind.LIBRARY_GRID,
+                MainFixtureKind.LIBRARY_COMPACT_GRID,
                 MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT,
                 MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
                 MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST,

@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,6 +52,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -67,6 +70,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -87,17 +91,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -124,8 +133,10 @@ import com.example.backlogium.ui.components.HltbCandidateRow
 import com.example.backlogium.ui.collections.GenreFilterChoice
 import com.example.backlogium.ui.collections.genreFilterCatalog
 import com.example.backlogium.ui.theme.overrunExcess
+import com.example.backlogium.ui.theme.onPlayingIndicator
 import com.example.backlogium.ui.theme.playingIndicator
 import com.example.backlogium.ui.components.RecencyBadge
+import com.example.backlogium.ui.components.accessibilityLabel
 import com.example.backlogium.ui.components.isPastCompletion
 import com.example.backlogium.ui.util.HapticIntent
 import com.example.backlogium.ui.util.UiFormat
@@ -133,14 +144,13 @@ import com.example.backlogium.ui.util.rememberHaptics
 import com.example.backlogium.R
 import compose.icons.TablerIcons
 import compose.icons.tablericons.Adjustments
-import compose.icons.tablericons.AlertCircle
 import compose.icons.tablericons.ArrowRight
 import compose.icons.tablericons.ArrowsSort
 import compose.icons.tablericons.Bolt
 import compose.icons.tablericons.Check
 import compose.icons.tablericons.Checkbox
-import compose.icons.tablericons.ChevronDown
-import compose.icons.tablericons.ChevronUp
+import compose.icons.tablericons.ArrowDown
+import compose.icons.tablericons.ArrowUp
 import compose.icons.tablericons.Checks
 import compose.icons.tablericons.Clock
 import compose.icons.tablericons.DotsVertical
@@ -184,6 +194,7 @@ internal data class LibraryDisplayGame(
      */
     val isFamilyShared: Boolean = false,
     val recencyState: GameRecencyState? = null,
+    val isFocus: Boolean = false,
 )
 
 /** Keep the owned-library empty state from hiding the separately readable Wishlist tab. */
@@ -366,6 +377,7 @@ internal fun LibraryContent(
     val haptics = rememberHaptics()
     var dialogTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var pickerTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
+    var timesTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showToolsSheet by rememberSaveable { mutableStateOf(false) }
     var genreSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -411,7 +423,7 @@ internal fun LibraryContent(
     LaunchedEffect(state.needsAttentionAppId) {
         val appId = state.needsAttentionAppId ?: return@LaunchedEffect
         actions.onConsumeNeedsAttention()
-        dialogTarget = null
+        timesTarget = null
         actions.onOpenReview(appId)
     }
 
@@ -585,16 +597,16 @@ internal fun LibraryContent(
                     ) {
                         item(key = "library-controls") {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                LibrarySearchControls(
+                                    search = { fieldModifier ->
+                                        SearchField(
+                                            query = state.query,
+                                            onQueryChange = actions.onSetQuery,
+                                            onClear = actions.onClearQuery,
+                                            modifier = fieldModifier,
+                                        )
+                                    },
                                 ) {
-                                    SearchField(
-                                        query = state.query,
-                                        onQueryChange = actions.onSetQuery,
-                                        onClear = actions.onClearQuery,
-                                        modifier = Modifier.weight(1f),
-                                    )
                                     GenreFilterButton(
                                         selectedCount = filters.activeFilterCount,
                                         enabled = true,
@@ -677,6 +689,13 @@ internal fun LibraryContent(
                                         isGoal = true,
                                     )
                                 },
+                                onCompletionTimes = { game ->
+                                    timesTarget = GoalDialogTarget(
+                                        appId = game.appId,
+                                        name = game.name,
+                                        isGoal = true,
+                                    )
+                                },
                             )
                         }
 
@@ -707,6 +726,13 @@ internal fun LibraryContent(
                                 onAddCollection = { game -> actions.onAddToCollection(game.appId, game.name) },
                                 onManageGoal = { game ->
                                     dialogTarget = GoalDialogTarget(
+                                        appId = game.appId,
+                                        name = game.name,
+                                        isGoal = false,
+                                    )
+                                },
+                                onCompletionTimes = { game ->
+                                    timesTarget = GoalDialogTarget(
                                         appId = game.appId,
                                         name = game.name,
                                         isGoal = false,
@@ -787,15 +813,8 @@ internal fun LibraryContent(
     }
 
     dialogTarget?.let { target ->
-        // Read live status/op so the dialog reflects a lookup started from within it.
-        val liveGoal = state.goalGames.firstOrNull { it.appId == target.appId }
-        val liveBacklog = state.backlog.firstOrNull { it.appId == target.appId }
-        GoalDialog(
+        FocusDialog(
             target = target,
-            hltbStatus = liveGoal?.hltbStatus
-                ?: liveBacklog?.hltbStatus
-                ?: HltbMatchState.NOT_COVERED,
-            fetchOp = liveGoal?.fetchOp ?: liveBacklog?.fetchOp,
             onDismiss = { dialogTarget = null },
             onTag = {
                 actions.onTagGoal(target.appId)
@@ -805,20 +824,34 @@ internal fun LibraryContent(
                 actions.onUntagGoal(target.appId)
                 dialogTarget = null
             },
+        )
+    }
+
+    timesTarget?.let { target ->
+        // Read live status/op so the dialog reflects a lookup started from within it.
+        val liveGoal = state.goalGames.firstOrNull { it.appId == target.appId }
+        val liveBacklog = state.backlog.firstOrNull { it.appId == target.appId }
+        CompletionTimesDialog(
+            gameName = target.name,
+            hltbStatus = liveGoal?.hltbStatus
+                ?: liveBacklog?.hltbStatus
+                ?: HltbMatchState.NOT_COVERED,
+            fetchOp = liveGoal?.fetchOp ?: liveBacklog?.fetchOp,
+            onDismiss = { timesTarget = null },
             onRefresh = {
                 // Any "needs the match center" outcome arrives later as one-shot state (see
-                // the LaunchedEffect below): the lookup can outlive this dialog's composition,
+                // the LaunchedEffect above): the lookup can outlive this dialog's composition,
                 // so navigation is driven by the active screen, not a callback captured here.
                 actions.onRefreshGame(target.appId, target.name)
             },
             onChooseMatch = {
                 actions.onClearPicker(target.appId)
-                dialogTarget = null
+                timesTarget = null
                 actions.onOpenReview(target.appId)
             },
             onChangeMatch = {
                 pickerTarget = target
-                dialogTarget = null
+                timesTarget = null
                 actions.onChangeMatch(target.appId, target.name)
             },
         )
@@ -973,6 +1006,11 @@ internal fun LibraryContent(
                         label = { Text(stringResource(R.string.library_family_shared)) },
                     )
                 }
+                Text(
+                    stringResource(R.string.library_not_covered_explanation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (state.readyToPlayConfirmedAt != null) {
                     FilterChip(
                         selected = filters.readyToPlayOnly,
@@ -1172,6 +1210,55 @@ private fun HltbPickerSheet(
     }
 }
 
+/**
+ * Search, Filters and tools share one row while the field keeps room for most of its hint. When a
+ * narrow screen or large text would cut the hint to "Sea…" or a bare ellipsis, the field takes a
+ * row of its own and Filters and tools sit beneath it, end-aligned.
+ */
+@Composable
+private fun LibrarySearchControls(
+    search: @Composable (Modifier) -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val placeholder = stringResource(R.string.library_search_games_or_genres)
+    val filtersLabel = stringResource(R.string.library_filters)
+    val placeholderStyle = MaterialTheme.typography.bodyLarge
+    val buttonStyle = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val (placeholderWidth, filtersWidth) = remember(placeholder, filtersLabel, placeholderStyle, buttonStyle, density) {
+        with(density) {
+            measurer.measure(placeholder, placeholderStyle).size.width.toDp() to
+                measurer.measure(filtersLabel, buttonStyle).size.width.toDp()
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val hintRoom = maxWidth - filtersWidth - FILTERS_BUTTON_CHROME - TOOLS_BUTTON_WIDTH - SEARCH_FIELD_CHROME
+        if (hintRoom >= placeholderWidth * MIN_VISIBLE_SEARCH_HINT) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                search(Modifier.weight(1f))
+                actions()
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                search(Modifier.fillMaxWidth())
+                Row(modifier = Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    actions()
+                }
+            }
+        }
+    }
+}
+
+// What surrounds the measured text: the Filters button's padding and border, the tools icon's
+// target, and the search field's leading icon, reserved trailing clear button and inner padding.
+private val FILTERS_BUTTON_CHROME = 26.dp
+private val TOOLS_BUTTON_WIDTH = 48.dp
+private val SEARCH_FIELD_CHROME = 112.dp
+
+/** Below this share of the hint showing, a row of its own reads better than a truncated one. */
+private const val MIN_VISIBLE_SEARCH_HINT = 0.6f
+
 /** Name filter over the loaded library. Instant: nothing is re-queried per keystroke. */
 @Composable
 private fun SearchField(
@@ -1284,6 +1371,13 @@ private fun ActiveFilterChips(
                 FilterChip(
                     selected = true,
                     onClick = { onRemove(chip) },
+                    trailingIcon = {
+                        Icon(
+                            imageVector = TablerIcons.X,
+                            contentDescription = stringResource(R.string.library_remove_filter),
+                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        )
+                    },
                     label = {
                         Text(
                             when (chip.kind) {
@@ -1304,38 +1398,69 @@ private fun ActiveFilterChips(
     }
 }
 
+// The attention row's 24dp icon plus its text's 8dp side padding; a text button's 12dp sides.
+private val ATTENTION_ICON_AND_PADDING = 40.dp
+private val TEXT_BUTTON_CHROME = 24.dp
+
 @Composable
 private fun HltbAttentionRow(reviewCount: Int, onOpenReview: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // The count stays review-only per app-ui spec; an unmatched-only queue
+        // (matchCenterCount > 0, reviewCount == 0) keeps the entry without a count.
+        val message = if (reviewCount > 0) {
+            pluralStringResource(R.plurals.library_hltb_review_count, reviewCount, reviewCount)
+        } else {
+            stringResource(R.string.library_hltb_match_center)
+        }
+        val reviewLabel = stringResource(R.string.library_review)
+        val messageStyle = MaterialTheme.typography.bodyMedium
+        val buttonStyle = MaterialTheme.typography.labelLarge
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val (longestWord, reviewWidth) = remember(message, reviewLabel, messageStyle, buttonStyle, density) {
+            with(density) {
+                message.split(' ').maxOf { measurer.measure(it, messageStyle).size.width }.toDp() to
+                    measurer.measure(reviewLabel, buttonStyle).size.width.toDp()
+            }
+        }
+        val icon = @Composable {
             Icon(
                 imageVector = TablerIcons.Clock,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
             )
+        }
+        val text = @Composable { modifier: Modifier ->
             Text(
-                // The count stays review-only per app-ui spec; an unmatched-only queue
-                // (matchCenterCount > 0, reviewCount == 0) keeps the entry without a count.
-                text = if (reviewCount > 0) {
-                    pluralStringResource(
-                        R.plurals.library_hltb_review_count,
-                        reviewCount,
-                        reviewCount,
-                    )
-                } else {
-                    stringResource(R.string.library_hltb_match_center)
-                },
-                style = MaterialTheme.typography.bodyMedium,
+                text = message,
+                style = messageStyle,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                modifier = modifier.padding(horizontal = 8.dp),
             )
-            TextButton(onClick = onOpenReview) { Text(stringResource(R.string.library_review)) }
+        }
+        val review = @Composable { TextButton(onClick = onOpenReview) { Text(reviewLabel) } }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            // Beside the text, Review would leave too little room for the longest word at large
+            // text sizes, and "HowLongToBeat" broke mid-word. Then it moves below instead.
+            val textRoom = maxWidth - ATTENTION_ICON_AND_PADDING - reviewWidth - TEXT_BUTTON_CHROME
+            if (textRoom >= longestWord) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    icon()
+                    text(Modifier.weight(1f))
+                    review()
+                }
+            } else {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        icon()
+                        text(Modifier.weight(1f))
+                    }
+                    Box(Modifier.align(Alignment.End)) { review() }
+                }
+            }
         }
     }
 }
@@ -1362,6 +1487,7 @@ private fun LibraryToolsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1416,6 +1542,7 @@ private fun LibraryToolsSheet(
                     )
                 }
             }
+            LibrarySymbolLegend()
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -1499,7 +1626,7 @@ private fun SelectionLookupPanel(
                         text = stringResource(R.string.library_start_hltb_lookup),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     StopScanButton(onStop)
                 }
@@ -1512,7 +1639,8 @@ private fun SelectionLookupPanel(
                     text = stringResource(R.string.library_hltb_progress, progress.done, progress.total),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
+                    // Polite: TalkBack voices the count as it moves without cutting off other speech.
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 StopScanButton(onStop)
             }
@@ -1678,13 +1806,28 @@ private fun SelectionTopBar(
     onRefreshSelection: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val countLabel = pluralStringResource(R.plurals.library_selection_count, count, count)
+    val measurer = rememberTextMeasurer()
     TopAppBar(
         title = {
-            Text(
-                text = pluralStringResource(R.plurals.library_selection_count, count, count),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // With three actions beside it, large text cut the title to "2 ga…". The bare count is
+            // what matters there, so it falls back to that; TalkBack always hears the sentence.
+            BoxWithConstraints {
+                val style = LocalTextStyle.current
+                val fits = remember(countLabel, style, maxWidth) {
+                    measurer.measure(countLabel, style, maxLines = 1, softWrap = false).size.width <=
+                        constraints.maxWidth
+                }
+                Text(
+                    text = if (fits) countLabel else count.toString(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics {
+                        contentDescription = countLabel
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                )
+            }
         },
         navigationIcon = {
             IconButton(onClick = onClose) {
@@ -1762,7 +1905,7 @@ private fun SectionHeader(
  * separate toggle for which end comes first.
  *
  * The two are distinct controls rather than one menu of eight options: the menu answers "by what",
- * the chevron answers "which end first". Folding the second into the first would make "Name" and
+ * the arrow answers "which end first". Folding the second into the first would make "Name" and
  * "Name (Z→A)" peers in a list where they are not, and would cost two taps to do what one does.
  */
 @Composable
@@ -1820,15 +1963,14 @@ private fun SortControl(
         // trip through a picker.
         IconButton(
             onClick = { onDirectionChange(direction.flipped()) },
-            modifier = Modifier.size(32.dp),
         ) {
             Icon(
                 imageVector = when (direction) {
-                    LibrarySortDirection.ASCENDING -> TablerIcons.ChevronUp
-                    LibrarySortDirection.DESCENDING -> TablerIcons.ChevronDown
+                    LibrarySortDirection.ASCENDING -> TablerIcons.ArrowUp
+                    LibrarySortDirection.DESCENDING -> TablerIcons.ArrowDown
                 },
-                // Names where the list stands *and* what the tap will do — a bare chevron on its
-                // own says neither.
+                // Names where the list stands *and* what the tap will do — a bare arrow on its
+                // own says only the first.
                 contentDescription = stringResource(
                     R.string.library_sorted_direction,
                     librarySortDirectionText(sort, direction),
@@ -1939,6 +2081,7 @@ private fun GoalGameUi.toDisplayGame() = LibraryDisplayGame(
     isCurrentlyPlaying = isCurrentlyPlaying,
     isFamilyShared = isFamilyShared,
     recencyState = recencyState,
+    isFocus = true,
 )
 
 private fun BacklogGameUi.toDisplayGame() = LibraryDisplayGame(
@@ -1969,6 +2112,7 @@ private fun LazyListScope.libraryGameItems(
     onClick: (LibraryDisplayGame) -> Unit,
     onLongClick: (LibraryDisplayGame) -> Unit,
     onManageGoal: (LibraryDisplayGame) -> Unit,
+    onCompletionTimes: (LibraryDisplayGame) -> Unit,
     onAddCollection: (LibraryDisplayGame) -> Unit,
 ) {
     if (!density.isGrid) {
@@ -1983,6 +2127,7 @@ private fun LazyListScope.libraryGameItems(
                     onLongClick = { onLongClick(game) },
                     onManageGoal = { onManageGoal(game) },
                     onAddCollection = { onAddCollection(game) },
+                    onCompletionTimes = { onCompletionTimes(game) },
                 )
             }
         }
@@ -2005,6 +2150,7 @@ private fun LazyListScope.libraryGameItems(
                         onLongClick = { onLongClick(game) },
                         onManageGoal = { onManageGoal(game) },
                         onAddCollection = { onAddCollection(game) },
+                        onCompletionTimes = { onCompletionTimes(game) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -2028,6 +2174,7 @@ internal fun LibraryGameRow(
     onLongClick: () -> Unit,
     onManageGoal: () -> Unit,
     onAddCollection: () -> Unit = {},
+    onCompletionTimes: () -> Unit = {},
 ) {
     GameCard(
         gameName = game.name,
@@ -2047,6 +2194,9 @@ internal fun LibraryGameRow(
             // so it rides the same rung as the progress bar below the name.
             showHltbStatus = density.showsCompletionProgress,
             recencyState = game.recencyState,
+            // The corner badges are voiced after the metrics (see TrailingStatusSemantics), so
+            // TalkBack starts a row with its title rather than with "Added recently, …".
+            modifier = Modifier.clearAndSetSemantics {},
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -2058,7 +2208,9 @@ internal fun LibraryGameRow(
                 } else {
                     Color.Unspecified
                 },
+                modifier = Modifier.semantics { contentDescription = game.name },
             )
+            if (game.isCurrentlyPlaying) PlayingNowLabel()
             if (game.isFamilyShared) FamilySharedLabel()
             if (density.showsPlaytime) {
                 PlaytimeLabel(game.playtimeForever, observed = game.isFamilyShared)
@@ -2078,12 +2230,22 @@ internal fun LibraryGameRow(
                     showXpContribution = density.showsXpContribution,
                 )
             }
+            TrailingStatusSemantics(
+                hltbDescription = if (density.showsCompletionProgress) {
+                    hltbStatusDescription(game.hltbStatus, game.fetchOp)
+                } else {
+                    null
+                },
+                recencyState = game.recencyState,
+            )
         }
         RowTrailing(
             selected = selected,
             selectionMode = selectionMode,
             onManageGoal = onManageGoal,
             name = game.name,
+            isFocus = game.isFocus,
+            onCompletionTimes = onCompletionTimes,
             onAddCollection = onAddCollection,
         )
     }
@@ -2092,7 +2254,7 @@ internal fun LibraryGameRow(
 /**
  * Grid cell renderer. The two grid densities share a deliberate tile shell and portrait Steam hero
  * capsule stage while changing only the amount of information in the body. A separate completion
- * time action exposes the same per-game lookup and review dialog as the list.
+ * times button opens the same per-game dialog the game menu does.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -2106,6 +2268,7 @@ internal fun LibraryGameCell(
     modifier: Modifier = Modifier,
     onManageGoal: () -> Unit = {},
     onAddCollection: () -> Unit = {},
+    onCompletionTimes: () -> Unit = {},
 ) {
     val compact = density == GameListDensity.COMPACT_GRID
     val tileShape = RoundedCornerShape(18.dp)
@@ -2168,24 +2331,27 @@ internal fun LibraryGameCell(
                     shape = heroShape,
                 )
 
+                // The card's own selected state speaks for the check, so it stays silent here.
                 if (selectionMode) {
                     TileSelectionIndicator(
                         selected = selected,
-                        modifier = Modifier.align(Alignment.TopStart),
+                        modifier = Modifier.align(Alignment.TopStart).clearAndSetSemantics {},
                     )
                 }
                 RecencyBadge(
                     state = game.recencyState,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp),
+                        .padding(6.dp)
+                        .clearAndSetSemantics {},
                 )
                 if (!selectionMode) {
-                    LibraryGameMenu(game.name, onManageGoal, onAddCollection,
+                    LibraryGameMenu(game.name, game.isFocus, onManageGoal, onCompletionTimes,
+                        onAddCollection,
                         modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape))
                     IconButton(
-                        onClick = onManageGoal,
+                        onClick = onCompletionTimes,
                         enabled = game.fetchOp != HltbFetchOp.IN_PROGRESS,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
@@ -2205,13 +2371,17 @@ internal fun LibraryGameCell(
                     .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 9.dp),
                 horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start,
             ) {
+                val titleStyle = if (compact) {
+                    MaterialTheme.typography.labelLarge
+                } else {
+                    MaterialTheme.typography.titleSmall
+                }
+                // Two title lines are always reserved, so every hero in a grid row is the same
+                // height. A playing game spends the second on "Playing now" instead.
+                val titleLines = if (game.isCurrentlyPlaying) 1 else 2
                 Text(
                     text = game.name,
-                    style = if (compact) {
-                        MaterialTheme.typography.labelLarge
-                    } else {
-                        MaterialTheme.typography.titleSmall
-                    },
+                    style = titleStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = if (game.isCurrentlyPlaying) {
                         MaterialTheme.colorScheme.playingIndicator
@@ -2219,11 +2389,21 @@ internal fun LibraryGameCell(
                         Color.Unspecified
                     },
                     textAlign = if (compact) TextAlign.Center else TextAlign.Start,
-                    maxLines = 1,
-                    softWrap = false,
+                    // One line cut most real titles to "The Elder Scr…".
+                    minLines = titleLines,
+                    maxLines = titleLines,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = game.name },
                 )
+                if (game.isCurrentlyPlaying) {
+                    val lineHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
+                    Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = lineHeight),
+                        contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart,
+                    ) {
+                        PlayingNowLabel()
+                    }
+                }
                 if (game.isFamilyShared) {
                     FamilySharedLabel(modifier = Modifier.padding(top = 4.dp))
                 }
@@ -2247,6 +2427,7 @@ internal fun LibraryGameCell(
                         modifier = Modifier.padding(top = 3.dp),
                     )
                 }
+                TrailingStatusSemantics(hltbDescription = null, recencyState = game.recencyState)
             }
         }
     }
@@ -2331,6 +2512,54 @@ private fun PlaytimeLabel(
             },
         )
     }
+}
+
+/**
+ * "Playing now" as a filled badge in the currently-playing green, like Steam's in-game marker:
+ * the game Backlogium has observed running should be found at a glance, not read for. The words
+ * carry the state without colour, and sitting on their own fill they keep their contrast over any
+ * header art, which the green title alone does not.
+ */
+@Composable
+private fun PlayingNowLabel(modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.library_playing_now)
+    Row(
+        // Not a merge boundary of its own: the words belong to the row's single reading.
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.playingIndicator)
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .clearAndSetSemantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = TablerIcons.PlayerPlay,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPlayingIndicator,
+            modifier = Modifier.size(10.dp),
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPlayingIndicator,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Voices the corner badges (HowLongToBeat status, recency) after a game's metrics. Their glyphs
+ * sit before the title in layout order, which made TalkBack open each row with them. Draws nothing.
+ */
+@Composable
+private fun TrailingStatusSemantics(hltbDescription: String?, recencyState: GameRecencyState?) {
+    val description = listOfNotNull(hltbDescription, recencyState?.accessibilityLabel)
+        .joinToString(", ")
+    if (description.isEmpty()) return
+    Box(Modifier.semantics { contentDescription = description })
 }
 
 /**
@@ -2435,7 +2664,7 @@ private fun GameCard(
 /** While selecting, the 3-dot menu gives way to the row's selected state. */
 @Composable
 private fun RowTrailing(selected: Boolean, selectionMode: Boolean, onManageGoal: () -> Unit,
-    name: String, onAddCollection: () -> Unit) {
+    name: String, isFocus: Boolean, onCompletionTimes: () -> Unit, onAddCollection: () -> Unit) {
     if (selectionMode) {
         Icon(
             imageVector = if (selected) TablerIcons.Check else TablerIcons.Checkbox,
@@ -2451,7 +2680,7 @@ private fun RowTrailing(selected: Boolean, selectionMode: Boolean, onManageGoal:
         )
         return
     }
-    LibraryGameMenu(name, onManageGoal, onAddCollection)
+    LibraryGameMenu(name, isFocus, onManageGoal, onCompletionTimes, onAddCollection)
 }
 
 /**
@@ -2558,10 +2787,24 @@ private fun HltbStatusLabel(
     }
 }
 
+/** The sentence a HowLongToBeat badge stands for, as TalkBack should hear it. */
+@Composable
+private fun hltbStatusDescription(status: HltbMatchState, op: HltbFetchOp?): String = stringResource(
+    when {
+        op == HltbFetchOp.IN_PROGRESS -> R.string.library_hltb_lookup_in_progress
+        op == HltbFetchOp.FAILED -> R.string.library_hltb_lookup_failed
+        status == HltbMatchState.NOT_COVERED -> R.string.library_hltb_not_covered_status
+        status == HltbMatchState.RESOLVED -> R.string.library_hltb_matched_status
+        status == HltbMatchState.NEEDS_REVIEW -> R.string.library_hltb_needs_review_accessibility
+        status == HltbMatchState.UNMATCHED -> R.string.library_hltb_no_match_status
+        else -> error("Unreachable HLTB state")
+    },
+)
+
 /**
- * A clock glyph stands in for a stored HowLongToBeat outcome; not-covered uses an alert-circle
- * glyph as a non-colour-only distinction. Row real estate is scarce, so the full sentence from
- * [HltbStatusLabel] also lives in the icon's content description and focus-management dialog.
+ * Each stored HowLongToBeat outcome has its own glyph shape from [HltbGlyphs] (clock, question,
+ * dashed circle, cross, alert), so the states differ by more than tint. Row real estate is scarce, so the full sentence from
+ * [HltbStatusLabel] also lives in the icon's content description and the completion-times dialog.
  */
 @Composable
 private fun HltbIndicator(
@@ -2581,35 +2824,15 @@ private fun HltbIndicator(
         return
     }
     val greyedOut = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-    val (icon, tint, description) = when {
-        op == HltbFetchOp.FAILED ->
-            Triple(
-                TablerIcons.Clock,
-                MaterialTheme.colorScheme.error,
-                stringResource(R.string.library_hltb_lookup_failed),
-            )
-        status == HltbMatchState.NOT_COVERED ->
-            Triple(
-                TablerIcons.AlertCircle,
-                greyedOut,
-                stringResource(R.string.library_hltb_not_covered_status),
-            )
-        status == HltbMatchState.RESOLVED ->
-            Triple(
-                TablerIcons.Clock,
-                MaterialTheme.colorScheme.primary,
-                stringResource(R.string.library_hltb_matched_status),
-            )
-        status == HltbMatchState.NEEDS_REVIEW ->
-            Triple(
-                TablerIcons.Clock,
-                MaterialTheme.colorScheme.tertiary,
-                stringResource(R.string.library_hltb_needs_review_accessibility),
-            )
-        status == HltbMatchState.UNMATCHED ->
-            Triple(TablerIcons.Clock, greyedOut, stringResource(R.string.library_hltb_no_match_status))
+    val (icon, tint) = when {
+        op == HltbFetchOp.FAILED -> HltbGlyphs.Failed to MaterialTheme.colorScheme.error
+        status == HltbMatchState.NOT_COVERED -> HltbGlyphs.NotCovered to greyedOut
+        status == HltbMatchState.RESOLVED -> HltbGlyphs.Matched to MaterialTheme.colorScheme.primary
+        status == HltbMatchState.NEEDS_REVIEW -> HltbGlyphs.NeedsReview to MaterialTheme.colorScheme.tertiary
+        status == HltbMatchState.UNMATCHED -> HltbGlyphs.NoMatch to greyedOut
         else -> error("Unreachable HLTB state")
     }
+    val description = hltbStatusDescription(status, op)
     Icon(
         imageVector = icon,
         contentDescription = description,
@@ -2635,9 +2858,9 @@ private fun GameIconWithHltbBadge(
     iconSize: Dp = 40.dp,
     showHltbStatus: Boolean = true,
     recencyState: GameRecencyState? = null,
+    modifier: Modifier = Modifier,
 ) {
-    val currentlyPlayingDescription = stringResource(R.string.library_currently_playing)
-    Box {
+    Box(modifier) {
         GameIcon(iconUrl, iconSize = iconSize)
         RecencyBadge(
             state = recencyState,
@@ -2669,8 +2892,7 @@ private fun GameIconWithHltbBadge(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.playingIndicator)
-                        .semantics { contentDescription = currentlyPlayingDescription },
+                        .background(MaterialTheme.colorScheme.playingIndicator),
                 )
             }
         }
@@ -2749,22 +2971,13 @@ private fun XpContributionLabel(xpContributed: Long) {
     }
 }
 
-/**
- * Confirm adding a game to Focus or removing it (no typed target — completion lengths come
- * from HowLongToBeat), and surface/refresh this game's HLTB state: the current match status,
- * plus a "Refresh HowLongToBeat" action that forces a fresh single-game lookup.
- */
+/** Confirm adding a game to Focus or removing it. No target is typed. */
 @Composable
-private fun GoalDialog(
+private fun FocusDialog(
     target: GoalDialogTarget,
-    hltbStatus: HltbMatchState,
-    fetchOp: HltbFetchOp?,
     onDismiss: () -> Unit,
     onTag: () -> Unit,
     onUntag: () -> Unit,
-    onRefresh: () -> Unit,
-    onChooseMatch: () -> Unit,
-    onChangeMatch: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2776,16 +2989,49 @@ private fun GoalDialog(
             )
         },
         text = {
+            Text(
+                text = if (target.isGoal) {
+                    stringResource(R.string.library_remove_from_focus_confirm, target.name)
+                } else {
+                    stringResource(R.string.library_add_to_focus_confirm, target.name)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = {
+            if (target.isGoal) {
+                TextButton(onClick = onUntag) { Text(stringResource(R.string.library_remove)) }
+            } else {
+                TextButton(onClick = onTag) { Text(stringResource(R.string.library_add)) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) }
+        },
+    )
+}
+
+/**
+ * This game's HowLongToBeat state, with a fresh single-game lookup and, where there is a match
+ * to choose or change, the way to do that. It never touches Focus.
+ */
+@Composable
+private fun CompletionTimesDialog(
+    gameName: String,
+    hltbStatus: HltbMatchState,
+    fetchOp: HltbFetchOp?,
+    onDismiss: () -> Unit,
+    onRefresh: () -> Unit,
+    onChooseMatch: () -> Unit,
+    onChangeMatch: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.library_completion_times)) },
+        text = {
             Column {
-                Text(
-                    text = if (target.isGoal) {
-                        stringResource(R.string.library_remove_from_focus_confirm, target.name)
-                    } else {
-                        stringResource(R.string.library_add_to_focus_confirm, target.name)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.height(12.dp))
+                Text(gameName, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(8.dp))
                 HltbStatusLabel(status = hltbStatus, op = fetchOp)
                 when (hltbStatus) {
                     HltbMatchState.NEEDS_REVIEW, HltbMatchState.UNMATCHED -> TextButton(
@@ -2816,14 +3062,7 @@ private fun GoalDialog(
             }
         },
         confirmButton = {
-            if (target.isGoal) {
-                TextButton(onClick = onUntag) { Text(stringResource(R.string.library_remove)) }
-            } else {
-                TextButton(onClick = onTag) { Text(stringResource(R.string.library_add)) }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_done)) }
         },
     )
 }

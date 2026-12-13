@@ -105,6 +105,10 @@ fun ColorScheme.rarityHalo(tier: RarityTier): Color {
 val ColorScheme.playingIndicator: Color
     get() = if (surface.luminance() < 0.5f) PlayingIndicator else PlayingIndicatorLight
 
+/** Content colour on a [playingIndicator] fill, keyed off surface luminance the same way. */
+val ColorScheme.onPlayingIndicator: Color
+    get() = if (surface.luminance() < 0.5f) OnPlayingIndicator else OnPlayingIndicatorLight
+
 /**
  * The accent color for a collection card or picker chip (refine-collections-ui). Returns the
  * palette token keyed off the current surface luminance, and `surfaceVariant` for the default

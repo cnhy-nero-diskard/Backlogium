@@ -81,6 +81,35 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
         }
     }
 
+    // Large text: rows keep every metric line, the tab row and search/tools row hold, and the
+    // selection bar keeps its actions. Narrow is the width where these break first.
+    @Test
+    fun libraryLargeFontBaseline() = captureFixture(
+        "alternatives/library/large-font/dark/narrow.png",
+        MainFixtureKind.LIBRARY_POPULATED,
+        darkTheme = true,
+        fontScale = 2f,
+    )
+
+    @Test
+    fun libraryGridLargeFontBaseline() = captureFixture(
+        "alternatives/library/grid-large-font/light/narrow.png",
+        MainFixtureKind.LIBRARY_GRID,
+        darkTheme = false,
+        fontScale = 1.3f,
+    )
+
+    @Test
+    fun librarySelectionLargeFontBaseline() = captureFixture(
+        "alternatives/library/selection-large-font/dark/narrow.png",
+        MainFixtureKind.LIBRARY_SELECTION,
+        darkTheme = true,
+        fontScale = 2f,
+    ) {
+        // "2 games selected" cannot fit beside three actions at 2x text, so the bar shows the count.
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+    }
+
     @Test
     fun libraryReadyToPlayNarrowBaseline() {
         captureFixture(
@@ -244,6 +273,14 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(sdk = [35], qualifiers = STANDARD_SCREEN_QUALIFIERS)
 internal class MainScreenScreenshotStandardTest : MainScreenshotTestBase() {
+    // Densest grid at default text: two-line titles and the playing tile's "Playing now" line.
+    @Test
+    fun libraryCompactGridBaseline() = captureFixture(
+        "alternatives/library/compact-grid/dark/standard.png",
+        MainFixtureKind.LIBRARY_COMPACT_GRID,
+        darkTheme = true,
+    )
+
     @Test
     fun libraryWishlistBundlesListCollapsed() = captureFixture(
         "alternatives/library/wishlist-bundles-list/dark/standard.png",
