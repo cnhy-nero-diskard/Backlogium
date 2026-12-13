@@ -134,6 +134,7 @@ import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.ui.components.AchievementProgressBadge
+import com.example.backlogium.ui.components.AchievementProgressBar
 import com.example.backlogium.ui.components.CompletionBar
 import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameHeaderBackdrop
@@ -2553,10 +2554,16 @@ internal fun LibraryGameCell(
                     )
                 }
                 if (density.showsAchievementCount) {
+                    AchievementProgressBar(
+                        unlocked = game.achievementUnlocked,
+                        total = game.achievementTotal,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                     AchievementProgressBadge(
                         unlocked = game.achievementUnlocked,
                         total = game.achievementTotal,
-                        modifier = Modifier.padding(top = 3.dp),
+                        modifier = Modifier.padding(top = 2.dp),
+                        showInlineTrack = false,
                     )
                 }
                 TrailingStatusSemantics(hltbDescription = null, recencyState = game.recencyState)
@@ -3047,7 +3054,7 @@ private fun GameIconWithHltbBadge(
 private fun selectionBorder(selected: Boolean): BorderStroke? =
     if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
 
-/** Align the trophy fraction and contributed XP on the first line. */
+/** Keep the trophy fraction and contributed XP on the same line. */
 @Composable
 private fun GameBadges(
     unlocked: Int?,
@@ -3056,6 +3063,9 @@ private fun GameBadges(
     showAchievementCount: Boolean = true,
     showXpContribution: Boolean = true,
 ) {
+    if (showAchievementCount) {
+        AchievementProgressBar(unlocked, total, modifier = Modifier.padding(top = 6.dp))
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -3068,6 +3078,7 @@ private fun GameBadges(
                 unlocked = unlocked,
                 total = total,
                 modifier = Modifier.weight(1f, fill = false),
+                showInlineTrack = false,
             )
         }
         if (showXpContribution) {
