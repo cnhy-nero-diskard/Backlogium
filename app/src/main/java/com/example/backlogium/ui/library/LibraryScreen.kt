@@ -375,7 +375,7 @@ internal data class LibraryContentActions(
     val onEnterSelectionMode: () -> Unit = {},
     val onSelectAll: () -> Unit = {},
     val onAddSelectionToFocus: () -> Unit = {},
-    val onConsumeBatchSummary: () -> Unit = {},
+    val onConsumeBatchSummary: (Long) -> Unit = {},
     val onWishlistShown: () -> Unit = {},
     val onToggleWishlistBundles: (Long) -> Unit = {},
     val onSetWishlistSort: (WishlistSortMode) -> Unit = {},
@@ -466,10 +466,9 @@ internal fun LibraryContent(
     BackHandler(enabled = state.selectionMode) { exitSelectionMode(actions.onClearSelection) }
 
     // The progress panel disappears when a lookup ends; the summary is what remains of the run.
-    // Consumed before showing, like needsAttention, so it surfaces exactly once.
+    // Clearing the effect key while showSnackbar suspends would dismiss the snackbar.
     LaunchedEffect(state.batchSummary) {
         val summary = state.batchSummary ?: return@LaunchedEffect
-        actions.onConsumeBatchSummary()
         val result = snackbarHostState.showSnackbar(
             message = context.batchSummaryMessage(summary),
             actionLabel = context.getString(R.string.library_hltb_summary_review)
@@ -477,6 +476,7 @@ internal fun LibraryContent(
             withDismissAction = summary.needsReview == 0,
             duration = if (summary.needsReview > 0) SnackbarDuration.Long else SnackbarDuration.Short,
         )
+        actions.onConsumeBatchSummary(summary.runId)
         if (result == SnackbarResult.ActionPerformed) actions.onOpenReview(null)
     }
 

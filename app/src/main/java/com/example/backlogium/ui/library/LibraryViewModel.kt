@@ -179,6 +179,7 @@ data class HltbBatchSummary(
     val noMatch: Int,
     val failed: Int,
     val stopped: Boolean,
+    val runId: Long = 0,
 )
 
 /** Folds one processed game's outcome into the running tallies. */
@@ -296,6 +297,7 @@ class LibraryViewModel @Inject constructor(
      * received, since each result is written to Room as it is looked up.
      */
     private val selectionLookup = MutableStateFlow(SelectionLookupState())
+    private var lastLookupId = 0L
     private var selectionLookupJob: Job? = null
 
     private val content = combine(
@@ -554,7 +556,7 @@ class LibraryViewModel @Inject constructor(
         selectionLookupJob?.cancel()
         selectionLookupJob = viewModelScope.launch {
             selectionLookup.value = SelectionLookupState(running = true)
-            var tally = HltbBatchSummary(0, games.size, 0, 0, 0, 0, stopped = false)
+            var tally = HltbBatchSummary(0, games.size, 0, 0, 0, 0, stopped = false, runId = ++lastLookupId)
             try {
                 hltbRepository.refreshSelection(games) { done, total, name, outcome ->
                     tally = tally.plus(outcome, done, total)
@@ -706,7 +708,9 @@ class LibraryViewModel @Inject constructor(
     }
 
     /** The screen has shown the last lookup's summary. */
-    fun consumeBatchSummary() = selectionLookup.update { it.copy(summary = null) }
+    fun consumeBatchSummary(runId: Long) = selectionLookup.update {
+        if (it.summary?.runId == runId) it.copy(summary = null) else it
+    }
 
     /** Stop a running selection lookup. Every game already processed keeps its data. */
     fun stopHltbRefresh() = selectionLookupJob?.cancel()

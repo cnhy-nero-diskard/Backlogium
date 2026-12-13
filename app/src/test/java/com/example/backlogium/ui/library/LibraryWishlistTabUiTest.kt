@@ -51,6 +51,7 @@ class LibraryWishlistTabUiTest {
     )
     private val visit = LibraryVisitState()
     private var shown = 0
+    private val reviews = mutableListOf<Long?>()
 
     private fun tab(label: String) =
         compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
@@ -63,6 +64,12 @@ class LibraryWishlistTabUiTest {
                     wishlistState = wishlist.value,
                     visit = visit,
                     actions = LibraryContentActions(
+                        onOpenReview = { reviews.add(it) },
+                        onConsumeBatchSummary = { runId ->
+                            if (library.value.batchSummary?.runId == runId) {
+                                library.value = library.value.copy(batchSummary = null)
+                            }
+                        },
                         onWishlistShown = { shown++ },
                         onClearSelection = {
                             library.value = library.value.copy(selectionMode = false, selection = emptySet())
@@ -72,6 +79,22 @@ class LibraryWishlistTabUiTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test fun batchReviewRemainsActionableUntilAcknowledged() {
+        show()
+        for (stopped in listOf(false, true)) {
+            val summary = HltbBatchSummary(1, if (stopped) 2 else 1, 0, 1, 0, 0, stopped)
+            compose.runOnIdle { library.value = library.value.copy(batchSummary = summary) }
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(500)
+            compose.onNodeWithText("Review").assertIsDisplayed().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Review").assertDoesNotExist()
+            assertEquals(null, library.value.batchSummary)
+            assertEquals(listOf<Long?>(null), reviews)
+            reviews.clear()
+        }
     }
 
     @Test fun tabsAppearOnlyWithAWishlistSourceAndExposeSelectedState() {
