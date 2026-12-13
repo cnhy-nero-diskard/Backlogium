@@ -2,6 +2,7 @@ package com.example.backlogium.ui.library
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -27,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.ui.components.RecencyBadge
-import com.example.backlogium.ui.components.accessibilityLabel
+import com.example.backlogium.ui.components.accessibilityLabelRes
 import com.example.backlogium.ui.theme.overrunExcess
 import compose.icons.TablerIcons
 import compose.icons.tablericons.AlertCircle
@@ -67,6 +68,8 @@ internal fun LibrarySymbolLegend() {
         TextButton(
             onClick = { expanded = !expanded },
             modifier = Modifier.semantics { stateDescription = state },
+            // Starts where the sheet's title and the legend rows do.
+            contentPadding = PaddingValues(vertical = 8.dp),
         ) {
             Text(stringResource(R.string.library_legend_title))
             Spacer(Modifier.width(4.dp))
@@ -95,7 +98,7 @@ internal fun LibrarySymbolLegend() {
         LegendRow(HltbGlyphs.Failed, colors.error, R.string.library_legend_failed)
         LegendRow(HltbGlyphs.NotCovered, faded, R.string.library_legend_not_covered)
         GameRecencyState.entries.forEach { state ->
-            LegendRow(state.accessibilityLabel) { // The row text already names the state.
+            LegendRow(stringResource(state.accessibilityLabelRes)) { // The row text already names the state.
                 RecencyBadge(state = state, size = 20.dp, modifier = Modifier.clearAndSetSemantics {})
             }
         }

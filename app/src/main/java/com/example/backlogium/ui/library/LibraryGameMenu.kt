@@ -20,10 +20,10 @@ import compose.icons.tablericons.DotsVertical
 @Composable
 internal fun LibraryGameMenu(name: String, isFocus: Boolean, onManageFocus: () -> Unit,
     onCompletionTimes: () -> Unit, onAddCollection: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, buttonModifier: Modifier = Modifier) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
-        IconButton(onClick = { expanded = true }) {
+        IconButton(onClick = { expanded = true }, modifier = buttonModifier) {
             Icon(TablerIcons.DotsVertical, contentDescription = stringResource(R.string.library_game_actions, name))
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {

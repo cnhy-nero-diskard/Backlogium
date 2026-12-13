@@ -506,7 +506,6 @@
         <item quantity="other">%d HowLongToBeat matches need review</item>
     </plurals>
     <string name="library_open_hltb_review">Open HLTB review (%1$d)</string>
-    <string name="library_count_value">%1$d</string>
     <string name="library_display_density">Display density</string>
     <string name="library_select_games">Select games</string>
     <string name="library_refresh_uncovered_hltb">Refresh uncovered HLTB data</string>
@@ -712,7 +711,6 @@
     <string name="library_hltb_needs_review_status">Needs match review</string>
     <string name="library_hltb_needs_review_accessibility">Needs HowLongToBeat match review</string>
     <string name="library_hltb_no_match_status">No HowLongToBeat match</string>
-    <string name="library_hltb_match_center_review">HLTB match center (%1$d awaiting review)</string>
     <string name="library_hltb_match_center">HLTB match center</string>
     <string name="library_playing_now">Playing now</string>
     <string name="library_xp_contributed">%1$d XP contributed</string>
@@ -756,6 +754,13 @@
     <string name="library_collection_already_member">%1$s · Already in collection</string>
     <string name="library_new_collection">New collection</string>
     <string name="library_collection_add_failed">Could not add to collection. Refresh the picker and retry.</string>
+    <string name="display_density_list">List</string>
+    <string name="display_density_grid">Grid</string>
+    <string name="display_density_compact_grid">Compact grid</string>
+    <string name="recency_newly_added">Newly added</string>
+    <string name="recency_newly_played">Newly played</string>
+    <string name="recency_returned">Returned to play</string>
+    <string name="library_hltb_lookup_selected_label">HLTB lookup (%1$d)</string>
     <string name="library_legend_expanded">Expanded</string>
     <string name="library_legend_collapsed">Collapsed</string>
     <string name="history_title">History</string>

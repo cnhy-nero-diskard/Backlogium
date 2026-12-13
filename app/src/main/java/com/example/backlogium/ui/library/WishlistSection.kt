@@ -257,7 +257,7 @@ private fun WishlistGroupHeading(group: WishlistPriceGroup?) {
     }
     Text(
         text = label,
-        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp).semantics { heading() },
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -673,7 +673,8 @@ private fun WishlistMessage(title: String, message: String) {
             .padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(text = title, style = MaterialTheme.typography.titleSmall)
+        // Same rank as the owned tab's "no matches" line.
+        Text(text = title, style = MaterialTheme.typography.titleMedium)
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
