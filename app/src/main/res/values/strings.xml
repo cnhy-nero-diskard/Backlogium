@@ -760,6 +760,7 @@
     <string name="recency_newly_added">Newly added</string>
     <string name="recency_newly_played">Newly played</string>
     <string name="recency_returned">Returned to play</string>
+    <string name="library_hltb_lookup_selected_label">HLTB lookup (%1$d)</string>
     <string name="library_legend_expanded">Expanded</string>
     <string name="library_legend_collapsed">Collapsed</string>
     <string name="history_title">History</string>

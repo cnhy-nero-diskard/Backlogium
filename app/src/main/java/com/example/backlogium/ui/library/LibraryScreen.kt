@@ -4,8 +4,12 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -36,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,7 +91,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -108,6 +120,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -146,7 +159,6 @@ import compose.icons.tablericons.ArrowRight
 import compose.icons.tablericons.ArrowsSort
 import compose.icons.tablericons.Bolt
 import compose.icons.tablericons.Check
-import compose.icons.tablericons.Checkbox
 import compose.icons.tablericons.ArrowDown
 import compose.icons.tablericons.ArrowUp
 import compose.icons.tablericons.Checks
@@ -169,6 +181,23 @@ private data class GoalDialogTarget(
     val name: String,
     val isGoal: Boolean,
 )
+
+/** What the selection bar shows, captured so it can still be drawn while it fades out. */
+private data class SelectionHeader(
+    val count: Int,
+    val allSelected: Boolean,
+    val games: List<LibraryBatchGame>,
+    val refreshing: Boolean,
+)
+
+/** One duration for the two places Library swaps a whole surface: the header and the tab body. */
+private const val HEADER_FADE_MS = 150
+
+/** Room for the bar's 48dp actions when no tab row has set a height for it to match. */
+private val SELECTION_BAR_MIN_HEIGHT = 48.dp
+
+/** A text button that starts where the text above it does. */
+private val FlushTextButtonPadding = PaddingValues(vertical = 8.dp)
 
 /** Common display shape used by both Library sections and all three density renderers. */
 internal data class LibraryDisplayGame(
@@ -364,7 +393,7 @@ internal data class LibraryContentActions(
 
 /** Renders Library from presentation state without requiring ViewModels or Hilt. */
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 internal fun LibraryContent(
     state: LibraryUiState,
     wishlistState: WishlistUiState = WishlistUiState(),
@@ -504,28 +533,59 @@ internal fun LibraryContent(
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             // The contextual bar owns the top while selecting; selection exists only on Your games,
-            // so hiding the tabs means a switch can never strand a selection.
-            if (state.selectionMode) {
+            // so hiding the tabs means a switch can never strand a selection. It takes the tab row's
+            // height, so entering selection doesn't push the list away from the finger.
+            val headerDensity = LocalDensity.current
+            var tabRowHeight by remember { mutableStateOf(0.dp) }
+            // A snapshot, so the outgoing bar fades out with the count it had rather than "0 selected".
+            val selectionHeader = if (state.selectionMode) {
                 val selectedGames = state.allGames.filter { it.appId in state.selection }
-                SelectionTopBar(
+                SelectionHeader(
                     count = state.selection.size,
                     allSelected = state.allGames.isNotEmpty() && state.selection.size >= state.allGames.size,
-                    canAddToFocus = selectedGames.any { !it.isGoal },
+                    games = selectedGames,
                     refreshing = state.refreshing,
-                    onSelectAll = actions.onSelectAll,
-                    onAddToFocus = { confirmAddToFocus = true },
-                    onRefreshSelection = {
-                        val games = selectedGames.map { it.appId to it.name }
-                        exitSelectionMode { actions.onRefreshSelection(games) }
-                    },
-                    onClose = { exitSelectionMode(actions.onClearSelection) },
                 )
-            } else if (wishlistState.configured) {
-                LibraryTabRow(selected = tab, onSelect = visit::selectTab)
+            } else {
+                null
+            }
+            // Compose scales the fade by the system animator setting, so "Remove animations" cuts.
+            AnimatedContent(
+                targetState = selectionHeader,
+                contentKey = { it != null },
+                transitionSpec = {
+                    fadeIn(tween(HEADER_FADE_MS)) togetherWith fadeOut(tween(HEADER_FADE_MS))
+                },
+                label = "library-header",
+            ) { selection ->
+                if (selection != null) {
+                    SelectionTopBar(
+                        count = selection.count,
+                        allSelected = selection.allSelected,
+                        canAddToFocus = selection.games.any { !it.isGoal },
+                        refreshing = selection.refreshing,
+                        height = maxOf(tabRowHeight, SELECTION_BAR_MIN_HEIGHT),
+                        onSelectAll = actions.onSelectAll,
+                        onAddToFocus = { confirmAddToFocus = true },
+                        onRefreshSelection = {
+                            val games = selection.games.map { it.appId to it.name }
+                            exitSelectionMode { actions.onRefreshSelection(games) }
+                        },
+                        onClose = { exitSelectionMode(actions.onClearSelection) },
+                    )
+                } else if (wishlistState.configured) {
+                    LibraryTabRow(
+                        selected = tab,
+                        onSelect = visit::selectTab,
+                        modifier = Modifier.onSizeChanged {
+                            tabRowHeight = with(headerDensity) { it.height.toDp() }
+                        },
+                    )
+                }
             }
             Crossfade(
                 targetState = tab,
-                animationSpec = tween(durationMillis = 150),
+                animationSpec = tween(durationMillis = HEADER_FADE_MS),
                 label = "library-tab",
             ) { shownTab ->
                 if (shownTab == LibraryTab.WISHLIST) {
@@ -903,7 +963,7 @@ internal fun LibraryContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.library_filters),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
@@ -929,7 +989,8 @@ internal fun LibraryContent(
                 OutlinedTextField(
                     value = genreSearchQuery,
                     onValueChange = { genreSearchQuery = it },
-                    label = { Text(stringResource(R.string.library_search_genres)) },
+                    placeholder = { Text(stringResource(R.string.library_search_genres)) },
+                    shape = CircleShape,
                     singleLine = true,
                     leadingIcon = {
                         Icon(
@@ -972,6 +1033,7 @@ internal fun LibraryContent(
                                 checked = selected,
                                 onCheckedChange = null,
                             )
+                            Spacer(Modifier.width(12.dp))
                             Text(
                                 text = genre.label,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -989,19 +1051,20 @@ internal fun LibraryContent(
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 }
-                Row(
+                // A chip that doesn't fit moves down whole rather than wrapping its own label.
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
-                    FilterChip(
+                    SheetFilterChip(
                         selected = filters.notCoveredOnly,
                         onClick = { actions.onSetNotCoveredOnly(!filters.notCoveredOnly) },
-                        label = { Text(stringResource(R.string.library_not_covered)) },
+                        label = stringResource(R.string.library_not_covered),
                     )
-                    FilterChip(
+                    SheetFilterChip(
                         selected = filters.familySharedOnly,
                         onClick = { actions.onSetFamilySharedOnly(!filters.familySharedOnly) },
-                        label = { Text(stringResource(R.string.library_family_shared)) },
+                        label = stringResource(R.string.library_family_shared),
                     )
                 }
                 Text(
@@ -1010,10 +1073,10 @@ internal fun LibraryContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (state.readyToPlayConfirmedAt != null) {
-                    FilterChip(
+                    SheetFilterChip(
                         selected = filters.readyToPlayOnly,
                         onClick = { actions.onSetReadyToPlayOnly(!filters.readyToPlayOnly) },
-                        label = { Text(stringResource(R.string.library_ready_to_play)) },
+                        label = stringResource(R.string.library_ready_to_play),
                     )
                 }
                 Spacer(Modifier.height(12.dp))
@@ -1231,10 +1294,12 @@ private fun LibrarySearchControls(
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val hintRoom = maxWidth - filtersWidth - FILTERS_BUTTON_CHROME - TOOLS_BUTTON_WIDTH - SEARCH_FIELD_CHROME
+        val hintRoom = maxWidth - filtersWidth - FILTERS_BUTTON_CHROME - TOOLS_BUTTON_WIDTH -
+            SEARCH_FIELD_CHROME - SEARCH_ROW_GAP
         if (hintRoom >= placeholderWidth * MIN_VISIBLE_SEARCH_HINT) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 search(Modifier.weight(1f))
+                Spacer(Modifier.width(SEARCH_ROW_GAP))
                 actions()
             }
         } else {
@@ -1249,10 +1314,12 @@ private fun LibrarySearchControls(
 }
 
 // What surrounds the measured text: the Filters button's padding and border, the tools icon's
-// target, and the search field's leading icon, reserved trailing clear button and inner padding.
+// target, and the search field's leading icon, trailing clear button and inner padding. The clear
+// button only shows with a query, but the layout mustn't change as one is typed, so it counts here.
 private val FILTERS_BUTTON_CHROME = 26.dp
 private val TOOLS_BUTTON_WIDTH = 48.dp
-private val SEARCH_FIELD_CHROME = 112.dp
+private val SEARCH_ROW_GAP = 8.dp
+private val SEARCH_FIELD_CHROME = 104.dp
 
 /** Below this share of the hint showing, a row of its own reads better than a truncated one. */
 private const val MIN_VISIBLE_SEARCH_HINT = 0.6f
@@ -1271,7 +1338,8 @@ private fun SearchField(
         modifier = modifier
             .fillMaxWidth(),
         singleLine = true,
-        shape = RoundedCornerShape(20.dp),
+        // Fully rounded, like the Filters pill beside it.
+        shape = CircleShape,
         placeholder = {
             Text(
                 text = stringResource(R.string.library_search_games_or_genres),
@@ -1287,16 +1355,17 @@ private fun SearchField(
                 modifier = Modifier.size(20.dp),
             )
         },
-        trailingIcon = {
-            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = onClear) {
-                        Icon(
-                            imageVector = TablerIcons.X,
-                            contentDescription = stringResource(R.string.library_clear_search),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+        // Only while there is something to clear: an empty slot here cost the hint 48dp.
+        trailingIcon = if (query.isEmpty()) {
+            null
+        } else {
+            {
+                IconButton(onClick = onClear) {
+                    Icon(
+                        imageVector = TablerIcons.X,
+                        contentDescription = stringResource(R.string.library_clear_search),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         },
@@ -1326,21 +1395,86 @@ private fun GenreFilterButton(
     }
 }
 
-/** Icon entry to the tools sheet; its label is announced and shown as a tooltip on long press. */
+/** Icon entry to the tools sheet. */
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 private fun LibraryToolsButton(onClick: () -> Unit) {
     val label = stringResource(R.string.library_tools)
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-        tooltip = { PlainTooltip { Text(label) } },
-        state = rememberTooltipState(),
-    ) {
-        IconButton(onClick = onClick) {
-            Icon(TablerIcons.Adjustments, contentDescription = label)
-        }
+    TooltipIconButton(label, onClick) {
+        Icon(TablerIcons.Adjustments, contentDescription = label)
     }
 }
+
+/** An icon-only action whose name is shown as a tooltip on long press. */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun TooltipIconButton(
+    tooltip: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    icon: @Composable () -> Unit,
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(tooltip) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(onClick = onClick, enabled = enabled, content = icon)
+    }
+}
+
+/** A filter toggle in the sheet: a tick as well as a fill says it is on. */
+@Composable
+private fun SheetFilterChip(selected: Boolean, onClick: () -> Unit, label: String) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = if (selected) {
+            {
+                Icon(
+                    TablerIcons.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            }
+        } else {
+            null
+        },
+    )
+}
+
+/**
+ * Fades whichever end of a horizontal scroller still has content past it, so a chip cut by the edge
+ * reads as "more this way" rather than as a clipped one. Goes before `horizontalScroll`, so it
+ * measures the viewport.
+ */
+private fun Modifier.horizontalScrollFade(state: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = SCROLL_FADE_WIDTH.toPx()
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val fadeLeft = if (rtl) state.canScrollForward else state.canScrollBackward
+        val fadeRight = if (rtl) state.canScrollBackward else state.canScrollForward
+        if (fadeLeft) {
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = fade),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (fadeRight) {
+            drawRect(
+                Brush.horizontalGradient(
+                    listOf(Color.Black, Color.Transparent),
+                    startX = size.width - fade,
+                    endX = size.width,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+private val SCROLL_FADE_WIDTH = 32.dp
 
 @Composable
 private fun ActiveFilterChips(
@@ -1349,7 +1483,8 @@ private fun ActiveFilterChips(
     onRemove: (LibraryFilterChip) -> Unit,
     onClearAll: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // No added gap: the button and the chips each carry their own 48dp touch height.
+    Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1361,9 +1496,10 @@ private fun ActiveFilterChips(
             )
             TextButton(onClick = onClearAll) { Text(stringResource(R.string.library_clear_all)) }
         }
+        val chipScroll = rememberScrollState()
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = Modifier.horizontalScrollFade(chipScroll).horizontalScroll(chipScroll),
         ) {
             filters.activeChips(availableGenres).forEach { chip ->
                 FilterChip(
@@ -1580,7 +1716,7 @@ private fun SelectionLookupPanel(
     log: List<HltbLogEntry>,
     onStop: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column(modifier = Modifier.padding(12.dp)) {
             if (progress == null || progress.total <= 0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1704,7 +1840,7 @@ private fun LazyListScope.crossTabLink(
     if (count == 0) return
     item(key = "library-cross-tab") {
         val other = if (tab == LibraryTab.YOUR_GAMES) LibraryTab.WISHLIST else LibraryTab.YOUR_GAMES
-        TextButton(onClick = { onSelectTab(other) }) {
+        TextButton(onClick = { onSelectTab(other) }, contentPadding = FlushTextButtonPadding) {
             Text(
                 pluralStringResource(
                     if (other == LibraryTab.WISHLIST) R.plurals.library_cross_tab_wishlist_matches
@@ -1725,8 +1861,12 @@ private fun LazyListScope.crossTabLink(
  */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun LibraryTabRow(selected: LibraryTab, onSelect: (LibraryTab) -> Unit) {
-    PrimaryTabRow(selectedTabIndex = selected.ordinal) {
+private fun LibraryTabRow(
+    selected: LibraryTab,
+    onSelect: (LibraryTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PrimaryTabRow(selectedTabIndex = selected.ordinal, modifier = modifier) {
         LibraryTab.entries.forEach { tab ->
             Tab(
                 selected = tab == selected,
@@ -1763,6 +1903,7 @@ private fun SelectionTopBar(
     allSelected: Boolean,
     canAddToFocus: Boolean,
     refreshing: Boolean,
+    height: Dp,
     onSelectAll: () -> Unit,
     onAddToFocus: () -> Unit,
     onRefreshSelection: () -> Unit,
@@ -1791,32 +1932,38 @@ private fun SelectionTopBar(
                 )
             }
         },
+        expandedHeight = height,
         navigationIcon = {
-            IconButton(onClick = onClose) {
-                Icon(TablerIcons.X, contentDescription = stringResource(R.string.library_clear_selection))
-            }
+            val label = stringResource(R.string.library_clear_selection)
+            TooltipIconButton(label, onClose) { Icon(TablerIcons.X, contentDescription = label) }
         },
         actions = {
-            IconButton(onClick = onSelectAll, enabled = !allSelected) {
-                Icon(TablerIcons.Checks, contentDescription = stringResource(R.string.library_select_all))
+            val selectAll = stringResource(R.string.library_select_all)
+            TooltipIconButton(selectAll, onSelectAll, enabled = !allSelected) {
+                Icon(TablerIcons.Checks, contentDescription = selectAll)
             }
-            IconButton(onClick = onAddToFocus, enabled = canAddToFocus) {
-                Icon(TablerIcons.Target, contentDescription = stringResource(R.string.library_add_to_focus))
+            val focus = stringResource(R.string.library_add_to_focus)
+            TooltipIconButton(focus, onAddToFocus, enabled = canAddToFocus) {
+                Icon(TablerIcons.Target, contentDescription = focus)
             }
-            IconButton(onClick = onRefreshSelection, enabled = !refreshing && count > 0) {
-                Icon(
-                    TablerIcons.Clock,
-                    contentDescription = stringResource(R.string.library_hltb_lookup_selected, count),
-                )
+            // The visible label says HLTB; the spoken one spells it out (the Library naming rule).
+            val spokenLookup = stringResource(R.string.library_hltb_lookup_selected, count)
+            TooltipIconButton(
+                stringResource(R.string.library_hltb_lookup_selected_label, count),
+                onRefreshSelection,
+                enabled = !refreshing && count > 0,
+            ) {
+                Icon(TablerIcons.Clock, contentDescription = spokenLookup)
             }
         },
         // The shell already owns the status-bar inset; this bar sits inside its content area.
         windowInsets = WindowInsets(0, 0, 0, 0),
+        // The same gold that marks the selected rows and tiles: one colour for "selected".
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            titleContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            navigationIconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            actionIconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ),
     )
 }
@@ -1833,9 +1980,11 @@ private fun SectionHeader(
     onDirectionChange: (LibrarySortDirection) -> Unit,
 ) {
     Row(
+        // Same height with or without a sort control, and more room above the heading than below.
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(top = 12.dp, bottom = 4.dp)
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
@@ -1969,28 +2118,38 @@ private fun NoMatchesRow(
                 LibraryEmptyReason.READY_TO_PLAY -> stringResource(R.string.library_no_matches_ready_to_play)
                 LibraryEmptyReason.COMBINED -> stringResource(R.string.library_no_matches_combined)
             },
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.titleMedium,
         )
         // Clear all lives once, in the active-filter row above. The per-filter resets wrap rather
         // than scroll, so none of them hides past the edge on a narrow screen.
         FlowRow(
             modifier = Modifier.padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (filters.query.isNotBlank()) {
-                TextButton(onClick = onClearQuery) { Text(stringResource(R.string.library_clear_search_action)) }
+                TextButton(onClick = onClearQuery, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_clear_search_action))
+                }
             }
             if (filters.selectedGenreIds.isNotEmpty()) {
-                TextButton(onClick = onClearGenres) { Text(stringResource(R.string.library_clear_genres_action)) }
+                TextButton(onClick = onClearGenres, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_clear_genres_action))
+                }
             }
             if (filters.notCoveredOnly) {
-                TextButton(onClick = onClearCoverage) { Text(stringResource(R.string.library_show_all_coverage)) }
+                TextButton(onClick = onClearCoverage, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_show_all_coverage))
+                }
             }
             if (filters.familySharedOnly) {
-                TextButton(onClick = onClearFamilyShared) { Text(stringResource(R.string.library_show_all_games)) }
+                TextButton(onClick = onClearFamilyShared, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_show_all_games))
+                }
             }
             if (filters.readyToPlayOnly) {
-                TextButton(onClick = onClearReadyToPlay) { Text(stringResource(R.string.library_clear_ready_to_play)) }
+                TextButton(onClick = onClearReadyToPlay, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_clear_ready_to_play))
+                }
             }
         }
     }
@@ -2172,7 +2331,7 @@ internal fun LibraryGameRow(
                 },
                 modifier = Modifier.semantics { contentDescription = game.name },
             )
-            if (game.isCurrentlyPlaying) PlayingNowLabel()
+            if (game.isCurrentlyPlaying) PlayingNowLabel(Modifier.padding(vertical = 2.dp))
             if (game.isFamilyShared) FamilySharedLabel()
             if (density.showsPlaytime) {
                 PlaytimeLabel(game.playtimeForever, observed = game.isFamilyShared)
@@ -2212,6 +2371,11 @@ internal fun LibraryGameRow(
         )
     }
 }
+
+private val TILE_BUTTON_INSET = 4.dp
+
+/** Two 48dp tile buttons side by side, inset from both edges and not touching. */
+private val TWO_BUTTON_TILE_WIDTH = 108.dp
 
 /**
  * Grid cell renderer. The two grid densities share a deliberate tile shell and portrait Steam hero
@@ -2272,20 +2436,23 @@ internal fun LibraryGameCell(
         elevation = CardDefaults.cardElevation(defaultElevation = if (compact) 1.dp else 2.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                MaterialTheme.colorScheme.primaryContainer
             } else {
                 MaterialTheme.colorScheme.surface
             },
         ),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .clip(heroShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
+                // Two 48dp circles and their insets need this much; a narrower tile would stack one
+                // on the other. Compose still gives the smaller buttons their minimum touch bounds.
+                val buttonSize = if (maxWidth < TWO_BUTTON_TILE_WIDTH) 40.dp else 48.dp
                 GameHeroCapsule(
                     heroCapsuleUrl = game.heroCapsuleUrl,
                     fallbackUrls = SteamIconMapper.coverUrls(game.appId, portrait = true),
@@ -2310,13 +2477,16 @@ internal fun LibraryGameCell(
                 if (!selectionMode) {
                     LibraryGameMenu(game.name, game.isFocus, onManageGoal, onCompletionTimes,
                         onAddCollection,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape))
+                        modifier = Modifier.align(Alignment.BottomStart).padding(TILE_BUTTON_INSET)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
+                        buttonModifier = Modifier.size(buttonSize))
                     IconButton(
                         onClick = onCompletionTimes,
                         enabled = game.fetchOp != HltbFetchOp.IN_PROGRESS,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
+                        // Background before size, or it paints the 48dp minimum instead of the button.
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(TILE_BUTTON_INSET)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape)
+                            .size(buttonSize),
                     ) {
                         Icon(
                             TablerIcons.Clock,
@@ -2402,6 +2572,9 @@ private fun TileSelectionIndicator(selected: Boolean, modifier: Modifier = Modif
     } else {
         MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
     }
+    val description = stringResource(
+        if (selected) R.string.library_selected else R.string.library_not_selected,
+    )
     Box(
         modifier = modifier
             .padding(8.dp)
@@ -2409,28 +2582,25 @@ private fun TileSelectionIndicator(selected: Boolean, modifier: Modifier = Modif
             .clip(CircleShape)
             .background(fill)
             .border(
-                width = 1.dp,
+                width = 2.dp,
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+                    MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 shape = CircleShape,
-            ),
+            )
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = if (selected) TablerIcons.Check else TablerIcons.Checkbox,
-            contentDescription = stringResource(
-                if (selected) R.string.library_selected else R.string.library_not_selected,
-            ),
-            tint = if (selected) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.size(18.dp),
-        )
+        if (selected) {
+            Icon(
+                imageVector = TablerIcons.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -2485,32 +2655,50 @@ private fun PlaytimeLabel(
 @Composable
 private fun PlayingNowLabel(modifier: Modifier = Modifier) {
     val label = stringResource(R.string.library_playing_now)
-    Row(
-        // Not a merge boundary of its own: the words belong to the row's single reading.
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.playingIndicator)
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-            .clearAndSetSemantics { contentDescription = label },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = TablerIcons.PlayerPlay,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPlayingIndicator,
-            modifier = Modifier.size(10.dp),
-        )
-        Spacer(Modifier.width(3.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onPlayingIndicator,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labelWidth = remember(label, style, density) {
+        measurer.measure(label, style, maxLines = 1, softWrap = false).size.width
+    }
+    BoxWithConstraints(modifier) {
+        // The words are the state and the glyph is decoration, so a narrow tile or large text drops
+        // the glyph, then wraps, rather than cutting the words to "Playing n…".
+        val showGlyph = labelWidth + with(density) { PLAYING_GLYPH_CHROME.roundToPx() } <=
+            constraints.maxWidth
+        Row(
+            // Not a merge boundary of its own: the words belong to the row's single reading.
+            modifier = Modifier
+                // Half the one-line height: a pill on one line, a rounded block on two.
+                .clip(RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.playingIndicator)
+                .padding(horizontal = if (showGlyph) 6.dp else 3.dp, vertical = 1.dp)
+                .clearAndSetSemantics { contentDescription = label },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showGlyph) {
+                Icon(
+                    imageVector = TablerIcons.PlayerPlay,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPlayingIndicator,
+                    modifier = Modifier.size(10.dp),
+                )
+                Spacer(Modifier.width(3.dp))
+            }
+            Text(
+                text = label,
+                style = style,
+                color = MaterialTheme.colorScheme.onPlayingIndicator,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
+
+/** The play glyph, its gap and the badge's side padding. */
+private val PLAYING_GLYPH_CHROME = 25.dp
 
 /**
  * Voices the corner badges (HowLongToBeat status, recency) after a game's metrics. Their glyphs
@@ -2591,7 +2779,7 @@ private fun GameCard(
         border = selectionBorder(selected),
         colors = if (selected) {
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
             )
         } else {
             CardDefaults.cardColors()
@@ -2601,7 +2789,9 @@ private fun GameCard(
             GameHeaderBackdrop(
                 headerUrl = headerUrl,
                 fallbackUrls = fallbackUrls,
-                modifier = Modifier.matchParentSize(),
+                // Art dims while selected, or it would cover the selected fill.
+                modifier = Modifier.matchParentSize()
+                    .alpha(if (selected) SELECTED_ART_ALPHA else 1f),
             )
             Row(
                 modifier = Modifier.padding(12.dp),
@@ -2613,23 +2803,24 @@ private fun GameCard(
     }
 }
 
+private const val SELECTED_ART_ALPHA = 0.35f
+
 /** While selecting, the 3-dot menu gives way to the row's selected state. */
 @Composable
 private fun RowTrailing(selected: Boolean, selectionMode: Boolean, onManageGoal: () -> Unit,
     name: String, isFocus: Boolean, onCompletionTimes: () -> Unit, onAddCollection: () -> Unit) {
     if (selectionMode) {
-        Icon(
-            imageVector = if (selected) TablerIcons.Check else TablerIcons.Checkbox,
-                contentDescription = stringResource(
-                    if (selected) R.string.library_selected else R.string.library_not_selected,
-                ),
-            tint = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.size(20.dp),
+        val description = stringResource(
+            if (selected) R.string.library_selected else R.string.library_not_selected,
         )
+        // The menu's footprint, so entering selection doesn't reflow the row.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = null,
+                modifier = Modifier.semantics { contentDescription = description },
+            )
+        }
         return
     }
     LibraryGameMenu(name, isFocus, onManageGoal, onCompletionTimes, onAddCollection)
@@ -2854,7 +3045,7 @@ private fun GameIconWithHltbBadge(
 /** The only row outline left: the selection one. */
 @Composable
 private fun selectionBorder(selected: Boolean): BorderStroke? =
-    if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null
+    if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
 
 /** Align the trophy fraction and contributed XP on the first line. */
 @Composable

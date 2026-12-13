@@ -2,6 +2,7 @@ package com.example.backlogium.ui.library
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -67,6 +68,8 @@ internal fun LibrarySymbolLegend() {
         TextButton(
             onClick = { expanded = !expanded },
             modifier = Modifier.semantics { stateDescription = state },
+            // Starts where the sheet's title and the legend rows do.
+            contentPadding = PaddingValues(vertical = 8.dp),
         ) {
             Text(stringResource(R.string.library_legend_title))
             Spacer(Modifier.width(4.dp))
