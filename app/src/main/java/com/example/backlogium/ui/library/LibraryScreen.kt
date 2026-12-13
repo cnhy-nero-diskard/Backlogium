@@ -50,6 +50,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -139,8 +140,8 @@ import compose.icons.tablericons.ArrowsSort
 import compose.icons.tablericons.Bolt
 import compose.icons.tablericons.Check
 import compose.icons.tablericons.Checkbox
-import compose.icons.tablericons.ChevronDown
-import compose.icons.tablericons.ChevronUp
+import compose.icons.tablericons.ArrowDown
+import compose.icons.tablericons.ArrowUp
 import compose.icons.tablericons.Checks
 import compose.icons.tablericons.Clock
 import compose.icons.tablericons.DotsVertical
@@ -184,6 +185,7 @@ internal data class LibraryDisplayGame(
      */
     val isFamilyShared: Boolean = false,
     val recencyState: GameRecencyState? = null,
+    val isFocus: Boolean = false,
 )
 
 /** Keep the owned-library empty state from hiding the separately readable Wishlist tab. */
@@ -366,6 +368,7 @@ internal fun LibraryContent(
     val haptics = rememberHaptics()
     var dialogTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var pickerTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
+    var timesTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showToolsSheet by rememberSaveable { mutableStateOf(false) }
     var genreSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -411,7 +414,7 @@ internal fun LibraryContent(
     LaunchedEffect(state.needsAttentionAppId) {
         val appId = state.needsAttentionAppId ?: return@LaunchedEffect
         actions.onConsumeNeedsAttention()
-        dialogTarget = null
+        timesTarget = null
         actions.onOpenReview(appId)
     }
 
@@ -677,6 +680,13 @@ internal fun LibraryContent(
                                         isGoal = true,
                                     )
                                 },
+                                onCompletionTimes = { game ->
+                                    timesTarget = GoalDialogTarget(
+                                        appId = game.appId,
+                                        name = game.name,
+                                        isGoal = true,
+                                    )
+                                },
                             )
                         }
 
@@ -707,6 +717,13 @@ internal fun LibraryContent(
                                 onAddCollection = { game -> actions.onAddToCollection(game.appId, game.name) },
                                 onManageGoal = { game ->
                                     dialogTarget = GoalDialogTarget(
+                                        appId = game.appId,
+                                        name = game.name,
+                                        isGoal = false,
+                                    )
+                                },
+                                onCompletionTimes = { game ->
+                                    timesTarget = GoalDialogTarget(
                                         appId = game.appId,
                                         name = game.name,
                                         isGoal = false,
@@ -787,15 +804,8 @@ internal fun LibraryContent(
     }
 
     dialogTarget?.let { target ->
-        // Read live status/op so the dialog reflects a lookup started from within it.
-        val liveGoal = state.goalGames.firstOrNull { it.appId == target.appId }
-        val liveBacklog = state.backlog.firstOrNull { it.appId == target.appId }
-        GoalDialog(
+        FocusDialog(
             target = target,
-            hltbStatus = liveGoal?.hltbStatus
-                ?: liveBacklog?.hltbStatus
-                ?: HltbMatchState.NOT_COVERED,
-            fetchOp = liveGoal?.fetchOp ?: liveBacklog?.fetchOp,
             onDismiss = { dialogTarget = null },
             onTag = {
                 actions.onTagGoal(target.appId)
@@ -805,20 +815,34 @@ internal fun LibraryContent(
                 actions.onUntagGoal(target.appId)
                 dialogTarget = null
             },
+        )
+    }
+
+    timesTarget?.let { target ->
+        // Read live status/op so the dialog reflects a lookup started from within it.
+        val liveGoal = state.goalGames.firstOrNull { it.appId == target.appId }
+        val liveBacklog = state.backlog.firstOrNull { it.appId == target.appId }
+        CompletionTimesDialog(
+            gameName = target.name,
+            hltbStatus = liveGoal?.hltbStatus
+                ?: liveBacklog?.hltbStatus
+                ?: HltbMatchState.NOT_COVERED,
+            fetchOp = liveGoal?.fetchOp ?: liveBacklog?.fetchOp,
+            onDismiss = { timesTarget = null },
             onRefresh = {
                 // Any "needs the match center" outcome arrives later as one-shot state (see
-                // the LaunchedEffect below): the lookup can outlive this dialog's composition,
+                // the LaunchedEffect above): the lookup can outlive this dialog's composition,
                 // so navigation is driven by the active screen, not a callback captured here.
                 actions.onRefreshGame(target.appId, target.name)
             },
             onChooseMatch = {
                 actions.onClearPicker(target.appId)
-                dialogTarget = null
+                timesTarget = null
                 actions.onOpenReview(target.appId)
             },
             onChangeMatch = {
                 pickerTarget = target
-                dialogTarget = null
+                timesTarget = null
                 actions.onChangeMatch(target.appId, target.name)
             },
         )
@@ -973,6 +997,11 @@ internal fun LibraryContent(
                         label = { Text(stringResource(R.string.library_family_shared)) },
                     )
                 }
+                Text(
+                    stringResource(R.string.library_not_covered_explanation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (state.readyToPlayConfirmedAt != null) {
                     FilterChip(
                         selected = filters.readyToPlayOnly,
@@ -1284,6 +1313,13 @@ private fun ActiveFilterChips(
                 FilterChip(
                     selected = true,
                     onClick = { onRemove(chip) },
+                    trailingIcon = {
+                        Icon(
+                            imageVector = TablerIcons.X,
+                            contentDescription = stringResource(R.string.library_remove_filter),
+                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        )
+                    },
                     label = {
                         Text(
                             when (chip.kind) {
@@ -1362,6 +1398,7 @@ private fun LibraryToolsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1416,6 +1453,7 @@ private fun LibraryToolsSheet(
                     )
                 }
             }
+            LibrarySymbolLegend()
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -1762,7 +1800,7 @@ private fun SectionHeader(
  * separate toggle for which end comes first.
  *
  * The two are distinct controls rather than one menu of eight options: the menu answers "by what",
- * the chevron answers "which end first". Folding the second into the first would make "Name" and
+ * the arrow answers "which end first". Folding the second into the first would make "Name" and
  * "Name (Z→A)" peers in a list where they are not, and would cost two taps to do what one does.
  */
 @Composable
@@ -1824,11 +1862,11 @@ private fun SortControl(
         ) {
             Icon(
                 imageVector = when (direction) {
-                    LibrarySortDirection.ASCENDING -> TablerIcons.ChevronUp
-                    LibrarySortDirection.DESCENDING -> TablerIcons.ChevronDown
+                    LibrarySortDirection.ASCENDING -> TablerIcons.ArrowUp
+                    LibrarySortDirection.DESCENDING -> TablerIcons.ArrowDown
                 },
-                // Names where the list stands *and* what the tap will do — a bare chevron on its
-                // own says neither.
+                // Names where the list stands *and* what the tap will do — a bare arrow on its
+                // own says only the first.
                 contentDescription = stringResource(
                     R.string.library_sorted_direction,
                     librarySortDirectionText(sort, direction),
@@ -1939,6 +1977,7 @@ private fun GoalGameUi.toDisplayGame() = LibraryDisplayGame(
     isCurrentlyPlaying = isCurrentlyPlaying,
     isFamilyShared = isFamilyShared,
     recencyState = recencyState,
+    isFocus = true,
 )
 
 private fun BacklogGameUi.toDisplayGame() = LibraryDisplayGame(
@@ -1969,6 +2008,7 @@ private fun LazyListScope.libraryGameItems(
     onClick: (LibraryDisplayGame) -> Unit,
     onLongClick: (LibraryDisplayGame) -> Unit,
     onManageGoal: (LibraryDisplayGame) -> Unit,
+    onCompletionTimes: (LibraryDisplayGame) -> Unit,
     onAddCollection: (LibraryDisplayGame) -> Unit,
 ) {
     if (!density.isGrid) {
@@ -1983,6 +2023,7 @@ private fun LazyListScope.libraryGameItems(
                     onLongClick = { onLongClick(game) },
                     onManageGoal = { onManageGoal(game) },
                     onAddCollection = { onAddCollection(game) },
+                    onCompletionTimes = { onCompletionTimes(game) },
                 )
             }
         }
@@ -2005,6 +2046,7 @@ private fun LazyListScope.libraryGameItems(
                         onLongClick = { onLongClick(game) },
                         onManageGoal = { onManageGoal(game) },
                         onAddCollection = { onAddCollection(game) },
+                        onCompletionTimes = { onCompletionTimes(game) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -2028,6 +2070,7 @@ internal fun LibraryGameRow(
     onLongClick: () -> Unit,
     onManageGoal: () -> Unit,
     onAddCollection: () -> Unit = {},
+    onCompletionTimes: () -> Unit = {},
 ) {
     GameCard(
         gameName = game.name,
@@ -2084,6 +2127,8 @@ internal fun LibraryGameRow(
             selectionMode = selectionMode,
             onManageGoal = onManageGoal,
             name = game.name,
+            isFocus = game.isFocus,
+            onCompletionTimes = onCompletionTimes,
             onAddCollection = onAddCollection,
         )
     }
@@ -2092,7 +2137,7 @@ internal fun LibraryGameRow(
 /**
  * Grid cell renderer. The two grid densities share a deliberate tile shell and portrait Steam hero
  * capsule stage while changing only the amount of information in the body. A separate completion
- * time action exposes the same per-game lookup and review dialog as the list.
+ * times button opens the same per-game dialog the game menu does.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -2106,6 +2151,7 @@ internal fun LibraryGameCell(
     modifier: Modifier = Modifier,
     onManageGoal: () -> Unit = {},
     onAddCollection: () -> Unit = {},
+    onCompletionTimes: () -> Unit = {},
 ) {
     val compact = density == GameListDensity.COMPACT_GRID
     val tileShape = RoundedCornerShape(18.dp)
@@ -2181,11 +2227,12 @@ internal fun LibraryGameCell(
                         .padding(6.dp),
                 )
                 if (!selectionMode) {
-                    LibraryGameMenu(game.name, onManageGoal, onAddCollection,
+                    LibraryGameMenu(game.name, game.isFocus, onManageGoal, onCompletionTimes,
+                        onAddCollection,
                         modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape))
                     IconButton(
-                        onClick = onManageGoal,
+                        onClick = onCompletionTimes,
                         enabled = game.fetchOp != HltbFetchOp.IN_PROGRESS,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
@@ -2435,7 +2482,7 @@ private fun GameCard(
 /** While selecting, the 3-dot menu gives way to the row's selected state. */
 @Composable
 private fun RowTrailing(selected: Boolean, selectionMode: Boolean, onManageGoal: () -> Unit,
-    name: String, onAddCollection: () -> Unit) {
+    name: String, isFocus: Boolean, onCompletionTimes: () -> Unit, onAddCollection: () -> Unit) {
     if (selectionMode) {
         Icon(
             imageVector = if (selected) TablerIcons.Check else TablerIcons.Checkbox,
@@ -2451,7 +2498,7 @@ private fun RowTrailing(selected: Boolean, selectionMode: Boolean, onManageGoal:
         )
         return
     }
-    LibraryGameMenu(name, onManageGoal, onAddCollection)
+    LibraryGameMenu(name, isFocus, onManageGoal, onCompletionTimes, onAddCollection)
 }
 
 /**
@@ -2561,7 +2608,7 @@ private fun HltbStatusLabel(
 /**
  * A clock glyph stands in for a stored HowLongToBeat outcome; not-covered uses an alert-circle
  * glyph as a non-colour-only distinction. Row real estate is scarce, so the full sentence from
- * [HltbStatusLabel] also lives in the icon's content description and focus-management dialog.
+ * [HltbStatusLabel] also lives in the icon's content description and the completion-times dialog.
  */
 @Composable
 private fun HltbIndicator(
@@ -2749,22 +2796,13 @@ private fun XpContributionLabel(xpContributed: Long) {
     }
 }
 
-/**
- * Confirm adding a game to Focus or removing it (no typed target — completion lengths come
- * from HowLongToBeat), and surface/refresh this game's HLTB state: the current match status,
- * plus a "Refresh HowLongToBeat" action that forces a fresh single-game lookup.
- */
+/** Confirm adding a game to Focus or removing it. No target is typed. */
 @Composable
-private fun GoalDialog(
+private fun FocusDialog(
     target: GoalDialogTarget,
-    hltbStatus: HltbMatchState,
-    fetchOp: HltbFetchOp?,
     onDismiss: () -> Unit,
     onTag: () -> Unit,
     onUntag: () -> Unit,
-    onRefresh: () -> Unit,
-    onChooseMatch: () -> Unit,
-    onChangeMatch: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2776,16 +2814,49 @@ private fun GoalDialog(
             )
         },
         text = {
+            Text(
+                text = if (target.isGoal) {
+                    stringResource(R.string.library_remove_from_focus_confirm, target.name)
+                } else {
+                    stringResource(R.string.library_add_to_focus_confirm, target.name)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = {
+            if (target.isGoal) {
+                TextButton(onClick = onUntag) { Text(stringResource(R.string.library_remove)) }
+            } else {
+                TextButton(onClick = onTag) { Text(stringResource(R.string.library_add)) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) }
+        },
+    )
+}
+
+/**
+ * This game's HowLongToBeat state, with a fresh single-game lookup and, where there is a match
+ * to choose or change, the way to do that. It never touches Focus.
+ */
+@Composable
+private fun CompletionTimesDialog(
+    gameName: String,
+    hltbStatus: HltbMatchState,
+    fetchOp: HltbFetchOp?,
+    onDismiss: () -> Unit,
+    onRefresh: () -> Unit,
+    onChooseMatch: () -> Unit,
+    onChangeMatch: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.library_completion_times)) },
+        text = {
             Column {
-                Text(
-                    text = if (target.isGoal) {
-                        stringResource(R.string.library_remove_from_focus_confirm, target.name)
-                    } else {
-                        stringResource(R.string.library_add_to_focus_confirm, target.name)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.height(12.dp))
+                Text(gameName, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(8.dp))
                 HltbStatusLabel(status = hltbStatus, op = fetchOp)
                 when (hltbStatus) {
                     HltbMatchState.NEEDS_REVIEW, HltbMatchState.UNMATCHED -> TextButton(
@@ -2816,14 +2887,7 @@ private fun GoalDialog(
             }
         },
         confirmButton = {
-            if (target.isGoal) {
-                TextButton(onClick = onUntag) { Text(stringResource(R.string.library_remove)) }
-            } else {
-                TextButton(onClick = onTag) { Text(stringResource(R.string.library_add)) }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_done)) }
         },
     )
 }

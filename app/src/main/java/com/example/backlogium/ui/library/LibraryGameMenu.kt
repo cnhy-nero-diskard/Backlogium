@@ -12,11 +12,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.example.backlogium.R
 import compose.icons.TablerIcons
 import compose.icons.tablericons.DotsVertical
 
 @Composable
-internal fun LibraryGameMenu(name: String, onManageGoal: () -> Unit, onAddCollection: () -> Unit,
+internal fun LibraryGameMenu(name: String, isFocus: Boolean, onManageFocus: () -> Unit,
+    onCompletionTimes: () -> Unit, onAddCollection: () -> Unit,
     modifier: Modifier = Modifier) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -27,8 +30,15 @@ internal fun LibraryGameMenu(name: String, onManageGoal: () -> Unit, onAddCollec
             DropdownMenuItem(text = { Text("Add to collection") }, onClick = {
                 expanded = false; onAddCollection()
             })
-            DropdownMenuItem(text = { Text("Manage Focus and completion times") }, onClick = {
-                expanded = false; onManageGoal()
+            DropdownMenuItem(text = {
+                Text(stringResource(
+                    if (isFocus) R.string.library_remove_from_focus else R.string.library_add_to_focus,
+                ))
+            }, onClick = {
+                expanded = false; onManageFocus()
+            })
+            DropdownMenuItem(text = { Text(stringResource(R.string.library_completion_times)) }, onClick = {
+                expanded = false; onCompletionTimes()
             })
         }
     }
