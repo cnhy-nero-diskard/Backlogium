@@ -66,6 +66,12 @@ jobs:
       - name: Compile release Kotlin
         run: ./gradlew :app:compileReleaseKotlin
 
+      # The release job restores the Gradle cache this job saves on master. Building the release here puts
+      # everything it downloads, such as the tools behind lintVitalRelease, into that cache.
+      - name: Assemble the release APK
+        if: github.event_name == 'push'
+        run: ./gradlew :app:assembleRelease
+
       - name: Assemble the instrumentation APK
         run: ./gradlew :app:assembleDebugAndroidTest
 

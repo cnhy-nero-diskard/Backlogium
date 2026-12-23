@@ -64,6 +64,13 @@ jobs:
     permissions:
       contents: write  # required to create the GitHub Release
       pull-requests: read  # collect_release_metadata.py reads commits/{sha}/pulls
+    env:
+      # Restore the Gradle cache of CI's test job, which also assembles the release on master. By default
+      # this job gets the cache of whichever CI job saved last, which may lack the lint tools.
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB: test
+      # Gradle gives up on a rate-limited download (HTTP 429) after 3 tries in about 3 seconds. The wait
+      # doubles each time, so 8 tries last about 2 minutes.
+      GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -127,6 +134,7 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-v1-${{ runner.os }}-
 
       - name: Run unit tests
         run: ./gradlew test
