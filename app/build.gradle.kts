@@ -1,3 +1,4 @@
+import io.github.takahirom.roborazzi.RoborazziPlugin
 import java.util.Properties
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
@@ -199,6 +200,18 @@ roborazzi {
     outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
     compare {
         outputDir.set(layout.buildDirectory.dir("outputs/roborazzi/compare"))
+    }
+}
+
+// The Roborazzi tasks run testDebugUnitTest. On their own they need only the ScreenshotTest category, which
+// is what decides which baselines CI verifies. If the unit tests were requested too, the whole suite runs.
+gradle.taskGraph.whenReady {
+    val unitTestsRequested = hasTask("${project.path}:test") ||
+        gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "testDebugUnitTest" }
+    if (!unitTestsRequested && allTasks.any { it is RoborazziPlugin.RoborazziTask }) {
+        tasks.withType<Test>().configureEach {
+            useJUnit { includeCategories("com.example.backlogium.ui.screenshot.ScreenshotTest") }
+        }
     }
 }
 

@@ -18,6 +18,7 @@ import com.example.backlogium.data.repo.LivePresence
 import com.example.backlogium.ui.components.PROFILE_HEADER_TAG
 import com.example.backlogium.ui.components.ProfileHeaderStrip
 import com.example.backlogium.ui.screenshot.FIXED_SCREEN_TIME_MILLIS
+import com.example.backlogium.ui.screenshot.ScreenshotTest
 import com.example.backlogium.ui.shell.ProfileHeaderUiState
 import com.example.backlogium.ui.screenshot.NARROW_SCREEN_QUALIFIERS
 import com.example.backlogium.ui.screenshot.STANDARD_SCREEN_QUALIFIERS
@@ -31,6 +32,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -42,6 +44,7 @@ import org.robolectric.annotation.LooperMode
  * window as opened, before any scroll: the hero and freshness line must be in it at default type.
  * The large-type captures show the reflow. The highlights captures scroll to the unlock rows.
  */
+@Category(ScreenshotTest::class)
 internal abstract class PlayerProfileScreenshotBase(private val width: String) {
     @get:Rule val compose = createAndroidComposeRule<ScreenshotTestActivity>()
 
