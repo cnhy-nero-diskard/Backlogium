@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# Only the newest diff and labels matter, so a later push or label change supersedes the earlier run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: Tracked Roborazzi baselines stay current

@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# Only the newest title and body matter, so a later edit or push supersedes the earlier run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: Pull request carries a usable release note
