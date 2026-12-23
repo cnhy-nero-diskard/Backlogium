@@ -57,6 +57,9 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
 
+      - name: Check that release ships the Compose versions we test
+        run: ./gradlew :app:checkComposeVersions
+
       - name: Run unit tests
         run: ./gradlew test
 

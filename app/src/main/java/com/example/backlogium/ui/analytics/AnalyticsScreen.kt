@@ -348,12 +348,10 @@ private fun AnalyticsOverview(
         FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            // Per-item alignment: the release classpath's FlowRow predates itemVerticalAlignment.
-            Box(Modifier.align(Alignment.CenterVertically)) {
-                AnalyticsCardTitle(stringResource(R.string.analytics_headline_no_data), TablerIcons.ChartBar)
-            }
-            Box(Modifier.align(Alignment.CenterVertically)) { about() }
+            AnalyticsCardTitle(stringResource(R.string.analytics_headline_no_data), TablerIcons.ChartBar)
+            about()
         }
         if (state.earliestTrackedDate == null) {
             AnalyticsDetailNote(stringResource(R.string.analytics_empty_message))
@@ -368,14 +366,15 @@ private fun AnalyticsOverview(
     FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             title,
-            modifier = Modifier.align(Alignment.CenterVertically).testTag("analytics-all-games-scope"),
+            modifier = Modifier.testTag("analytics-all-games-scope"),
             style = MaterialTheme.typography.labelLarge,
             color = colors.onSurfaceVariant,
         )
-        Box(Modifier.align(Alignment.CenterVertically)) { about() }
+        about()
     }
     QualifiedFigure(
         ProvenanceFigure.PLAYTIME,

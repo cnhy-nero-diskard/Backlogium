@@ -1,4 +1,5 @@
 import java.util.Properties
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
     alias(libs.plugins.android.application)
@@ -38,6 +39,38 @@ val stageReleaseNotes = tasks.register<StageReleaseNotes>("stageReleaseNotes") {
 
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(stageReleaseNotes, StageReleaseNotes::assets)
+}
+
+// Debug-only dependencies such as ui-tooling can lift Compose above the BOM for debug and the unit tests
+// alone. Code then passes every test and golden but breaks, or renders differently, in the release.
+tasks.register("checkComposeVersions") {
+    group = "verification"
+    description = "Checks that release resolves the same Compose versions as debug and the unit tests."
+    val shipped = configurations.named("releaseRuntimeClasspath")
+    val others = listOf(
+        "releaseCompileClasspath",
+        "debugCompileClasspath",
+        "debugRuntimeClasspath",
+        "debugUnitTestCompileClasspath",
+        "debugUnitTestRuntimeClasspath",
+    ).map { configurations.named(it) }
+    doLast {
+        fun composeVersions(classpath: Configuration) = classpath.incoming.resolutionResult.allComponents
+            .mapNotNull { it.id as? ModuleComponentIdentifier }
+            .filter { it.group.startsWith("androidx.compose") }
+            .associate { "${it.group}:${it.module}" to it.version }
+
+        val release = composeVersions(shipped.get())
+        check(release.isNotEmpty()) { "The release classpath resolves no Compose modules." }
+        val differences = others.flatMap { composeVersions(it.get()).entries }
+            .filter { (module, version) -> module in release && version != release[module] }
+            .map { (module, version) -> "  $module: release ${release[module]}, elsewhere $version" }
+            .distinct().sorted()
+        check(differences.isEmpty()) {
+            "Release resolves different Compose versions than debug or the unit tests. Raise composeBom in " +
+                "gradle/libs.versions.toml to the higher version:\n" + differences.joinToString("\n")
+        }
+    }
 }
 
 ksp {
