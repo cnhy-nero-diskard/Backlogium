@@ -23,6 +23,7 @@ BASELINES = "app/src/test/snapshots"
 WORKFLOW = "record-screenshots.yml"
 ARTIFACT = "roborazzi-baselines"
 POLL_SECONDS = 15
+ATTEMPTS = 8
 
 
 class RecordError(Exception):
@@ -36,6 +37,16 @@ def run(*command: str) -> str:
     return result.stdout.strip()
 
 
+def run_patiently(*command: str) -> str:
+    """Run a command again after a failure, so that a short network drop does not abandon a recording."""
+    for _ in range(ATTEMPTS - 1):
+        try:
+            return run(*command)
+        except RecordError:
+            time.sleep(POLL_SECONDS)
+    return run(*command)
+
+
 def record(commit: str) -> str:
     """Record a commit's baselines in CI and return the ID of the workflow run that holds them."""
     branch = f"record-screenshots/{commit[:12]}"
@@ -47,7 +58,7 @@ def record(commit: str) -> str:
             raise RecordError("Update the GitHub CLI. This version does not report the run it starts.")
         print(f"Recording {commit[:12]} in {url}", flush=True)
         while True:
-            state = json.loads(run("gh", "run", "view", run_id, "--json", "status,conclusion"))
+            state = json.loads(run_patiently("gh", "run", "view", run_id, "--json", "status,conclusion"))
             if state["status"] == "completed":
                 break
             time.sleep(POLL_SECONDS)
@@ -67,7 +78,7 @@ def main() -> int:
             raise RecordError("Commit your changes first. CI records the last commit, not the working tree.")
         run_id = record(run("git", "rev-parse", "HEAD"))
         with tempfile.TemporaryDirectory() as artifact:
-            run("gh", "run", "download", run_id, "--name", ARTIFACT, "--dir", artifact)
+            run_patiently("gh", "run", "download", run_id, "--name", ARTIFACT, "--dir", artifact)
             # The artifact holds every baseline, so one that is missing from it was retired.
             shutil.rmtree(ROOT / BASELINES)
             shutil.copytree(artifact, ROOT / BASELINES)

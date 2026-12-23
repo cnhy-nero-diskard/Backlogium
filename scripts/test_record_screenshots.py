@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 import record_screenshots
-from record_screenshots import ARTIFACT, BASELINES, ROOT, WORKFLOW, main
+from record_screenshots import ARTIFACT, ATTEMPTS, BASELINES, ROOT, WORKFLOW, main
 
 
 REAL_RUN = subprocess.run
@@ -33,6 +33,7 @@ class RecordScreenshotsTest(unittest.TestCase):
         self.git("commit", "--quiet", "-m", "baselines")
 
         self.conclusion = "success"
+        self.failures = {"view": 0, "download": 0}
         self.recorded_commits = []
         for name, value in {"ROOT": self.checkout, "POLL_SECONDS": 0}.items():
             patch = mock.patch.object(record_screenshots, name, value)
@@ -50,6 +51,9 @@ class RecordScreenshotsTest(unittest.TestCase):
     def run_with_fake_gh(self, command, **kwargs):
         if command[0] != "gh":
             return REAL_RUN(command, **kwargs)
+        if self.failures.get(command[2], 0):
+            self.failures[command[2]] -= 1
+            return subprocess.CompletedProcess(command, 1, stdout="", stderr="connection reset")
         output = ""
         if command[1:3] == ("workflow", "run"):
             branch = command[command.index("--ref") + 1]
@@ -81,6 +85,20 @@ class RecordScreenshotsTest(unittest.TestCase):
         self.assertEqual(1, self.record())
         self.assertEqual({"changed.png": "old", "retired.png": "old"}, self.baseline_contents())
         self.assertEqual("", self.git("ls-remote", "origin"))
+
+    def test_a_short_network_drop_does_not_abandon_the_recording(self):
+        self.failures = {"view": 3, "download": 3}
+        self.assertEqual(0, self.record())
+        self.assertEqual(1, len(self.recorded_commits))
+        self.assertEqual({"changed.png": "new", "added.png": "new"}, self.baseline_contents())
+
+    def test_a_lasting_failure_ends_the_script_and_keeps_the_baselines(self):
+        for step in ("view", "download"):
+            with self.subTest(step):
+                self.failures = {step: ATTEMPTS}
+                self.assertEqual(1, self.record())
+                self.assertEqual({"changed.png": "old", "retired.png": "old"}, self.baseline_contents())
+                self.assertEqual("", self.git("ls-remote", "origin"))
 
     def test_uncommitted_changes_are_refused_because_ci_would_not_render_them(self):
         (self.checkout / "Screen.kt").write_text("edited")
