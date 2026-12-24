@@ -51,6 +51,7 @@ internal fun analyticsProvenanceSections(
     val highlights = buildList {
         if (state.genreMix.shares.isNotEmpty()) add(ProvenanceEntry(ProvenanceFigure.GENRE_MIX))
         if (state.genreDrift.isNotEmpty()) add(ProvenanceEntry(ProvenanceFigure.GENRE_DRIFT))
+        if (state.tagComparison?.tags.orEmpty().isNotEmpty()) add(ProvenanceEntry(ProvenanceFigure.TAG_COMPARISON))
         add(ProvenanceEntry(ProvenanceFigure.UNLOCK_COUNTS))
         if (state.achievementActivity.unlocks.isNotEmpty()) add(ProvenanceEntry(ProvenanceFigure.RARITY_TIERS))
         add(ProvenanceEntry(ProvenanceFigure.COMPLETIONS))

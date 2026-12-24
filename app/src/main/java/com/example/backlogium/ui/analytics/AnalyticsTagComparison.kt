@@ -77,7 +77,10 @@ data class AnalyticsTagGame(val appId: Long, val minutes: Long)
 /** Fewer games than this say something about those games rather than about a habit. */
 private const val MIN_TAG_GAMES = 3
 
-/** [previous] is null when the periods cannot be compared. Both periods use the tags as they are now. */
+/**
+ * [previous] is null when the periods cannot be compared. Both periods use the tags as they are now,
+ * and [tags] from another source count as unknown, for example right after the player switched.
+ */
 internal fun deriveTagComparison(
     source: TagSource,
     library: List<LibraryGame>,
@@ -88,8 +91,9 @@ internal fun deriveTagComparison(
     val owned = library.filter { it.source == GameSource.STEAM_OWNED }.map { it.appId }
     val shared = library.filter { it.source == GameSource.FAMILY_SHARED }.map { it.appId }.toSet()
     // Co-op, PvP and the like say how a game can be played, not how this player did.
-    val tagsByGame = owned.mapNotNull { id -> tags[id]?.let { id to it.matching.filterNot(GameTag::isParticipation) } }
-        .toMap()
+    val tagsByGame = owned.mapNotNull { id ->
+        tags[id]?.takeIf { it.source == source }?.let { id to it.matching.filterNot(GameTag::isParticipation) }
+    }.toMap()
     val period = TaggedPlay.of(selected, owned, tagsByGame.keys)
     val withheld = AnalyticsTagComparison(
         source, owned.size, period.ownedMinutes, tagsByGame.size, period.knownMinutes,

@@ -88,6 +88,8 @@ internal enum class ProvenanceFigure(
         R.string.provenance_estimated_starts),
     GENRE_MIX(ProvenanceKind.INFERRED, R.string.provenance_title_genre_mix, R.string.provenance_genre_mix_detail),
     GENRE_DRIFT(ProvenanceKind.INFERRED, R.string.provenance_title_genre_drift, R.string.provenance_genre_drift_detail),
+    TAG_COMPARISON(ProvenanceKind.INFERRED, R.string.provenance_title_tag_comparison,
+        R.string.provenance_tag_comparison_detail),
     UNLOCK_COUNTS(ProvenanceKind.INFERRED, R.string.provenance_title_unlock_counts,
         R.string.provenance_unlock_counts_detail),
     COMPLETIONS(ProvenanceKind.INFERRED, R.string.provenance_title_completions, R.string.provenance_completions_detail),

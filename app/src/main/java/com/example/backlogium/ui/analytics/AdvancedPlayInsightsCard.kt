@@ -58,6 +58,10 @@ internal fun AdvancedPlayInsights(state: AnalyticsUiState, scope: String) {
         }
         GenreInsights(state)
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+        if (state.tagComparison != null) {
+            TagInsights(state, state.tagComparison)
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+        }
         AchievementInsights(state, scope)
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
         RecordInsights(state)

@@ -50,6 +50,45 @@
     <string name="library_no_matches_tags">No games match the selected tags</string>
     <string name="library_clear_tags_action">Clear tags</string>
 
+    <string name="analytics_tags_title">Tags owned and played</string>
+    <string name="analytics_tags_show">Tag details</string>
+    <string name="analytics_tags_hide">Hide tag details</string>
+    <string name="analytics_tags_open">Show details of this tag</string>
+    <string name="analytics_tags_by_steam">The tags are chosen by Steam\'s players.</string>
+    <string name="analytics_tags_largest">Largest differences between your playtime and your owned games:</string>
+    <string name="analytics_tags_even">You play your tags about as much as you own them.</string>
+    <string name="analytics_tags_leading">%1$s: %2$s</string>
+    <string name="analytics_tags_shares">%1$s of playtime, %2$s of owned games</string>
+    <string name="analytics_tags_mostly">Mostly from %1$s</string>
+    <string name="analytics_tags_all">All tags</string>
+    <string name="analytics_tags_all_count">All tags (%1$d)</string>
+    <plurals name="analytics_tags_owned_games">
+        <item quantity="one">%1$s owned game</item>
+        <item quantity="other">%1$s owned games</item>
+    </plurals>
+    <string name="analytics_tags_basis">Out of %1$s and %2$s played in them.</string>
+    <string name="analytics_tags_unknown">Left out: %1$s without tag information (%2$s played).</string>
+    <string name="analytics_tags_shared">Left out: %1$s of Family Shared play.</string>
+    <string name="analytics_tags_library_now">The share of owned games describes your library as it is now.</string>
+    <string name="analytics_tags_overlap" formatted="false">A game counts toward every tag it has, so the shares do not add up to 100%.</string>
+    <string name="analytics_tags_gap_library">Needs tags for at least half of your owned games.</string>
+    <string name="analytics_tags_gap_played">Needs at least three played games with tags in this period.</string>
+    <string name="analytics_tags_gap_time">Needs tags for at least half of your time in owned games.</string>
+    <string name="analytics_tags_gap_common">Needs a tag that at least three of your owned games share.</string>
+    <string name="analytics_tags_coverage">Owned games with tags: %1$s of %2$s.</string>
+    <string name="analytics_tags_play_share">Share of playtime</string>
+    <string name="analytics_tags_play_share_basis">%1$s of %2$s, in games with this tag</string>
+    <string name="analytics_tags_library_share">Share of owned games</string>
+    <string name="analytics_tags_library_share_basis">%1$s of %2$s</string>
+    <string name="analytics_tags_difference">Difference</string>
+    <string name="analytics_tags_change">Change in share of playtime</string>
+    <string name="analytics_tags_change_withheld">No change is shown, because the earlier period cannot be compared or too few of its games have tags.</string>
+    <string name="analytics_tags_games">Most played games with this tag</string>
+    <string name="analytics_tags_games_none">None of these games were played in this period.</string>
+    <string name="analytics_tags_driven">More than half of this time comes from %1$s.</string>
+    <string name="provenance_title_tag_comparison">Tags owned and played</string>
+    <string name="provenance_tag_comparison_detail">Backlogium compares how many of your owned games have a tag with how much of your credited play was in those games. A tag describes the game, not what you did in it. Family Shared games and games without tag information are left out of both shares.</string>
+
     <string name="detail_tags">Tags</string>
     <string name="detail_tags_by_steam">Chosen by Steam\'s players</string>
     <string name="detail_tags_show_more">Show %1$d more tags</string>

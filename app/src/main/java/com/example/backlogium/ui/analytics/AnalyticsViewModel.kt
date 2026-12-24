@@ -10,6 +10,7 @@ import com.example.backlogium.data.repo.CachedLibraryCounts
 import com.example.backlogium.data.repo.CredentialsStateSource
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.GameRepository
+import com.example.backlogium.data.repo.GameTagRepository
 import com.example.backlogium.data.repo.LibraryGame
 import com.example.backlogium.domain.GameSource
 import com.example.backlogium.data.repo.PlaySession
@@ -23,6 +24,7 @@ import com.example.backlogium.domain.DatedCreditedTotal
 import com.example.backlogium.domain.CurrentDateProvider
 import com.example.backlogium.domain.PlaytimeAllocationMethod
 import com.example.backlogium.domain.PlaytimeProvenance
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.sumProvenance
 import com.example.backlogium.domain.WindowActivityDay
@@ -264,6 +266,8 @@ data class AnalyticsUiState(
     val topGames: List<AnalyticsGame> = emptyList(),
     val genreMix: AnalyticsGenreMix = AnalyticsGenreMix(),
     val genreDrift: List<AnalyticsGenreDrift> = emptyList(),
+    /** Null while game tags are off. */
+    val tagComparison: AnalyticsTagComparison? = null,
     val clockMatrix: AnalyticsClockMatrix = AnalyticsClockMatrix(),
     val achievementActivity: AnalyticsAchievementActivity = AnalyticsAchievementActivity(),
     val records: AnalyticsRecords = AnalyticsRecords(),
@@ -355,6 +359,9 @@ private data class AnalyticsInputs(
     val pendingDateUnknownMinutes: Int = 0,
 )
 
+/** Presentation and the inputs behind it, so that a later join never mixes two periods. */
+private data class AnalyticsSnapshot(val state: AnalyticsUiState, val inputs: AnalyticsInputs?)
+
 /** A selected window remembers whether it should continue following the current period. */
 internal data class AnalyticsWindowSelection(
     val window: AnalyticsWindow,
@@ -418,6 +425,7 @@ class AnalyticsViewModel @Inject constructor(
     private val currentDate: CurrentDateProvider,
     private val time: TimeProvider,
     private val windowActivity: WindowActivityUseCase,
+    gameTags: GameTagRepository,
 ) : ViewModel() {
 
     private val initialToday = time.today()
@@ -605,8 +613,8 @@ class AnalyticsViewModel @Inject constructor(
     ) { inputs, resolved, ruleConfig, credState ->
         val account = (credState as? CredentialsState.Configured)?.steamId
         if (account == null || inputs.account != account || inputs.profile?.steamId != account) {
-            return@combine AnalyticsUiState(loading = false, configured = account != null,
-                window = resolved.window, windowBounds = resolved.window.resolve(), accountId = account)
+            return@combine AnalyticsSnapshot(AnalyticsUiState(loading = false, configured = account != null,
+                window = resolved.window, windowBounds = resolved.window.resolve(), accountId = account), null)
         }
         val rarityDetails = inputs.evidence.lifetimeRarity
         // The period identity stays the full calendar period for labels and navigation, while
@@ -697,7 +705,7 @@ class AnalyticsViewModel @Inject constructor(
         // empty state reflects the displayed snapshot rather than a zero-value stack.
         val updating = inputs.window != resolved.window || inputs.zone != resolved.zone
 
-        AnalyticsUiState(
+        val state = AnalyticsUiState(
             accountId = account,
             loading = false,
             updating = updating,
@@ -745,6 +753,15 @@ class AnalyticsViewModel @Inject constructor(
                 .mapValues { (_, list) -> recoveryShares(list) },
             estimatedShares = recoveryShares(inputs.allocations),
             estimatedSharesByGame = allocationsByGame.mapValues { (_, allocations) -> recoveryShares(allocations) },
+        )
+        AnalyticsSnapshot(state, inputs)
+    }.combine(combine(gameTags.source, gameTags.tags, ::Pair)) { (state, inputs), (source, tags) ->
+        // Tags are joined here, because a running lookup saves them far more often than play changes.
+        if (inputs == null || source == TagSource.OFF) return@combine state
+        state.copy(
+            tagComparison = deriveTagComparison(
+                source, inputs.library, tags, inputs.datedTotals, inputs.previousTotals.takeIf { inputs.comparison != null },
+            ),
         )
     }.combine(games.cachedLibraryCounts) { state, counts ->
         state.copy(cachedLibraryCounts = counts)

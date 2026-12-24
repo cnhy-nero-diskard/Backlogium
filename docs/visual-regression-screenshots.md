@@ -54,6 +54,7 @@ Baseline paths are keyed by screen, state, theme, and viewport:
 - `alternatives/analytics/core-estimate-comparison-large/dark/narrow.png` covers estimated average, family-shared, and comparative playtime labels at 1.5× text size.
 - `alternatives/analytics/advanced-{genre,clock,achievements,records}-large/dark/narrow.png` covers advanced values, evidence scopes and expandable records at 1.5× text size; `advanced-clock-values/dark/narrow.png` shows the full matrix at default text size.
 - `alternatives/analytics/advanced-genre-drift-large/dark/narrow.png` covers the signed genre share chart at 1.5× text size.
+- `alternatives/analytics/advanced-tags-large/dark/narrow.png` covers the expanded tag comparison at 1.5× text size.
 - `settings-pages/<destination>/<theme>/<viewport>.png` covers the 16 Settings destinations at both widths.
 - `settings-states/<state>/<theme>/standard.png` covers healthy, unconfigured, failed sync, active sync and update-available overviews. The release-eligible update fixture runs locally.
 - `spike/dark-standard/theme-card.png` is the toolchain compatibility spike.

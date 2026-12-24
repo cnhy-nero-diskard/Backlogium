@@ -302,7 +302,7 @@ private fun GenreDetails(
     )
 }
 
-private fun signedPoints(points: Double, number: NumberFormat): String =
+internal fun signedPoints(points: Double, number: NumberFormat): String =
     when {
         abs(points) < 0.05 -> number.format(0)
         points > 0 -> "+" + number.format(points)
