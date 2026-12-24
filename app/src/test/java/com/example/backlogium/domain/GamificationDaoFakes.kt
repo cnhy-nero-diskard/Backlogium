@@ -64,6 +64,7 @@ internal class FakeSessionDao(private val sessions: List<Session>) : SessionDao 
         flowOf(sessions.filter { it.startAt >= cutoff && !it.open })
     override fun observeAllOpenSessions(): Flow<List<Session>> = flowOf(sessions.filter { it.open })
     override suspend fun getAll(): List<Session> = sessions
+    override suspend fun sessionsForGame(appId: Long): List<Session> = sessions.filter { it.appId == appId }
     override suspend fun closedSessionsBefore(appId: Long, cutoff: Long): List<Session> = emptyList()
     override suspend fun timedPlacementsForClosedSessionsBefore(
         appId: Long,

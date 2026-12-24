@@ -9,7 +9,7 @@
 
 ## 2. Late evidence
 
-- [ ] 2.1 Re-place the minutes that late evidence doesn't cover with the same rule and in the same revision in `RecoveryPlacementReconciler`, and treat a result without evidence placements as no change. Verify in `RecoveryPlacementReconcilerTest` and `RecoveryPlacementReconcileUseCaseTest` that partial evidence leaves one 30-minute session and no estimate, and that repeating it creates no revision.
+- [x] 2.1 Re-place the minutes that late evidence doesn't cover with the same rule and in the same revision in `RecoveryPlacementReconciler`, and treat a result without evidence placements as no change. Verify in `RecoveryPlacementReconcilerTest` and `RecoveryPlacementReconcileUseCaseTest` that partial evidence leaves one 30-minute session and no estimate, and that repeating it creates no revision.
 
 ## 3. Estimated amounts
 

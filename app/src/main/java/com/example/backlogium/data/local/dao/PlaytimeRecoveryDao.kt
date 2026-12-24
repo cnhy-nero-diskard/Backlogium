@@ -471,6 +471,33 @@ interface PlaytimeRecoveryDao {
     )
     suspend fun sumActivePendingForContribution(contributionId: String): Long
 
+    /**
+     * Whether this contribution was once pending because its window was unusable. The replacement
+     * journal still names the pending row after a backup, which drops superseded rows themselves.
+     */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM recovery_unknown_allocations " +
+            "WHERE contributionId = :contributionId AND pendingDate = 1) " +
+            "OR EXISTS(SELECT 1 FROM recovery_journal WHERE contributionId = :contributionId " +
+            "AND instr(replacedPlacementIdsCsv, ':__PENDING__') > 0)",
+    )
+    suspend fun wasEverPending(contributionId: String): Boolean
+
+    /**
+     * Increases with active, dated, unprotected unknown-time minutes whose checks were at most
+     * [maxWindowMillis] apart, oldest first.
+     */
+    @Query(
+        "SELECT * FROM playtime_contributions c WHERE c.account = :account " +
+            "AND c.windowStartAt IS NOT NULL " +
+            "AND c.windowEndAt - c.windowStartAt BETWEEN 0 AND :maxWindowMillis " +
+            "AND EXISTS(SELECT 1 FROM recovery_unknown_allocations a " +
+            "WHERE a.contributionId = c.contributionId AND a.superseded = 0 " +
+            "AND a.pendingDate = 0 AND a.protected = 0) " +
+            "ORDER BY c.windowEndAt, c.appId, c.fromMinutes",
+    )
+    suspend fun shortWindowEstimates(account: String, maxWindowMillis: Long): List<PlaytimeContribution>
+
     /** Dates already materialized for this contribution/revision (for proven-prefix validation). */
     @Query(
         "SELECT date FROM recovery_unknown_allocations " +

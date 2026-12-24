@@ -17,6 +17,7 @@ import com.example.backlogium.data.local.entity.UnknownTimeAllocation
 import com.example.backlogium.data.local.entity.UnknownTimeAllocationRecipe
 import com.example.backlogium.data.local.recovery.PlaytimeRecoveryIdentity
 import com.example.backlogium.data.local.recovery.UnknownTimeDistribution
+import com.example.backlogium.data.repo.PlaytimeRecoveryCommitMapper
 import com.example.backlogium.data.repo.SettingsRepository
 import java.time.Instant
 import java.time.ZoneId
@@ -72,6 +73,29 @@ object RecoveryPlacementReconciler {
         val goalAtCredit: Boolean,
     )
 
+    /**
+     * One session row to insert. [movedShares] are locked shares that leave a retired row they
+     * shared with a replaced estimate; their minutes and evidence don't change.
+     */
+    data class NewSession(
+        val startAt: Long,
+        val endAt: Long,
+        val placements: List<NewEvidencePlacement>,
+        val movedShares: List<TimedContributionPlacement> = emptyList(),
+    ) {
+        val minutes: Int get() = Math.toIntExact(
+            placements.sumOf { it.minutes.toLong() } + movedShares.sumOf { it.minutes },
+        )
+        val timing: TimingInformedSteamPlayState get() {
+            val estimates = placements.count { it.evidenceQuality == RecoveryEvidenceQuality.ESTIMATE }
+            return when {
+                estimates == 0 -> TimingInformedSteamPlayState.FULL
+                estimates == placements.size && movedShares.isEmpty() -> TimingInformedSteamPlayState.NONE
+                else -> TimingInformedSteamPlayState.PARTIAL
+            }
+        }
+    }
+
     /** A mapped synthetic session reduced by exactly the funded share being moved out. */
     data class SessionShareChange(
         val sessionId: Long,
@@ -93,8 +117,8 @@ object RecoveryPlacementReconciler {
         val currentRevision: Long,
         /** Locked funded shares re-declared at the current revision (ids embed the revision). */
         val keptTimedShares: List<TimedContributionPlacement> = emptyList(),
-        /** Evidence-informed sessions to insert (their funded shares live in [newEvidencePlacements]). */
-        val newEvidencePlacements: List<NewEvidencePlacement> = emptyList(),
+        /** Sessions to insert, with the funded shares each one hosts. */
+        val newSessions: List<NewSession> = emptyList(),
         /** Locked dated allocations re-declared at the current revision. */
         val keptAllocationRows: List<UnknownTimeAllocation> = emptyList(),
         /** Redistributed residual dated allocations at the current revision. */
@@ -112,11 +136,13 @@ object RecoveryPlacementReconciler {
         /** Stable evidence identity keying the journal operation; null for a no-op. */
         val evidenceIdentity: String? = null,
     ) {
+        val newEvidencePlacements: List<NewEvidencePlacement> get() = newSessions.flatMap { it.placements }
+
         /** Total share minutes this plan keeps active at the new revision (recipe counts once). */
         val conservedNewMinutes: Long
             get() = sequenceOf(
                 keptTimedShares.asSequence().map { it.minutes },
-                newEvidencePlacements.asSequence().map { it.minutes.toLong() },
+                newSessions.asSequence().map { it.minutes.toLong() },
                 keptAllocationRows.asSequence().map { it.minutes },
                 newAllocationRows.asSequence().map { it.minutes },
                 sequenceOf(newRecipeMinutes()),
@@ -144,6 +170,9 @@ object RecoveryPlacementReconciler {
      * @param sessionMinutesById current total minutes of every session that may host a funded
      *   share, used only to decide a session's remaining minutes after its share moves out. It is
      *   never used to infer a contribution window.
+     * @param gameSessions every stored session of this game, and [detachedSpans] the funded spans
+     *   that have none: the recorded play a reporting-step session must not overlap.
+     * @param allowReportingStep false when a clock anomaly made this increase's window unusable.
      */
     fun computeContributionReplacement(
         contribution: PlaytimeContribution,
@@ -155,6 +184,9 @@ object RecoveryPlacementReconciler {
         now: Long,
         sessionMinutesById: Map<Long, Int> = emptyMap(),
         activeRecipe: UnknownTimeAllocationRecipe? = null,
+        gameSessions: List<Session> = emptyList(),
+        detachedSpans: List<ConsumedPlaytimeSpan> = emptyList(),
+        allowReportingStep: Boolean = true,
     ): RecoveryPlacementReconcilePlan {
         fun noChange() = RecoveryPlacementReconcilePlan(
             contributionId = contribution.contributionId,
@@ -207,10 +239,30 @@ object RecoveryPlacementReconciler {
             return noChange()
         }
 
+        // A row holding only this increase's shares, some locked and some replaceable, is rebuilt
+        // whole. Leaving it in place would block the step's own minutes from being placed again.
+        val sharesBySession = activeTimed.filter { it.sessionId != null }.groupBy { it.sessionId!! }
+        val lockedEvidence = activeTimed.filter {
+            it.evidenceQuality == RecoveryEvidenceQuality.LOCAL || it.evidenceQuality == RecoveryEvidenceQuality.CLOUD
+        }
+        val rebuiltSessionIds = unlockedSyntheticShares.mapNotNull { it.sessionId }.filterTo(mutableSetOf()) { id ->
+            val shares = sharesBySession.getValue(id)
+            val locked = shares.filter { it !in unlockedSyntheticShares }
+            locked.isNotEmpty() && locked.all { it in lockedEvidence && !it.protected && fundedSpan(it) != null } &&
+                sessionMinutesById[id]?.toLong() == shares.sumOf { it.minutes }
+        }
+        val retiredSessionIds = rebuiltSessionIds + unlockedSyntheticShares.groupBy { it.sessionId }
+            .filter { (id, shares) -> id != null && sessionMinutesById[id]?.toLong() == shares.sumOf { it.minutes } }
+            .keys.filterNotNull()
+        val sessionsById = gameSessions.associateBy { it.id }
+        val lockedEvidenceStartAt = lockedEvidence.mapNotNull { share ->
+            fundedSpan(share, share.sessionId?.let(sessionsById::get))?.startAt
+        }.minOrNull()?.coerceAtLeast(windowStart)
+
         // The planner is always routed down the evidence-plus-residual path: delayed evidence can
         // never claim the ordinary short-gap session estimate (its publication timing is unknown),
         // and that branch would fabricate a boundary from observation instants rather than from
-        // evidence spans.
+        // evidence spans. Only the reporting-step rule may place what the evidence doesn't cover.
         val plan = PlaytimeAttributionPlanner.plan(
             PlaytimeRecoveryRequest(
                 account = contribution.account,
@@ -231,12 +283,23 @@ object RecoveryPlacementReconciler {
                 consumedSpans = consumedSpans,
                 activeReaderIdentity = activeReaderIdentity,
                 publicationDelayConflict = true,
+                recordedPlay = gameSessions.filterNot { it.id in retiredSessionIds }
+                    .map { it.recordedSpan() } + detachedSpans,
+                reportedIncreaseMinutes = if (allowReportingStep) {
+                    contribution.authorizedMinutes.toInt()
+                } else {
+                    Int.MAX_VALUE
+                },
+                placedEvidenceStartAt = lockedEvidenceStartAt,
             ),
         )
 
         // Idempotency gate: if the evidence places no whole minute on top of what already-funded
         // spans hold, a re-revision would only clone the same estimates. Stop before any write.
-        if (plan.timedPlacements.isEmpty() || plan.pending != null) return noChange()
+        // A reporting step alone is such a clone: only evidence justifies a revision.
+        if (plan.timedPlacements.none { it.source != PlaytimeEvidenceSource.ESTIMATE } || plan.pending != null) {
+            return noChange()
+        }
 
         val newRevision = try {
             Math.addExact(contribution.revision, 1L)
@@ -266,7 +329,8 @@ object RecoveryPlacementReconciler {
         // delta; the deterministic id (which embeds the revision) is what changes, and it must be
         // regenerated or the insert would collide with the row just superseded.
         val lockedTimed = activeTimed.filterNot { share -> unlockedSyntheticShares.any { it.placementId == share.placementId } }
-        val keptTimedShares = lockedTimed.map { share ->
+        val (movedShares, stationaryShares) = lockedTimed.partition { it.sessionId in rebuiltSessionIds }
+        val keptTimedShares = stationaryShares.map { share ->
             share.copy(
                 placementId = PlaytimeRecoveryIdentity.timedPlacementId(
                     contribution.contributionId, newRevision,
@@ -297,7 +361,9 @@ object RecoveryPlacementReconciler {
                 endAt = timed.endAt,
                 minutes = timed.minutes,
                 creditedDate = timed.date.toString(),
-                evidenceIdentity = timed.evidenceIds.firstOrNull() ?: evidenceIdentity,
+                evidenceIdentity = PlaytimeRecoveryCommitMapper.structuredEvidenceIdentity(
+                    timed.evidenceIds.firstOrNull() ?: evidenceIdentity, timed.startAt, timed.endAt,
+                ),
                 evidenceQuality = when (timed.source) {
                     PlaytimeEvidenceSource.LOCAL -> RecoveryEvidenceQuality.LOCAL
                     PlaytimeEvidenceSource.CLOUD -> RecoveryEvidenceQuality.CLOUD
@@ -340,7 +406,7 @@ object RecoveryPlacementReconciler {
                 changes += SessionShareChange(
                     sessionId = sessionId,
                     beforeMinutes = before,
-                    afterMinutes = before - shareMinutes,
+                    afterMinutes = if (sessionId in rebuiltSessionIds) 0 else before - shareMinutes,
                 )
             }
 
@@ -371,7 +437,7 @@ object RecoveryPlacementReconciler {
             priorRevision = contribution.revision,
             currentRevision = newRevision,
             keptTimedShares = keptTimedShares,
-            newEvidencePlacements = evidencePlacements,
+            newSessions = groupIntoSessions(evidencePlacements, movedShares),
             keptAllocationRows = keptAllocationRows,
             newAllocationRows = newAllocationRows,
             newRecipe = newRecipe,
@@ -381,6 +447,42 @@ object RecoveryPlacementReconciler {
             dateCreditDeltas = dateCreditDeltas,
             evidenceIdentity = evidenceIdentity,
         )
+    }
+
+    /**
+     * A reporting step forms one session with the evidence it touches, and a rebuilt row stays one
+     * session with anything that now continues it. Other evidence placements keep their own rows.
+     */
+    private fun groupIntoSessions(
+        placements: List<NewEvidencePlacement>,
+        movedShares: List<TimedContributionPlacement>,
+    ): List<NewSession> {
+        val pieces = placements.map { NewSession(it.startAt, it.endAt, listOf(it)) } +
+            movedShares.map { share ->
+                val span = checkNotNull(fundedSpan(share)) { "a rebuilt share lost its funded span" }
+                NewSession(span.startAt, span.endAt, emptyList(), listOf(share))
+            }
+        val sessions = mutableListOf<NewSession>()
+        var rest = pieces.sortedBy { it.startAt }
+        while (rest.isNotEmpty()) {
+            val chain = rest.contiguousPrefix({ it.startAt }, { it.endAt })
+            val joins = chain.any { piece ->
+                piece.movedShares.isNotEmpty() ||
+                    piece.placements.any { it.evidenceQuality == RecoveryEvidenceQuality.ESTIMATE }
+            }
+            sessions += if (joins) {
+                listOf(
+                    NewSession(
+                        chain.first().startAt, chain.last().endAt,
+                        chain.flatMap { it.placements }, chain.flatMap { it.movedShares },
+                    ),
+                )
+            } else {
+                chain
+            }
+            rest = rest.drop(chain.size)
+        }
+        return sessions
     }
 
     /**
@@ -687,9 +789,7 @@ class RecoveryPlacementReconcileUseCase @Inject constructor(
             val activeTimed = allActiveTimed.filter { it.contributionId == current.contributionId }
             val activeAllocations = recoveryDao.activeAllocations(current.contributionId)
             val activeRecipe = recoveryDao.recipe(current.contributionId)
-            val sessionIds = allActiveTimed.mapNotNull { it.sessionId }.distinct()
-            val sessionsById = sessionIds.chunked(SQLITE_BIND_BATCH_SIZE)
-                .flatMap { sessionDao.sessionsByIds(it) }
+            val sessionsById = sessionDao.sessionsForGame(current.appId)
                 .associateByTo(mutableMapOf()) { it.id }
             val plan = RecoveryPlacementReconciler.computeContributionReplacement(
                 contribution = current,
@@ -701,6 +801,15 @@ class RecoveryPlacementReconcileUseCase @Inject constructor(
                 now = time.nowMillis(),
                 sessionMinutesById = sessionsById.mapValues { it.value.minutes },
                 activeRecipe = activeRecipe,
+                gameSessions = sessionsById.values.toList(),
+                detachedSpans = detachedSpans(
+                    allActiveTimed.filterNot {
+                        it.contributionId == current.contributionId && !it.protected &&
+                            it.evidenceQuality == RecoveryEvidenceQuality.ESTIMATE
+                    },
+                    sessionsById,
+                ),
+                allowReportingStep = !recoveryDao.wasEverPending(current.contributionId),
             )
             if (plan.operation == RecoveryPlacementReconciler.RecoveryReconcileOperation.NO_CHANGE) {
                 // Already-upgraded, fully-consumed or nothing unlockable: a replay is a no-op.
@@ -736,7 +845,9 @@ class RecoveryPlacementReconcileUseCase @Inject constructor(
             }
             Prepared(
                 inputs = inputs,
-                movedToEvidenceMinutes = plan.newEvidencePlacements.sumOf { it.minutes.toLong() },
+                movedToEvidenceMinutes = plan.newEvidencePlacements
+                    .filterNot { it.evidenceQuality == RecoveryEvidenceQuality.ESTIMATE }
+                    .sumOf { it.minutes.toLong() },
                 affectedDates = plan.affectedDates,
             )
         }
@@ -811,46 +922,54 @@ class RecoveryPlacementReconcileUseCase @Inject constructor(
         sessionsById: MutableMap<Long, Session>,
     ) {
         val now = time.nowMillis()
-        // 1. Insert the evidence-informed sessions first so the funded shares can link to them.
-        val evidenceSessions = plan.newEvidencePlacements.map { placement ->
-            Session(
+        // 1. Insert the new sessions first so the funded shares can link to them.
+        val newShares = plan.newSessions.flatMap { newSession ->
+            val session = Session(
                 appId = contribution.appId,
-                startAt = placement.startAt,
-                endAt = placement.endAt,
-                minutes = placement.minutes,
+                startAt = newSession.startAt,
+                endAt = newSession.endAt,
+                minutes = newSession.minutes,
                 open = false,
                 recoveredSharedPlay = RecoveredSharedPlayState.NONE,
-                timingInformedSteamPlay = TimingInformedSteamPlayState.FULL,
+                timingInformedSteamPlay = newSession.timing,
             )
-        }
-        val sessionIds = evidenceSessions.map { sessionDao.insert(it) }
-        sessionIds.forEachIndexed { index, id -> sessionsById[id] = evidenceSessions[index].copy(id = id) }
-        val evidenceShares = plan.newEvidencePlacements.zip(sessionIds).map { (placement, sessionId) ->
-            TimedContributionPlacement(
-                placementId = PlaytimeRecoveryIdentity.timedPlacementId(
-                    contribution.contributionId, plan.currentRevision,
-                    placement.evidenceIdentity, placement.creditedDate, sessionId,
-                ),
-                contributionId = contribution.contributionId,
-                account = contribution.account,
-                appId = contribution.appId,
-                revision = plan.currentRevision,
-                sessionId = sessionId,
-                minutes = placement.minutes.toLong(),
-                creditedDate = placement.creditedDate,
-                zone = contribution.zone.orEmpty(),
-                evidenceIdentity = placement.evidenceIdentity,
-                evidenceQuality = placement.evidenceQuality,
-                hiddenAtCredit = placement.hiddenAtCredit,
-                goalAtCredit = placement.goalAtCredit,
-                createdAt = now,
-            )
+            val sessionId = sessionDao.insert(session)
+            sessionsById[sessionId] = session.copy(id = sessionId)
+            fun placementId(evidenceIdentity: String?, creditedDate: String) =
+                PlaytimeRecoveryIdentity.timedPlacementId(
+                    contribution.contributionId, plan.currentRevision, evidenceIdentity, creditedDate, sessionId,
+                )
+            newSession.placements.map { placement ->
+                TimedContributionPlacement(
+                    placementId = placementId(placement.evidenceIdentity, placement.creditedDate),
+                    contributionId = contribution.contributionId,
+                    account = contribution.account,
+                    appId = contribution.appId,
+                    revision = plan.currentRevision,
+                    sessionId = sessionId,
+                    minutes = placement.minutes.toLong(),
+                    creditedDate = placement.creditedDate,
+                    zone = contribution.zone.orEmpty(),
+                    evidenceIdentity = placement.evidenceIdentity,
+                    evidenceQuality = placement.evidenceQuality,
+                    hiddenAtCredit = placement.hiddenAtCredit,
+                    goalAtCredit = placement.goalAtCredit,
+                    createdAt = now,
+                )
+            } + newSession.movedShares.map { share ->
+                share.copy(
+                    placementId = placementId(share.evidenceIdentity, share.creditedDate),
+                    revision = plan.currentRevision,
+                    sessionId = sessionId,
+                    createdAt = now,
+                )
+            }
         }
 
         // 2. Supersede the whole previous revision, then rewrite the graph at the new revision.
         recoveryDao.supersedeTimedPlacementsUpTo(contribution.contributionId, plan.currentRevision)
         recoveryDao.supersedeAllocationsUpTo(contribution.contributionId, plan.currentRevision)
-        recoveryDao.insertTimedPlacements(plan.keptTimedShares + evidenceShares)
+        recoveryDao.insertTimedPlacements(plan.keptTimedShares + newShares)
         if (plan.newRecipe != null) {
             // A recipe aggregates the whole residual: it must not coexist with dated rows, which
             // conservation would then count twice (or drop). The pure planner only proposes one
@@ -948,9 +1067,9 @@ class RecoveryPlacementReconcileUseCase @Inject constructor(
             if (share.contributionId == contribution.contributionId &&
                 !share.protected && share.evidenceQuality == RecoveryEvidenceQuality.ESTIMATE
             ) continue
-            val storedSpan = evidenceSpanFrom(share.evidenceIdentity)
-            if (storedSpan != null && storedSpan.second > storedSpan.first) {
-                spans += ConsumedPlaytimeSpan(storedSpan.first, storedSpan.second)
+            val storedSpan = fundedSpan(share)
+            if (storedSpan != null) {
+                spans += storedSpan
                 continue
             }
             val session = share.sessionId?.let { sessionsById[it] } ?: continue
@@ -960,22 +1079,23 @@ class RecoveryPlacementReconcileUseCase @Inject constructor(
         }
         return spans
     }
-
-    /** Structured timing facts end with `start|end`; legacy cloud facts use `cloud:app:start:end`. */
-    private fun evidenceSpanFrom(identity: String?): Pair<Long, Long>? {
-        if (identity.isNullOrBlank()) return null
-        val fields = identity.split('|')
-        if (fields.size >= 3) {
-            val start = fields[fields.lastIndex - 1].toLongOrNull()
-            val end = fields.last().toLongOrNull()
-            if (start != null && end != null && end > start) return start to end
-        }
-        val cloud = identity.split(':')
-        if (cloud.size >= 4 && cloud[0] == "cloud") {
-            val start = cloud[2].toLongOrNull()
-            val end = cloud[3].toLongOrNull()
-            if (start != null && end != null && end > start) return start to end
-        }
-        return null
-    }
 }
+
+/**
+ * The interval a stored share documents, or null when it has none. Identities written before
+ * placements recorded their own span can name the whole evidence interval, so pass the [host]
+ * session when the exact boundary matters.
+ */
+internal fun fundedSpan(share: TimedContributionPlacement, host: Session? = null): ConsumedPlaytimeSpan? {
+    val (start, end) = PlaytimeRecoveryCommitMapper.consumedSpanFrom(share) ?: return null
+    val from = maxOf(start, host?.startAt ?: start)
+    val to = minOf(end, host?.endAt ?: end)
+    return if (to > from) ConsumedPlaytimeSpan(from, to) else null
+}
+
+/** Funded spans with no session row, which the session ledger can't show as recorded play. */
+internal fun detachedSpans(
+    shares: List<TimedContributionPlacement>,
+    sessionsById: Map<Long, Session>,
+): List<ConsumedPlaytimeSpan> =
+    shares.filter { it.sessionId?.let(sessionsById::get) == null }.mapNotNull { fundedSpan(it) }

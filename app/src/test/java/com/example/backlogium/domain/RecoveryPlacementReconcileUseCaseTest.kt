@@ -691,6 +691,49 @@ class RecoveryPlacementReconcileUseCaseTest {
         assertEquals(trackedAfter, sessionRepository.trackedMinutesByGame.first())
     }
 
+    @Test
+    fun partialEvidenceLeavesOneHalfHourSessionAndRepeatingItChangesNothing() = runBlocking {
+        val dao = database.playtimeRecoveryDao()
+        val previous = WEDS_10_00
+        val observed = previous + 15 * 60_000L
+        val main = contribution(from = 500L, to = 530L).copy(windowStartAt = previous, windowEndAt = observed)
+        val estimate = allocationFor(main, "2026-09-02", 30L, RecoveryAllocationMethods.SINGLE_DAY)
+        dao.commitAllocatedGraph(contribution = main, timed = emptyList(), allocations = listOf(estimate))
+        seedDaily(listOf(estimate))
+        val firstRead = evidenceWeds35.copy(startAt = previous + 60_000L, endAt = observed)
+        val fullRead = evidenceWeds35.copy(startAt = previous, endAt = observed)
+
+        suspend fun assertOneHalfHourSession(evidenceMinutes: Long) {
+            val session = database.sessionDao().getAll().single()
+            assertEquals(previous - 15 * 60_000L, session.startAt)
+            assertEquals(observed, session.endAt)
+            assertEquals(30, session.minutes)
+            assertEquals(TimingInformedSteamPlayState.PARTIAL, session.timingInformedSteamPlay)
+            val shares = dao.activeTimedSharesForSession(session.id)
+            assertEquals(evidenceMinutes, shares.filter { it.evidenceQuality == "LOCAL" }.sumOf { it.minutes })
+            assertEquals(30L, shares.sumOf { it.minutes })
+            assertTrue(dao.activeAllocations(main.contributionId).isEmpty())
+            assertTrue(dao.validateGraph(main.contributionId))
+            assertEquals(30, daily("2026-09-02"))
+        }
+
+        assertEquals(14L, useCase.reconcileContribution(main, listOf(firstRead)).movedToEvidenceMinutes)
+        assertOneHalfHourSession(evidenceMinutes = 14L)
+        assertEquals(1L, useCase.reconcileContribution(main, listOf(fullRead)).movedToEvidenceMinutes)
+        assertOneHalfHourSession(evidenceMinutes = 15L)
+
+        val settled = dao.contribution(main.contributionId)!!.revision
+        val sessions = database.sessionDao().getAll()
+        listOf(fullRead, firstRead).forEach { repeat ->
+            assertEquals(
+                RecoveryPlacementReconciler.RecoveryReconcileOperation.NO_CHANGE,
+                useCase.reconcileContribution(main, listOf(repeat)).operation,
+            )
+        }
+        assertEquals(settled, dao.contribution(main.contributionId)!!.revision)
+        assertEquals(sessions, database.sessionDao().getAll())
+    }
+
     // ------------------------------------------------------------------ fixtures
 
     private fun contribution(

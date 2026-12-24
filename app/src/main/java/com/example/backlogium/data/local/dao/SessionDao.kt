@@ -142,6 +142,9 @@ interface SessionDao {
     @Query("SELECT * FROM sessions ORDER BY startAt ASC")
     suspend fun getAll(): List<Session>
 
+    @Query("SELECT * FROM sessions WHERE appId = :appId ORDER BY startAt ASC")
+    suspend fun sessionsForGame(appId: Long): List<Session>
+
     /** Positive, closed session rows whose complete recorded interval is before a deadline cutoff. */
     @Query("""
         SELECT * FROM sessions

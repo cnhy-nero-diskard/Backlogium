@@ -4,7 +4,9 @@ import com.example.backlogium.data.local.entity.PlaytimeContribution
 import com.example.backlogium.data.local.entity.RecoveryAllocationMethods
 import com.example.backlogium.data.local.entity.RecoveryEvidenceQuality
 import com.example.backlogium.data.local.entity.RecoveryProvenance
+import com.example.backlogium.data.local.entity.Session
 import com.example.backlogium.data.local.entity.TimedContributionPlacement
+import com.example.backlogium.data.local.entity.TimingInformedSteamPlayState
 import com.example.backlogium.data.local.entity.UnknownTimeAllocation
 import com.example.backlogium.data.local.entity.UnknownTimeAllocationRecipe
 import com.example.backlogium.data.local.recovery.PlaytimeRecoveryIdentity
@@ -368,6 +370,122 @@ class RecoveryPlacementReconcilerTest {
         assertEquals(RecoveryPlacementReconciler.RecoveryReconcileOperation.NO_CHANGE, plan.operation)
     }
 
+    // ------------------------------------------------------------------ reporting step
+
+    @Test
+    fun lateEvidenceTurnsAHalfHourEstimateIntoOneSession() {
+        val plan = reconcileStep(allocations = listOf(allocation(step, 1L, STEP_DATE, 30L)))
+
+        val session = plan.newSessions.single()
+        assertEquals(at("09:45") to at("10:15"), session.startAt to session.endAt)
+        assertEquals(30, session.minutes)
+        assertEquals(TimingInformedSteamPlayState.PARTIAL, session.timing)
+        assertEquals(
+            listOf(RecoveryEvidenceQuality.ESTIMATE to 15, RecoveryEvidenceQuality.LOCAL to 15),
+            session.placements.map { it.evidenceQuality to it.minutes },
+        )
+        assertTrue(plan.newAllocationRows.isEmpty())
+        assertEquals(30L, plan.conservedNewMinutes)
+        assertTrue(plan.dateCreditDeltas.isEmpty())
+    }
+
+    @Test
+    fun lateEvidenceReplacesAReportingStepSessionWithoutLeavingAnEstimate() {
+        val stored = stepSession(7L, "09:45", "10:15", 30)
+        val plan = reconcileStep(
+            timed = listOf(stepShare(7L, 30L, RecoveryEvidenceQuality.ESTIMATE, "09:45", "10:15")),
+            sessions = listOf(stored),
+        )
+
+        val session = plan.newSessions.single()
+        assertEquals(at("09:45") to at("10:15"), session.startAt to session.endAt)
+        assertEquals(30, session.minutes)
+        assertEquals(0, plan.sessionShareChanges.single().afterMinutes)
+        assertTrue(plan.newAllocationRows.isEmpty())
+    }
+
+    @Test
+    fun growingEvidenceKeepsTheWholeStepInOneSession() {
+        // 14 minutes were evidence-placed first; the next read confirms one earlier minute.
+        val plan = reconcileStep(
+            timed = listOf(
+                stepShare(7L, 16L, RecoveryEvidenceQuality.ESTIMATE, "09:45", "10:01"),
+                stepShare(7L, 14L, RecoveryEvidenceQuality.LOCAL, "10:01", "10:15"),
+            ),
+            sessions = listOf(stepSession(7L, "09:45", "10:15", 30)),
+            consumed = listOf(ConsumedPlaytimeSpan(at("10:01"), at("10:15"))),
+        )
+
+        assertEquals(RecoveryPlacementReconciler.RecoveryReconcileOperation.UPGRADE, plan.operation)
+        val session = plan.newSessions.single()
+        assertEquals(at("09:45") to at("10:15"), session.startAt to session.endAt)
+        assertEquals(30, session.minutes)
+        assertEquals(14L, session.movedShares.single().minutes)
+        assertEquals(listOf(15, 1), session.placements.map { it.minutes })
+        assertEquals(0, plan.sessionShareChanges.single().afterMinutes)
+        assertTrue(plan.newAllocationRows.isEmpty())
+        assertEquals(30L, plan.conservedNewMinutes)
+    }
+
+    @Test
+    fun aStepWithoutNewEvidenceIsANoChange() {
+        val plan = reconcileStep(
+            allocations = listOf(allocation(step, 1L, STEP_DATE, 15L)),
+            timed = listOf(stepShare(7L, 15L, RecoveryEvidenceQuality.LOCAL, "10:00", "10:15")),
+            sessions = listOf(stepSession(7L, "10:00", "10:15", 15)),
+            consumed = listOf(ConsumedPlaytimeSpan(at("10:00"), at("10:15"))),
+        )
+        assertEquals(RecoveryPlacementReconciler.RecoveryReconcileOperation.NO_CHANGE, plan.operation)
+    }
+
+    @Test
+    fun theStepStaysOffEarlierPlayAndOutOfAnomalousWindows() {
+        val estimate = listOf(allocation(step, 1L, STEP_DATE, 30L))
+        val crowded = reconcileStep(
+            allocations = estimate, sessions = listOf(stepSession(3L, "09:00", "09:55", 55)),
+        )
+        assertEquals(at("09:55"), crowded.newSessions.single().startAt)
+        assertEquals(20, crowded.newSessions.single().minutes)
+        assertEquals(10L, crowded.newAllocationRows.single().minutes)
+
+        val anomalous = reconcileStep(allocations = estimate, allowStep = false)
+        assertEquals(15, anomalous.newSessions.single().minutes)
+        assertEquals(15L, anomalous.newAllocationRows.single().minutes)
+    }
+
+    private val step = contribution(fromMinutes = 500L, toMinutes = 530L)
+        .copy(windowStartAt = at("10:00"), windowEndAt = at("10:15"))
+
+    private fun reconcileStep(
+        allocations: List<UnknownTimeAllocation> = emptyList(),
+        timed: List<TimedContributionPlacement> = emptyList(),
+        sessions: List<Session> = emptyList(),
+        consumed: List<ConsumedPlaytimeSpan> = emptyList(),
+        allowStep: Boolean = true,
+    ) = RecoveryPlacementReconciler.computeContributionReplacement(
+        contribution = step,
+        activeTimed = timed,
+        activeAllocations = allocations,
+        evidence = listOf(evidenceWeds35.copy(startAt = at("10:00"), endAt = at("10:15"))),
+        consumedSpans = consumed,
+        activeReaderIdentity = null,
+        now = NOW,
+        sessionMinutesById = sessions.associate { it.id to it.minutes },
+        gameSessions = sessions,
+        allowReportingStep = allowStep,
+    )
+
+    private fun stepSession(id: Long, from: String, to: String, minutes: Int) =
+        Session(id = id, appId = GAME, startAt = at(from), endAt = at(to), minutes = minutes, open = false)
+
+    private fun stepShare(sessionId: Long, minutes: Long, quality: String, from: String, to: String) =
+        timedShare(step, 1L, sessionId, minutes, STEP_DATE, quality).copy(
+            placementId = "share-$from",
+            evidenceIdentity = "x|${at(from)}|${at(to)}",
+        )
+
+    private fun at(time: String): Long = Instant.parse("${STEP_DATE}T$time:00Z").toEpochMilli()
+
     // ------------------------------------------------------------------ fixtures
 
     private fun contribution(
@@ -452,6 +570,7 @@ class RecoveryPlacementReconcilerTest {
     private companion object {
         const val ACCOUNT = "76561198000000000"
         const val GAME = 440L
+        const val STEP_DATE = "2026-09-02"
         val NOW = Instant.parse("2026-09-06T12:00:00Z").toEpochMilli()
 
         val MON_00_00 = Instant.parse("2026-08-31T00:00:00Z").toEpochMilli()
