@@ -259,11 +259,13 @@ class EncryptedCredentialStore @Inject constructor(
         return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
     }
 
-    /** The AES-GCM key from the Keystore, generated (StrongBox best-effort) on first use. */
-    private fun secretKey(): SecretKey {
+    /**
+     * The AES-GCM key from the Keystore, generated (StrongBox best-effort) on first use. One caller
+     * at a time: a second key would replace the first, and what that one encrypted would be lost.
+     */
+    private fun secretKey(): SecretKey = synchronized(KEY_LOCK) {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-        return generateKey()
+        (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey ?: generateKey()
     }
 
     private fun generateKey(): SecretKey {
@@ -281,6 +283,7 @@ class EncryptedCredentialStore @Inject constructor(
     }
 
     private companion object {
+        val KEY_LOCK = Any()
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "backlogium_credentials"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
