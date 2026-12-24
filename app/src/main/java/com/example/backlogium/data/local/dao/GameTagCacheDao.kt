@@ -1,0 +1,72 @@
+package com.example.backlogium.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Query
+import com.example.backlogium.data.local.entity.GameTagCache
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface GameTagCacheDao {
+
+    /** The source's saved answers. Games it was never asked about, or only refused, are absent. */
+    @Query("SELECT * FROM game_tag_cache WHERE source = :source AND answeredAt IS NOT NULL")
+    fun observeAnswers(source: String): Flow<List<GameTagCache>>
+
+    @Query("SELECT * FROM game_tag_cache WHERE source = :source AND appId = :appId")
+    suspend fun find(source: String, appId: Long): GameTagCache?
+
+    /**
+     * Saves a new answer. It replaces the previous one and settles an earlier refusal and a request
+     * to ask again. Nothing is written for a game that has left the library in the meantime.
+     */
+    @Query(
+        "INSERT OR REPLACE INTO game_tag_cache (source, appId, answerJson, answeredAt, declinedAt, askAgainAt) " +
+            "SELECT :source, appId, :answerJson, :answeredAt, NULL, NULL FROM games WHERE appId = :appId",
+    )
+    suspend fun saveAnswer(source: String, appId: Long, answerJson: String, answeredAt: Long)
+
+    /** Records that the source gave no usable answer. An earlier answer stays in use. */
+    @Query(
+        "INSERT INTO game_tag_cache (source, appId, declinedAt) " +
+            "SELECT :source, appId, :declinedAt FROM games WHERE appId = :appId " +
+            "ON CONFLICT(source, appId) DO UPDATE SET declinedAt = excluded.declinedAt, askAgainAt = NULL",
+    )
+    suspend fun saveRefusal(source: String, appId: Long, declinedAt: Long)
+
+    /**
+     * Games to ask Steam about: first those without tags, then the oldest tags. A refusal counts
+     * like an answer here, so a game that Steam always refuses is asked about once per interval.
+     */
+    @Query(
+        "SELECT games.appId FROM games " +
+            "LEFT JOIN game_tag_cache AS tags ON tags.appId = games.appId AND tags.source = 'steam' " +
+            "WHERE games.appId NOT IN (SELECT appId FROM hidden_games) " +
+            "AND (tags.answeredAt IS NULL OR tags.answeredAt < :staleBefore) " +
+            "AND (tags.declinedAt IS NULL OR tags.declinedAt < :staleBefore) " +
+            "ORDER BY tags.answeredAt IS NOT NULL, tags.answeredAt, games.appId",
+    )
+    suspend fun dueForSteam(staleBefore: Long): List<Long>
+
+    /**
+     * Games to ask Jev about: first those the player asked about again, then those without an
+     * answer. A saved answer never expires, because a new one costs the player money.
+     */
+    @Query(
+        "SELECT games.appId, games.name FROM games " +
+            "LEFT JOIN game_tag_cache AS tags ON tags.appId = games.appId AND tags.source = 'jev' " +
+            "WHERE games.appId NOT IN (SELECT appId FROM hidden_games) " +
+            "AND (tags.askAgainAt IS NOT NULL OR (tags.answeredAt IS NULL " +
+            "AND (tags.declinedAt IS NULL OR tags.declinedAt < :staleBefore))) " +
+            "ORDER BY tags.askAgainAt IS NULL, tags.askAgainAt, games.appId",
+    )
+    suspend fun dueForJev(staleBefore: Long): List<GameDueForJev>
+
+    @Query("DELETE FROM game_tag_cache WHERE source = :source")
+    suspend fun deleteSource(source: String)
+
+    @Query("DELETE FROM game_tag_cache")
+    suspend fun deleteAll()
+}
+
+/** A game to ask Jev about. Jev is given the name, so it comes along. */
+data class GameDueForJev(val appId: Long, val name: String)
