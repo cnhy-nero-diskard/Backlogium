@@ -2,6 +2,7 @@ package com.example.backlogium.data.local.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import com.example.backlogium.data.local.entity.GameTagCache
 import kotlinx.coroutines.flow.Flow
 
@@ -33,19 +34,27 @@ interface GameTagCacheDao {
     )
     suspend fun saveRefusal(source: String, appId: Long, declinedAt: Long)
 
+    /** Saves a whole batch at once, so the library is refreshed once and not for every game. */
+    @Transaction
+    suspend fun saveBatch(source: String, answers: Map<Long, String>, refused: List<Long>, at: Long) {
+        answers.forEach { (appId, answerJson) -> saveAnswer(source, appId, answerJson, at) }
+        refused.forEach { saveRefusal(source, it, at) }
+    }
+
     /**
-     * Games to ask Steam about: first those without tags, then the oldest tags. A refusal counts
-     * like an answer here, so a game that Steam always refuses is asked about once per interval.
+     * Games to ask Steam about: first those without tags, then the oldest tags. An answer or refusal
+     * from [outdatedAt] or earlier is due again, so a game that Steam always refuses is asked about
+     * once per interval.
      */
     @Query(
         "SELECT games.appId FROM games " +
             "LEFT JOIN game_tag_cache AS tags ON tags.appId = games.appId AND tags.source = 'steam' " +
             "WHERE games.appId NOT IN (SELECT appId FROM hidden_games) " +
-            "AND (tags.answeredAt IS NULL OR tags.answeredAt < :staleBefore) " +
-            "AND (tags.declinedAt IS NULL OR tags.declinedAt < :staleBefore) " +
+            "AND (tags.answeredAt IS NULL OR tags.answeredAt <= :outdatedAt) " +
+            "AND (tags.declinedAt IS NULL OR tags.declinedAt <= :outdatedAt) " +
             "ORDER BY tags.answeredAt IS NOT NULL, tags.answeredAt, games.appId",
     )
-    suspend fun dueForSteam(staleBefore: Long): List<Long>
+    suspend fun dueForSteam(outdatedAt: Long): List<Long>
 
     /**
      * Games to ask Jev about: first those the player asked about again, then those without an
@@ -56,10 +65,10 @@ interface GameTagCacheDao {
             "LEFT JOIN game_tag_cache AS tags ON tags.appId = games.appId AND tags.source = 'jev' " +
             "WHERE games.appId NOT IN (SELECT appId FROM hidden_games) " +
             "AND (tags.askAgainAt IS NOT NULL OR (tags.answeredAt IS NULL " +
-            "AND (tags.declinedAt IS NULL OR tags.declinedAt < :staleBefore))) " +
+            "AND (tags.declinedAt IS NULL OR tags.declinedAt <= :outdatedAt))) " +
             "ORDER BY tags.askAgainAt IS NULL, tags.askAgainAt, games.appId",
     )
-    suspend fun dueForJev(staleBefore: Long): List<GameDueForJev>
+    suspend fun dueForJev(outdatedAt: Long): List<GameDueForJev>
 
     @Query("DELETE FROM game_tag_cache WHERE source = :source")
     suspend fun deleteSource(source: String)

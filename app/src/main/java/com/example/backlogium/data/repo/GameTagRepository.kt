@@ -1,0 +1,80 @@
+package com.example.backlogium.data.repo
+
+import com.example.backlogium.data.local.SettingsDataStore
+import com.example.backlogium.data.local.dao.GameTagCacheDao
+import com.example.backlogium.data.local.entity.GameTagCache
+import com.example.backlogium.domain.GameTags
+import com.example.backlogium.domain.TagSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.transform
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Optional tags for library games (issue270-gametags-1). Only this class knows where they come
+ * from: screens, filters and insights get [GameTags] from the source the player chose, never a mix.
+ */
+@Singleton
+class GameTagRepository @Inject constructor(
+    private val cache: GameTagCacheDao,
+    private val settings: SettingsDataStore,
+) {
+    val source: Flow<TagSource> = settings.tagSourceFlow
+
+    /**
+     * The chosen source's tags by app id. A game that is missing has unknown tags. Turning tags off
+     * or switching source deletes nothing, so this is also what hides the other tags at once.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val tags: Flow<Map<Long, GameTags>> = source.flatMapLatest { source ->
+        if (source == TagSource.OFF) flowOf(emptyMap()) else savedTags(source)
+    }.flowOn(Dispatchers.Default)
+
+    /** A lookup can save many answers per second. The library need not be rebuilt for each one. */
+    private fun savedTags(source: TagSource): Flow<Map<Long, GameTags>> =
+        cache.observeAnswers(source.key).conflate().transform { rows ->
+            emit(rows.mapNotNull { row -> row.toDomain(source)?.let { row.appId to it } }.toMap())
+            delay(MIN_UPDATE_SPACING_MILLIS)
+        }
+
+    private companion object {
+        const val MIN_UPDATE_SPACING_MILLIS = 500L
+    }
+}
+
+/** An unreadable answer leaves the game's tags unknown. */
+private fun GameTagCache.toDomain(source: TagSource): GameTags? {
+    val answer = answerJson ?: return null
+    val checkedAt = answeredAt ?: return null
+    return when (source) {
+        TagSource.STEAM -> SteamTagCodec.decodeOrNull(answer)?.let { ranked ->
+            GameTags(source, SteamTagRules.reported(ranked), SteamTagRules.implied(ranked), checkedAt)
+        }
+        TagSource.JEV, TagSource.OFF -> null
+    }
+}
+
+/** How Steam's answer is stored: every tag it gave, in its order. */
+internal object SteamTagCodec {
+    private val serializer = ListSerializer(SteamTag.serializer())
+
+    fun encode(tags: List<SteamTag>): String = Json.encodeToString(serializer, tags)
+
+    fun decodeOrNull(json: String): List<SteamTag>? = try {
+        Json.decodeFromString(serializer, json)
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}

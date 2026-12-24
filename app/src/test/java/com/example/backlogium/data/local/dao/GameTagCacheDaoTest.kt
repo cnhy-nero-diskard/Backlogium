@@ -58,29 +58,29 @@ class GameTagCacheDaoTest {
         tags.saveAnswer(STEAM, 1, "[]", answeredAt = 40)
         tags.saveAnswer(STEAM, 3, "[]", answeredAt = 30)
 
-        assertEquals(listOf(2L, 4L, 3L, 1L), tags.dueForSteam(staleBefore = 50))
+        assertEquals(listOf(2L, 4L, 3L, 1L), tags.dueForSteam(outdatedAt = 50))
     }
 
     @Test fun onlySteamTagsGoOutOfDate() = runBlocking {
         games(1, 2)
         for (source in listOf(STEAM, JEV)) {
-            tags.saveAnswer(source, 1, "[]", answeredAt = 49)
-            tags.saveAnswer(source, 2, "[]", answeredAt = 50)
+            tags.saveAnswer(source, 1, "[]", answeredAt = 50)
+            tags.saveAnswer(source, 2, "[]", answeredAt = 51)
         }
 
-        assertEquals(listOf(1L), tags.dueForSteam(staleBefore = 50))
-        assertEquals(emptyList<Long>(), jevDue(staleBefore = 50))
-        assertEquals(emptyList<Long>(), jevDue(staleBefore = Long.MAX_VALUE))
+        assertEquals(listOf(1L), tags.dueForSteam(outdatedAt = 50))
+        assertEquals(emptyList<Long>(), jevDue(outdatedAt = 50))
+        assertEquals(emptyList<Long>(), jevDue(outdatedAt = Long.MAX_VALUE))
     }
 
     @Test fun aRefusedGameWaitsBeforeItIsLookedUpAgain() = runBlocking {
         games(1)
         for (source in listOf(STEAM, JEV)) tags.saveRefusal(source, 1, declinedAt = 100)
 
-        assertEquals(emptyList<Long>(), tags.dueForSteam(staleBefore = 100))
-        assertEquals(emptyList<Long>(), jevDue(staleBefore = 100))
-        assertEquals(listOf(1L), tags.dueForSteam(staleBefore = 101))
-        assertEquals(listOf(1L), jevDue(staleBefore = 101))
+        assertEquals(emptyList<Long>(), tags.dueForSteam(outdatedAt = 99))
+        assertEquals(emptyList<Long>(), jevDue(outdatedAt = 99))
+        assertEquals(listOf(1L), tags.dueForSteam(outdatedAt = 100))
+        assertEquals(listOf(1L), jevDue(outdatedAt = 100))
         // A refusal alone is no answer: the game's tags stay unknown.
         assertEquals(emptyList<GameTagCache>(), tags.observeAnswers(STEAM).first())
     }
@@ -92,7 +92,7 @@ class GameTagCacheDaoTest {
 
         assertEquals(GameTagCache(STEAM, 1, "known", answeredAt = 10, declinedAt = 100), tags.find(STEAM, 1))
         // Outdated since 10, but Steam refused the refresh at 100.
-        assertEquals(emptyList<Long>(), tags.dueForSteam(staleBefore = 50))
+        assertEquals(emptyList<Long>(), tags.dueForSteam(outdatedAt = 50))
 
         tags.saveAnswer(STEAM, 1, "new", answeredAt = 200)
 
@@ -103,18 +103,18 @@ class GameTagCacheDaoTest {
         games(1, 2)
         db.hiddenGameDao().upsertAll(listOf(HiddenGame(appId = 2, hiddenAt = 0)))
 
-        assertEquals(listOf(1L), tags.dueForSteam(staleBefore = 50))
-        assertEquals(listOf(1L), jevDue(staleBefore = 50))
+        assertEquals(listOf(1L), tags.dueForSteam(outdatedAt = 50))
+        assertEquals(listOf(1L), jevDue(outdatedAt = 50))
 
         db.hiddenGameDao().delete(listOf(2L))
 
-        assertEquals(listOf(1L, 2L), tags.dueForSteam(staleBefore = 50))
-        assertEquals(listOf(1L, 2L), jevDue(staleBefore = 50))
+        assertEquals(listOf(1L, 2L), tags.dueForSteam(outdatedAt = 50))
+        assertEquals(listOf(1L, 2L), jevDue(outdatedAt = 50))
     }
 
     @Test fun jevIsGivenTheGamesName() = runBlocking {
         games(7)
-        assertEquals(listOf(GameDueForJev(appId = 7, name = "Game 7")), tags.dueForJev(staleBefore = 0))
+        assertEquals(listOf(GameDueForJev(appId = 7, name = "Game 7")), tags.dueForJev(outdatedAt = 0))
     }
 
     @Test fun savedAnswersLeaveWithTheirGame() = runBlocking {
@@ -139,7 +139,7 @@ class GameTagCacheDaoTest {
         assertNull(tags.find(JEV, 1))
     }
 
-    private suspend fun jevDue(staleBefore: Long) = tags.dueForJev(staleBefore).map { it.appId }
+    private suspend fun jevDue(outdatedAt: Long) = tags.dueForJev(outdatedAt).map { it.appId }
 
     private suspend fun games(vararg appIds: Long) = db.gameDao().upsertAll(
         appIds.map {

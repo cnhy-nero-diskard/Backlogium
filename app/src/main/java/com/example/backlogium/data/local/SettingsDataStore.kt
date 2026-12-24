@@ -23,6 +23,7 @@ import com.example.backlogium.domain.PendingStreakBreak
 import com.example.backlogium.domain.PendingTransition
 import com.example.backlogium.domain.ProgressMarks
 import com.example.backlogium.domain.RecomputeSource
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.VersionedRuleConfig
 import com.example.backlogium.data.local.entity.DailyProgress
 import com.example.backlogium.data.local.entity.Session
@@ -49,6 +50,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.decodeFromString
@@ -156,6 +158,8 @@ class SettingsDataStore internal constructor(
         val LIVE_MONITOR_ENABLED = booleanPreferencesKey("live_monitor_enabled")
         /** Device display preference for the player profile; deliberately absent from backups. */
         val PROFILE_IDENTITY_VISIBLE = booleanPreferencesKey("profile_identity_visible")
+        /** Where game tags come from; deliberately absent from backups, like everything about it. */
+        val TAG_SOURCE = stringPreferencesKey("tag_source")
         val LIVE_MONITORING_AVAILABILITY = stringPreferencesKey("live_monitoring_availability")
         val CLOUD_READ_POSITION = stringPreferencesKey("cloud_read_position")
         val CLOUD_READER_GENERATION = longPreferencesKey("cloud_reader_generation")
@@ -1320,6 +1324,15 @@ class SettingsDataStore internal constructor(
 
     suspend fun setProfileIdentityVisible(visible: Boolean) {
         store.edit { it[Keys.PROFILE_IDENTITY_VISIBLE] = visible }
+    }
+
+    /** Where game tags come from. Off on every install until the player picks a source. */
+    val tagSourceFlow: Flow<TagSource> = store.data.map { prefs ->
+        TagSource.fromKey(prefs[Keys.TAG_SOURCE])
+    }.distinctUntilChanged()
+
+    suspend fun setTagSource(source: TagSource) {
+        store.edit { it[Keys.TAG_SOURCE] = source.key }
     }
 
     val liveMonitorEnabledFlow: Flow<Boolean> = store.data.map { prefs ->

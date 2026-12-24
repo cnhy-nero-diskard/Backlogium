@@ -1,0 +1,214 @@
+package com.example.backlogium.data.repo
+
+import android.app.Application
+import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.data.local.entity.HiddenGame
+import com.example.backlogium.data.repo.LibraryTagApi.Companion.HORROR
+import com.example.backlogium.data.repo.LibraryTagApi.Companion.RPG
+import com.example.backlogium.data.repo.LibraryTagApi.Companion.STORY_RICH
+import com.example.backlogium.data.repo.LibraryTagApi.Companion.TURN_BASED_TACTICS
+import com.example.backlogium.data.repo.TagTestTime.Companion.DAY
+import com.example.backlogium.domain.GameTag
+import com.example.backlogium.domain.GameTags
+import com.example.backlogium.domain.TagSource
+import com.example.backlogium.test.SettingsDataStoreRule
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.IOException
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class GameTagRepositoryTest {
+    @get:Rule val settingsFile = SettingsDataStoreRule()
+
+    private val settings = settingsFile.create()
+    private val time = TagTestTime()
+    private val api = LibraryTagApi()
+    private lateinit var db: BacklogiumDatabase
+    private lateinit var repository: GameTagRepository
+    private lateinit var lookup: SteamTagLookup
+
+    @Before fun setUp() {
+        db = tagTestDatabase()
+        repository = GameTagRepository(db.gameTagCacheDao(), settings)
+        lookup = SteamTagLookup(db.gameTagCacheDao(), SteamTagDataSource(api), settings, time)
+    }
+
+    @After fun tearDown() = db.close()
+
+    @Test fun aLookupAsksForNamesOnceAndForAHundredGamesAtATime() = tagTest(games = 1L..273L) {
+        settings.setTagSource(TagSource.STEAM)
+        val progress = mutableListOf<Pair<Int, Int>>()
+
+        assertEquals(TagLookupResult.FINISHED, lookup.run { done, total -> progress += done to total })
+
+        assertEquals(1, api.nameRequests)
+        assertEquals(listOf(100, 100, 73), api.batches.map { it.size })
+        assertEquals((1L..273L).toList(), api.batches.flatten())
+        assertEquals(listOf(0 to 273, 100 to 273, 200 to 273, 273 to 273), progress)
+        assertEquals((1L..273L).toSet(), repository.tags.first().keys)
+    }
+
+    @Test fun aFailedBatchKeepsEarlierBatchesAndOlderTags() = tagTest(games = 1L..150L) {
+        settings.setTagSource(TagSource.STEAM)
+        val old = SteamTagCodec.encode(listOf(SteamTag(HORROR, "Horror", 1)))
+        db.gameTagCacheDao().saveAnswer(TagSource.STEAM.key, 150, old, time.now - 31 * DAY)
+        api.beforeBatch = { index -> if (index == 1) throw IOException("offline") }
+
+        assertEquals(TagLookupResult.FAILED, lookup.run())
+
+        val tags = repository.tags.first()
+        assertEquals((1L..100L).toSet() + 150L, tags.keys)
+        assertEquals(listOf("Story Rich"), labels(tags.getValue(1)))
+        assertEquals(listOf("Horror"), labels(tags.getValue(150)))
+
+        // The next run goes on with the games that are still due.
+        api.batches.clear()
+        api.beforeBatch = {}
+        assertEquals(TagLookupResult.FINISHED, lookup.run())
+        assertEquals(listOf((101L..150L).toList()), api.batches)
+        assertEquals(listOf("Story Rich"), labels(repository.tags.first().getValue(150)))
+    }
+
+    @Test fun nothingIsRequestedWhenEverythingIsCurrent() = tagTest(games = 1L..3L) {
+        settings.setTagSource(TagSource.STEAM)
+        lookup.run()
+        api.batches.clear()
+        api.nameRequests = 0
+
+        time.now += 30 * DAY - 1
+        assertEquals(TagLookupResult.FINISHED, lookup.run())
+        assertEquals(0, api.nameRequests + api.batches.size)
+
+        time.now += 1
+        assertEquals(TagLookupResult.FINISHED, lookup.run())
+        assertEquals(listOf(listOf(1L, 2L, 3L)), api.batches)
+    }
+
+    @Test fun unknownTagsDifferFromNone() = tagTest(games = 1L..3L) {
+        settings.setTagSource(TagSource.STEAM)
+        // Steam refuses the first game, and gives the second only a broad genre word.
+        api.tagIds = { appId -> mapOf(2L to listOf(RPG), 3L to listOf(RPG, STORY_RICH))[appId] }
+
+        lookup.run()
+
+        val library = library().associateBy { it.appId }
+        assertNull(library.getValue(1).tags)
+        assertEquals(emptyList<GameTag>(), library.getValue(2).tags?.matching)
+        assertEquals(listOf("Story Rich"), library.getValue(3).tags?.let(::labels))
+    }
+
+    @Test fun aGeneralTagCountsForMatchingWithoutBeingReported() = tagTest(games = 1L..1L) {
+        settings.setTagSource(TagSource.STEAM)
+        api.tagIds = { listOf(TURN_BASED_TACTICS) }
+
+        lookup.run()
+
+        val tags = repository.tags.first().getValue(1)
+        assertEquals(listOf("Turn-Based Tactics"), labels(tags))
+        assertEquals(listOf("Turn-Based Tactics", "Turn-Based"), tags.matching.map { it.label })
+        assertEquals(time.now, tags.checkedAt)
+    }
+
+    @Test fun onlyTheChosenSourcesTagsAreReturned_andTurningTagsOffHidesThemAtOnce() = tagTest(games = 1L..1L) {
+        settings.setTagSource(TagSource.STEAM)
+        lookup.run()
+        assertEquals(TagSource.STEAM, library().single().tags?.source)
+
+        // One collector stays open throughout, like a screen that is on display.
+        val shown = MutableStateFlow<Set<Long>?>(null)
+        backgroundScope.launch { repository.tags.collect { shown.value = it.keys } }
+        shown.first { it == setOf(1L) }
+
+        settings.setTagSource(TagSource.JEV)
+        shown.first { it?.isEmpty() == true }
+        assertNull(library().single().tags)
+
+        settings.setTagSource(TagSource.STEAM)
+        shown.first { it == setOf(1L) }
+
+        settings.setTagSource(TagSource.OFF)
+        shown.first { it?.isEmpty() == true }
+        assertNull(library().single().tags)
+
+        // The answer is still there for later.
+        assertEquals(1, db.gameTagCacheDao().observeAnswers(TagSource.STEAM.key).first().size)
+    }
+
+    @Test fun nothingIsRequestedWhileAnotherSourceIsChosen() = tagTest(games = 1L..3L) {
+        for (source in listOf(TagSource.OFF, TagSource.JEV)) {
+            settings.setTagSource(source)
+            assertEquals(TagLookupResult.STOPPED, lookup.run())
+        }
+        assertEquals(0, api.nameRequests + api.batches.size)
+    }
+
+    @Test fun turningTagsOffDuringALookupStartsNoFurtherRequest() = tagTest(games = 1L..250L) {
+        settings.setTagSource(TagSource.STEAM)
+        api.beforeBatch = { index -> if (index == 0) settings.setTagSource(TagSource.OFF) }
+
+        assertEquals(TagLookupResult.STOPPED, lookup.run())
+
+        assertEquals(1, api.batches.size)
+        // The answer that was already on its way is kept for later, but not shown.
+        assertTrue(repository.tags.first().isEmpty())
+        assertEquals(100, db.gameTagCacheDao().observeAnswers(TagSource.STEAM.key).first().size)
+    }
+
+    @Test fun hiddenGamesAreNotLookedUp() = tagTest(games = 1L..2L) {
+        settings.setTagSource(TagSource.STEAM)
+        db.hiddenGameDao().upsertAll(listOf(HiddenGame(appId = 1, hiddenAt = 0)))
+
+        lookup.run()
+
+        assertEquals(listOf(listOf(2L)), api.batches)
+    }
+
+    @Test fun anUnreadableAnswerLeavesOnlyThatGameUnknown() = tagTest(games = 1L..2L) {
+        settings.setTagSource(TagSource.STEAM)
+        lookup.run()
+        db.gameTagCacheDao().saveAnswer(TagSource.STEAM.key, 1, "{not a list}", time.now)
+
+        assertEquals(setOf(2L), repository.tags.first().keys)
+        assertEquals(listOf(1L, 2L), library().map { it.appId })
+    }
+
+    private fun labels(tags: GameTags) = tags.reported.map { it.label }
+
+    private fun tagTest(games: LongRange, block: suspend TestScope.() -> Unit) = runTest {
+        db.gameDao().upsertAll(games.map { tagTestGame(it) })
+        block()
+    }
+
+    private suspend fun library(): List<LibraryGame> {
+        val hidden = HiddenGamesRepository(db.hiddenGameDao(), db.gameDao(), db.gameGenreCacheDao(), time)
+        return GameRepository(
+            gameDao = db.gameDao(),
+            hltbRepository = HltbRepository(
+                OfflineHltbSource, db.hltbDataDao(), HltbDatasetLookup { null }, db.hiddenGameDao(), Json, time,
+            ),
+            gameGenreRepository = GameGenreRepository(
+                db.gameGenreCacheDao(), SteamStoreGenreDataSource(OfflineStoreApi), time,
+            ),
+            hiddenGamesRepository = hidden,
+            steamApi = OfflineSteamApiDouble,
+            sessionRepository = SessionRepository(db.sessionDao(), hidden, time, database = db),
+            time = time,
+            tags = repository,
+        ).library.first().sortedBy { it.appId }
+    }
+}
