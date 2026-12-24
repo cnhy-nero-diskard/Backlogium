@@ -96,6 +96,8 @@ import com.example.backlogium.ui.library.LibraryBatchGame
 import com.example.backlogium.ui.library.LibraryContent
 import com.example.backlogium.ui.library.LibraryFilters
 import com.example.backlogium.ui.library.LibraryTab
+import com.example.backlogium.ui.library.LibraryTagCatalog
+import com.example.backlogium.ui.library.LibraryTagCount
 import com.example.backlogium.ui.library.LibraryUiState
 import com.example.backlogium.ui.library.LibraryVisitState
 import com.example.backlogium.ui.library.WishlistEntryUi
@@ -139,6 +141,7 @@ internal enum class MainFixtureKind {
     LIBRARY_POPULATED,
     LIBRARY_NO_RESULTS,
     LIBRARY_READY_TO_PLAY,
+    LIBRARY_TAGS,
     LIBRARY_SELECTION,
     LIBRARY_GRID,
     LIBRARY_COMPACT_GRID,
@@ -255,6 +258,22 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                         backlog = state.backlog.take(1),
                     )
                 },
+            )
+            MainFixtureKind.LIBRARY_TAGS -> LibraryContent(
+                populatedLibraryState().copy(
+                    filters = LibraryFilters(matchAllTags = true)
+                        .toggleTag("Story Rich", "Story Rich", excluded = false)
+                        .toggleTag("Atmospheric", "Atmospheric", excluded = false)
+                        .toggleTag("Horror", "Horror", excluded = true),
+                    tagCatalog = LibraryTagCatalog(
+                        listOf(
+                            "Singleplayer" to 214, "Atmospheric" to 121, "Story Rich" to 96, "Female Protagonist" to 58,
+                            "Horror" to 41, "Turn-Based" to 33, "Choices Matter" to 27, "Physics" to 12, "Chess" to 1,
+                        ).map { (label, games) -> LibraryTagCount(label, label, games) },
+                        gamesWithoutInformation = 14,
+                        notice = null,
+                    ),
+                ),
             )
             MainFixtureKind.LIBRARY_NO_RESULTS -> LibraryContent(
                 state = noResultsLibraryState(),

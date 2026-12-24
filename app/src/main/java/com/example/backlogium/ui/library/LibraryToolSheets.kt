@@ -67,7 +67,7 @@ import compose.icons.tablericons.Search
 import compose.icons.tablericons.X
 
 private val ToolGroupShape = RoundedCornerShape(16.dp)
-private val SheetPadding = 20.dp
+internal val SheetPadding = 20.dp
 
 @Composable
 internal fun LibraryToolsSheet(
@@ -150,12 +150,15 @@ internal fun LibraryToolsSheet(
 internal fun LibraryFiltersSheet(
     filters: LibraryFilters,
     genreCatalog: List<GenreFilterChoice>,
+    tagCatalog: LibraryTagCatalog,
     showReadyToPlay: Boolean,
     onClearFilters: () -> Unit,
     onToggleGenre: (String) -> Unit,
     onSetFamilyShared: (Boolean) -> Unit,
     onSetReadyToPlay: (Boolean) -> Unit,
     onSetNotCovered: (Boolean) -> Unit,
+    onChooseTags: () -> Unit,
+    onOpenGameTags: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var genreQuery by rememberSaveable { mutableStateOf("") }
@@ -193,6 +196,8 @@ internal fun LibraryFiltersSheet(
                             onCheckedChange = onSetNotCovered,
                             detail = stringResource(R.string.library_not_covered_explanation),
                         )
+                        LibraryToolDivider()
+                        LibraryTagsEntry(tagCatalog, filters, onChooseTags, onOpenGameTags)
                     }
                 }
             }
@@ -245,7 +250,7 @@ internal fun LibraryFiltersSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LibraryControlSheet(
+internal fun LibraryControlSheet(
     title: Int,
     onDismiss: () -> Unit,
     headerActions: @Composable RowScope.() -> Unit = {},

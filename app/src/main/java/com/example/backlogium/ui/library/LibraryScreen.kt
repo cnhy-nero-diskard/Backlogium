@@ -271,6 +271,7 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
     wishlistViewModel: WishlistViewModel = hiltViewModel(),
     onCreateCollection: () -> Unit = {},
+    onOpenGameTags: () -> Unit = {},
     collectionPickerViewModel: CollectionPickerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -313,6 +314,7 @@ fun LibraryScreen(
                 onClearTagFilter = viewModel::clearTagFilter,
                 onClearTagFilters = viewModel::clearTagFilters,
                 onSetMatchAllTags = viewModel::setMatchAllTags,
+                onOpenGameTags = onOpenGameTags,
                 onSetNotCoveredOnly = viewModel::setNotCoveredOnly,
                 onSetFamilySharedOnly = viewModel::setFamilySharedOnly,
                 onSetReadyToPlayOnly = viewModel::setReadyToPlayOnly,
@@ -365,6 +367,7 @@ internal data class LibraryContentActions(
     val onClearTagFilter: (String) -> Unit = {},
     val onClearTagFilters: () -> Unit = {},
     val onSetMatchAllTags: (Boolean) -> Unit = {},
+    val onOpenGameTags: () -> Unit = {},
     val onSetNotCoveredOnly: (Boolean) -> Unit = {},
     val onSetFamilySharedOnly: (Boolean) -> Unit = {},
     val onSetReadyToPlayOnly: (Boolean) -> Unit = {},
@@ -412,6 +415,7 @@ internal fun LibraryContent(
     var pickerTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var timesTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    var showTagSheet by rememberSaveable { mutableStateOf(false) }
     var showToolsSheet by rememberSaveable { mutableStateOf(false) }
     var confirmForceRefresh by rememberSaveable { mutableStateOf(false) }
     var confirmAddToFocus by rememberSaveable { mutableStateOf(false) }
@@ -510,6 +514,7 @@ internal fun LibraryContent(
                 actions.onClearSelection()
             }
             showFilterSheet = false
+            showTagSheet = false
             showToolsSheet = false
             confirmForceRefresh = false
             confirmAddToFocus = false
@@ -957,13 +962,31 @@ internal fun LibraryContent(
         LibraryFiltersSheet(
             filters = filters,
             genreCatalog = genreCatalog,
+            tagCatalog = state.tagCatalog,
             showReadyToPlay = state.readyToPlayConfirmedAt != null,
             onClearFilters = actions.onClearFilters,
             onToggleGenre = actions.onToggleGenreFilter,
             onSetFamilyShared = actions.onSetFamilySharedOnly,
             onSetReadyToPlay = actions.onSetReadyToPlayOnly,
             onSetNotCovered = actions.onSetNotCoveredOnly,
+            onChooseTags = { showTagSheet = true },
+            onOpenGameTags = {
+                showFilterSheet = false
+                actions.onOpenGameTags()
+            },
             onDismiss = { showFilterSheet = false },
+        )
+    }
+
+    // Above the filter sheet, which is still there afterwards with the other filters.
+    if (showTagSheet) {
+        LibraryTagSheet(
+            catalog = state.tagCatalog,
+            filters = filters,
+            onToggleTag = actions.onToggleTagFilter,
+            onSetMatchAll = actions.onSetMatchAllTags,
+            onClearTags = actions.onClearTagFilters,
+            onDismiss = { showTagSheet = false },
         )
     }
 
@@ -1249,7 +1272,7 @@ private fun ActiveFilterChips(
                                     chip.value.orEmpty(),
                                 )
                                 LibraryFilterChipKind.GENRE, LibraryFilterChipKind.TAG -> chip.label.orEmpty()
-                                LibraryFilterChipKind.ALL_TAGS -> stringResource(R.string.library_filter_chip_all_tags)
+                                LibraryFilterChipKind.ALL_TAGS -> stringResource(R.string.library_tags_match_all)
                                 LibraryFilterChipKind.EXCLUDED_TAG -> stringResource(
                                     R.string.library_filter_chip_excluded_tag,
                                     chip.label.orEmpty(),

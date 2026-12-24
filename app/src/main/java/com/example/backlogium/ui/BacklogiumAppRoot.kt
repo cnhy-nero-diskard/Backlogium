@@ -337,6 +337,7 @@ internal fun BacklogiumAppRoot(
                         onOpenReview = { appId -> navController.navigate(hltbReviewRoute(appId)) },
                         onOpenGameDetail = { appId -> navController.navigate(gameDetailRoute(appId)) },
                         onCreateCollection = { navController.navigate(collectionRoute(0L)) },
+                        onOpenGameTags = { navController.navigateToSettingsSection(SettingsSection.GAME_TAGS) },
                     )
                 }
                 composable(Destination.HISTORY.route) {

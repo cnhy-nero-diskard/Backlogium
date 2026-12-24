@@ -17,7 +17,35 @@
     <string name="game_tags_steam_answered">Steam has answered for %1$d of %2$d games.</string>
     <string name="game_tags_last_lookup">Last lookup: %1$s</string>
 
-    <string name="library_filter_chip_all_tags">Match all tags</string>
+    <string name="library_tags">Tags</string>
+    <string name="library_tags_choose">Choose tags</string>
+    <string name="library_tags_set_up">Set up game tags</string>
+    <string name="library_tags_set_up_detail">Games can also be filtered by tags, such as Turn-Based or Story Rich.</string>
+    <string name="library_tags_open_settings">Open Game tags</string>
+    <string name="library_tags_looking_up">Your games\' tags are being looked up. You can filter by them once the first ones are saved.</string>
+    <string name="library_tags_lookup_failed">The tag lookup has not worked. The Game tags page says why.</string>
+    <string name="library_tags_none_found">No tags have been found for your games yet.</string>
+    <string name="library_tags_none_chosen">No tags chosen</string>
+    <string name="library_tags_included">%1$d included</string>
+    <string name="library_tags_excluded">%1$d excluded</string>
+    <plurals name="library_tags_unknown">
+        <item quantity="one">%d game has no tag information.</item>
+        <item quantity="other">%d games have no tag information.</item>
+    </plurals>
+    <string name="library_tags_unknown_effect">Included tags leave such games out. Excluded tags do not.</string>
+    <string name="library_tags_match_any">Match any tag</string>
+    <string name="library_tags_match_all">Match all tags</string>
+    <string name="library_tags_search">Search tags</string>
+    <string name="library_tags_clear_search">Clear tag search</string>
+    <string name="library_tags_no_match">No tags match your search.</string>
+    <string name="library_tag_include">Include %1$s</string>
+    <string name="library_tag_exclude">Exclude %1$s</string>
+    <string name="library_tag_included">Included · %1$s</string>
+    <string name="library_tag_excluded">Excluded · %1$s</string>
+    <plurals name="library_tag_games">
+        <item quantity="one">%d game</item>
+        <item quantity="other">%d games</item>
+    </plurals>
     <string name="library_filter_chip_excluded_tag">Without %1$s</string>
     <string name="library_no_matches_tags">No games match the selected tags</string>
     <string name="library_clear_tags_action">Clear tags</string>
