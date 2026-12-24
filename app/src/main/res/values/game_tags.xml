@@ -14,7 +14,10 @@
     <string name="game_tags_jev_cost">Needs your own TypeSafe key. Your credit there pays for each lookup, about 1 US cent per 200 games.</string>
 
     <string name="game_tags_running">Looking up tags…</string>
-    <string name="game_tags_running_progress">Looking up tags: %1$d of %2$d games</string>
+    <plurals name="game_tags_running_progress">
+        <item quantity="one">Looking up tags: %1$d of %2$d game</item>
+        <item quantity="other">Looking up tags: %1$d of %2$d games</item>
+    </plurals>
     <string name="game_tags_waiting">Waiting to look up tags. This needs a connection.</string>
     <string name="game_tags_steam_unreachable">Steam could not be reached. Saved tags are still used, and the app will try again.</string>
     <string name="game_tags_typesafe_unreachable">TypeSafe could not be reached. Saved tags are still used, and the app will try again.</string>
@@ -24,8 +27,14 @@
     <string name="game_tags_jev_on_hold">Lookups have been on hold since you restored a backup.</string>
     <string name="game_tags_look_up">Look up tags</string>
     <string name="game_tags_empty_library">Your library is empty. Tags are looked up after the next Steam sync.</string>
-    <string name="game_tags_steam_answered">Steam has answered for %1$d of %2$d games.</string>
-    <string name="game_tags_jev_answered">Jev has answered for %1$d of %2$d games.</string>
+    <plurals name="game_tags_steam_answered">
+        <item quantity="one">Steam has answered for %1$d of %2$d game.</item>
+        <item quantity="other">Steam has answered for %1$d of %2$d games.</item>
+    </plurals>
+    <plurals name="game_tags_jev_answered">
+        <item quantity="one">Jev has answered for %1$d of %2$d game.</item>
+        <item quantity="other">Jev has answered for %1$d of %2$d games.</item>
+    </plurals>
     <string name="game_tags_jev_not_asked">Jev is not asked about games without a Store description.</string>
     <plurals name="game_tags_jev_unchanged">
         <item quantity="one">When asked again, Jev gave no new answer for %d game. Its tags have not changed.</item>

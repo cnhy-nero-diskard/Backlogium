@@ -267,9 +267,9 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
             }
             if (state.games > 0) {
                 Text(
-                    stringResource(
-                        if (isJev) R.string.game_tags_jev_answered else R.string.game_tags_steam_answered,
-                        state.answered, state.games,
+                    pluralStringResource(
+                        if (isJev) R.plurals.game_tags_jev_answered else R.plurals.game_tags_steam_answered,
+                        state.games, state.answered, state.games,
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -312,7 +312,7 @@ internal fun lookupMessage(state: GameTagsState): SettingsText? {
         // A refusal comes first, because agreeing to more lookups would not help. Other problems solve themselves.
         state.lookup.isOnHold && !isRefused -> SettingsText(R.string.game_tags_jev_on_hold)
         work is TagLookupWork.Running && work.total > 0 ->
-            SettingsText(R.string.game_tags_running_progress, listOf(work.done, work.total))
+            SettingsText(R.plurals.game_tags_running_progress, listOf(work.done, work.total), quantity = work.total)
         work is TagLookupWork.Running -> SettingsText(R.string.game_tags_running)
         problem != null -> SettingsText(problem)
         state.games == 0 -> SettingsText(R.string.game_tags_empty_library)

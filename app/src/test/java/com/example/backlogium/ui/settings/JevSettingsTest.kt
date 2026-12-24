@@ -185,6 +185,10 @@ class JevSettingsTest {
         text("Jev has answered for 100 of 273 games.").assertExists()
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(100f / 273, 0f..1f))).assertExists()
         text("without a Store description").assertDoesNotExist()
+
+        // The player asked again about a single game.
+        jev(TagLookupWork.Running(done = 0, total = 1), answered = 270)
+        compose.onNodeWithText("Looking up tags: 0 of 1 game").assertExists()
     }
 
     @Test fun aFinishedLookupExplainsWhyGamesAreMissing() {
