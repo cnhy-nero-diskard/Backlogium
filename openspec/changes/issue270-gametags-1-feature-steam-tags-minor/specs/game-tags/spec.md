@@ -33,7 +33,7 @@ The player SHALL choose one source: Steam's player tags or Jev. Steam SHALL be t
 - **THEN** only the new source's tags are used from then on, including while some games are still being looked up
 
 ### Requirement: Tag requests contain only what the source needs
-A Steam tag request SHALL contain app ids and no Steam ID or Web API key. A Jev request SHALL contain only one game's name, its short Store description if it has one, the tag questions and the player's TypeSafe key. Neither SHALL contain play history or any other account detail.
+A Steam tag request SHALL contain app ids and no Steam ID or Web API key. A Jev request SHALL contain only one game's name, its short Store description, the tag questions and the player's TypeSafe key. Neither SHALL contain play history or any other account detail.
 
 #### Scenario: Steam
 - **WHEN** the app looks up Steam tags
@@ -43,9 +43,21 @@ A Steam tag request SHALL contain app ids and no Steam ID or Web API key. A Jev 
 - **WHEN** the app asks Jev about a game
 - **THEN** TypeSafe receives that game's name and short Store description, which the app gets from Steam by app id
 
-#### Scenario: No description
-- **WHEN** Steam answers without a description for a game, or refuses the game
-- **THEN** Jev is asked with the game's name alone
+### Requirement: Jev is asked only with a Store description
+The app SHALL ask Jev about a game only together with that game's short Store description. If Steam's answer for many games at once has none, the app SHALL look for it on the game's own store page. If that has none either, the app SHALL NOT ask Jev about the game and SHALL look for a description again after 30 days. A failed request to Steam SHALL NOT count as a missing description.
+
+#### Scenario: Description only on the store page
+- **WHEN** Steam's answer for many games has no description for a game, or refuses it, and the game's store page has one
+- **THEN** Jev is asked about the game with the description from its store page
+
+#### Scenario: No description anywhere
+- **WHEN** the game's store page has no description either, or Steam refuses that request too
+- **THEN** nothing about the game is sent to TypeSafe, and nothing is charged for it
+- **AND** its earlier answer stays in use or its tags stay unknown, and the lookup goes on with the other games
+
+#### Scenario: Store page cannot be reached
+- **WHEN** the store page request fails because of the connection, a server error or a rate limit
+- **THEN** the game waits for a later lookup, and games that have a description are still asked about
 
 ### Requirement: Tags stay separate from genres
 Tags SHALL be stored and presented separately from Store genres. A tag that names a broad Store genre SHALL be left to genres and SHALL NOT be used as a tag.
@@ -141,7 +153,7 @@ While Jev is the chosen source, the player SHALL be able to request a new answer
 - **THEN** nothing is sent, and every answer stays as it was
 
 #### Scenario: No new answer arrives
-- **WHEN** a request fails or TypeSafe refuses it
+- **WHEN** a request fails, TypeSafe refuses it, or Steam no longer has a description for the game
 - **THEN** the game keeps its earlier answer, and the app says that its tags have not changed
 
 #### Scenario: Tags turned off while games are waiting

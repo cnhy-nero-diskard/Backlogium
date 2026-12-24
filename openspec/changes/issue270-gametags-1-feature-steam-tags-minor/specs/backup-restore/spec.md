@@ -22,7 +22,7 @@ Backups and snapshots SHALL include every saved Jev answer with its app ID, its 
 - **THEN** the import is rejected before any write
 
 ### Requirement: Restoring Jev answers keeps newer ones and spends nothing
-Import SHALL merge Jev answers by app ID and keep the more recent one, or the device's own when both have the same time. Import SHALL NOT connect Jev, change the chosen source or start a paid lookup. If Jev is the chosen source and visible library games have no answer after an import, Jev lookups SHALL wait until the player confirms the number of games and the estimated cost.
+Import SHALL merge Jev answers by app ID and keep the more recent one, or the device's own when both have the same time. Import SHALL NOT connect Jev, change the chosen source or start a paid lookup. If Jev is the chosen source and visible library games are due for a Jev lookup after an import, lookups SHALL wait until the player confirms the number of games and the estimated cost.
 
 #### Scenario: Newer answer on the device
 - **WHEN** the device holds a more recent answer for a game than the backup

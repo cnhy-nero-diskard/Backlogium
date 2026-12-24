@@ -35,16 +35,41 @@ This check compares Steam's player tags and Jev on the same games. It ran on 202
 
 - On the dataset games, 70% found 33 of the 37 open-world games and none of the 17 wrong ones.
 - Jev recognised Undertale, Inscryption and Buckshot Roulette as turn-based, which Steam's tags miss.
-- The name alone works almost as well as the name with a description, so Jev already knows these famous games. Hiding the title stands in for games it does not know. At 70% it then stays careful but misses more than a third.
+- The name alone works almost as well as the name with a description, so Jev already knows these famous games. That does not hold for recent games, as shown below. Hiding the title stands in for games it does not know. At 70% it then stays careful but misses more than a third.
 - Asking all questions at once was as accurate as asking only these four.
 - Asked twice, 17 of 487 tags changed.
 - A game took about 1,150 tokens, or about $0.005 per 100 games at $0.042 per million tokens. Four requests at a time finished 108 games in 7 seconds.
 - On the free `GET /v1/models` request, a valid key returns HTTP 200 and an invalid one 401. TypeSafe's documentation does not say how used-up credit is reported.
 
+## Missing descriptions and recent games
+
+These checks were added later the same day. The first table shows where Steam gives a game's short description.
+
+| Games | In the answer for 100 games | Only on the game's own store page | Nowhere |
+|---|---|---|---|
+| 380 of the games above (Steam refused one) | 363 | 17 | 0 |
+| 10 games no longer on sale | 6 | 2 | 2 |
+
+- The 17 include Half-Life, Portal and BioShock. In the Jev results above they were asked by name alone. Asked with the description from their store page, they scored 15 / 0 / 0.
+- The two without any description are Deadpool and Duke Nukem 3D: Megaton Edition. Steam returned no tags for them either.
+- One of the 17 store page descriptions contained HTML character codes.
+
+TypeSafe does not say when Jev's knowledge ends. Eighteen games released from September 2025 to November 2026 were asked by title alone, with invented titles as a baseline. The answers suggest that it ends roughly between September 2025 and January 2026. Three of these games got a wrong tag, and were asked again with and without their description:
+
+| Game | Wrong tag | Title only | With the description |
+|---|---|---|---|
+| MECCHA CHAMELEON | Platformer | 0.80 | 0.06 |
+| Escape From Duckov | First-Person | 0.76 | 0.58 |
+| Megabonk | Top-Down | 0.73 | 0.78 |
+
+- The description took two of the three below the 70% line. Megabonk kept its wrong tag, so a description does not prevent every mistake.
+- Escape From Duckov also lost a tag that fits it: Shooter fell from 0.86 to 0.64.
+- Six of the games, released in September and November 2026, were also asked with their description. Of the 20 tags from 70%, 19 fit and one was debatable. First-Person, Top-Down and Tower Defense were among the tags missed.
+
 ## Limits
 
 - The AI assistant that drafted this change wrote the labels from general knowledge. No person has reviewed them. Jev is also an AI model, so the two may share the same mistakes.
-- Lesser-known games were not checked directly.
+- Apart from the recent games, lesser-known games were not checked directly. The recent ones were judged by AI assistants too, and each was asked only once or twice.
 - "First 12" was chosen after comparing nine rules on these games, so its figures are probably a little flattering.
 - Only four of the 43 Jev questions were scored. The others were compared with Steam's tags, and the disagreements were read through for the questions that differed most.
 - Wording matters. Exploration, Hack and Slash and Driving were dropped as too vague, and Pixel Graphics for being wrong on about a third of its games. Shooter and Choices Matter were reworded. A rewording of Third Person matched 81 of 108 games, so its first wording stayed.

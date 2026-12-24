@@ -39,6 +39,7 @@ While a source is chosen, the page SHALL state how many library games it has ans
 #### Scenario: Tags are ready
 - **WHEN** a lookup has finished
 - **THEN** the page shows how many library games were answered out of how many, and the date of the last lookup
+- **AND** if Jev is chosen and some games have no answer, it says that Jev is not asked about games without a Store description
 
 #### Scenario: Lookup in progress
 - **WHEN** a lookup is running

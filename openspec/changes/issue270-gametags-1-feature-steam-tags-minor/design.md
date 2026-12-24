@@ -22,7 +22,8 @@ See `proposal.md` for the motivation and `tag-check.md` for the measurements. Th
 | Jev with the title hidden, counted from 70% | 58 | 1 | 36 |
 
 - **Steam's coverage.** Tags came back for 272 of the 273 games in the shared completion-times dataset and for all 108 others. They did not depend on the store country, and all 35 alternative editions tried had their own.
-- **Jev on unknown games.** The third row stands in for games that Jev does not know. It stays careful there but misses more than a third.
+- **Jev on games it does not know.** The third row stands in for them. With a description but no title, Jev stays careful but misses more than a third. With only a title it guesses: three recent games got a wrong tag that way, and a description removed two of the three.
+- **Descriptions.** Steam's answer for 100 games at a time had none for 17 of 380 games, including Half-Life and Portal. All 17 have one on their own store page. Asked with it, Jev scored 15 right, 0 wrong and 0 missed on them.
 - **Limits.** The AI assistant that drafted this change wrote the labels, and no person has reviewed them. Only well-known games and four attributes were scored.
 
 ### Terms
@@ -63,7 +64,7 @@ Rejected: *merging sources under a shared vocabulary*, as the issue describes. I
 - `source` and `appId`: primary key. `appId` is also a foreign key to `games` that deletes the row with its game.
 - `answerJson`: the source's answer, or null when it has never given a usable one. Steam's holds up to 20 tags with id, trimmed name and weight. Jev's holds the probability for each question, the model, and the version of the question list.
 - `answeredAt`: when the source last answered for the game.
-- `declinedAt`: when the source last refused the game, or null.
+- `declinedAt`: when the source last refused the game or, for Jev, when no description was found for it, or null.
 - `askAgainAt`: when the player asked for a new answer that has not arrived yet, or null. Only Jev uses it.
 
 An answer takes less than 1 KB. The limits, genre words and related tags are applied on read, so an app update can change them without a new lookup or another charge. Turning tags off or switching source changes the setting and clears `askAgainAt`. The answers stay for later.
@@ -109,7 +110,15 @@ For each game the app sends one `POST https://api.typesafe.ai/v1/systemone` requ
 - **The list is fixed.** Every question can be checked, and every game costs about the same.
 - **Steam's tags are not sent.** They made no real difference in the check and would mix the two sources.
 
-Descriptions come from `GetItems` with `include_basic_info`, 100 games at a time, and are not saved. If that request fails, the lookup is retried later. If Steam answers without a description or refuses the game, only the name is sent.
+**A description is required.** Descriptions come from `GetItems` with `include_basic_info`, 100 games at a time, and are not saved. If a game has none there or is refused, the app asks for its own store page with `appdetails`, which genre lookups already use. It asks in English and for the US, 500 ms apart, and decodes the HTML character codes that this text can contain.
+
+- **No description there either.** Jev is not asked. `declinedAt` is set, the game keeps its earlier answer or stays unknown, and the app looks again after 30 days, which is free. TypeSafe has refused nothing, so this never stops the lookup.
+- **A request to Steam fails.** The game waits for the next run, and games that have a description are still asked about. An empty response counts as a failure, not as a missing description.
+
+Rejected:
+
+- *Sending only the name.* Jev seems to know little about games released since late 2025, and then guesses from the title (`tag-check.md`).
+- *Giving up when the first answer has no description.* About 1 in 20 games would get no tags, including Half-Life and Portal.
 
 ### 7. Jev: the player's own key, sent straight from the phone
 
@@ -128,7 +137,7 @@ Rejected:
 
 ### 8. Jev: confirm first, never repeat by itself, stop when refused
 
-**Confirm.** Choosing Jev shows how many games have no answer yet and what they would cost. The estimate is 1,200 tokens per game at TypeSafe's standard $0.042 per million, rounded up to a cent, so 273 games show about 2 US cents. The price is built into the app and can go out of date, so the text calls it an estimate. The confirmation also covers games added later, which cost about a cent per 200.
+**Confirm.** Choosing Jev shows how many games have no answer yet and what they would cost. The estimate is 1,200 tokens per game at TypeSafe's standard $0.042 per million, rounded up to a cent, so 273 games show about 2 US cents. Games that turn out to have no description are part of that number but are never charged. The price is built into the app and can go out of date, so the text calls it an estimate. The confirmation also covers games added later, which cost about a cent per 200.
 
 **Save each answer.** Four games are asked about at a time, and each answer is saved as it arrives, so a stopped or cancelled job loses at most four paid answers. Before saving, the job checks that Jev is still connected and the account is the same, so a late answer cannot return after a disconnect or an account change.
 
@@ -136,7 +145,7 @@ Rejected:
 
 - Confirming sets `askAgainAt` on the chosen rows and starts the job. It fetches the current Store descriptions and uses the app's current questions and model.
 - A new answer replaces the old one and clears the mark in one write. Until then the old answer stays in use.
-- After a temporary failure the mark stays, so the confirmed request goes on later. If TypeSafe refuses only that game, its mark is cleared and the old answer stays. If TypeSafe refuses the key or the account, the marks wait until the player acts.
+- After a temporary failure the mark stays, so the confirmed request goes on later. If TypeSafe refuses only that game, or Steam no longer has a description for it, its mark is cleared and the old answer stays. If TypeSafe refuses the key or the account, the marks wait until the player acts.
 - Turning tags off or switching source clears every mark. An app update sets none.
 
 The action for one game sits in the banner menu and not beside the tags, because a game without any strong tag shows no tag group, and that is the game most likely to need it.
@@ -162,7 +171,7 @@ TypeSafe does not document how it reports used-up credit. The last row covers an
 
 `TagEnrichmentWorker` has one unique work name, so switching source replaces a running job. It runs when the player chooses a source or asks Jev again, and after a successful library sync while a source is chosen. It needs a connection, and it retries with increasing delays. It is separate from the genre job because it can be switched off and its requests work differently.
 
-One run covers every eligible game. For 1,000 games, Steam takes 11 requests. Jev takes 10 requests to Steam for descriptions and 1,000 to TypeSafe. At the speed measured on a computer, 108 games in 7 seconds, that is about a minute. Android stops a background job after ten minutes, and the next run then goes on with the remaining games.
+One run covers every eligible game. For 1,000 games, Steam takes 11 requests. Jev takes 10 requests to Steam for descriptions, about 45 more for single store pages, and 1,000 to TypeSafe. At the speed measured on a computer, 108 games in 7 seconds, that is about a minute and a half. Android stops a background job after ten minutes, and the next run then goes on with the remaining games.
 
 Turning tags off or switching source saves that choice first, then cancels the job. The repository shows only the chosen source, so a late answer is never visible. These requests belong to no sync, so they carry no sync-run scope, like Store genre requests.
 
@@ -216,13 +225,13 @@ Rejected: *saving bare numbers in list order*, at 208 bytes per game. It saves l
 
 **Restore.** Answers merge inside the existing import transaction, after the games they belong to. The later `answeredAt` wins, and a tie keeps the device's answer.
 
-**No paid lookup.** The first Steam sync after a restore would start the tag job, and the job would ask Jev about every game without an answer. So if Jev is chosen, the restore first sets the same saved stop as a refusal, with its own reason. After the merge the stop is cleared if every visible game has an answer. Otherwise the Game tags page shows the number of games and the estimated cost, and lookups go on once the player confirms. Setting the stop before the merge keeps this safe if the app is closed in between. The check looks at all visible games, because a restore also replaces the list of hidden games.
+**No paid lookup.** The first Steam sync after a restore would start the tag job, and the job would ask Jev about every game without an answer. So if Jev is chosen, the restore first sets the same saved stop as a refusal, with its own reason. After the merge the stop is cleared if no visible game is due for a lookup. Otherwise the Game tags page shows the number of games and the estimated cost, and lookups go on once the player confirms. Setting the stop before the merge keeps this safe if the app is closed in between. The check looks at all visible games, because a restore also replaces the list of hidden games.
 
 ## Risks / Trade-offs
 
 - [Steam can change or withdraw these endpoints without notice, as it did with the old wishlist endpoint] → Tags are optional and isolated, saved tags keep working, and the page says when Steam cannot be reached.
 - [Some Steam tags are wrong, Open World most of all] → Weak tags are left out and Steam players are named as the source. The limit is one constant, and changing it needs no new lookup.
-- [Jev misses more on games it does not know] → Unsure answers are left out rather than guessed, and the app says that an AI judged the tags and can be wrong.
+- [Jev misses more on games it does not know, and can be wrong about recent ones even with a description, such as Top-Down for Megabonk] → It is never asked by name alone, unsure answers are left out, and the app says that an AI judged the tags and can be wrong.
 - [The check was small and labelled by an AI assistant] → A person checks both sources on a real library before release (task 7.4).
 - [Jev learns which games are in the player's library] → It is off by default, the page and the confirmation say what is sent, and no Steam ID or play history goes with it.
 - [TypeSafe can change its price, limits or terms] → The cost is called an estimate, a refusal stops the lookup, and Steam's tags never depend on TypeSafe.
