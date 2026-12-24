@@ -344,6 +344,58 @@ class PlaytimeRecoveryCommitMapperTest {
         assertEquals(20, credits.getValue("2024-01-08").goalMinutesPlayed)
     }
 
+    @Test
+    fun reportingStepAndItsEvidenceBecomeOneSessionWithTwoShares() {
+        val start = ts("2024-01-08T10:00:00")
+        val end = ts("2024-01-08T10:15:00")
+        val stepStart = ts("2024-01-08T09:45:00")
+        val plan = plan(
+            authorizedDeltaMinutes = 30,
+            previousObservationAt = start,
+            recoveryObservedAt = end,
+            evidence = listOf(
+                PlaytimeTimingEvidence("local", 1L, account = "steam:1", startAt = start, endAt = end),
+            ),
+        )
+        assertEquals(
+            listOf(
+                SessionDiffer.SessionAction.Open(1L, stepStart, end, 30),
+                SessionDiffer.SessionAction.Close(1L, stepStart, end),
+            ),
+            PlaytimeRecoveryCommitMapper.timedSessionActions(plan),
+        )
+        assertEquals(setOf(1L to stepStart), PlaytimeRecoveryCommitMapper.partlyTimedSessionKeys(plan))
+
+        val ctx = context(windowStartAt = start, windowEndAt = end)
+        val rows = PlaytimeRecoveryCommitMapper.evidenceTimedRows(
+            plan, contribution(plan, ctx), 1L, ctx,
+        ) { startAt, endAt -> 7L.takeIf { startAt == stepStart && endAt == end } }
+        assertEquals(listOf(7L, 7L), rows.map { it.sessionId })
+        assertEquals(
+            listOf(RecoveryEvidenceQuality.ESTIMATE to 15L, RecoveryEvidenceQuality.LOCAL to 15L),
+            rows.map { it.evidenceQuality to it.minutes },
+        )
+        assertEquals(
+            listOf(stepStart to start, start to end),
+            rows.map(PlaytimeRecoveryCommitMapper::consumedSpanFrom),
+        )
+        assertEquals(setOf("2024-01-08"), rows.map { it.creditedDate }.toSet())
+    }
+
+    @Test
+    fun reportingStepWithoutEvidenceRecordsTheSpanItPlaced() {
+        val start = ts("2024-01-08T10:00:00")
+        val end = ts("2024-01-08T10:15:00")
+        val plan = plan(authorizedDeltaMinutes = 30, previousObservationAt = start, recoveryObservedAt = end)
+        val ctx = context(windowStartAt = start, windowEndAt = end)
+        val row = PlaytimeRecoveryCommitMapper.sessionShareRows(
+            plan, contribution(plan, ctx), 1L, ctx, { _, _ -> 7L },
+        ).single()
+        assertEquals(
+            ts("2024-01-08T09:45:00") to end, PlaytimeRecoveryCommitMapper.consumedSpanFrom(row),
+        )
+    }
+
     private fun plan(
         authorizedDeltaMinutes: Int,
         previousObservationAt: Long? = ts("2024-01-08T12:00:00"),

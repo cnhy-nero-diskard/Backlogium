@@ -95,6 +95,9 @@ class PlaytimeObservationCommitterRecoveryTest {
         // The later game's own ten-minute window cannot plausibly explain twelve minutes.
         val implausible = listOf(polls.first(), SessionDiffer.PollGame(laterGame, 112))
         assertTrue(committer.shouldConsultPeriodicPlacement(implausible, monday, now, true))
+        // The half-hour step would place forty minutes here, but the cloud may know the real times.
+        val stepOnly = listOf(SessionDiffer.PollGame(appId, 140))
+        assertTrue(committer.shouldConsultPeriodicPlacement(stepOnly, monday, now, true))
     }
 
     @Test
@@ -515,6 +518,83 @@ class PlaytimeObservationCommitterRecoveryTest {
         contributions.forEach {
             assertTrue(db.playtimeRecoveryDao().validateGraph(it.contributionId))
         }
+    }
+
+    @Test
+    fun halfHourStepWithEvidenceIsOneConservedSessionWithTwoShares() = runTest {
+        val previous = atUtc(2026, 7, 20, 10, 0)
+        val now = atUtc(2026, 7, 20, 10, 15)
+        seedGame(appId, playtime = 500, lastSyncAt = previous)
+
+        db.withTransaction {
+            committer().commit(obs(530), now, now, placement = coverage(previous, now))
+        }
+
+        val session = db.sessionDao().getAll().single()
+        assertEquals(atUtc(2026, 7, 20, 9, 45), session.startAt)
+        assertEquals(now, session.endAt)
+        assertEquals(30, session.minutes)
+        assertFalse(session.open)
+        assertEquals(TimingInformedSteamPlayState.PARTIAL, session.timingInformedSteamPlay)
+        val shares = db.playtimeRecoveryDao().activeTimedSharesForSession(session.id)
+        assertEquals(mapOf("ESTIMATE" to 15L, "CLOUD" to 15L), shares.associate { it.evidenceQuality to it.minutes })
+        assertEquals(0L, allocatedMinutes(appId))
+        assertEquals(30, db.dailyProgressDao().getByDate("2026-07-20")!!.minutesPlayed)
+        assertTrue(db.playtimeRecoveryDao().validateGraph(shares.first().contributionId))
+    }
+
+    @Test
+    fun halfHourStepExtendsTheOpenSessionAndNeverOverlapsIt() = runTest {
+        val previous = atUtc(2026, 7, 20, 10, 0)
+        val firstNow = atUtc(2026, 7, 20, 10, 15)
+        val secondNow = atUtc(2026, 7, 20, 10, 30)
+        seedGame(appId, playtime = 500, lastSyncAt = previous)
+
+        db.withTransaction { committer().commit(obs(515), firstNow, firstNow) }
+        db.playerProfileDao().updateSyncStatus(firstNow, null)
+        db.withTransaction { committer().commit(obs(545), secondNow, secondNow) }
+
+        val session = db.sessionDao().getAll().single()
+        assertEquals(previous, session.startAt)
+        assertEquals(secondNow, session.endAt)
+        assertEquals(30, session.minutes)
+        assertEquals(15L, allocatedMinutes(appId))
+        assertEquals(45, db.dailyProgressDao().getByDate("2026-07-20")!!.minutesPlayed)
+        db.playtimeRecoveryDao().contributionsForGame(account, appId).forEach {
+            assertTrue(db.playtimeRecoveryDao().validateGraph(it.contributionId))
+        }
+    }
+
+    @Test
+    fun aStepBetweenTheOpenSessionAndEvidenceExtendsTheSameRow() = runTest {
+        val previous = atUtc(2026, 7, 20, 10, 0)
+        val firstNow = atUtc(2026, 7, 20, 10, 15)
+        val secondNow = atUtc(2026, 7, 20, 10, 30)
+        seedGame(appId, playtime = 500, lastSyncAt = previous)
+
+        db.withTransaction { committer().commit(obs(515), firstNow, firstNow) }
+        db.playerProfileDao().updateSyncStatus(firstNow, null)
+        db.withTransaction {
+            committer().commit(
+                obs(545), secondNow, secondNow,
+                placement = coverage(atUtc(2026, 7, 20, 10, 20), secondNow),
+            )
+        }
+
+        val session = db.sessionDao().getAll().single()
+        assertEquals(30, session.minutes)
+        assertEquals(secondNow, session.endAt)
+        assertEquals(TimingInformedSteamPlayState.PARTIAL, session.timingInformedSteamPlay)
+        assertEquals(
+            listOf(5L, 10L, 15L),
+            db.playtimeRecoveryDao().activeTimedSharesForSession(session.id).map { it.minutes }.sorted(),
+        )
+        assertEquals(15L, allocatedMinutes(appId))
+        assertEquals(45, db.dailyProgressDao().getByDate("2026-07-20")!!.minutesPlayed)
+    }
+
+    private fun coverage(startAt: Long, endAt: Long) = placement(appId).let { input ->
+        input.copy(intervals = input.intervals.map { it.copy(startAt = startAt, endAt = endAt) })
     }
 
     // ----------------------------------------------------------------- 6.1 cloud bounded evidence + no cloud

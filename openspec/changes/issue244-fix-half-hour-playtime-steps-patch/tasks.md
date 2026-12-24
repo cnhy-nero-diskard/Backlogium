@@ -2,10 +2,10 @@
 
 ## 1. Placement rule for new increases
 
-- [ ] 1.1 Add the reporting-step check and the end and start bounds to `PlaytimeAttributionPlanner`, leaving `qualifiesForOrdinaryEstimate` unchanged. Update the `PlaytimeAttributionPlanTest` cases that pin the old limit, and verify new cases for every scenario of the three placement requirements, including 46 and 47 minutes in a 15-minute gap.
-- [ ] 1.2 Pass the game's earlier recorded play from `PlaytimeObservationCommitter`, and write a step placement and the evidence it touches as one session with two shares in `PlaytimeRecoveryCommitMapper`. Verify in `PlaytimeRecoveryCommitMapperTest` and `PlaytimeObservationCommitterRecoveryTest` that minutes are conserved, daily credit stays on the same date, and the 30-minute cloud-read decision is unchanged.
-- [ ] 1.3 Use the known end of play for after-quit checks, including retries. Verify in `PostPlaySyncWorkerTest` that a 30-minute increase on a late attempt ends at the known end, the existing 45-minute case still records no session, and short checks still don't read the cloud.
-- [ ] 1.4 Update the recovery paragraphs in `docs/architecture-map.md` and `docs/project-status.md`. Verify they match the delta specs.
+- [x] 1.1 Add the reporting-step check and the end and start bounds to `PlaytimeAttributionPlanner`, leaving `qualifiesForOrdinaryEstimate` unchanged. Update the `PlaytimeAttributionPlanTest` cases that pin the old limit, and verify new cases for every scenario of the three placement requirements, including 46 and 47 minutes in a 15-minute gap.
+- [x] 1.2 Pass the game's earlier recorded play from `PlaytimeObservationCommitter`, and write a step placement and the evidence it touches as one session with two shares in `PlaytimeRecoveryCommitMapper`. Verify in `PlaytimeRecoveryCommitMapperTest` and `PlaytimeObservationCommitterRecoveryTest` that minutes are conserved, daily credit stays on the same date, and the 30-minute cloud-read decision is unchanged.
+- [x] 1.3 Use the known end of play for after-quit checks, including retries. Verify in `PostPlaySyncWorkerTest` that a 30-minute increase on a late attempt ends at the known end, the existing 45-minute case still records no session, and short checks still don't read the cloud.
+- [x] 1.4 Update the recovery paragraphs in `docs/architecture-map.md` and `docs/project-status.md`. Verify they match the delta specs.
 
 ## 2. Late evidence
 

@@ -51,8 +51,18 @@ class SessionActionWriter @Inject constructor(
         actions: List<SessionDiffer.SessionAction>,
         recoveredFromCloud: Boolean = false,
         timingInformedSessionKeys: Set<Pair<Long, Long>> = emptySet(),
+        /** The subset of [timingInformedSessionKeys] whose added minutes are only partly timed. */
+        partlyTimedSessionKeys: Set<Pair<Long, Long>> = emptySet(),
     ): List<SessionDiffer.SessionAction> {
         val effective = mutableListOf<SessionDiffer.SessionAction>()
+        fun openTiming(key: Pair<Long, Long>) = when (key) {
+            in partlyTimedSessionKeys -> TimingInformedSteamPlayState.PARTIAL
+            in timingInformedSessionKeys -> TimingInformedSteamPlayState.FULL
+            else -> TimingInformedSteamPlayState.NONE
+        }
+        fun Session.timingWith(key: Pair<Long, Long>, addedMinutes: Int) =
+            if (addedMinutes > 0 && key in partlyTimedSessionKeys) TimingInformedSteamPlayState.PARTIAL
+            else timingAfter(key in timingInformedSessionKeys, addedMinutes)
         for ((index, action) in actions.withIndex()) {
             when (action) {
                 is SessionDiffer.SessionAction.Open -> {
@@ -66,11 +76,7 @@ class SessionActionWriter @Inject constructor(
                         } else {
                             RecoveredSharedPlayState.NONE
                         },
-                        timingInformedSteamPlay = if (action.appId to action.startAt in timingInformedSessionKeys) {
-                            TimingInformedSteamPlayState.FULL
-                        } else {
-                            TimingInformedSteamPlayState.NONE
-                        },
+                        timingInformedSteamPlay = openTiming(action.appId to action.startAt),
                     )
                     val historicalClose = if (opened == -1L) {
                         historicalBackfillClose(actions, index, action)
@@ -95,11 +101,7 @@ class SessionActionWriter @Inject constructor(
                                 } else {
                                     RecoveredSharedPlayState.NONE
                                 },
-                                timingInformedSteamPlay = if (action.appId to action.startAt in timingInformedSessionKeys) {
-                                    TimingInformedSteamPlayState.FULL
-                                } else {
-                                    TimingInformedSteamPlayState.NONE
-                                },
+                                timingInformedSteamPlay = openTiming(action.appId to action.startAt),
                             ),
                         )
                         effective += action
@@ -123,8 +125,8 @@ class SessionActionWriter @Inject constructor(
                                     recoveredSharedPlay = it.recoveryAfter(
                                         recoveredFromCloud, action.addedMinutes,
                                     ),
-                                    timingInformedSteamPlay = it.timingAfter(
-                                        action.appId to action.startAt in timingInformedSessionKeys,
+                                    timingInformedSteamPlay = it.timingWith(
+                                        action.appId to action.startAt,
                                         action.addedMinutes,
                                     ),
                                 ),
@@ -153,8 +155,8 @@ class SessionActionWriter @Inject constructor(
                                     recoveredSharedPlay = it.recoveryAfter(
                                         recoveredFromCloud, minutes - it.minutes,
                                     ),
-                                    timingInformedSteamPlay = it.timingAfter(
-                                        action.appId to action.startAt in timingInformedSessionKeys,
+                                    timingInformedSteamPlay = it.timingWith(
+                                        action.appId to action.startAt,
                                         minutes - it.minutes,
                                     ),
                                 ),

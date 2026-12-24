@@ -8,6 +8,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -116,14 +117,14 @@ class PlaytimeAttributionPlanTest {
     }
 
     @Test
-    fun `delta above the elapsed-minute ceiling plus one uses fallback`() {
+    fun `delta above one reporting step uses fallback`() {
         val plan = plan(
-            authorizedDeltaMinutes = 10,
+            authorizedDeltaMinutes = 37,
             previousObservationAt = ts("2024-01-08T10:00:00"),
             recoveryObservedAt = ts("2024-01-08T10:05:00"),
         )
         assertEquals(0, plan.sessionMinutes)
-        assertEquals(10, plan.residualAllocations().single().minutes)
+        assertEquals(37, plan.residualAllocations().single().minutes)
     }
 
     @Test
@@ -256,7 +257,7 @@ class PlaytimeAttributionPlanTest {
     }
 
     @Test
-    fun `targeted end-only short gap without timing evidence stays date-known`() {
+    fun `targeted end-only short gap without timing evidence ends at the known instant`() {
         val known = ts("2024-01-08T10:04:00")
         val plan = plan(
             authorizedDeltaMinutes = 4,
@@ -264,12 +265,11 @@ class PlaytimeAttributionPlanTest {
             recoveryObservedAt = ts("2024-01-08T10:05:00"),
             knownPlayInstantAt = known,
         )
-        // No invented start: the end-only target contributes date-known/clock-unknown, not a session.
-        assertTrue(plan.sessionActions.none { it.addedMinutes > 0 })
-        val allocation = plan.residualAllocations().single()
-        assertEquals(date("2024-01-08"), allocation.date)
-        assertEquals(4, allocation.minutes)
-        assertEquals(PlaytimeAllocationMethod.KNOWN_TARGETED_DATE, allocation.method)
+        val open = plan.sessionActions.single() as SessionAction.Open
+        assertEquals(ts("2024-01-08T10:00:00"), open.startAt)
+        assertEquals(known, open.endAt)
+        assertEquals(4, open.minutes)
+        assertNull(plan.residual)
     }
 
     @Test
@@ -1192,6 +1192,213 @@ class PlaytimeAttributionPlanTest {
         )
     }
 
+    // ---- reporting-step rule ----
+
+    @Test
+    fun `half an hour reported between two checks is one session`() {
+        val plan = stepPlan(30)
+        val open = plan.sessionActions.single() as SessionAction.Open
+        assertEquals(at("09:45"), open.startAt)
+        assertEquals(at("10:15"), open.endAt)
+        assertEquals(30, open.minutes)
+        assertNull(plan.residual)
+        assertEquals(ConsumedPlaytimeSpan(at("09:45"), at("10:15")), plan.sessionSpan)
+    }
+
+    @Test
+    fun `forty-six minutes in a fifteen-minute gap is the largest step`() {
+        val largest = stepPlan(46)
+        assertEquals(46, largest.sessionMinutes)
+        assertEquals(at("09:29"), largest.sessionActions.single().startAt)
+
+        val tooLarge = stepPlan(47)
+        assertTrue(tooLarge.sessionActions.isEmpty())
+        assertEquals(47, tooLarge.residualMinutes)
+        assertNull(tooLarge.sessionSpan)
+    }
+
+    @Test
+    fun `elapsed time is rounded up for the step limit`() {
+        // It then qualifies, but the start bound still keeps the last minute out of the session.
+        val plan = stepPlan(47, now = at("10:15") + 1_000L)
+        assertEquals(46, plan.sessionMinutes)
+        assertEquals(1, plan.residualMinutes)
+    }
+
+    @Test
+    fun `the step does not apply beyond thirty minutes, across midnight or with a clock anomaly`() {
+        assertEquals(40, stepPlan(40, now = at("10:30")).sessionMinutes)
+        assertEquals(40, stepPlan(40, now = at("10:31")).residualMinutes)
+
+        val acrossMidnight = plan(
+            authorizedDeltaMinutes = 30,
+            previousObservationAt = ts("2024-01-08T23:55:00"),
+            recoveryObservedAt = ts("2024-01-09T00:10:00"),
+        )
+        assertEquals(30, acrossMidnight.residualMinutes)
+        assertEquals(date("2024-01-09"), acrossMidnight.residual!!.firstDate)
+
+        val anomalous = plan(
+            authorizedDeltaMinutes = 30,
+            previousObservationAt = at("10:00"),
+            recoveryObservedAt = at("10:15"),
+            clockAnomalous = true,
+        )
+        assertEquals(30, anomalous.pendingMinutes)
+    }
+
+    @Test
+    fun `evidence and the step before it share one session`() {
+        val plan = stepPlan(30, evidence = listOf(evidence("e", at("10:00"), at("10:15"))))
+        assertEquals(
+            listOf(PlaytimeEvidenceSource.ESTIMATE to 15, PlaytimeEvidenceSource.LOCAL to 15),
+            plan.timedPlacements.map { it.source to it.minutes },
+        )
+        val session = plan.timedSessions().single()
+        assertEquals(at("09:45"), session.startAt)
+        assertEquals(at("10:15"), session.endAt)
+        assertEquals(30, session.addedMinutes)
+        assertNull(plan.residual)
+    }
+
+    @Test
+    fun `evidence with a gap stays in a session of its own`() {
+        val plan = stepPlan(
+            30,
+            evidence = listOf(
+                evidence("a", at("10:02"), at("10:06")), evidence("b", at("10:10"), at("10:15")),
+            ),
+        )
+        assertEquals(listOf(25, 5), plan.timedSessions().map { it.addedMinutes })
+        assertEquals(at("09:41"), plan.timedSessions().first().startAt)
+    }
+
+    @Test
+    fun `an increase found after a game closes ends at the known end`() {
+        val plan = plan(
+            authorizedDeltaMinutes = 30,
+            previousObservationAt = at("10:11"),
+            recoveryObservedAt = at("10:14"),
+            knownPlayInstantAt = at("10:10"),
+        )
+        val open = plan.sessionActions.single() as SessionAction.Open
+        assertEquals(at("09:40"), open.startAt)
+        assertEquals(at("10:10"), open.endAt)
+    }
+
+    @Test
+    fun `a known end more than one step before the previous check is ignored`() {
+        fun endWith(known: Long) = (plan(
+            authorizedDeltaMinutes = 30,
+            previousObservationAt = at("10:40"),
+            recoveryObservedAt = at("10:45"),
+            knownPlayInstantAt = known,
+        ).sessionActions.single() as SessionAction.Open).endAt
+        assertEquals(at("10:10"), endWith(at("10:10")))
+        assertEquals(at("10:45"), endWith(at("10:09")))
+    }
+
+    @Test
+    fun `earlier play leaves less room`() {
+        val plan = stepPlan(
+            30,
+            evidence = listOf(evidence("e", at("10:00"), at("10:15"))),
+            recordedPlay = listOf(ConsumedPlaytimeSpan(at("09:00"), at("09:55"))),
+        )
+        val session = plan.timedSessions().single()
+        assertEquals(at("09:55"), session.startAt)
+        assertEquals(20, session.addedMinutes)
+        assertEquals(10, plan.residualMinutes)
+    }
+
+    @Test
+    fun `play recorded after the end does not limit the step`() {
+        val plan = stepPlan(30, recordedPlay = listOf(ConsumedPlaytimeSpan(at("10:15"), at("10:40"))))
+        assertEquals(30, plan.sessionMinutes)
+    }
+
+    @Test
+    fun `minutes that follow the open session extend it`() {
+        val prior = OpenSession(at("09:30"), 30, at("10:00"))
+        val plan = stepPlan(30, prior = prior)
+        val extend = plan.sessionActions.single() as SessionAction.Extend
+        assertEquals(prior.startAt, extend.startAt)
+        assertEquals(45, extend.minutes)
+        assertEquals(15, extend.addedMinutes)
+        assertEquals(at("10:15"), extend.endAt)
+        assertEquals(15, plan.residualMinutes)
+    }
+
+    @Test
+    fun `a step between the open session and evidence joins all three`() {
+        val prior = OpenSession(at("09:30"), 30, at("10:00"))
+        val plan = stepPlan(30, prior = prior, evidence = listOf(evidence("e", at("10:05"), at("10:15"))))
+        assertTrue(plan.sessionActions.isEmpty())
+        val session = plan.timedSessions().single()
+        assertEquals(prior, session.extends)
+        assertEquals(at("09:30"), session.startAt)
+        assertEquals(15, session.addedMinutes)
+        assertEquals(15, plan.residualMinutes)
+    }
+
+    @Test
+    fun `an open session from the day before is not extended across midnight`() {
+        val midnight = ts("2024-01-08T00:00:00")
+        val prior = OpenSession(ts("2024-01-07T23:00:00"), 65, ts("2024-01-08T00:05:00"))
+        val plan = plan(
+            authorizedDeltaMinutes = 30,
+            previousObservationAt = ts("2024-01-08T00:05:00"),
+            recoveryObservedAt = ts("2024-01-08T00:20:00"),
+            priorOpenSession = prior,
+            recordedPlay = listOf(ConsumedPlaytimeSpan(prior.startAt, prior.lastIncreaseAt)),
+        )
+        assertTrue(plan.sessionActions.first() is SessionAction.Close)
+        val open = plan.sessionActions.last() as SessionAction.Open
+        assertTrue(open.startAt > midnight)
+        assertEquals(15, open.minutes)
+        assertEquals(15, plan.residualMinutes)
+    }
+
+    @Test
+    fun `the step does not start on the previous day`() {
+        val plan = plan(
+            authorizedDeltaMinutes = 30,
+            previousObservationAt = ts("2024-01-08T00:05:00"),
+            recoveryObservedAt = ts("2024-01-08T00:20:00"),
+        )
+        assertEquals(ts("2024-01-08T00:00:00"), plan.sessionActions.single().startAt)
+        assertEquals(20, plan.sessionMinutes)
+        assertEquals(10, plan.residualMinutes)
+        assertEquals(date("2024-01-08"), plan.residual!!.firstDate)
+    }
+
+    @Test
+    fun `the step leaves the ordinary estimate and cloud-read decision alone`() {
+        fun ordinary(minutes: Int) = PlaytimeAttributionPlanner.qualifiesForOrdinaryEstimate(
+            at("10:00"), at("10:15"), utc, minutes, clockAnomalous = false,
+        )
+        assertTrue(ordinary(16))
+        assertFalse(ordinary(17))
+    }
+
+    private fun at(time: String): Long = ts("2024-01-08T$time:00")
+
+    private fun stepPlan(
+        minutes: Int,
+        now: Long = at("10:15"),
+        prior: OpenSession? = null,
+        evidence: List<PlaytimeTimingEvidence> = emptyList(),
+        recordedPlay: List<ConsumedPlaytimeSpan> = emptyList(),
+    ) = plan(
+        authorizedDeltaMinutes = minutes,
+        previousObservationAt = at("10:00"),
+        recoveryObservedAt = now,
+        priorOpenSession = prior,
+        evidence = evidence,
+        recordedPlay = recordedPlay +
+            listOfNotNull(prior?.let { ConsumedPlaytimeSpan(it.startAt, it.lastIncreaseAt) }),
+    )
+
     // ---- helpers ----
 
     private fun plan(
@@ -1212,6 +1419,7 @@ class PlaytimeAttributionPlanTest {
         publicationDelayConflict: Boolean = false,
         knownPlayInstantAt: Long? = null,
         unplacedPendingMinutes: Int = 0,
+        recordedPlay: List<ConsumedPlaytimeSpan> = emptyList(),
     ): PlaytimeAttributionPlan = PlaytimeAttributionPlanner.plan(
         PlaytimeRecoveryRequest(
             account = "steam:1",
@@ -1234,6 +1442,7 @@ class PlaytimeAttributionPlanTest {
             clockAnomalous = clockAnomalous,
             publicationDelayConflict = publicationDelayConflict,
             knownPlayInstantAt = knownPlayInstantAt,
+            recordedPlay = recordedPlay,
         ),
     )
 
