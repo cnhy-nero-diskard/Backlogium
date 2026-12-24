@@ -4,12 +4,16 @@ import com.example.backlogium.data.local.SettingsDataStore
 import com.example.backlogium.data.local.dao.GameTagCacheDao
 import com.example.backlogium.data.local.entity.GameTagCache
 import com.example.backlogium.domain.GameTags
+import com.example.backlogium.domain.TagLookupResult
+import com.example.backlogium.domain.TagLookupWork
 import com.example.backlogium.domain.TagSource
+import com.example.backlogium.work.TagEnrichmentScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -28,8 +32,14 @@ import javax.inject.Singleton
 class GameTagRepository @Inject constructor(
     private val cache: GameTagCacheDao,
     private val settings: SettingsDataStore,
+    private val scheduler: TagEnrichmentScheduler,
 ) {
     val source: Flow<TagSource> = settings.tagSourceFlow
+
+    /** Why the latest lookup did not finish, or null when it did. */
+    val problem: Flow<TagLookupResult?> = settings.tagLookupProblemFlow
+
+    val work: Flow<TagLookupWork> get() = scheduler.work
 
     /**
      * The chosen source's tags by app id. A game that is missing has unknown tags. Turning tags off
@@ -39,6 +49,23 @@ class GameTagRepository @Inject constructor(
     val tags: Flow<Map<Long, GameTags>> = source.flatMapLatest { source ->
         if (source == TagSource.OFF) flowOf(emptyMap()) else savedTags(source)
     }.flowOn(Dispatchers.Default)
+
+    /** Saves the choice before ending the running lookup, so its last answer is never shown. */
+    suspend fun choose(source: TagSource) {
+        settings.setTagSource(source)
+        if (source == TagSource.OFF) scheduler.cancel() else scheduler.restart()
+    }
+
+    /** Follow-up to a Steam sync, which may have added games. */
+    suspend fun lookUpAfterSync() {
+        if (source.first() != TagSource.OFF) scheduler.ensureEnqueued()
+    }
+
+    suspend fun recordLookup(source: TagSource, result: TagLookupResult) {
+        if (result != TagLookupResult.STOPPED) {
+            settings.setTagLookupProblem(source, result.takeIf { it != TagLookupResult.FINISHED })
+        }
+    }
 
     /** A lookup can save many answers per second. The library need not be rebuilt for each one. */
     private fun savedTags(source: TagSource): Flow<Map<Long, GameTags>> =

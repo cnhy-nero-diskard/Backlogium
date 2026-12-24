@@ -2,23 +2,12 @@ package com.example.backlogium.data.repo
 
 import com.example.backlogium.data.local.SettingsDataStore
 import com.example.backlogium.data.local.dao.GameTagCacheDao
+import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.TimeProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
-
-/** How one run of a tag lookup ended. */
-enum class TagLookupResult {
-    /** Every game that was due has an answer or a refusal. */
-    FINISHED,
-
-    /** A temporary problem. The answers so far are saved, and a later run goes on from there. */
-    FAILED,
-
-    /** The player chose something else in the meantime, so there is nothing left to do. */
-    STOPPED,
-}
 
 /** Asks Steam for the tags of library games that have none, or whose tags are out of date. */
 class SteamTagLookup @Inject constructor(
@@ -27,22 +16,25 @@ class SteamTagLookup @Inject constructor(
     private val settings: SettingsDataStore,
     private val time: TimeProvider,
 ) {
+    /** Goes on until no game is due, so it also covers games that a sync adds in the meantime. */
     suspend fun run(onProgress: suspend (done: Int, total: Int) -> Unit = { _, _ -> }): TagLookupResult {
-        val due = cache.dueForSteam(outdatedAt = time.nowMillis() - TAG_REFRESH_MILLIS)
-        if (due.isEmpty()) return TagLookupResult.FINISHED
-        if (!isChosen()) return TagLookupResult.STOPPED
-        val names = steam.tagNames() ?: return TagLookupResult.FAILED
+        val outdatedAt = time.nowMillis() - TAG_REFRESH_MILLIS
+        val asked = mutableSetOf<Long>()
+        var names: Map<Long, String>? = null
+        while (true) {
+            if (!isChosen()) return TagLookupResult.STOPPED
+            val due = cache.dueForSteam(outdatedAt) - asked
+            onProgress(asked.size, asked.size + due.size)
+            if (due.isEmpty()) return TagLookupResult.FINISHED
 
-        var done = 0
-        for (batch in due.chunked(MAX_STORE_ITEMS_PER_REQUEST)) {
-            onProgress(done, due.size)
+            val tagNames = names ?: steam.tagNames() ?: return TagLookupResult.STEAM_UNREACHABLE
+            names = tagNames
             delay(STEAM_REQUEST_SPACING_MILLIS)
             if (!isChosen()) return TagLookupResult.STOPPED
-            save(steam.tagsFor(batch, names) ?: return TagLookupResult.FAILED)
-            done += batch.size
+            val batch = due.take(MAX_STORE_ITEMS_PER_REQUEST)
+            save(steam.tagsFor(batch, tagNames) ?: return TagLookupResult.STEAM_UNREACHABLE)
+            asked += batch
         }
-        onProgress(done, due.size)
-        return TagLookupResult.FINISHED
     }
 
     private suspend fun save(answers: Map<Long, SteamTagAnswer>) {

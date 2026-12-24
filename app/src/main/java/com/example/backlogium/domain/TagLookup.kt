@@ -1,0 +1,26 @@
+package com.example.backlogium.domain
+
+/** How a run of the tag lookup ended. */
+enum class TagLookupResult(
+    /** A temporary problem. The answers so far are saved, and a later run goes on from there. */
+    val isTemporary: Boolean = false,
+) {
+    /** Every game that was due has an answer or a refusal. */
+    FINISHED,
+
+    /** The player turned tags off or chose the other source, so there is nothing left to do. */
+    STOPPED,
+
+    STEAM_UNREACHABLE(isTemporary = true),
+}
+
+/** What the background job is doing. */
+sealed interface TagLookupWork {
+    data object Idle : TagLookupWork
+
+    /** Queued, for example until there is a connection or before another attempt. */
+    data object Waiting : TagLookupWork
+
+    /** [total] is 0 until the job knows how many games are due. */
+    data class Running(val done: Int, val total: Int) : TagLookupWork
+}

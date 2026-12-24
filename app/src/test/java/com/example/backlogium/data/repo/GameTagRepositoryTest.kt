@@ -11,7 +11,9 @@ import com.example.backlogium.data.repo.TagTestTime.Companion.DAY
 import com.example.backlogium.domain.GameTag
 import com.example.backlogium.domain.GameTags
 import com.example.backlogium.domain.TagSource
+import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.test.SettingsDataStoreRule
+import com.example.backlogium.work.TagEnrichmentScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -27,6 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.IOException
 
@@ -44,7 +47,8 @@ class GameTagRepositoryTest {
 
     @Before fun setUp() {
         db = tagTestDatabase()
-        repository = GameTagRepository(db.gameTagCacheDao(), settings)
+        val scheduler = TagEnrichmentScheduler(RuntimeEnvironment.getApplication())
+        repository = GameTagRepository(db.gameTagCacheDao(), settings, scheduler)
         lookup = SteamTagLookup(db.gameTagCacheDao(), SteamTagDataSource(api), settings, time)
     }
 
@@ -69,7 +73,7 @@ class GameTagRepositoryTest {
         db.gameTagCacheDao().saveAnswer(TagSource.STEAM.key, 150, old, time.now - 31 * DAY)
         api.beforeBatch = { index -> if (index == 1) throw IOException("offline") }
 
-        assertEquals(TagLookupResult.FAILED, lookup.run())
+        assertEquals(TagLookupResult.STEAM_UNREACHABLE, lookup.run())
 
         val tags = repository.tags.first()
         assertEquals((1L..100L).toSet() + 150L, tags.keys)
@@ -167,6 +171,29 @@ class GameTagRepositoryTest {
         // The answer that was already on its way is kept for later, but not shown.
         assertTrue(repository.tags.first().isEmpty())
         assertEquals(100, db.gameTagCacheDao().observeAnswers(TagSource.STEAM.key).first().size)
+    }
+
+    @Test fun aRunAlsoCoversGamesThatASyncAddsInTheMeantime() = tagTest(games = 1L..2L) {
+        settings.setTagSource(TagSource.STEAM)
+        api.beforeBatch = { index -> if (index == 0) db.gameDao().upsertAll(listOf(tagTestGame(3))) }
+
+        assertEquals(TagLookupResult.FINISHED, lookup.run())
+
+        assertEquals(listOf(listOf(1L, 2L), listOf(3L)), api.batches)
+        assertEquals(1, api.nameRequests)
+    }
+
+    @Test fun returningToASourceAsksOnlyForMissingGames() = tagTest(games = 1L..2L) {
+        settings.setTagSource(TagSource.STEAM)
+        lookup.run()
+        settings.setTagSource(TagSource.OFF)
+        db.gameDao().upsertAll(listOf(tagTestGame(3)))
+        settings.setTagSource(TagSource.STEAM)
+        assertEquals(setOf(1L, 2L), repository.tags.first().keys)
+
+        lookup.run()
+
+        assertEquals(listOf(listOf(1L, 2L), listOf(3L)), api.batches)
     }
 
     @Test fun hiddenGamesAreNotLookedUp() = tagTest(games = 1L..2L) {

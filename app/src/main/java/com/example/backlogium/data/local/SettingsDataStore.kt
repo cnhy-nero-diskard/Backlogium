@@ -23,6 +23,7 @@ import com.example.backlogium.domain.PendingStreakBreak
 import com.example.backlogium.domain.PendingTransition
 import com.example.backlogium.domain.ProgressMarks
 import com.example.backlogium.domain.RecomputeSource
+import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.VersionedRuleConfig
 import com.example.backlogium.data.local.entity.DailyProgress
@@ -160,6 +161,7 @@ class SettingsDataStore internal constructor(
         val PROFILE_IDENTITY_VISIBLE = booleanPreferencesKey("profile_identity_visible")
         /** Where game tags come from; deliberately absent from backups, like everything about it. */
         val TAG_SOURCE = stringPreferencesKey("tag_source")
+        val TAG_LOOKUP_PROBLEM = stringPreferencesKey("tag_lookup_problem")
         val LIVE_MONITORING_AVAILABILITY = stringPreferencesKey("live_monitoring_availability")
         val CLOUD_READ_POSITION = stringPreferencesKey("cloud_read_position")
         val CLOUD_READER_GENERATION = longPreferencesKey("cloud_reader_generation")
@@ -1276,6 +1278,7 @@ class SettingsDataStore internal constructor(
             prefs.remove(Keys.ACQUIRED_APP_IDS)
             prefs.remove(Keys.ACQUIRED_AT)
             prefs.remove(Keys.ACQUIRED_DISMISSED)
+            prefs.remove(Keys.TAG_LOOKUP_PROBLEM)
         }
     }
 
@@ -1331,8 +1334,28 @@ class SettingsDataStore internal constructor(
         TagSource.fromKey(prefs[Keys.TAG_SOURCE])
     }.distinctUntilChanged()
 
+    /** A new choice starts without the previous source's problem. */
     suspend fun setTagSource(source: TagSource) {
-        store.edit { it[Keys.TAG_SOURCE] = source.key }
+        store.edit {
+            it[Keys.TAG_SOURCE] = source.key
+            it.remove(Keys.TAG_LOOKUP_PROBLEM)
+        }
+    }
+
+    /** Why the chosen source's latest tag lookup did not finish, or null when it did. */
+    val tagLookupProblemFlow: Flow<TagLookupResult?> = store.data.map { prefs ->
+        TagLookupResult.entries.firstOrNull { it.name == prefs[Keys.TAG_LOOKUP_PROBLEM] }
+    }.distinctUntilChanged()
+
+    /** Ignored when the player has moved on from [source], because it no longer concerns them. */
+    suspend fun setTagLookupProblem(source: TagSource, problem: TagLookupResult?) {
+        store.edit {
+            when {
+                TagSource.fromKey(it[Keys.TAG_SOURCE]) != source -> Unit
+                problem == null -> it.remove(Keys.TAG_LOOKUP_PROBLEM)
+                else -> it[Keys.TAG_LOOKUP_PROBLEM] = problem.name
+            }
+        }
     }
 
     val liveMonitorEnabledFlow: Flow<Boolean> = store.data.map { prefs ->

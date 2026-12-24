@@ -1,0 +1,67 @@
+package com.example.backlogium.work
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.WorkRequest
+import com.example.backlogium.domain.TagLookupWork
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Queues the tag lookup as one unique job. It is separate from the Store genre chain because the
+ * player can turn it off, and one run covers every game that is due.
+ */
+@Singleton
+class TagEnrichmentScheduler @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private val workManager: WorkManager get() = WorkManager.getInstance(context)
+
+    val work: Flow<TagLookupWork>
+        get() = workManager.getWorkInfosForUniqueWorkFlow(TagEnrichmentWorker.UNIQUE_WORK_NAME)
+            .map(::tagLookupWork)
+            .distinctUntilChanged()
+
+    /** Starts over, which also ends a lookup for the previously chosen source. */
+    fun restart() = enqueue(ExistingWorkPolicy.REPLACE)
+
+    /** Leaves a running lookup alone, because it also picks up games added in the meantime. */
+    fun ensureEnqueued() = enqueue(ExistingWorkPolicy.KEEP)
+
+    fun cancel() {
+        workManager.cancelUniqueWork(TagEnrichmentWorker.UNIQUE_WORK_NAME)
+    }
+
+    private fun enqueue(policy: ExistingWorkPolicy) {
+        val request = OneTimeWorkRequestBuilder<TagEnrichmentWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(
+                BackoffPolicy.EXPONENTIAL, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS,
+            )
+            .build()
+        workManager.enqueueUniqueWork(TagEnrichmentWorker.UNIQUE_WORK_NAME, policy, request)
+    }
+}
+
+private fun tagLookupWork(infos: List<WorkInfo>): TagLookupWork {
+    val running = infos.firstOrNull { it.state == WorkInfo.State.RUNNING }
+    return when {
+        running != null -> TagLookupWork.Running(
+            done = running.progress.getInt(TagEnrichmentWorker.KEY_DONE, 0),
+            total = running.progress.getInt(TagEnrichmentWorker.KEY_TOTAL, 0),
+        )
+        infos.any { !it.state.isFinished } -> TagLookupWork.Waiting
+        else -> TagLookupWork.Idle
+    }
+}

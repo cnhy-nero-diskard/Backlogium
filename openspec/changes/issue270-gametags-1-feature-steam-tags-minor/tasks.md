@@ -12,7 +12,7 @@ Steam's tags and the shared screens come first (groups 1 to 5). Jev is added las
 ## 2. Choosing a source
 
 - [x] 2.1 Store the chosen source, `off` by default. Verify with unit tests that a fresh install and an existing settings file both read as off, and that a backup neither contains nor changes the choice or Steam's saved tags.
-- [ ] 2.2 Add `TagEnrichmentWorker` and its scheduler: start when a source is chosen and after a successful sync while one is chosen, stop when tags are turned off, and remove saved tags when the account changes. Verify with tests that nothing is requested while tags are off, a failed lookup does not change the sync result, an answer that arrives after turning tags off is not shown, turning tags on again asks only for missing or outdated games, and an account change empties the table.
+- [x] 2.2 Add `TagEnrichmentWorker` and its scheduler: start when a source is chosen and after a successful sync while one is chosen, stop when tags are turned off, and remove saved tags when the account changes. Verify with tests that nothing is requested while tags are off, a failed lookup does not change the sync result, an answer that arrives after turning tags off is not shown, turning tags on again asks only for missing or outdated games, and an account change empties the table.
 - [ ] 2.3 Add the Game tags page with Off and Steam, its explanation and lookup state, a row in Library & games, a Settings search entry and a Privacy & permissions link. Verify with `SettingsPresentationTest`, `SettingsNavigationContractTest` and a UI test covering off, running, ready and failed.
 - [ ] 2.4 Add the tag table and job to `docs/architecture-map.md` beside the genre ones. Verify that every name in the document matches the code.
 
