@@ -92,6 +92,10 @@ internal class GameDetailScreenshotStandardTest : MainScreenshotTestBase() {
         composeRule.onNodeWithText("Find completion time").assertIsDisplayed().assertIsEnabled()
     }
     @Test fun shared() = captureFixture("detail/shared/dark/standard.png", MainFixtureKind.DETAIL_SHARED, true)
+    @Test fun tags() = captureFixture("detail/tags/dark/standard.png", MainFixtureKind.DETAIL_TAGS, true) {
+        composeRule.onNodeWithText("Chosen by Steam's players").assertIsDisplayed()
+        composeRule.onNodeWithText("Show 2 more tags").assertIsDisplayed()
+    }
     @OptIn(ExperimentalRoborazziApi::class)
     @Test fun menu() {
         showFixture(MainFixtureKind.DETAIL_OWNED, darkTheme = true)

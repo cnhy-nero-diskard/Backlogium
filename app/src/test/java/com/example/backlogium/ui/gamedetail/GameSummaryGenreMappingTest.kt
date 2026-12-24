@@ -9,7 +9,7 @@ import org.junit.Test
 import java.lang.reflect.Modifier
 
 /**
- * What the detail screen's genre tiles are handed. `GenreTiles` renders one `Surface` per element of
+ * What the detail screen's genre tiles are handed. `LabelTiles` renders one `Surface` per element of
  * [GameSummaryUi.genres] in a wrapping `FlowRow` and returns early on an empty list, so the summary
  * mapping decides all three things this feature promised: which labels appear, in what order, and
  * whether the section exists at all.

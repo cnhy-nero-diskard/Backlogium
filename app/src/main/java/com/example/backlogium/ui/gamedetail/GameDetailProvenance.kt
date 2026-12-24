@@ -8,14 +8,15 @@ import com.example.backlogium.ui.components.ProvenanceSection
 /**
  * The game detail's "About these numbers" panel: one entry per figure the page is currently
  * rendering, under the page's own groups. Kept beside the screen's render conditions so the panel
- * never explains a figure the player cannot see. Freshness and the exact last-played time
- * are formatted by the caller.
+ * never explains a figure the player cannot see. Freshness and exact times are formatted by the
+ * caller.
  */
 internal fun gameDetailProvenanceSections(
     state: GameDetailUiState,
     steamSynced: String? = null,
     hltbSaved: String? = null,
     lastPlayedTime: String? = null,
+    tagsChecked: String? = null,
 ): List<ProvenanceSection> {
     val summary = state.summary
     val owned = !summary.isFamilyShared
@@ -48,6 +49,9 @@ internal fun gameDetailProvenanceSections(
     val estimates = if (summary.hasHltb) {
         listOf(ProvenanceEntry(ProvenanceFigure.HLTB, details = listOfNotNull(hltbSaved)))
     } else emptyList()
+    val tags = if (summary.tags?.reported.isNullOrEmpty()) emptyList() else {
+        listOf(ProvenanceEntry(ProvenanceFigure.STEAM_TAGS, details = listOfNotNull(tagsChecked)))
+    }
     val achievements = buildList {
         if (summary.achievementsTotal > 0) add(ProvenanceEntry(ProvenanceFigure.GAME_COMPLETION))
         if (state.rarityStanding != null) add(ProvenanceEntry(ProvenanceFigure.RARITY_STANDING))
@@ -58,6 +62,7 @@ internal fun gameDetailProvenanceSections(
     }
     return listOf(
         ProvenanceSection(R.string.provenance_section_playtime, playtime),
+        ProvenanceSection(R.string.detail_tags, tags),
         ProvenanceSection(R.string.provenance_section_time_to_beat, estimates),
         ProvenanceSection(R.string.provenance_section_achievements, achievements),
         ProvenanceSection(R.string.detail_rewards, listOf(ProvenanceEntry(ProvenanceFigure.XP))),

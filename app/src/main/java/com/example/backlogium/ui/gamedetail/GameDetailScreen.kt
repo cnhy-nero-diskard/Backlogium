@@ -627,8 +627,10 @@ private fun GameSummarySection(
                 }
                 if (summary.genres.isNotEmpty()) {
                     DetailGroupLabel(stringResource(R.string.detail_genres))
-                    GenreTiles(summary.genres)
+                    Spacer(Modifier.height(2.dp))
+                    LabelTiles(summary.genres.map { it.label })
                 }
+                summary.tags?.let { GameTagGroup(it) }
                 DetailGroupLabel(stringResource(R.string.provenance_section_time_to_beat))
                 if (summary.hasHltb) HltbLengths(summary)
                 else CompletionTimeAction(completionTimeLookup, onFindCompletionTime)
@@ -648,13 +650,16 @@ private fun GameDetailAboutNumbers(state: GameDetailUiState, onDismiss: () -> Un
     val lastPlayedTime = (summary.lastPlayed as? LastPlayed.At)?.let {
         stringResource(R.string.provenance_last_played, UiFormat.dateTime(it.epochMillis))
     }
+    val tagsChecked = summary.tags?.let {
+        stringResource(R.string.provenance_steam_tags_checked, UiFormat.dateTime(it.checkedAt))
+    }
     AboutPanel(stringResource(R.string.provenance_about), onDismiss) {
-        ProvenanceSections(gameDetailProvenanceSections(state, steamSynced, hltbSaved, lastPlayedTime))
+        ProvenanceSections(gameDetailProvenanceSections(state, steamSynced, hltbSaved, lastPlayedTime, tagsChecked))
     }
 }
 
 @Composable
-private fun DetailGroupLabel(label: String, divider: Boolean = true) {
+internal fun DetailGroupLabel(label: String, divider: Boolean = true) {
     if (divider) HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 8.dp))
     Text(
         label,
@@ -663,19 +668,18 @@ private fun DetailGroupLabel(label: String, divider: Boolean = true) {
     )
 }
 
-/** Informational cached genres: surfaces intentionally have no click action or navigation. */
+/** Informational genres or tags: surfaces intentionally have no click action or navigation. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GenreTiles(genres: List<com.example.backlogium.data.repo.GameGenre>) {
-    Spacer(Modifier.height(2.dp))
+internal fun LabelTiles(labels: List<String>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        genres.forEach { genre ->
+        labels.forEach { label ->
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer,
             ) {
                 Text(
-                    text = genre.label,
+                    text = label,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),

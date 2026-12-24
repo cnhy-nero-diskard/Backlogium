@@ -24,6 +24,7 @@ import com.example.backlogium.domain.GameSource
 import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.domain.GameVisibilityUseCase
 import com.example.backlogium.domain.VisibilityChangeEffect
+import com.example.backlogium.domain.GameTags
 import com.example.backlogium.domain.GameXpInput
 import com.example.backlogium.domain.LibraryXp
 import com.example.backlogium.domain.SetSharedGamePlaytimeUseCase
@@ -122,6 +123,8 @@ data class GameSummaryUi(
     val activePlayers: Int? = null,
     /** Ordered, cached Store genres. Empty means unknown or definitively unavailable. */
     val genres: List<GameGenre> = emptyList(),
+    /** The game's tags from the chosen source; null while tags are off or this game's are unknown. */
+    val tags: GameTags? = null,
     /** The one recency signal this game carries, already derived; null when it carries none. */
     val recencyState: GameRecencyState? = null,
     /** Steam's last-played time, or null where Steam reported none. */
@@ -729,6 +732,7 @@ internal fun Content.toSummary(rows: List<AchievementUi>, activePlayers: Int?): 
         ),
         activePlayers = activePlayers,
         genres = game.genres,
+        tags = game.tags,
         recencyState = game.recencyState,
         lastPlayedAt = when (game.source) {
             GameSource.FAMILY_SHARED -> latestTrackedAt

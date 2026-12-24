@@ -18,8 +18,8 @@ Steam's tags and the shared screens come first (groups 1 to 5). Jev is added las
 
 ## 3. Game detail
 
-- [ ] 3.1 Show the tag group below genres with its source and an in-place action for the remaining tags. Verify with UI tests for many tags, few tags, no tags, unknown tags, tags turned off, enlarged text and the screen reader's expanded state.
-- [ ] 3.2 Add game tags to About these numbers with the date of the last check. Verify with a unit test that the entry appears only when the game shows tags.
+- [x] 3.1 Show the tag group below genres with its source and an in-place action for the remaining tags. Verify with UI tests for many tags, few tags, no tags, unknown tags, tags turned off, enlarged text and the screen reader's expanded state.
+- [x] 3.2 Add game tags to About these numbers with the date of the last check. Verify with a unit test that the entry appears only when the game shows tags.
 
 ## 4. Library filters
 

@@ -16,4 +16,14 @@
     <string name="game_tags_empty_library">Your library is empty. Tags are looked up after the next Steam sync.</string>
     <string name="game_tags_steam_answered">Steam has answered for %1$d of %2$d games.</string>
     <string name="game_tags_last_lookup">Last lookup: %1$s</string>
+
+    <string name="detail_tags">Tags</string>
+    <string name="detail_tags_by_steam">Chosen by Steam\'s players</string>
+    <string name="detail_tags_show_more">Show %1$d more tags</string>
+    <string name="detail_tags_show_fewer">Show fewer tags</string>
+    <string name="detail_tags_expanded">Expanded</string>
+    <string name="detail_tags_collapsed">Collapsed</string>
+    <string name="provenance_title_steam_tags">Tags from Steam\'s players</string>
+    <string name="provenance_steam_tags_detail">Players on Steam choose a game\'s tags. Only the strongest ones are shown.</string>
+    <string name="provenance_steam_tags_checked">Last checked %1$s</string>
 </resources>
