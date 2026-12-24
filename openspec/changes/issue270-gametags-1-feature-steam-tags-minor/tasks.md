@@ -53,7 +53,7 @@ Steam's tags and the shared screens come first (groups 1 to 5). Jev is added las
 - [x] 7.3 On the same device with a real TypeSafe key, verify that nothing goes to TypeSafe before the confirmation except the key check, that each game with a Store description is sent once, that switching to Steam and back sends nothing again, and that asking again about one game sends one request. Then export a backup, clear the app's data, restore it and connect Jev again: choosing Jev must count only games without an answer in the backup, and no game may be sent to TypeSafe again.
 - [ ] 7.4 Have a person check both sources' tags for 20 lesser-known games from that library, including its most recent releases, against the games themselves, and record the wrong ones in the pull request. If more than one tag in ten from a source is wrong, revisit that source's limit before release.
 - [x] 7.5 Describe the Game tags page, the tag filters, the tag group and the comparison in `docs/ui-screens-descriptor.md`. Verify that every label and path in it matches the app.
-- [ ] 7.6 Re-record the changed screens with `python3 scripts/record_screenshots.py`. Verify that the `Visual baseline check` workflow passes.
+- [x] 7.6 Re-record the changed screens with `python3 scripts/record_screenshots.py`. Verify that `scripts/check_visual_baseline.py` accepts the branch. The `Visual baseline check` workflow runs it again on the pull request.
 - [ ] 7.7 In the TypeSafe console, compare the charge for 7.3 with the estimate. The app stated about 2 US cents for 353 games. It sent 351, which come to about 1.7 cents at the 1,150 tokens per game measured in `tag-check.md`.
 
 ## Workflow follow-up
