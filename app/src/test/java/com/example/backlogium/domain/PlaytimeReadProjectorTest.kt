@@ -238,6 +238,42 @@ class PlaytimeReadProjectorTest {
     }
 
     @Test
+    fun `only unknown-time minutes are estimated beside approximate and partly timed sessions`() {
+        val total = PlaytimeReadProjector.datedCreditedTotals(
+            sessions = listOf(session(1, 1, 60), session(2, 1, 30)),
+            timedShares = listOf(
+                share("approximate", 1, sessionId = 1, minutes = 60).copy(evidenceQuality = "ESTIMATE"),
+                share("evidence", 1, sessionId = 2, minutes = 15).copy(evidenceQuality = "LOCAL"),
+                share("step", 1, sessionId = 2, minutes = 15).copy(evidenceQuality = "ESTIMATE"),
+            ),
+            allocations = listOf(datedAllocation("unknown", 1, day, 20, PlaytimeAllocationMethod.SINGLE_DAY_ESTIMATE)),
+            recipes = emptyList(),
+            zone = zone,
+            startDateInclusive = day,
+            endDateExclusive = day.plusDays(1),
+        ).single()
+
+        assertEquals(
+            PlaytimeProvenance(steamMinutes = 110, localTimedMinutes = 15, estimatedMinutes = 20),
+            total.provenanceByGame.getValue(1L),
+        )
+    }
+
+    @Test
+    fun `approximate minutes without a session stay estimated`() {
+        val total = PlaytimeReadProjector.datedCreditedTotals(
+            sessions = emptyList(),
+            timedShares = listOf(share("detached", 1, sessionId = null, minutes = 20).copy(evidenceQuality = "ESTIMATE")),
+            allocations = emptyList(),
+            recipes = emptyList(),
+            zone = zone,
+            startDateInclusive = day,
+            endDateExclusive = day.plusDays(1),
+        ).single()
+        assertEquals(20L, total.provenanceByGame.getValue(1L).estimatedMinutes)
+    }
+
+    @Test
     fun `legacy quantity evidence follows the session independently of library ownership`() {
         val shared = session(1, 9, 20).copy(
             cloudContribution = SessionCloudContribution(recoveredSharedPlay = ContributionState.FULL),

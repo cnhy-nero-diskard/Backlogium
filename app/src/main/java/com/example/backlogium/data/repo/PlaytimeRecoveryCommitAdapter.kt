@@ -66,6 +66,8 @@ class PlaytimeRecoveryCommitAdapter @Inject constructor(
     /** Transaction-local placement inputs grouped by game for one observation batch. */
     data class GamePlacementInputs(
         val consumedSpans: List<ConsumedPlaytimeSpan> = emptyList(),
+        /** Funded spans with no session row, which the session ledger can't show as recorded play. */
+        val detachedSpans: List<ConsumedPlaytimeSpan> = emptyList(),
         val pendingPlacements: List<PendingPlacement> = emptyList(),
         val maxBaselineEpoch: Long = 0L,
     )
@@ -130,6 +132,7 @@ class PlaytimeRecoveryCommitAdapter @Inject constructor(
         if (requestedApps.isEmpty()) return emptyMap()
 
         val consumedByApp = mutableMapOf<Long, MutableList<ConsumedPlaytimeSpan>>()
+        val detachedByApp = mutableMapOf<Long, MutableList<ConsumedPlaytimeSpan>>()
         val pendingByApp = mutableMapOf<Long, MutableList<PendingPlacement>>()
         val maxEpochByApp = mutableMapOf<Long, Long>()
         requestedApps.chunked(SQLITE_BIND_BATCH_SIZE).forEach { appBatch ->
@@ -148,6 +151,10 @@ class PlaytimeRecoveryCommitAdapter @Inject constructor(
                     if (span != null) {
                         consumedByApp.getOrPut(contribution.appId, ::mutableListOf)
                             .add(ConsumedPlaytimeSpan(span.first, span.second))
+                        if (placement.sessionId?.let(sessionsById::get) == null) {
+                            detachedByApp.getOrPut(contribution.appId, ::mutableListOf)
+                                .add(ConsumedPlaytimeSpan(span.first, span.second))
+                        }
                     } else {
                         // Older rows may lack structured evidence metadata. Preserve their prior
                         // fallback to the positive host-session interval, if it is still present.
@@ -195,6 +202,7 @@ class PlaytimeRecoveryCommitAdapter @Inject constructor(
         return requestedApps.associateWith { appId ->
             GamePlacementInputs(
                 consumedSpans = consumedByApp[appId].orEmpty(),
+                detachedSpans = detachedByApp[appId].orEmpty(),
                 pendingPlacements = pendingByApp[appId].orEmpty(),
                 maxBaselineEpoch = maxEpochByApp[appId] ?: 0L,
             )

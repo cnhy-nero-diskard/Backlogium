@@ -291,6 +291,7 @@ class PlaytimeObservationCommitter @Inject constructor(
         // One bulk session scan for the whole commit: consumed-span reconstruction must never
         // re-read the session ledger per game.
         val sessionsById = sessionDao.getAll().associate { it.id to it }
+        val recordedPlayByAppId = sessionsById.values.groupBy({ it.appId }, { it.recordedSpan() })
 
         // A restored per-game observation remains authoritative before the first account-wide
         // poll. Games without one still baseline through the differ's missing-prior-state path.
@@ -482,6 +483,8 @@ class PlaytimeObservationCommitter @Inject constructor(
                         activeReaderIdentity = activeReaderIdentity,
                         clockAnomalous = clockAnomalous,
                         knownPlayInstantAt = knownPlay,
+                        recordedPlay = recordedPlayByAppId[game.appId].orEmpty() +
+                            placementInputs?.detachedSpans.orEmpty(),
                     ),
                 )
                 if (applyPlanIfNeeded(
@@ -614,7 +617,11 @@ class PlaytimeObservationCommitter @Inject constructor(
         val effective = if (actions.isEmpty()) {
             emptyList()
         } else {
-            sessionActionWriter.applySessionActions(actions, timingInformedSessionKeys = planKeys)
+            sessionActionWriter.applySessionActions(
+                actions,
+                timingInformedSessionKeys = planKeys,
+                partlyTimedSessionKeys = PlaytimeRecoveryCommitMapper.partlyTimedSessionKeys(plan),
+            )
         }
         appliedActions += effective
         // Resolve the ids of exactly this plan's funded rows, after writing them, so a session
@@ -692,3 +699,7 @@ class PlaytimeObservationCommitter @Inject constructor(
         )
     }
 }
+
+/** The time a stored session occupies; a clock-inverted legacy row occupies only its start. */
+internal fun Session.recordedSpan(): ConsumedPlaytimeSpan =
+    ConsumedPlaytimeSpan(startAt, maxOf(startAt, endAt ?: startAt))

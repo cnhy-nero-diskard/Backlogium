@@ -119,7 +119,9 @@ a deferred achievement reconciliation pass.
 
 Missed-playtime recovery retains durable per-game Steam observation baselines.
 New cumulative minutes fund contributions exactly once; validated local or cloud
-timing evidence places only a bounded share. Residual minutes become disclosed
+timing evidence places only a bounded share. Steam can report about 30 minutes at
+once, so an increase up to one such step larger than a short gap between checks is
+placed in a session with approximate times. Other residual minutes become disclosed
 unknown-time or multi-day estimated activity rather than fabricated sessions.
 Later reconciliation atomically replaces eligible placements while conserving
 quantity. Canonical projections supply History, Analytics, and pace calculations;

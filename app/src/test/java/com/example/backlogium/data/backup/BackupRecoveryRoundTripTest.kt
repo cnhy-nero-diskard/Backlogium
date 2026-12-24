@@ -19,6 +19,7 @@ import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.PlaytimeRecoveryCommitAdapter
 import com.example.backlogium.data.repo.SessionActionWriter
 import com.example.backlogium.domain.DerivedStateWriteCoordinator
+import com.example.backlogium.domain.EarlierEstimatePlacementUseCase
 import com.example.backlogium.domain.GamificationUpdater
 import com.example.backlogium.domain.PlaytimeObservationCommitter
 import com.example.backlogium.domain.SessionDiffer
@@ -1182,6 +1183,145 @@ class BackupRecoveryRoundTripTest {
         assertEquals(eligibleCount, restoredRecipe.eligibleCount)
         assertEquals(width, restored.playtimeRecoveryDao().conservedAllocatedMinutes("c-recipe"))
     }
+
+    @Test
+    fun convertedSessionWithTwoSharesSurvivesExportAndRestore() = runBlocking {
+        // An increase recorded under the rule: evidence and the step share one session.
+        val start = iso("2026-07-15T09:45:00Z")
+        val previous = iso("2026-07-15T10:00:00Z")
+        val end = iso("2026-07-15T10:15:00Z")
+        seedShortEstimate(source, estimate = 0, shares = { sessionId ->
+            listOf(
+                shortShare(sessionId, 15, "ESTIMATE", start, previous),
+                shortShare(sessionId, 15, "LOCAL", previous, end),
+            )
+        }, sessionStart = "2026-07-15T09:45:00Z", sessionMinutes = 30)
+        val file = exportMapper(source).buildExport()
+        assertTrue(BackupValidator.validate(file) is BackupValidationResult.Valid)
+
+        repeat(2) { mergeEngine(restored).merge(file, RuleConfig()) }
+
+        val session = restored.sessionDao().getAll().single()
+        assertEquals(30, session.minutes)
+        assertEquals(
+            mapOf("ESTIMATE" to 15L, "LOCAL" to 15L),
+            restored.playtimeRecoveryDao().activeTimedSharesForSession(session.id)
+                .associate { it.evidenceQuality to it.minutes },
+        )
+        assertEquals(30, restored.sessionDao().creditedMinutesByGame().single().minutes)
+        assertEquals(file.recovery, recoveryStore(restored).read(ACCOUNT))
+    }
+
+    @Test
+    fun olderBackupOverConvertedDataKeepsTheConversion() = runBlocking {
+        seedShortEstimate(source)
+        val older = exportMapper(source).buildExport()
+        seedShortEstimate(restored)
+        assertEquals(1, earlierEstimates(restored).placeWhileLocked(ACCOUNT))
+        val converted = restored.sessionDao().getAll()
+
+        repeat(2) { mergeEngine(restored).merge(older, RuleConfig()) }
+
+        assertConvertedOnce(restored)
+        assertEquals(converted, restored.sessionDao().getAll())
+        assertEquals("the conversion must not run again", 0, earlierEstimates(restored).placeWhileLocked(ACCOUNT))
+        assertTrue(BackupValidator.validate(exportMapper(restored).buildExport()) is BackupValidationResult.Valid)
+    }
+
+    @Test
+    fun newerBackupOverUnconvertedDataBringsTheConversionOnce() = runBlocking {
+        seedShortEstimate(source)
+        assertEquals(1, earlierEstimates(source).placeWhileLocked(ACCOUNT))
+        val newer = exportMapper(source).buildExport()
+        assertTrue(BackupValidator.validate(newer) is BackupValidationResult.Valid)
+        seedShortEstimate(restored)
+
+        repeat(2) { mergeEngine(restored).merge(newer, RuleConfig()) }
+
+        assertConvertedOnce(restored)
+        assertEquals(0, earlierEstimates(restored).placeWhileLocked(ACCOUNT))
+        assertConvertedOnce(restored)
+    }
+
+    @Test
+    fun restoredEstimatesConvertOnTheNextSync() = runBlocking {
+        seedShortEstimate(source)
+        mergeEngine(restored).merge(exportMapper(source).buildExport(), RuleConfig())
+        assertEquals(15L, restored.playtimeRecoveryDao().activeAllocations("cS").single().minutes)
+
+        assertEquals(1, earlierEstimates(restored).placeWhileLocked(ACCOUNT))
+
+        assertConvertedOnce(restored)
+    }
+
+    private suspend fun assertConvertedOnce(db: BacklogiumDatabase) {
+        assertEquals(
+            listOf(
+                Triple(iso("2026-07-15T09:45:00Z"), iso("2026-07-15T10:00:00Z"), 15),
+                Triple(iso("2026-07-15T10:00:00Z"), iso("2026-07-15T10:15:00Z"), 15),
+            ),
+            db.sessionDao().getAll().sortedBy { it.startAt }.map { Triple(it.startAt, it.endAt, it.minutes) },
+        )
+        assertTrue(db.playtimeRecoveryDao().activeAllocations("cS").isEmpty())
+        assertTrue(db.playtimeRecoveryDao().validateGraph("cS"))
+        assertEquals(30, db.sessionDao().creditedMinutesByGame().single().minutes)
+    }
+
+    private fun earlierEstimates(db: BacklogiumDatabase) = EarlierEstimatePlacementUseCase(
+        db.playtimeRecoveryDao(), db.sessionDao(), FixedTime, RoomDatabaseTransactionScope(db),
+    )
+
+    /** 30 minutes between checks at 10:00 and 10:15, stored the way it was before the rule. */
+    private suspend fun seedShortEstimate(
+        db: BacklogiumDatabase,
+        estimate: Long = 15,
+        sessionStart: String = "2026-07-15T10:00:00Z",
+        sessionMinutes: Int = 15,
+        shares: (Long) -> List<TimedContributionPlacement> = { sessionId ->
+            listOf(
+                shortShare(
+                    sessionId, 15, "LOCAL", iso("2026-07-15T10:00:00Z"), iso("2026-07-15T10:15:00Z"),
+                ),
+            )
+        },
+    ) {
+        db.playerProfileDao().upsert(PlayerProfile(steamId = ACCOUNT))
+        db.gameDao().upsert(game(APP, "Game"))
+        seedBaseline(db, highWater = 530, date = "2026-07-15")
+        val sessionId = db.sessionDao().insert(
+            session(APP, sessionMinutes, startAt = sessionStart, endAt = "2026-07-15T10:15:00Z"),
+        )
+        val windowStart = iso("2026-07-15T10:00:00Z")
+        val windowEnd = iso("2026-07-15T10:15:00Z")
+        db.playtimeRecoveryDao().commitAllocatedGraph(
+            contribution = recoveryContribution(
+                "cS", 500, 530, windowStartAt = windowStart, windowEndAt = windowEnd,
+            ),
+            timed = shares(sessionId),
+            allocations = if (estimate == 0L) emptyList() else listOf(
+                allocation("2026-07-15", estimate, "cS").copy(
+                    method = "SINGLE_DAY", windowStartAt = windowStart, windowEndAt = windowEnd,
+                ),
+            ),
+            recipe = null,
+        )
+    }
+
+    private fun shortShare(sessionId: Long, minutes: Long, quality: String, startAt: Long, endAt: Long) =
+        TimedContributionPlacement(
+            placementId = "cS:1:t:$startAt",
+            contributionId = "cS",
+            account = ACCOUNT,
+            appId = APP,
+            revision = 1,
+            sessionId = sessionId,
+            minutes = minutes,
+            creditedDate = "2026-07-15",
+            zone = "UTC",
+            evidenceIdentity = "e|$startAt|$endAt",
+            evidenceQuality = quality,
+            createdAt = 0,
+        )
 
     // ------------------------------------------------------------------ fixtures
 

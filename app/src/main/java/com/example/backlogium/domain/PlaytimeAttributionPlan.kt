@@ -158,6 +158,27 @@ data class TimedPlacement(
     val date: LocalDate,
 )
 
+/** Placements that share one session row, chronologically, optionally extending an open one. */
+data class TimedSession(
+    val placements: List<TimedPlacement>,
+    val extends: SessionDiffer.OpenSession? = null,
+) {
+    val startAt: Long get() = extends?.startAt ?: placements.first().startAt
+    val endAt: Long get() = placements.last().endAt
+    val addedMinutes: Int get() = placements.sumOf { it.minutes }
+    val hasEstimate: Boolean get() = placements.any { it.source == PlaytimeEvidenceSource.ESTIMATE }
+}
+
+/** The leading elements that follow one another without a gap. */
+internal fun <T> List<T>.contiguousPrefix(startAt: (T) -> Long, endAt: (T) -> Long): List<T> {
+    if (isEmpty()) return this
+    val count = 1 + zipWithNext().takeWhile { (previous, next) -> endAt(previous) == startAt(next) }.size
+    return take(count)
+}
+
+/** Minutes the reporting-step rule places in one session span. */
+internal data class ReportingStep(val startAt: Long, val endAt: Long, val minutes: Int)
+
 data class PendingDateUnknown(val minutes: Int, val reason: PlaytimePendingReason)
 
 /** Everything the caller needs to persist one game's recovered placement. */
@@ -175,6 +196,13 @@ data class PlaytimeAttributionPlan(
     val residual: ResidualDateRecipe?,
     val pending: PendingDateUnknown?,
     val diagnostics: List<PlaytimeDiagnostic>,
+    /**
+     * The span [sessionActions] funded when the reporting-step rule chose it; null means the
+     * observation window itself, as for an ordinary short-gap session.
+     */
+    val sessionSpan: ConsumedPlaytimeSpan? = null,
+    /** The open session that a reporting step in [timedPlacements] directly follows and extends. */
+    val extendedSession: SessionDiffer.OpenSession? = null,
 ) {
     init {
         require(authorizedMinutes >= 0) { "authorizedMinutes must not be negative" }
@@ -200,6 +228,19 @@ data class PlaytimeAttributionPlan(
             .forEach { add(Instant.ofEpochMilli(it.startAt).atZone(zone).toLocalDate()) }
         timedPlacements.forEach { add(it.date) }
         residual?.let { addAll(PlaytimeAllocationRecipes.positiveAllocations(it).map { it.date }) }
+    }
+
+    /**
+     * The sessions that hold [timedPlacements]. A reporting step and the evidence it touches are
+     * one session; every other placement keeps its own.
+     */
+    fun timedSessions(): List<TimedSession> {
+        if (timedPlacements.firstOrNull()?.source != PlaytimeEvidenceSource.ESTIMATE) {
+            return timedPlacements.map { TimedSession(listOf(it)) }
+        }
+        val chain = timedPlacements.contiguousPrefix({ it.startAt }, { it.endAt })
+        return listOf(TimedSession(chain, extendedSession)) +
+            timedPlacements.drop(chain.size).map { TimedSession(listOf(it)) }
     }
 
     fun residualAllocations(): List<DatedAllocation> =
@@ -252,8 +293,18 @@ data class PlaytimeRecoveryRequest(
     val clockAnomalous: Boolean = false,
     /** A known publication-delay conflict invalidates the ordinary short-gap estimate. */
     val publicationDelayConflict: Boolean = false,
-    /** A targeted fetch's supplied play instant; must lie inside the previous..recovery window. */
+    /**
+     * A targeted fetch's supplied play instant. It must lie inside the previous..recovery window,
+     * except that the reporting-step rule accepts one up to a step before it: the retries of a
+     * targeted check move the previous observation past the end of play.
+     */
     val knownPlayInstantAt: Long? = null,
+    /** This game's recorded play, which a reporting-step session must not overlap. */
+    val recordedPlay: List<ConsumedPlaytimeSpan> = emptyList(),
+    /** The whole increase Steam reported, when this request places only part of it. */
+    val reportedIncreaseMinutes: Int? = null,
+    /** Where already-placed evidence from the same increase begins, when there is any. */
+    val placedEvidenceStartAt: Long? = null,
 ) {
     init {
         require(account.isNotBlank()) { "account must not be blank" }
@@ -302,6 +353,14 @@ object PlaytimeAttributionPlanner {
     /** Maximum window for an ordinary same-date estimate, including the boundary. */
     const val SHORT_GAP_MILLIS: Long = 30L * 60 * 1000
 
+    /** How much play Steam can report at once. Observed, not documented by Valve. */
+    private const val REPORTING_STEP_MINUTES: Long = 30L
+
+    private const val MINUTE_MILLIS: Long = 60_000L
+
+    /** Marks a stored share the reporting-step rule placed, in its structured evidence identity. */
+    const val REPORTING_STEP_EVIDENCE_ID = "step"
+
     val DEFAULT_GAP_TOLERANCE_MILLIS: Long = CloudPresencePlaytimePlacement.DEFAULT_GAP_TOLERANCE_MILLIS
 
     internal fun qualifiesForOrdinaryEstimate(
@@ -316,6 +375,56 @@ object PlaytimeAttributionPlanner {
         return elapsed in 0..SHORT_GAP_MILLIS &&
             minutes.toLong() <= ceilMinutes(elapsed) + 1L &&
             localDate(observedAt, zone) == localDate(previous, zone)
+    }
+
+    /**
+     * Steam can report about [REPORTING_STEP_MINUTES] of play at once, so an increase between two
+     * close checks can exceed the time between them by one step. Kept apart from
+     * [qualifiesForOrdinaryEstimate], which also decides whether the cloud is asked for real times.
+     */
+    internal fun qualifiesForReportingStep(
+        previous: Long,
+        observedAt: Long,
+        zone: ZoneId,
+        increaseMinutes: Long,
+    ): Boolean {
+        val elapsed = observedAt - previous
+        return elapsed in 0..SHORT_GAP_MILLIS &&
+            increaseMinutes <= ceilMinutes(elapsed) + REPORTING_STEP_MINUTES + 1L &&
+            localDate(observedAt, zone) == localDate(previous, zone)
+    }
+
+    /**
+     * The reporting-step rule: place up to [leftoverMinutes] in one session that ends at the
+     * best-known end of play and goes back only as far as the minutes need, never across local
+     * midnight, the game's earlier recorded play, or more than one step before the window.
+     *
+     * @return null when the rule doesn't apply or no whole minute fits.
+     */
+    internal fun placeReportingStep(
+        previous: Long,
+        observedAt: Long,
+        zone: ZoneId,
+        increaseMinutes: Long,
+        leftoverMinutes: Int,
+        evidenceStartAt: Long?,
+        knownEndAt: Long?,
+        recordedPlay: List<ConsumedPlaytimeSpan>,
+    ): ReportingStep? {
+        if (leftoverMinutes <= 0 ||
+            !qualifiesForReportingStep(previous, observedAt, zone, increaseMinutes)
+        ) return null
+        val end = evidenceStartAt
+            ?: knownEndAt?.takeIf { it in (previous - SHORT_GAP_MILLIS)..observedAt }
+            ?: observedAt
+        val floor = maxOf(
+            localDate(observedAt, zone).atStartOfDay(zone).toInstant().toEpochMilli(),
+            minOf(previous, end) - (REPORTING_STEP_MINUTES + 1L) * MINUTE_MILLIS,
+            recordedPlay.filter { it.startAt < end }.maxOfOrNull { it.endAt } ?: Long.MIN_VALUE,
+        )
+        val minutes = minOf(leftoverMinutes.toLong(), (end - floor) / MINUTE_MILLIS).toInt()
+        if (minutes <= 0) return null
+        return ReportingStep(startAt = end - minutes * MINUTE_MILLIS, endAt = end, minutes = minutes)
     }
 
     fun plan(request: PlaytimeRecoveryRequest): PlaytimeAttributionPlan {
@@ -449,9 +558,22 @@ object PlaytimeAttributionPlanner {
 
         val playEnd = effectiveKnown ?: request.recoveryObservedAt
         val elapsed = playEnd - previous
-        // A supplied end-only target never invents a start from the previous snapshot: without
-        // continuity evidence it stays date-known/clock-unknown. Only an ordinary periodic
-        // observation (no known instant) may take the same-date short-gap session path.
+        fun reportingStep(leftover: Int, evidenceStartAt: Long?): ReportingStep? =
+            if (request.unplacedPendingMinutes > 0) null
+            else placeReportingStep(
+                previous = previous,
+                observedAt = request.recoveryObservedAt,
+                zone = request.zone,
+                increaseMinutes = (request.reportedIncreaseMinutes ?: total).toLong(),
+                leftoverMinutes = leftover,
+                evidenceStartAt = evidenceStartAt,
+                knownEndAt = knownInstant,
+                recordedPlay = request.recordedPlay,
+            )
+
+        // The ordinary estimate never starts a supplied end-only target at the previous snapshot:
+        // only a periodic observation (no known instant) takes that path. Without continuity
+        // evidence a target gets a start from the reporting-step rule or stays clock-unknown.
         val guardOk = elapsed >= 0L && total.toLong() <= ceilMinutes(elapsed) + 1L
         val sessionMinutes = when {
             request.unplacedPendingMinutes > 0 || request.publicationDelayConflict || !guardOk -> 0
@@ -474,19 +596,23 @@ object PlaytimeAttributionPlanner {
                 priorOpen.lastIncreaseAt >= previous &&
                 (priorStartsSameDate ||
                     coveredBy(usableSpans, priorOpen.lastIncreaseAt, playEnd))
+            // Play that continues an open session leaves no room for a step before it.
+            val step = if (extendable) null else reportingStep(total - sessionMinutes, previous)
+            val extendsPrior = extendable || step?.follows(priorOpen, request.zone) == true
+            val placedMinutes = sessionMinutes + (step?.minutes ?: 0)
             val actions = sessionActions(
                 appId = request.appId,
-                previous = previous,
+                previous = step?.startAt ?: previous,
                 playEnd = playEnd,
-                total = sessionMinutes,
+                total = placedMinutes,
                 priorOpen = priorOpen,
-                extendable = extendable,
+                extendable = extendsPrior,
             )
             // A session is atomic by its start date; a continuing prior row keeps that start,
             // including across midnight with trusted continuity.
-            val sessionStartDate = if (extendable) localDate(priorOpen!!.startAt, request.zone)
+            val sessionStartDate = if (extendsPrior) localDate(priorOpen!!.startAt, request.zone)
             else localDate(previous, request.zone)
-            val residual = recoveryResidual(request, previous, usableSpans, total - sessionMinutes, effectiveKnown, diagnostics)
+            val residual = recoveryResidual(request, previous, usableSpans, total - placedMinutes, effectiveKnown, diagnostics)
             return PlaytimeAttributionPlan(
                 contributionId = contributionId,
                 account = request.account,
@@ -502,13 +628,61 @@ object PlaytimeAttributionPlanner {
                 residual = residual,
                 pending = null,
                 diagnostics = diagnostics,
+                sessionSpan = step?.let { ConsumedPlaytimeSpan(it.startAt, playEnd) },
+            )
+        }
+
+        val (evidenceTimed, unplacedMinutes) = placeEvidence(request, usableSpans, total)
+        val evidenceStartAt = listOfNotNull(
+            evidenceTimed.minOfOrNull { it.startAt }, request.placedEvidenceStartAt,
+        ).minOrNull()
+        val step = reportingStep(unplacedMinutes, evidenceStartAt)
+        val stepPlacement = step?.let {
+            TimedPlacement(
+                evidenceIds = listOf(REPORTING_STEP_EVIDENCE_ID),
+                source = PlaytimeEvidenceSource.ESTIMATE,
+                startAt = it.startAt,
+                endAt = it.endAt,
+                minutes = it.minutes,
+                date = localDate(it.startAt, request.zone),
+            )
+        }
+        val placed = listOfNotNull(stepPlacement) + evidenceTimed
+        val residual = recoveryResidual(
+            request, previous, usableSpans, unplacedMinutes - (step?.minutes ?: 0), effectiveKnown, diagnostics,
+        )
+        val provenance = provenanceFor(request, evaluationDate, placed, residual)
+        val stepExtendsPrior = step?.follows(request.priorOpenSession, request.zone) == true
+
+        if (step != null && evidenceStartAt == null) {
+            return PlaytimeAttributionPlan(
+                contributionId = contributionId,
+                account = request.account,
+                appId = request.appId,
+                baselineEpoch = request.baselineEpoch,
+                authorizedMinutes = total,
+                zone = request.zone,
+                provenance = provenance,
+                sessionActions = sessionActions(
+                    appId = request.appId,
+                    previous = step.startAt,
+                    playEnd = step.endAt,
+                    total = step.minutes,
+                    priorOpen = request.priorOpenSession,
+                    extendable = stepExtendsPrior,
+                ),
+                timedPlacements = emptyList(),
+                residual = residual,
+                pending = null,
+                diagnostics = diagnostics,
+                sessionSpan = ConsumedPlaytimeSpan(step.startAt, step.endAt),
             )
         }
 
         // Fallback: the stale open row is closed at its last trustworthy boundary and supplies no
         // new minutes; the authorized delta becomes dated allocations instead of extending it.
         val actions = listOfNotNull(
-            request.priorOpenSession?.let { prior ->
+            request.priorOpenSession?.takeUnless { stepExtendsPrior }?.let { prior ->
                 SessionDiffer.SessionAction.Close(
                     appId = request.appId,
                     startAt = prior.startAt,
@@ -516,11 +690,6 @@ object PlaytimeAttributionPlanner {
                 )
             },
         )
-
-        val (timed, residualMinutes) = placeEvidence(request, usableSpans, total)
-        val residual = recoveryResidual(request, previous, usableSpans, residualMinutes, effectiveKnown, diagnostics)
-
-        val provenance = provenanceFor(request, evaluationDate, timed, residual)
 
         return PlaytimeAttributionPlan(
             contributionId = contributionId,
@@ -531,12 +700,18 @@ object PlaytimeAttributionPlanner {
             zone = request.zone,
             provenance = provenance,
             sessionActions = actions,
-            timedPlacements = timed,
+            timedPlacements = placed,
             residual = residual,
             pending = null,
             diagnostics = diagnostics,
+            extendedSession = request.priorOpenSession?.takeIf { stepExtendsPrior },
         )
     }
+
+    /** A row that began on another date keeps its credit there, so it can't take today's minutes. */
+    private fun ReportingStep.follows(open: SessionDiffer.OpenSession?, zone: ZoneId): Boolean =
+        open != null && open.lastIncreaseAt == startAt &&
+            localDate(open.startAt, zone) == localDate(startAt, zone)
 
     private fun recoveryResidual(
         request: PlaytimeRecoveryRequest,

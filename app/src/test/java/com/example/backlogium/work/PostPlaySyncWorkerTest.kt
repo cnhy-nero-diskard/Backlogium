@@ -175,10 +175,12 @@ class PostPlaySyncWorkerTest {
         assertTrue(result is ListenableWorker.Result.Success)
         assertEquals("one attempt, one request", 1, steamApi.callCount)
 
-        val sessions = db.sessionDao().getAll()
-        assertTrue("an end-only targeted instant is date-known, not a fabricated session", sessions.isEmpty())
+        val session = db.sessionDao().getAll().single()
+        assertEquals("the session ends when play did, not at this attempt", sessionEndAt, session.endAt)
+        assertEquals(sessionEndAt - 30L * 60 * 1_000, session.startAt)
+        assertEquals(30, session.minutes)
         assertEquals(30L, db.playtimeRecoveryDao().contributionsForGame(credentials.steamId, APP_ID).single().authorizedMinutes)
-        assertEquals(30L, db.playtimeRecoveryDao().sumActiveDatedMinutes(credentials.steamId, APP_ID))
+        assertEquals(0L, db.playtimeRecoveryDao().sumActiveDatedMinutes(credentials.steamId, APP_ID))
         assertEquals(130, db.gameDao().getById(APP_ID)?.lastPlaytime)
         assertEquals(30, db.dailyProgressDao().getByDate(dateOf(lastSyncAt))?.minutesPlayed)
 
@@ -270,8 +272,8 @@ class PostPlaySyncWorkerTest {
         runAttempt(attempt = 0, placementReader = reader)
 
         assertEquals(0, reads)
-        assertTrue(db.sessionDao().getAll().isEmpty())
-        assertEquals(10L, db.playtimeRecoveryDao().sumActiveDatedMinutes(credentials.steamId, APP_ID))
+        assertEquals(sessionEndAt, db.sessionDao().getAll().single().endAt)
+        assertEquals(0L, db.playtimeRecoveryDao().sumActiveDatedMinutes(credentials.steamId, APP_ID))
     }
 
     @Test
@@ -437,6 +439,25 @@ class PostPlaySyncWorkerTest {
     }
 
     @Test
+    fun `a half-hour step seen by a late attempt ends at the known end of play`() = runTest {
+        seedLibrary(playtime = 100)
+        generations.set(APP_ID, 1L)
+        steamApi.answer = observation(playtimeForever = 100)
+        time.now = sessionEndAt + 60_000L
+        runAttempt(attempt = 0)
+        time.now = sessionEndAt + 240_000L
+        steamApi.answer = observation(playtimeForever = 130)
+        runAttempt(attempt = 1)
+
+        val session = db.sessionDao().getAll().single()
+        assertEquals(sessionEndAt - 30L * 60 * 1_000, session.startAt)
+        assertEquals(sessionEndAt, session.endAt)
+        assertEquals(30, session.minutes)
+        assertEquals(0L, db.playtimeRecoveryDao().sumActiveDatedMinutes(credentials.steamId, APP_ID))
+        assertEquals(30, db.dailyProgressDao().getByDate(dateOf(sessionEndAt))?.minutesPlayed)
+    }
+
+    @Test
     fun `an increase seen by a late attempt keeps its known date without inventing a session`() = runTest {
         seedLibrary(playtime = 100)
         generations.set(APP_ID, 1L)
@@ -502,8 +523,8 @@ class PostPlaySyncWorkerTest {
         runAttempt(attempt = 0)
 
         assertEquals(RecentPlaytimeRepository.RECENT_GAME_COUNT, steamApi.requestedCount)
-        assertTrue(db.sessionDao().getAll().isEmpty())
-        assertEquals(30L, db.playtimeRecoveryDao().sumActiveDatedMinutes(credentials.steamId, APP_ID))
+        assertEquals(30, db.sessionDao().getAll().single().minutes)
+        assertEquals(0L, db.playtimeRecoveryDao().sumActiveDatedMinutes(credentials.steamId, APP_ID))
         assertEquals(130, db.gameDao().getById(APP_ID)?.lastPlaytime)
         assertEquals(0, pendingAttempts())
     }
@@ -533,7 +554,11 @@ class PostPlaySyncWorkerTest {
         steamApi.answer = observation(playtimeForever = 130)
         runAttempt(attempt = 0)
 
-        assertEquals("the same increase must not become a second session", afterPoll, db.sessionDao().getAll())
+        assertEquals(
+            "the same increase must not become a second session; the attempt only closes the first",
+            afterPoll.map { it.copy(open = false, openAppId = null) },
+            db.sessionDao().getAll(),
+        )
         assertEquals(
             "the same increase must not be credited twice",
             creditedAfterPoll,

@@ -414,7 +414,9 @@ object PlaytimeReadProjector {
                 "funded share ${share.contributionId} has no frozen credited date"
             }
             add(frozenDate, share.appId, share.minutes,
-                PlaytimeProvenance.timedSteam(share.minutes, share.evidenceQuality))
+                PlaytimeProvenance.timedSteam(
+                    share.minutes, share.evidenceQuality, hasSession = share.sessionId != null,
+                ))
         }
         // 3) Dated allocations and the unmaterialized recipe tail. Detached timed shares were
         // already credited exactly once by loop 2, so they are not added again here.

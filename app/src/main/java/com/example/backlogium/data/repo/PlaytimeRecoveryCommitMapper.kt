@@ -10,6 +10,7 @@ import com.example.backlogium.data.local.recovery.PlaytimeRecoveryIdentity
 import com.example.backlogium.domain.DailyProgressCredit
 import com.example.backlogium.domain.PlaytimeAllocationMethod
 import com.example.backlogium.domain.PlaytimeAttributionPlan
+import com.example.backlogium.domain.PlaytimeAttributionPlanner
 import com.example.backlogium.domain.PlaytimeEvidenceSource
 import com.example.backlogium.domain.RecoveryContributionSnapshot
 import com.example.backlogium.domain.ResidualDateRecipe
@@ -121,27 +122,42 @@ object PlaytimeRecoveryCommitMapper {
     fun frozenZone(contribution: PlaytimeContribution, plan: PlaytimeAttributionPlan): ZoneId =
         contribution.zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: plan.zone
 
-    /** Sessions for each evidence-informed placement: bounded, then closed at its confirmed end. */
+    /** The sessions holding timed placements: bounded, then closed at their confirmed end. */
     fun timedSessionActions(plan: PlaytimeAttributionPlan): List<SessionDiffer.SessionAction> =
-        plan.timedPlacements.flatMap { placement ->
+        plan.timedSessions().flatMap { session ->
+            val open = session.extends
             listOf(
-                SessionDiffer.SessionAction.Open(
-                    appId = plan.appId,
-                    startAt = placement.startAt,
-                    endAt = placement.endAt,
-                    minutes = placement.minutes,
-                ),
+                if (open != null) {
+                    SessionDiffer.SessionAction.Extend(
+                        appId = plan.appId,
+                        startAt = open.startAt,
+                        minutes = Math.addExact(open.minutes, session.addedMinutes),
+                        endAt = session.endAt,
+                        addedMinutes = session.addedMinutes,
+                    )
+                } else {
+                    SessionDiffer.SessionAction.Open(
+                        appId = plan.appId,
+                        startAt = session.startAt,
+                        endAt = session.endAt,
+                        minutes = session.addedMinutes,
+                    )
+                },
                 SessionDiffer.SessionAction.Close(
                     appId = plan.appId,
-                    startAt = placement.startAt,
-                    endAt = placement.endAt,
+                    startAt = session.startAt,
+                    endAt = session.endAt,
                 ),
             )
         }
 
     /** (appId, startAt) keys the writer should mark timing-informed for this plan's sessions. */
     fun timedSessionKeys(plan: PlaytimeAttributionPlan): Set<Pair<Long, Long>> =
-        plan.timedPlacements.mapTo(mutableSetOf()) { plan.appId to it.startAt }
+        plan.timedSessions().mapTo(mutableSetOf()) { plan.appId to it.startAt }
+
+    /** The subset of [timedSessionKeys] that also holds approximate minutes. */
+    fun partlyTimedSessionKeys(plan: PlaytimeAttributionPlan): Set<Pair<Long, Long>> =
+        plan.timedSessions().filter { it.hasEstimate }.mapTo(mutableSetOf()) { plan.appId to it.startAt }
 
     /**
      * Evidence-informed timed shares. [evidenceIdentity] is stored as structured metadata —
@@ -154,7 +170,9 @@ object PlaytimeRecoveryCommitMapper {
         revision: Long,
         context: RecoveryCommitContext,
         sessionLookup: (startAt: Long, endAt: Long) -> Long?,
-    ): List<TimedContributionPlacement> = plan.timedPlacements.map { placement ->
+    ): List<TimedContributionPlacement> = plan.timedSessions().flatMap { session ->
+        session.placements.map { session to it }
+    }.map { (session, placement) ->
         val identity = structuredEvidenceIdentity(
             placement.evidenceIds.firstOrNull() ?: UNKNOWN_EVIDENCE,
             placement.startAt,
@@ -174,7 +192,7 @@ object PlaytimeRecoveryCommitMapper {
                 PlaytimeEvidenceSource.CLOUD -> RecoveryEvidenceQuality.CLOUD
                 PlaytimeEvidenceSource.ESTIMATE -> RecoveryEvidenceQuality.ESTIMATE
             },
-            sessionId = sessionLookup(placement.startAt, placement.endAt),
+            sessionId = sessionLookup(session.startAt, session.endAt),
         )
     }
 
@@ -193,8 +211,13 @@ object PlaytimeRecoveryCommitMapper {
     ): List<TimedContributionPlacement> = plan.sessionActions
         .filter { it.addedMinutes > 0 }
         .map { action ->
-            val fundedStart = context.windowStartAt ?: action.startAt
-            val identity = structuredEvidenceIdentity("session", fundedStart, context.windowEndAt)
+            val identity = plan.sessionSpan?.let {
+                structuredEvidenceIdentity(
+                    PlaytimeAttributionPlanner.REPORTING_STEP_EVIDENCE_ID, it.startAt, it.endAt,
+                )
+            } ?: structuredEvidenceIdentity(
+                "session", context.windowStartAt ?: action.startAt, context.windowEndAt,
+            )
             timedRow(
                 plan = plan,
                 contribution = contribution,

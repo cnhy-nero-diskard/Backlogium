@@ -76,7 +76,7 @@ number of games owned and cannot approach the platform's background execution li
 ### Requirement: Session synthesis by playtime diffing
 The system SHALL derive owned-game credited play by comparing each game's cumulative Steam minutes with its previously committed quantity baseline. This SHALL remain the only quantity detector for games with Steam-reported playtime; games without those totals SHALL retain their presence-derived mechanism.
 
-The positive diff SHALL authorize exactly that many minutes, represented as timestamped sessions when usable timing exists and as unknown-time allocations when it does not. Validated timing evidence SHALL place a bounded share through the playtime-recovery rules without changing quantity; unmatched minutes SHALL use local fallback. Ordinary short-gap monitoring with a usable estimate SHALL retain its open/extend/close session behavior. A stale open row alone SHALL NOT establish usable timing across a missed interval.
+The positive diff SHALL authorize exactly that many minutes, represented as timestamped sessions when usable timing exists or the playtime-recovery reporting-step rule applies, and as unknown-time allocations otherwise. Validated timing evidence SHALL place a bounded share through the playtime-recovery rules without changing quantity; unmatched minutes SHALL follow the reporting-step rule where it applies and otherwise use local fallback. Ordinary short-gap monitoring with a usable estimate SHALL retain its open/extend/close session behavior. A stale open row alone SHALL NOT establish usable timing across a missed interval.
 
 #### Scenario: Playtime increases
 - **WHEN** a game's cumulative total exceeds its committed quantity baseline
@@ -93,11 +93,11 @@ The positive diff SHALL authorize exactly that many minutes, represented as time
 
 #### Scenario: An increase placed against observed presence
 - **WHEN** a playtime increase has validated timing evidence for part or all of its observation window
-- **THEN** evidence-informed placement receives only its authorized bounded share and unmatched minutes use recovery fallback
+- **THEN** evidence-informed placement receives only its authorized bounded share and unmatched minutes follow the playtime-recovery rules
 - **AND** their combined credited minutes equal the observed increase
 
 #### Scenario: No presence record available
-- **WHEN** an increase has no usable timing evidence
+- **WHEN** an increase has no usable timing evidence and neither the ordinary short-gap estimate nor the reporting-step rule applies
 - **THEN** the playtime-recovery fallback credits unknown-time activity without fabricated session boundaries
 - **AND** cloud configuration is not required
 
@@ -109,8 +109,6 @@ The positive diff SHALL authorize exactly that many minutes, represented as time
 - **WHEN** a 105-minute increase has only 35 whole confirmed minutes of non-overlapping usable timing and no previously funded share
 - **THEN** timed placement receives 35 minutes and unknown-time recovery receives 70
 - **AND** no synthetic session is created to hold the residual
-
-
 
 ### Requirement: Play deltas available to dependent work
 The sync SHALL make the per-game playtime deltas it computes available to work that depends on

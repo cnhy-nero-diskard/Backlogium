@@ -14,6 +14,7 @@ data class PlaytimeProvenance(
     val localTimedMinutes: Long = 0,
     val cloudTimedMinutes: Long = 0,
     val cloudAdjustedMinutes: Long = 0,
+    /** Credited minutes with no known session times. */
     val estimatedMinutes: Long = 0,
     val hasSharedCloudPlay: Boolean = false,
     val hasPartialCloudTiming: Boolean = false,
@@ -47,17 +48,21 @@ data class PlaytimeProvenance(
             )
         }
 
-        internal fun timedSteam(minutes: Long, evidenceQuality: String?) = when (evidenceQuality) {
+        /** A share hosted by a session has times, even approximate ones, so it is not estimated. */
+        internal fun timedSteam(minutes: Long, evidenceQuality: String?, hasSession: Boolean = true) = when (evidenceQuality) {
             PlaytimeEvidenceSource.LOCAL.name -> PlaytimeProvenance(steamMinutes = minutes, localTimedMinutes = minutes)
             PlaytimeEvidenceSource.CLOUD.name -> PlaytimeProvenance(steamMinutes = minutes, cloudTimedMinutes = minutes)
             "CLOUD_ADJUSTED" -> PlaytimeProvenance(steamMinutes = minutes, cloudAdjustedMinutes = minutes)
-            PlaytimeEvidenceSource.ESTIMATE.name -> PlaytimeProvenance(steamMinutes = minutes, estimatedMinutes = minutes)
+            PlaytimeEvidenceSource.ESTIMATE.name -> PlaytimeProvenance(
+                steamMinutes = minutes, estimatedMinutes = if (hasSession) 0 else minutes,
+            )
             else -> PlaytimeProvenance(steamMinutes = minutes)
         }
 
         internal fun allocatedSteam(minutes: Long, method: PlaytimeAllocationMethod, evidenceQuality: String? = null) =
             when (method) {
-                PlaytimeAllocationMethod.EVIDENCE_INFORMED -> timedSteam(minutes, evidenceQuality)
+                PlaytimeAllocationMethod.EVIDENCE_INFORMED ->
+                    timedSteam(minutes, evidenceQuality, hasSession = false)
                 PlaytimeAllocationMethod.SINGLE_DAY_ESTIMATE,
                 PlaytimeAllocationMethod.MULTI_DAY_ESTIMATE -> PlaytimeProvenance(
                     steamMinutes = minutes, estimatedMinutes = minutes,

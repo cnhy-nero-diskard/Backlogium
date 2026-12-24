@@ -1235,6 +1235,9 @@ private class FakeExcludedSharedGameDao : ExcludedSharedGameDao {
 private class FakeSessionDao(private val store: MutableList<Session>) : SessionDao {
     private var nextId = (store.maxOfOrNull { it.id } ?: 0L) + 1
 
+    override suspend fun sessionsForGame(appId: Long): List<Session> =
+        store.filter { it.appId == appId }.sortedBy { it.startAt }
+
     override suspend fun insertOpenSessionIfAbsent(session: Session): Long {
         if (store.any { it.appId == session.appId && it.open }) return -1L
         return insert(session)

@@ -224,13 +224,13 @@ Steam total authorizes every credited minute, while the cloud may inform only it
 ### Requirement: Observed intervals place diffed minutes without changing their total
 For an owned-game Steam increase, validated presence intervals SHALL inform only placement, never quantity. Already funded contributions SHALL be preserved. New interval placement SHALL be bounded by remaining Steam-authorized minutes and whole confirmed minutes of non-overlapping usable span, with deterministic proportional rounding. Unmatched minutes SHALL use playtime-recovery. Evidence-informed placements plus fallback allocations SHALL sum to the authoritative increase exactly.
 
-Unknown or rejected coverage SHALL NOT supply timing. A raw interior-gap pair above the existing gap tolerance SHALL reject the entire interval, including a fresh tail: retained largest-gap evidence does not prove that other outages are absent. Fallback SHALL be explicitly unknown-time and SHALL NOT be described as validated timing or as avoiding proven outage portions.
+Unknown or rejected coverage SHALL NOT supply timing. A raw interior-gap pair above the existing gap tolerance SHALL reject the entire interval, including a fresh tail: retained largest-gap evidence does not prove that other outages are absent. Fallback SHALL be explicitly unknown-time or, where the playtime-recovery reporting-step rule applies, an approximate session. Neither SHALL be described as validated timing or as avoiding proven outage portions.
 
 #### Scenario: One increase across several observed intervals
 
 - **WHEN** an increase has several validated observed intervals
 - **THEN** its bounded evidence-informed share is distributed proportionally over their non-overlapping confirmed spans
-- **AND** any residual is credited as unknown-time play and the combined quantity equals the increase
+- **AND** any residual follows playtime-recovery and the combined quantity equals the increase
 
 #### Scenario: The total is never changed
 
@@ -257,13 +257,13 @@ Unknown or rejected coverage SHALL NOT supply timing. A raw interior-gap pair ab
 
 - **WHEN** an interval was confirmed only until a time before it ended
 - **THEN** evidence-informed minutes are placed only against the confirmed portion
-- **AND** any remaining authoritative minutes use separately labeled unknown-time fallback
+- **AND** any remaining authoritative minutes follow playtime-recovery and are not labeled as evidence-informed
 
 #### Scenario: An interior gap exceeding tolerance removes the interval from placement
 
 - **WHEN** an interval has an interior-gap pair above the placement tolerance even with a fresh tail
 - **THEN** the entire interval contributes no usable timing span
-- **AND** if no other timing remains, the increase uses unknown-time recovery rather than a timestamped fallback session
+- **AND** if no other timing remains, the increase follows playtime-recovery without any timing claim from that interval
 
 #### Scenario: Two interior outages make the interval unusable for placement
 
@@ -285,8 +285,6 @@ Unknown or rejected coverage SHALL NOT supply timing. A raw interior-gap pair ab
 - **WHEN** local and cloud candidates overlap or the same cloud interval is replayed
 - **THEN** overlapping usable span contributes timing capacity only once
 - **AND** timed placement plus residual recovery still conserves the authoritative increase
-
-
 
 ### Requirement: Placement never degrades the estimate it replaces
 
@@ -313,6 +311,7 @@ Unavailable, unconfigured, unknown, rejected or insufficient cloud evidence SHAL
 - **WHEN** a periodic sync reaches the 30-minute consultation threshold and every positive owned-game increase independently qualifies for ordinary same-date short-gap estimation
 - **THEN** it does not consult cloud for placement
 - **AND** if any such increase does not qualify, the optional placement read remains eligible under the existing threshold
+- **AND** an increase that only the reporting-step rule would place does not count as qualifying
 
 #### Scenario: Minutes are never lost
 
@@ -322,15 +321,13 @@ Unavailable, unconfigured, unknown, rejected or insufficient cloud evidence SHAL
 #### Scenario: Every covering interval rejected retains the old estimate
 
 - **WHEN** every covering interval is rejected and no other usable timing exists
-- **THEN** the full authoritative increase receives unknown-time recovery attribution
+- **THEN** the full authoritative increase receives local playtime-recovery attribution
 - **AND** no timing claim is made from the rejected evidence
 
 #### Scenario: Unknown coverage is not continuous timing
 - **WHEN** all available cloud intervals have unknown coverage or only legacy transition estimates during ordinary placement
 - **THEN** none supplies usable timing and unmatched minutes use local recovery
 - **AND** the separately confirmed pre-data transfer exception is not applied to ordinary placement
-
-
 
 ### Requirement: History can be re-filed once, and reversed
 
