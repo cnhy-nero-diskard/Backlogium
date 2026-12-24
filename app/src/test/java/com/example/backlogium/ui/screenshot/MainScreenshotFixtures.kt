@@ -45,6 +45,7 @@ import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.SmartCollectionId
+import com.example.backlogium.gamification.RarityStanding
 import com.example.backlogium.gamification.RarityTier
 import com.example.backlogium.ui.analytics.AnalyticsComparison
 import com.example.backlogium.ui.analytics.AnalyticsContent
@@ -91,7 +92,9 @@ import com.example.backlogium.ui.library.GoalGameUi
 import com.example.backlogium.ui.library.LibraryBatchGame
 import com.example.backlogium.ui.library.LibraryContent
 import com.example.backlogium.ui.library.LibraryFilters
+import com.example.backlogium.ui.library.LibraryTab
 import com.example.backlogium.ui.library.LibraryUiState
+import com.example.backlogium.ui.library.LibraryVisitState
 import com.example.backlogium.ui.library.WishlistEntryUi
 import com.example.backlogium.ui.library.WishlistPriceGroup
 import com.example.backlogium.ui.library.WishlistPriceUi
@@ -117,7 +120,7 @@ internal val screenshotCachedLibraryCounts = CachedLibraryCounts(cached = 357, h
 
 /** Representative states used to cover the five primary destinations and high-risk alternatives. */
 internal enum class MainFixtureKind {
-    DETAIL_OWNED, DETAIL_SHARED, DETAIL_MISSING, DETAIL_INSTALLED,
+    DETAIL_OWNED, DETAIL_SHARED, DETAIL_MISSING, DETAIL_INSTALLED, DETAIL_COMPLETED, DETAIL_FOCUS,
     DERIVED_COLLECTIONS,
     HOME_POPULATED,
     HOME_NOW_PLAYING,
@@ -126,6 +129,8 @@ internal enum class MainFixtureKind {
     LIBRARY_NO_RESULTS,
     LIBRARY_READY_TO_PLAY,
     LIBRARY_SELECTION,
+    LIBRARY_GRID,
+    LIBRARY_COMPACT_GRID,
     LIBRARY_WISHLIST_PRICE_SORT,
     LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
     LIBRARY_WISHLIST_BUNDLES_LIST,
@@ -176,15 +181,19 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
     WithFixtureArtwork(unavailable = fixture.kind == MainFixtureKind.DETAIL_MISSING) {
         when (fixture.kind) {
             MainFixtureKind.DETAIL_OWNED, MainFixtureKind.DETAIL_SHARED,
-            MainFixtureKind.DETAIL_MISSING, MainFixtureKind.DETAIL_INSTALLED -> {
+            MainFixtureKind.DETAIL_MISSING, MainFixtureKind.DETAIL_INSTALLED,
+            MainFixtureKind.DETAIL_COMPLETED, MainFixtureKind.DETAIL_FOCUS -> {
                 val missing = fixture.kind == MainFixtureKind.DETAIL_MISSING
                 val shared = fixture.kind == MainFixtureKind.DETAIL_SHARED
+                val completed = fixture.kind == MainFixtureKind.DETAIL_COMPLETED
                 GameDetailContent(GameDetailUiState(loading = false,
                     gameName = if (missing) "A game without cached metadata" else "Portal: The Lost Chapter",
-                    summary = if (missing) GameSummaryUi() else GameSummaryUi(playtimeMinutes = 300,
+                    summary = if (missing) GameSummaryUi() else GameSummaryUi(playtimeMinutes = if (completed) 1_500 else 300,
                         trackedMinutes = 60, importedMinutes = if (shared) 0 else 240, manualMinutes = if (shared) 120 else 0,
-                        mainStoryMinutes = 480, mainExtraMinutes = 720, achievementsUnlocked = 1, achievementsTotal = 2,
+                        mainStoryMinutes = 480, mainExtraMinutes = 720, completionistMinutes = 1_200,
+                        achievementsUnlocked = if (completed) 2 else 1, achievementsTotal = 2,
                         xpContributed = 120, activePlayers = 1_234, isFamilyShared = shared,
+                        isGoal = fixture.kind == MainFixtureKind.DETAIL_FOCUS,
                         genres = listOf(GameGenre("adventure", "Adventure")), lastPlayedAt = FIXED_SCREEN_TIME_MILLIS),
                     installation = if (fixture.kind == MainFixtureKind.DETAIL_INSTALLED) {
                         DesktopInstallationUi("Gaming PC", 18_000_000_000, FIXED_SCREEN_TIME_MILLIS)
@@ -192,11 +201,15 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                     desktopLaunch = if (fixture.kind == MainFixtureKind.DETAIL_INSTALLED) {
                         DesktopLaunchState("fixture", LaunchAvailability.READY)
                     } else null,
+                    rarityStanding = if (missing) null else {
+                        RarityStanding.Result(2, if (completed) 2 else 1, 0.365, if (completed) 1.5 else 36.5)
+                    },
                     achievements = if (missing) emptyList() else listOf(
                         AchievementUi("earned", "First steps", null, true, RarityTier.RARE, 120,
                             35.0, FIXED_SCREEN_TIME_MILLIS, "Complete the first chapter.", false, 8.0),
-                        AchievementUi("locked", "The hidden route", null, false, null, 0, 1.5,
-                            null, null, true))), 10,
+                        AchievementUi("locked", "The hidden route", null, completed,
+                            if (completed) RarityTier.EPIC else null, if (completed) 240 else 0, 1.5,
+                            if (completed) FIXED_SCREEN_TIME_MILLIS else null, null, true))), 10,
                     presentation = if (shared) GameDetailPresentation.COLLECTION_OVERLAY else GameDetailPresentation.FULL_DESTINATION,
                     favoriteState = FavoriteActionState(GameFavorite(10, shared, "fixture")),
                     artworkState = ArtworkActionState(GameArtworkPreference(10, if (missing) null else GameArtworkVariant.LIBRARY_HERO, "fixture")))
@@ -241,6 +254,16 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                 ),
                 wishlistState = screenshotWishlistState(),
             )
+            MainFixtureKind.LIBRARY_GRID, MainFixtureKind.LIBRARY_COMPACT_GRID -> LibraryContent(
+                state = populatedLibraryState().copy(
+                    density = if (fixture.kind == MainFixtureKind.LIBRARY_GRID) {
+                        GameListDensity.GRID
+                    } else {
+                        GameListDensity.COMPACT_GRID
+                    },
+                ),
+                wishlistState = screenshotWishlistState(),
+            )
             MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT,
             MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT -> LibraryContent(
                 state = populatedLibraryState().copy(
@@ -250,6 +273,7 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                     } else GameListDensity.LIST,
                 ),
                 wishlistState = screenshotPriceSortedWishlistState(),
+                visit = wishlistTabVisit(),
             )
             MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST,
             MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST_EXPANDED,
@@ -272,6 +296,7 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                 LibraryContent(
                     state = populatedLibraryState().copy(matchCenterCount = 0, density = density),
                     wishlistState = screenshotBundleWishlistState(expanded),
+                    visit = wishlistTabVisit(),
                 )
             }
             MainFixtureKind.HISTORY_POPULATED -> HistoryContent(populatedHistoryState())
@@ -480,9 +505,11 @@ private fun noResultsLibraryState(): LibraryUiState = populatedLibraryState().co
     ),
 )
 
+/** The wishlist is its own Library tab; fixtures that capture it open the visit there. */
+private fun wishlistTabVisit() = LibraryVisitState().apply { selectTab(LibraryTab.WISHLIST) }
+
 private fun screenshotWishlistState(): WishlistUiState = WishlistUiState(
     configured = true,
-    expanded = false,
     entries = listOf(
         WishlistEntryUi(
             appId = 999L,
@@ -506,7 +533,6 @@ private fun screenshotPriceSortedWishlistState(): WishlistUiState {
     val currentUsd = WishlistPriceGroup("USD", current = true)
     val retainedUsd = WishlistPriceGroup("USD", current = false)
     return wishlist.copy(
-        expanded = true,
         sortMode = WishlistSortMode.PRICE_LOW_TO_HIGH,
         entries = listOf(
             wishlist.entries.single().let { entry ->

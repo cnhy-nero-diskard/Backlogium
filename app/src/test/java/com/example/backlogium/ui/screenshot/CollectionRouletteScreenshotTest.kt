@@ -22,6 +22,7 @@ import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -31,6 +32,7 @@ import java.time.LocalDate
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = NARROW_SCREEN_QUALIFIERS)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Category(ScreenshotTest::class)
 class CollectionRouletteScreenshotTest {
     @get:Rule val compose = createAndroidComposeRule<ScreenshotTestActivity>()
 
@@ -47,14 +49,16 @@ class CollectionRouletteScreenshotTest {
             signals, LocalDate.of(2026, 12, 7))
         compose.setContent {
             BacklogiumTheme(darkTheme = true) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    CollectionOverview(
-                        state = CollectionUiState(loading = false, isNew = false, collectionId = 1,
-                            name = "Weekend", members = members, banner = banner),
-                        removal = MemberRemovalState(ready = true),
-                        onCustomize = {}, onDeadlineChanged = {}, onDensityChanged = {},
-                        onOpenGameDetail = {}, onRemoveMember = {}, onPickGame = {},
-                    )
+                WithFixtureArtwork(unavailable = true) {
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        CollectionOverview(
+                            state = CollectionUiState(loading = false, isNew = false, collectionId = 1,
+                                name = "Weekend", members = members, banner = banner),
+                            removal = MemberRemovalState(ready = true),
+                            onCustomize = {}, onDeadlineChanged = {}, onDensityChanged = {},
+                            onOpenGameDetail = {}, onRemoveMember = {}, onPickGame = {},
+                        )
+                    }
                 }
             }
         }

@@ -9,11 +9,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.backlogium.data.notifications.ProgressCategory
+import com.example.backlogium.ui.screenshot.ScreenshotTest
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -22,6 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "en-rUS-w412dp-h915dp-mdpi")
+@Category(ScreenshotTest::class)
 class ProgressAlertSettingsTest {
     @get:Rule val compose = createComposeRule()
     @Test fun independentControlsAndAndroidActionsRemainAccessible() {

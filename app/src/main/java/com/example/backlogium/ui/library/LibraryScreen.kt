@@ -1,8 +1,15 @@
 package com.example.backlogium.ui.library
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -10,6 +17,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,22 +40,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,10 +60,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ProgressIndicatorDefaults
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,27 +84,41 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -96,37 +131,37 @@ import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.domain.GameRecencyState
-import com.example.backlogium.gamification.Gamification
 import com.example.backlogium.ui.components.AchievementProgressBadge
+import com.example.backlogium.ui.components.AchievementProgressBar
+import com.example.backlogium.ui.components.CompletionBar
 import com.example.backlogium.ui.components.EmptyState
 import com.example.backlogium.ui.components.GameHeaderBackdrop
 import com.example.backlogium.ui.components.GameHeroCapsule
 import com.example.backlogium.ui.components.GameIcon
-import com.example.backlogium.ui.components.GameListDensityControl
 import com.example.backlogium.ui.components.HltbCandidateRow
-import com.example.backlogium.ui.collections.GenreFilterChoice
 import com.example.backlogium.ui.collections.genreFilterCatalog
 import com.example.backlogium.ui.theme.overrunExcess
+import com.example.backlogium.ui.theme.onPlayingIndicator
 import com.example.backlogium.ui.theme.playingIndicator
 import com.example.backlogium.ui.components.RecencyBadge
+import com.example.backlogium.ui.components.accessibilityLabelRes
+import com.example.backlogium.ui.components.isPastCompletion
 import com.example.backlogium.ui.util.HapticIntent
 import com.example.backlogium.ui.util.UiFormat
 import com.example.backlogium.ui.util.rememberHaptics
 import com.example.backlogium.R
 import compose.icons.TablerIcons
-import compose.icons.tablericons.AlertCircle
-import compose.icons.tablericons.ArrowsSort
+import compose.icons.tablericons.ArrowRight
 import compose.icons.tablericons.Bolt
 import compose.icons.tablericons.Check
-import compose.icons.tablericons.Checkbox
-import compose.icons.tablericons.ChevronDown
-import compose.icons.tablericons.ChevronUp
+import compose.icons.tablericons.Checks
 import compose.icons.tablericons.Clock
 import compose.icons.tablericons.DotsVertical
 import compose.icons.tablericons.PlayerPlay
 import compose.icons.tablericons.PlayerStop
-import compose.icons.tablericons.Search
+import compose.icons.tablericons.Refresh
 import compose.icons.tablericons.TrendingUp
+import compose.icons.tablericons.Target
 import compose.icons.tablericons.X
 
 /**
@@ -139,6 +174,23 @@ private data class GoalDialogTarget(
     val name: String,
     val isGoal: Boolean,
 )
+
+/** What the selection bar shows, captured so it can still be drawn while it fades out. */
+private data class SelectionHeader(
+    val count: Int,
+    val allSelected: Boolean,
+    val games: List<LibraryBatchGame>,
+    val refreshing: Boolean,
+)
+
+/** One duration for the two places Library swaps a whole surface: the header and the tab body. */
+private const val HEADER_FADE_MS = 150
+
+/** Room for the bar's 48dp actions when no tab row has set a height for it to match. */
+private val SELECTION_BAR_MIN_HEIGHT = 48.dp
+
+/** A text button that starts where the text above it does. */
+private val FlushTextButtonPadding = PaddingValues(vertical = 8.dp)
 
 /** Common display shape used by both Library sections and all three density renderers. */
 internal data class LibraryDisplayGame(
@@ -162,9 +214,10 @@ internal data class LibraryDisplayGame(
      */
     val isFamilyShared: Boolean = false,
     val recencyState: GameRecencyState? = null,
+    val isFocus: Boolean = false,
 )
 
-/** Keep the owned-library empty state from hiding a separately readable wishlist. */
+/** Keep the owned-library empty state from hiding the separately readable Wishlist tab. */
 internal fun shouldShowFullScreenLibraryEmptyState(
     libraryState: LibraryUiState,
     wishlistState: WishlistUiState,
@@ -172,15 +225,6 @@ internal fun shouldShowFullScreenLibraryEmptyState(
     !wishlistState.configured &&
     libraryState.readyToPlayConfirmedAt == null &&
     !libraryState.filters.hasActiveFilters
-
-internal fun shouldShowWishlistSection(
-    libraryState: LibraryUiState,
-    wishlistState: WishlistUiState,
-    selectedGenreSet: Set<String>,
-): Boolean = wishlistState.configured &&
-    selectedGenreSet.isEmpty() &&
-    !libraryState.filters.notCoveredOnly && !libraryState.filters.familySharedOnly &&
-    !libraryState.filters.readyToPlayOnly
 
 /**
  * Whether Library's transient selection resets when the screen's
@@ -230,6 +274,7 @@ fun LibraryScreen(
     collectionPickerViewModel: CollectionPickerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val focusWrite by viewModel.focusWrite.collectAsStateWithLifecycle()
     val visitFilters by viewModel.visit.filters.collectAsStateWithLifecycle()
     val generation by viewModel.visit.generation.collectAsStateWithLifecycle()
     val wishlistState by wishlistViewModel.uiState.collectAsStateWithLifecycle()
@@ -248,6 +293,7 @@ fun LibraryScreen(
     key(generation) {
         LibraryContent(
             state = state,
+            focusWrite = focusWrite,
             wishlistState = wishlistState,
             visit = viewModel.visit,
             actions = LibraryContentActions(
@@ -283,7 +329,11 @@ fun LibraryScreen(
                 onDismissPickerManualLinkPreview = viewModel::dismissPickerManualLinkPreview,
                 onConfirmPickerManualLink = viewModel::confirmPickerManualLink,
                 onEnterSelectionMode = viewModel::enterSelectionMode,
-                onSetWishlistExpanded = wishlistViewModel::setExpanded,
+                onSelectAll = viewModel::selectAll,
+                onAddSelectionToFocus = viewModel::addSelectionToFocus,
+                onConsumeFocusResult = viewModel::consumeFocusResult,
+                onConsumeBatchSummary = viewModel::consumeBatchSummary,
+                onWishlistShown = wishlistViewModel::onWishlistShown,
                 onToggleWishlistBundles = wishlistViewModel::toggleBundles,
                 onSetWishlistSort = wishlistViewModel::setSortMode,
                 onOpenStore = { uriHandler.openUri(it) },
@@ -327,7 +377,11 @@ internal data class LibraryContentActions(
     val onDismissPickerManualLinkPreview: (Long) -> Unit = {},
     val onConfirmPickerManualLink: (Long) -> Unit = {},
     val onEnterSelectionMode: () -> Unit = {},
-    val onSetWishlistExpanded: (Boolean) -> Unit = {},
+    val onSelectAll: () -> Unit = {},
+    val onAddSelectionToFocus: () -> Unit = {},
+    val onConsumeFocusResult: (FocusWrite) -> Unit = {},
+    val onConsumeBatchSummary: (Long) -> Unit = {},
+    val onWishlistShown: () -> Unit = {},
     val onToggleWishlistBundles: (Long) -> Unit = {},
     val onSetWishlistSort: (WishlistSortMode) -> Unit = {},
     val onOpenStore: (String) -> Unit = {},
@@ -336,20 +390,24 @@ internal data class LibraryContentActions(
 
 /** Renders Library from presentation state without requiring ViewModels or Hilt. */
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 internal fun LibraryContent(
     state: LibraryUiState,
     wishlistState: WishlistUiState = WishlistUiState(),
     actions: LibraryContentActions = LibraryContentActions(),
     visit: LibraryVisitState = remember { LibraryVisitState() },
+    focusWrite: FocusWrite = FocusWrite.IDLE,
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
     var dialogTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var pickerTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
+    var timesTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showToolsSheet by rememberSaveable { mutableStateOf(false) }
-    var genreSearchQuery by rememberSaveable { mutableStateOf("") }
+    var confirmForceRefresh by rememberSaveable { mutableStateOf(false) }
+    var confirmAddToFocus by rememberSaveable { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
     val filters = state.filters
     val removeFilter: (LibraryFilterChip) -> Unit = { chip ->
         when (chip.kind) {
@@ -361,7 +419,6 @@ internal fun LibraryContent(
         }
     }
     val visibleWishlist = remember(state, wishlistState) { wishlistForLibrary(state, wishlistState) }
-    val selectedGenreSet = filters.selectedGenreIds
     val genreCatalog = remember(state.availableGenres) {
         genreFilterCatalog(state.availableGenres)
     }
@@ -369,7 +426,21 @@ internal fun LibraryContent(
     val visibleBacklog = state.backlog
     val noVisibleMatches = state.noMatches
     val generation by visit.generation.collectAsStateWithLifecycle()
-    val listState = rememberLibraryScrollState(visit, generation, state, wishlistState)
+    val selectedTab by visit.selectedTab.collectAsStateWithLifecycle()
+    // Without a Steam account there is no wishlist, so no tab row and no way onto that tab.
+    val tab = if (wishlistState.configured) selectedTab else LibraryTab.YOUR_GAMES
+
+    // The outgoing tab row can still receive taps during the selection header fade.
+    val selecting by rememberUpdatedState(state.selectionMode)
+    val selectTab: (LibraryTab) -> Unit = { target ->
+        if (!selecting) visit.selectTab(target)
+    }
+
+    // Showing the tab is the one event allowed to read the wishlist from Steam. A visit resumed
+    // directly onto it counts, because this runs on first composition too.
+    LaunchedEffect(tab) {
+        if (tab == LibraryTab.WISHLIST) actions.onWishlistShown()
+    }
 
     // A finished per-game lookup can raise a one-shot "needs the match center" request as state:
     // its ViewModel job lives in `viewModelScope` and may outlive the dialog composition that
@@ -381,7 +452,7 @@ internal fun LibraryContent(
     LaunchedEffect(state.needsAttentionAppId) {
         val appId = state.needsAttentionAppId ?: return@LaunchedEffect
         actions.onConsumeNeedsAttention()
-        dialogTarget = null
+        timesTarget = null
         actions.onOpenReview(appId)
     }
 
@@ -402,6 +473,25 @@ internal fun LibraryContent(
         }
     }
 
+    // System Back leaves selection mode before it leaves Library; otherwise Back would navigate
+    // away and the disposal below would discard the selection as a side effect.
+    BackHandler(enabled = state.selectionMode) { exitSelectionMode(actions.onClearSelection) }
+
+    // The progress panel disappears when a lookup ends; the summary is what remains of the run.
+    // Clearing the effect key while showSnackbar suspends would dismiss the snackbar.
+    LaunchedEffect(state.batchSummary) {
+        val summary = state.batchSummary ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = context.batchSummaryMessage(summary),
+            actionLabel = context.getString(R.string.library_hltb_summary_review)
+                .takeIf { summary.needsReview > 0 },
+            withDismissAction = summary.needsReview == 0,
+            duration = if (summary.needsReview > 0) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+        actions.onConsumeBatchSummary(summary.runId)
+        if (result == SnackbarResult.ActionPerformed) actions.onOpenReview(null)
+    }
+
     // Selection and dialogs keep their screen lifetime. Discovery filters belong to the visit.
     DisposableEffect(Unit) {
         onDispose {
@@ -411,7 +501,8 @@ internal fun LibraryContent(
             }
             showFilterSheet = false
             showToolsSheet = false
-            genreSearchQuery = ""
+            confirmForceRefresh = false
+            confirmAddToFocus = false
         }
     }
 
@@ -440,260 +531,346 @@ internal fun LibraryContent(
         start = 16.dp, end = 16.dp, top = 16.dp,
         bottom = 16.dp + LocalNavigationClearance.current,
     )
-    if (state.libraryEmpty && state.readyToPlayConfirmedAt == null) {
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = listPadding,
-            ) {
-                item(key = "library-controls") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SearchField(
-                            query = state.query,
-                            onQueryChange = actions.onSetQuery,
-                            onClear = actions.onClearQuery,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (filters.hasActiveFilters) {
-                            ActiveFilterChips(
-                                filters = filters,
-                                availableGenres = state.availableGenres,
-                                onRemove = removeFilter,
-                                onClearAll = actions.onClearFilters,
-                            )
-                        }
-                    }
-                }
-                if (shouldShowWishlistSection(state, wishlistState, selectedGenreSet)) {
-                    wishlistSection(
-                        state = visibleWishlist,
-                        density = state.density,
-                        onToggle = actions.onSetWishlistExpanded,
-                        onSortChange = actions.onSetWishlistSort,
-                        onOpenStore = { actions.onOpenStore(it.storeUrl) },
-                        onToggleBundles = actions.onToggleWishlistBundles,
-                        onOpenStoreUrl = actions.onOpenStore,
-                        searching = filters.query.isNotBlank(),
+            // Match the tab row height so entering selection doesn't move the list under the finger.
+            val headerDensity = LocalDensity.current
+            var tabRowHeight by remember { mutableStateOf(0.dp) }
+            // A snapshot, so the outgoing bar fades out with the count it had rather than "0 selected".
+            val selectionHeader = if (state.selectionMode) {
+                val selectedGames = state.allGames.filter { it.appId in state.selection }
+                SelectionHeader(
+                    count = state.selection.size,
+                    allSelected = state.allGames.isNotEmpty() && state.selection.size >= state.allGames.size,
+                    games = selectedGames,
+                    refreshing = state.refreshing,
+                )
+            } else {
+                null
+            }
+            // Compose scales the fade by the system animator setting, so "Remove animations" cuts.
+            AnimatedContent(
+                targetState = selectionHeader,
+                contentKey = { it != null },
+                transitionSpec = {
+                    fadeIn(tween(HEADER_FADE_MS)) togetherWith fadeOut(tween(HEADER_FADE_MS))
+                },
+                label = "library-header",
+            ) { selection ->
+                if (selection != null) {
+                    SelectionTopBar(
+                        count = selection.count,
+                        allSelected = selection.allSelected,
+                        canAddToFocus = focusWrite != FocusWrite.SAVING && selection.games.any { !it.isGoal },
+                        refreshing = selection.refreshing,
+                        height = maxOf(tabRowHeight, SELECTION_BAR_MIN_HEIGHT),
+                        onSelectAll = actions.onSelectAll,
+                        onAddToFocus = { confirmAddToFocus = true },
+                        onRefreshSelection = {
+                            val games = selection.games.map { it.appId to it.name }
+                            exitSelectionMode { actions.onRefreshSelection(games) }
+                        },
+                        onClose = { exitSelectionMode(actions.onClearSelection) },
+                    )
+                } else if (wishlistState.configured) {
+                    LibraryTabRow(
+                        selected = tab,
+                        onSelect = selectTab,
+                        modifier = Modifier.onSizeChanged {
+                            tabRowHeight = with(headerDensity) { it.height.toDp() }
+                        },
                     )
                 }
-                item(key = "library-empty") { LibraryEmptyNotice() }
             }
-        }
-        return
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (state.selectionMode) {
-            SelectionBar(
-                count = state.selection.size,
-                refreshing = state.refreshing,
-                onRefreshSelection = {
-                    val games = state.allGames
-                        .filter { it.appId in state.selection }
-                        .map { it.appId to it.name }
-                    exitSelectionMode { actions.onRefreshSelection(games) }
-                },
-                onClear = { exitSelectionMode(actions.onClearSelection) },
-            )
-        }
-
-        LazyColumn(
-            state = listState,
-            // Spacing scrolls with the content; the viewport itself reaches the shell's bar.
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = listPadding,
-        ) {
-            item(key = "library-controls") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
+            Crossfade(
+                targetState = tab,
+                animationSpec = tween(durationMillis = HEADER_FADE_MS),
+                label = "library-tab",
+            ) { shownTab ->
+                if (shownTab == LibraryTab.WISHLIST) {
+                    val listState = rememberLibraryScrollState(
+                        visit, generation, state, LibraryTab.WISHLIST, wishlistState,
+                    )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = listPadding,
                     ) {
-                        SearchField(
-                            query = state.query,
-                            onQueryChange = actions.onSetQuery,
-                            onClear = actions.onClearQuery,
-                            modifier = Modifier.weight(1f),
-                        )
-                        GenreFilterButton(
-                            selectedCount = filters.activeFilterCount,
-                            enabled = true,
-                            onClick = { showFilterSheet = true },
+                        // Owned-only filters stay set in the visit but are neither shown nor applied here.
+                        item(key = "library-controls") {
+                            LibrarySearchField(
+                                query = state.query,
+                                onQueryChange = actions.onSetQuery,
+                                onClear = actions.onClearQuery,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        crossTabLink(LibraryTab.WISHLIST, state, wishlistState, selectTab)
+                        wishlistSection(
+                            state = visibleWishlist,
+                            density = state.density,
+                            onSortChange = actions.onSetWishlistSort,
+                            onOpenStore = { actions.onOpenStore(it.storeUrl) },
+                            onToggleBundles = actions.onToggleWishlistBundles,
+                            onOpenStoreUrl = actions.onOpenStore,
+                            searching = filters.query.isNotBlank(),
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                } else if (state.libraryEmpty && state.readyToPlayConfirmedAt == null) {
+                    val listState = rememberLibraryScrollState(visit, generation, state, LibraryTab.YOUR_GAMES, wishlistState)
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = listPadding,
                     ) {
-                        OutlinedButton(
-                            onClick = { showToolsSheet = true },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(stringResource(R.string.library_tools))
+                        item(key = "library-controls") {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                LibrarySearchField(
+                                    query = state.query,
+                                    onQueryChange = actions.onSetQuery,
+                                    onClear = actions.onClearQuery,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (filters.hasActiveFilters) {
+                                    ActiveFilterChips(
+                                        filters = filters,
+                                        availableGenres = state.availableGenres,
+                                        onRemove = removeFilter,
+                                        onClearAll = actions.onClearFilters,
+                                    )
+                                }
+                            }
                         }
-                        if (filters.hasActiveFilters) {
-                            TextButton(onClick = actions.onClearFilters) {
-                                Text(stringResource(R.string.library_clear_all_filters))
+                        crossTabLink(LibraryTab.YOUR_GAMES, state, wishlistState, selectTab)
+                        item(key = "library-empty") { LibraryEmptyNotice() }
+                    }
+                } else {
+                    val listState = rememberLibraryScrollState(visit, generation, state, LibraryTab.YOUR_GAMES, wishlistState)
+                    LazyColumn(
+                        state = listState,
+                        // Spacing scrolls with the content; the viewport itself reaches the shell's bar.
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = listPadding,
+                    ) {
+                        item(key = "library-controls") {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                LibraryToolbar(
+                                    query = state.query,
+                                    activeFilterCount = filters.activeFilterCount,
+                                    onQueryChange = actions.onSetQuery,
+                                    onClearQuery = actions.onClearQuery,
+                                    onFilters = { showFilterSheet = true },
+                                    onTools = { showToolsSheet = true },
+                                )
+                                if (filters.hasActiveFilters) {
+                                    ActiveFilterChips(
+                                        filters = filters,
+                                        availableGenres = state.availableGenres,
+                                        onRemove = removeFilter,
+                                        onClearAll = actions.onClearFilters,
+                                    )
+                                }
+                                if (filters.readyToPlayOnly) {
+                                    state.readyToPlayConfirmedAt?.let {
+                                        Text(
+                                            stringResource(R.string.library_ready_to_play_confirmed, UiFormat.dateTime(it)),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        crossTabLink(LibraryTab.YOUR_GAMES, state, wishlistState, selectTab)
+
+                        // Gated on the actionable match-center count: an unmatched-only queue leaves
+                        // reviewCount at 0 while rescue entries still need a main-flow entry point.
+                        if (state.matchCenterCount > 0) {
+                            item(key = "library-attention") {
+                                HltbAttentionRow(
+                                    reviewCount = state.reviewCount,
+                                    onOpenReview = { actions.onOpenReview(null) },
+                                )
+                            }
+                        }
+
+                        if (state.refreshing) {
+                            item(key = "library-lookup") {
+                                SelectionLookupPanel(
+                                    progress = state.batchProgress,
+                                    log = state.batchLog,
+                                    onStop = actions.onStopHltbRefresh,
+                                )
+                            }
+                        }
+
+                        if (visibleGoalGames.isNotEmpty()) {
+                            item(key = "library-focus") {
+                                SectionHeader(
+                                    text = stringResource(R.string.library_focus_section),
+                                    count = visibleGoalGames.size,
+                                    baselineCount = state.focusBaselineCount.takeIf { filters.hasActiveFilters },
+                                    sort = state.focusSort,
+                                    direction = state.focusSortDirection,
+                                    onSortChange = actions.onSetFocusSort,
+                                    onDirectionChange = actions.onSetFocusSortDirection,
+                                )
+                            }
+                            libraryGameItems(
+                                games = visibleGoalGames.map(GoalGameUi::toDisplayGame),
+                                density = state.density,
+                                selectedIds = state.selection,
+                                selectionMode = state.selectionMode,
+                                onClick = { game ->
+                                    if (state.selectionMode) toggleSelection(game.appId)
+                                    else actions.onOpenGameDetail(game.appId)
+                                },
+                                onLongClick = { game -> toggleSelection(game.appId) },
+                                onAddCollection = { game -> actions.onAddToCollection(game.appId, game.name) },
+                                onManageGoal = { game ->
+                                    dialogTarget = GoalDialogTarget(
+                                        appId = game.appId,
+                                        name = game.name,
+                                        isGoal = true,
+                                    )
+                                },
+                                onCompletionTimes = { game ->
+                                    timesTarget = GoalDialogTarget(
+                                        appId = game.appId,
+                                        name = game.name,
+                                        isGoal = true,
+                                    )
+                                },
+                            )
+                        }
+
+                        // Heading only for a section that has matches — with a filter active, an empty
+                        // "Your games" heading would describe nothing.
+                        if (visibleBacklog.isNotEmpty()) {
+                            item(key = "library-backlog") {
+                                SectionHeader(
+                                    text = stringResource(R.string.library_your_games_section),
+                                    count = visibleBacklog.size,
+                                    baselineCount = state.libraryBaselineCount.takeIf { filters.hasActiveFilters },
+                                    sort = state.librarySort,
+                                    direction = state.librarySortDirection,
+                                    onSortChange = actions.onSetLibrarySort,
+                                    onDirectionChange = actions.onSetLibrarySortDirection,
+                                )
+                            }
+                            libraryGameItems(
+                                games = visibleBacklog.map(BacklogGameUi::toDisplayGame),
+                                density = state.density,
+                                selectedIds = state.selection,
+                                selectionMode = state.selectionMode,
+                                onClick = { game ->
+                                    if (state.selectionMode) toggleSelection(game.appId)
+                                    else actions.onOpenGameDetail(game.appId)
+                                },
+                                onLongClick = { game -> toggleSelection(game.appId) },
+                                onAddCollection = { game -> actions.onAddToCollection(game.appId, game.name) },
+                                onManageGoal = { game ->
+                                    dialogTarget = GoalDialogTarget(
+                                        appId = game.appId,
+                                        name = game.name,
+                                        isGoal = false,
+                                    )
+                                },
+                                onCompletionTimes = { game ->
+                                    timesTarget = GoalDialogTarget(
+                                        appId = game.appId,
+                                        name = game.name,
+                                        isGoal = false,
+                                    )
+                                },
+                            )
+                        }
+
+                        // Inside the column, beneath the search field: the query that produced no matches
+                        // stays visible and clearable.
+                        if (state.libraryEmpty && !noVisibleMatches) {
+                            item(key = "library-empty") { LibraryEmptyNotice() }
+                        }
+                        if (noVisibleMatches) {
+                            item(key = "library-no-matches") {
+                                NoMatchesRow(
+                                    filters = filters,
+                                    reason = filters.emptyReason() ?: LibraryEmptyReason.COMBINED,
+                                    onClearQuery = actions.onClearQuery,
+                                    onClearGenres = actions.onClearGenreFilters,
+                                    onClearCoverage = { actions.onSetNotCoveredOnly(false) },
+                                    onClearFamilyShared = { actions.onSetFamilySharedOnly(false) },
+                                    onClearReadyToPlay = { actions.onSetReadyToPlayOnly(false) },
+                                )
                             }
                         }
                     }
-                    if (filters.hasActiveFilters) {
-                        ActiveFilterChips(
-                            filters = filters,
-                            availableGenres = state.availableGenres,
-                            onRemove = removeFilter,
-                            onClearAll = actions.onClearFilters,
-                        )
-                    }
-                    if (filters.readyToPlayOnly) {
-                        state.readyToPlayConfirmedAt?.let {
-                            Text(
-                                stringResource(R.string.library_ready_to_play_confirmed, UiFormat.dateTime(it)),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Gated on the actionable match-center count: an unmatched-only queue leaves
-            // reviewCount at 0 while rescue entries still need a main-flow entry point.
-            if (state.matchCenterCount > 0) {
-                item(key = "library-attention") {
-                    HltbAttentionRow(
-                        reviewCount = state.reviewCount,
-                        onOpenReview = { actions.onOpenReview(null) },
-                    )
-                }
-            }
-
-            if (state.refreshing) {
-                item(key = "library-lookup") {
-                    SelectionLookupPanel(
-                        progress = state.batchProgress,
-                        log = state.batchLog,
-                        onStop = actions.onStopHltbRefresh,
-                    )
-                }
-            }
-
-            // Wishlist titles match the query independently; owned-only predicates exclude them.
-            if (shouldShowWishlistSection(state, wishlistState, selectedGenreSet)) {
-                wishlistSection(
-                    state = visibleWishlist,
-                    density = state.density,
-                    onToggle = actions.onSetWishlistExpanded,
-                    onSortChange = actions.onSetWishlistSort,
-                    onOpenStore = { actions.onOpenStore(it.storeUrl) },
-                    onToggleBundles = actions.onToggleWishlistBundles,
-                    onOpenStoreUrl = actions.onOpenStore,
-                    searching = filters.query.isNotBlank(),
-                )
-            }
-
-            if (visibleGoalGames.isNotEmpty()) {
-                item(key = "library-focus") {
-                    SectionHeader(
-                        text = stringResource(R.string.library_focus_section),
-                        count = visibleGoalGames.size,
-                        baselineCount = state.focusBaselineCount.takeIf { filters.hasActiveFilters },
-                        sort = state.focusSort,
-                        direction = state.focusSortDirection,
-                        onSortChange = actions.onSetFocusSort,
-                        onDirectionChange = actions.onSetFocusSortDirection,
-                    )
-                }
-                libraryGameItems(
-                    games = visibleGoalGames.map(GoalGameUi::toDisplayGame),
-                    density = state.density,
-                    selectedIds = state.selection,
-                    selectionMode = state.selectionMode,
-                    onClick = { game ->
-                        if (state.selectionMode) toggleSelection(game.appId)
-                        else actions.onOpenGameDetail(game.appId)
-                    },
-                    onLongClick = { game -> toggleSelection(game.appId) },
-                    onAddCollection = { game -> actions.onAddToCollection(game.appId, game.name) },
-                    onManageGoal = { game ->
-                        dialogTarget = GoalDialogTarget(
-                            appId = game.appId,
-                            name = game.name,
-                            isGoal = true,
-                        )
-                    },
-                )
-            }
-
-            // Heading only for a section that has matches — with a filter active, an empty
-            // "Your games" heading would describe nothing.
-            if (visibleBacklog.isNotEmpty()) {
-                item(key = "library-backlog") {
-                    SectionHeader(
-                        text = stringResource(R.string.library_your_games_section),
-                        count = visibleBacklog.size,
-                        baselineCount = state.libraryBaselineCount.takeIf { filters.hasActiveFilters },
-                        sort = state.librarySort,
-                        direction = state.librarySortDirection,
-                        onSortChange = actions.onSetLibrarySort,
-                        onDirectionChange = actions.onSetLibrarySortDirection,
-                    )
-                }
-                libraryGameItems(
-                    games = visibleBacklog.map(BacklogGameUi::toDisplayGame),
-                    density = state.density,
-                    selectedIds = state.selection,
-                    selectionMode = state.selectionMode,
-                    onClick = { game ->
-                        if (state.selectionMode) toggleSelection(game.appId)
-                        else actions.onOpenGameDetail(game.appId)
-                    },
-                    onLongClick = { game -> toggleSelection(game.appId) },
-                    onAddCollection = { game -> actions.onAddToCollection(game.appId, game.name) },
-                    onManageGoal = { game ->
-                        dialogTarget = GoalDialogTarget(
-                            appId = game.appId,
-                            name = game.name,
-                            isGoal = false,
-                        )
-                    },
-                )
-            }
-
-            // Inside the column, beneath the search field: the query that produced no matches
-            // stays visible and clearable.
-            if (state.libraryEmpty && !noVisibleMatches) {
-                item(key = "library-empty") { LibraryEmptyNotice() }
-            }
-            if (noVisibleMatches) {
-                item(key = "library-no-matches") {
-                    NoMatchesRow(
-                        filters = filters,
-                        reason = filters.emptyReason() ?: LibraryEmptyReason.COMBINED,
-                        onClearAll = actions.onClearFilters,
-                        onClearQuery = actions.onClearQuery,
-                        onClearGenres = actions.onClearGenreFilters,
-                        onClearCoverage = { actions.onSetNotCoveredOnly(false) },
-                        onClearFamilyShared = { actions.onSetFamilySharedOnly(false) },
-                        onClearReadyToPlay = { actions.onSetReadyToPlayOnly(false) },
-                    )
                 }
             }
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = LocalNavigationClearance.current),
+        )
+    }
+
+    LaunchedEffect(focusWrite) {
+        when (focusWrite) {
+            FocusWrite.ADDED -> haptics.play(HapticIntent.Toggle(enabled = false))
+            FocusWrite.FAILED -> snackbarHostState.showSnackbar(context.getString(R.string.library_add_to_focus_failed))
+            else -> return@LaunchedEffect
+        }
+        actions.onConsumeFocusResult(focusWrite)
+    }
+
+    if (confirmAddToFocus) {
+        val adding = state.allGames.count { it.appId in state.selection && !it.isGoal }
+        AlertDialog(
+            onDismissRequest = { confirmAddToFocus = false },
+            text = {
+                Text(pluralStringResource(R.plurals.library_add_selection_to_focus_confirm, adding, adding))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmAddToFocus = false
+                    actions.onAddSelectionToFocus()
+                }) { Text(stringResource(R.string.library_add_to_focus)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmAddToFocus = false }) {
+                    Text(stringResource(R.string.library_cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmForceRefresh) {
+        val count = state.allGames.size
+        AlertDialog(
+            onDismissRequest = { confirmForceRefresh = false },
+            icon = { Icon(TablerIcons.Refresh, contentDescription = null) },
+            title = { Text(stringResource(R.string.library_force_refresh_confirm_title)) },
+            text = { Text(pluralStringResource(R.plurals.library_force_refresh_confirm_body, count, count)) },
+            confirmButton = {
+                Button(onClick = {
+                    confirmForceRefresh = false
+                    actions.onRefreshSelection(state.allGames.map { it.appId to it.name })
+                }) { Text(stringResource(R.string.library_force_refresh_confirm_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmForceRefresh = false }) {
+                    Text(stringResource(R.string.library_cancel))
+                }
+            },
+        )
     }
 
     dialogTarget?.let { target ->
-        // Read live status/op so the dialog reflects a lookup started from within it.
-        val liveGoal = state.goalGames.firstOrNull { it.appId == target.appId }
-        val liveBacklog = state.backlog.firstOrNull { it.appId == target.appId }
-        GoalDialog(
+        FocusDialog(
             target = target,
-            hltbStatus = liveGoal?.hltbStatus
-                ?: liveBacklog?.hltbStatus
-                ?: HltbMatchState.NOT_COVERED,
-            fetchOp = liveGoal?.fetchOp ?: liveBacklog?.fetchOp,
             onDismiss = { dialogTarget = null },
             onTag = {
                 actions.onTagGoal(target.appId)
@@ -703,20 +880,34 @@ internal fun LibraryContent(
                 actions.onUntagGoal(target.appId)
                 dialogTarget = null
             },
+        )
+    }
+
+    timesTarget?.let { target ->
+        // Read live status/op so the dialog reflects a lookup started from within it.
+        val liveGoal = state.goalGames.firstOrNull { it.appId == target.appId }
+        val liveBacklog = state.backlog.firstOrNull { it.appId == target.appId }
+        CompletionTimesDialog(
+            gameName = target.name,
+            hltbStatus = liveGoal?.hltbStatus
+                ?: liveBacklog?.hltbStatus
+                ?: HltbMatchState.NOT_COVERED,
+            fetchOp = liveGoal?.fetchOp ?: liveBacklog?.fetchOp,
+            onDismiss = { timesTarget = null },
             onRefresh = {
                 // Any "needs the match center" outcome arrives later as one-shot state (see
-                // the LaunchedEffect below): the lookup can outlive this dialog's composition,
+                // the LaunchedEffect above): the lookup can outlive this dialog's composition,
                 // so navigation is driven by the active screen, not a callback captured here.
                 actions.onRefreshGame(target.appId, target.name)
             },
             onChooseMatch = {
                 actions.onClearPicker(target.appId)
-                dialogTarget = null
+                timesTarget = null
                 actions.onOpenReview(target.appId)
             },
             onChangeMatch = {
                 pickerTarget = target
-                dialogTarget = null
+                timesTarget = null
                 actions.onChangeMatch(target.appId, target.name)
             },
         )
@@ -752,135 +943,17 @@ internal fun LibraryContent(
     }
 
     if (showFilterSheet) {
-        ModalBottomSheet(
-            onDismissRequest = {
-                showFilterSheet = false
-                genreSearchQuery = ""
-            },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            val visibleGenres = genreCatalog.filter {
-                genreSearchQuery.isBlank() || it.label.contains(genreSearchQuery.trim(), ignoreCase = true)
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.library_filters),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        onClick = actions.onClearFilters,
-                        enabled = filters.hasActiveFilters,
-                    ) {
-                        Text(stringResource(R.string.library_clear_all))
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = if (selectedGenreSet.isEmpty()) {
-                        stringResource(R.string.library_no_genres_selected)
-                    } else {
-                        pluralStringResource(
-                            R.plurals.library_genres_selected,
-                            selectedGenreSet.size,
-                            selectedGenreSet.size,
-                        )
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                OutlinedTextField(
-                    value = genreSearchQuery,
-                    onValueChange = { genreSearchQuery = it },
-                    label = { Text(stringResource(R.string.library_search_genres)) },
-                    singleLine = true,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = TablerIcons.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        if (genreSearchQuery.isNotEmpty()) {
-                            IconButton(onClick = { genreSearchQuery = "" }) {
-                                Icon(
-                                    imageVector = TablerIcons.X,
-                                    contentDescription = stringResource(R.string.library_clear_genre_search),
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                ) {
-                    items(visibleGenres, key = { it.id }) { genre ->
-                        val selected = genre.id in selectedGenreSet
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .toggleable(
-                                    value = selected,
-                                    role = Role.Checkbox,
-                                    onValueChange = { actions.onToggleGenreFilter(genre.id) },
-                                ),
-                        ) {
-                            Checkbox(
-                                checked = selected,
-                                onCheckedChange = null,
-                            )
-                            Text(
-                                text = genre.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(vertical = 12.dp),
-                            )
-                        }
-                    }
-                }
-                if (visibleGenres.isEmpty()) {
-                    Text(
-                        stringResource(R.string.library_no_genres_match),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
-                    FilterChip(
-                        selected = filters.notCoveredOnly,
-                        onClick = { actions.onSetNotCoveredOnly(!filters.notCoveredOnly) },
-                        label = { Text(stringResource(R.string.library_not_covered)) },
-                    )
-                    FilterChip(
-                        selected = filters.familySharedOnly,
-                        onClick = { actions.onSetFamilySharedOnly(!filters.familySharedOnly) },
-                        label = { Text(stringResource(R.string.library_family_shared)) },
-                    )
-                }
-                if (state.readyToPlayConfirmedAt != null) {
-                    FilterChip(
-                        selected = filters.readyToPlayOnly,
-                        onClick = { actions.onSetReadyToPlayOnly(!filters.readyToPlayOnly) },
-                        label = { Text(stringResource(R.string.library_ready_to_play)) },
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-        }
+        LibraryFiltersSheet(
+            filters = filters,
+            genreCatalog = genreCatalog,
+            showReadyToPlay = state.readyToPlayConfirmedAt != null,
+            onClearFilters = actions.onClearFilters,
+            onToggleGenre = actions.onToggleGenreFilter,
+            onSetFamilyShared = actions.onSetFamilySharedOnly,
+            onSetReadyToPlay = actions.onSetReadyToPlayOnly,
+            onSetNotCovered = actions.onSetNotCoveredOnly,
+            onDismiss = { showFilterSheet = false },
+        )
     }
 
     if (showToolsSheet) {
@@ -905,9 +978,11 @@ internal fun LibraryContent(
                         .map { it.appId to it.name },
                 )
             },
+            // Replacing every game's times is long-running and overwrites existing data, so it is
+            // confirmed with the count. "Refresh uncovered" stays one tap: it only fills gaps.
             onForceRefresh = {
                 showToolsSheet = false
-                actions.onRefreshSelection(state.allGames.map { it.appId to it.name })
+                confirmForceRefresh = true
             },
             onOpenReview = {
                 showToolsSheet = false
@@ -1068,68 +1143,56 @@ private fun HltbPickerSheet(
     }
 }
 
-/** Name filter over the loaded library. Instant: nothing is re-queried per keystroke. */
+/** An icon-only action whose name is shown as a tooltip on long press. */
 @Composable
-private fun SearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = modifier
-            .fillMaxWidth(),
-        singleLine = true,
-        shape = RoundedCornerShape(20.dp),
-        placeholder = {
-            Text(
-                text = stringResource(R.string.library_search_games_or_genres),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = TablerIcons.Search,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        },
-        trailingIcon = {
-            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = onClear) {
-                        Icon(
-                            imageVector = TablerIcons.X,
-                            contentDescription = stringResource(R.string.library_clear_search),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun GenreFilterButton(
-    selectedCount: Int,
-    enabled: Boolean,
+@OptIn(ExperimentalMaterial3Api::class)
+private fun TooltipIconButton(
+    tooltip: String,
     onClick: () -> Unit,
+    enabled: Boolean = true,
+    icon: @Composable () -> Unit,
 ) {
-    OutlinedButton(onClick = onClick, enabled = enabled) {
-        Text(
-            if (selectedCount == 0) {
-                stringResource(R.string.library_filters)
-            } else {
-                stringResource(R.string.library_filters_count, selectedCount)
-            },
-        )
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(tooltip) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(onClick = onClick, enabled = enabled, content = icon)
     }
 }
+
+/**
+ * Fades whichever end of a horizontal scroller still has content past it, so a chip cut by the edge
+ * reads as "more this way" rather than as a clipped one. Goes before `horizontalScroll`, so it
+ * measures the viewport.
+ */
+private fun Modifier.horizontalScrollFade(state: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = SCROLL_FADE_WIDTH.toPx()
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val fadeLeft = if (rtl) state.canScrollForward else state.canScrollBackward
+        val fadeRight = if (rtl) state.canScrollBackward else state.canScrollForward
+        if (fadeLeft) {
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = fade),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (fadeRight) {
+            drawRect(
+                Brush.horizontalGradient(
+                    listOf(Color.Black, Color.Transparent),
+                    startX = size.width - fade,
+                    endX = size.width,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+private val SCROLL_FADE_WIDTH = 32.dp
 
 @Composable
 private fun ActiveFilterChips(
@@ -1138,7 +1201,8 @@ private fun ActiveFilterChips(
     onRemove: (LibraryFilterChip) -> Unit,
     onClearAll: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // No added gap: the button and the chips each carry their own 48dp touch height.
+    Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1150,14 +1214,22 @@ private fun ActiveFilterChips(
             )
             TextButton(onClick = onClearAll) { Text(stringResource(R.string.library_clear_all)) }
         }
+        val chipScroll = rememberScrollState()
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = Modifier.horizontalScrollFade(chipScroll).horizontalScroll(chipScroll),
         ) {
             filters.activeChips(availableGenres).forEach { chip ->
                 FilterChip(
                     selected = true,
                     onClick = { onRemove(chip) },
+                    trailingIcon = {
+                        Icon(
+                            imageVector = TablerIcons.X,
+                            contentDescription = stringResource(R.string.library_remove_filter),
+                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        )
+                    },
                     label = {
                         Text(
                             when (chip.kind) {
@@ -1178,129 +1250,72 @@ private fun ActiveFilterChips(
     }
 }
 
+// The attention row's 24dp icon plus its text's 8dp side padding; a text button's 12dp sides.
+private val ATTENTION_ICON_AND_PADDING = 40.dp
+private val TEXT_BUTTON_CHROME = 24.dp
+
 @Composable
 private fun HltbAttentionRow(reviewCount: Int, onOpenReview: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // The count stays review-only per app-ui spec; an unmatched-only queue
+        // (matchCenterCount > 0, reviewCount == 0) keeps the entry without a count.
+        val message = if (reviewCount > 0) {
+            pluralStringResource(R.plurals.library_hltb_review_count, reviewCount, reviewCount)
+        } else {
+            stringResource(R.string.library_hltb_match_center)
+        }
+        val reviewLabel = stringResource(R.string.library_review)
+        val messageStyle = MaterialTheme.typography.bodyMedium
+        val buttonStyle = MaterialTheme.typography.labelLarge
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val (longestWord, reviewWidth) = remember(message, reviewLabel, messageStyle, buttonStyle, density) {
+            with(density) {
+                message.split(' ').maxOf { measurer.measure(it, messageStyle).size.width }.toDp() to
+                    measurer.measure(reviewLabel, buttonStyle).size.width.toDp()
+            }
+        }
+        val icon = @Composable {
             Icon(
                 imageVector = TablerIcons.Clock,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
             )
-            Text(
-                // The count stays review-only per app-ui spec; an unmatched-only queue
-                // (matchCenterCount > 0, reviewCount == 0) keeps the entry without a count.
-                text = if (reviewCount > 0) {
-                    pluralStringResource(
-                        R.plurals.library_hltb_review_count,
-                        reviewCount,
-                        reviewCount,
-                    )
-                } else {
-                    stringResource(R.string.library_hltb_match_center)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
-            TextButton(onClick = onOpenReview) { Text(stringResource(R.string.library_review)) }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LibraryToolsSheet(
-    density: GameListDensity,
-    allGames: List<LibraryBatchGame>,
-    refreshing: Boolean,
-    reviewCount: Int,
-    matchCenterCount: Int,
-    onDensityChange: (GameListDensity) -> Unit,
-    onSelectGames: () -> Unit,
-    onRefreshUncovered: () -> Unit,
-    onForceRefresh: () -> Unit,
-    onOpenReview: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(stringResource(R.string.library_tools), style = MaterialTheme.typography.titleLarge)
+        val text = @Composable { modifier: Modifier ->
             Text(
-                stringResource(R.string.library_tools_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = message,
+                style = messageStyle,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = modifier.padding(horizontal = 8.dp),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.library_display_density), modifier = Modifier.weight(1f))
-                GameListDensityControl(
-                    density = density,
-                    onDensityChange = onDensityChange,
-                )
-            }
-            OutlinedButton(
-                onClick = onSelectGames,
-                enabled = !refreshing && allGames.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.library_select_games))
-            }
-            OutlinedButton(
-                onClick = onRefreshUncovered,
-                enabled = !refreshing && allGames.any { it.hltbStatus == HltbMatchState.NOT_COVERED },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.library_refresh_uncovered_hltb))
-            }
-            OutlinedButton(
-                onClick = onForceRefresh,
-                enabled = !refreshing && allGames.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.library_force_refresh_hltb))
-            }
-            // Gated on the actionable match-center count, not the review-only badge:
-            // an unmatched-only queue leaves reviewCount at 0 while rescue entries still need
-            // a Library entry point. The count itself stays review-only per app-ui spec.
-            if (matchCenterCount > 0) {
-                TextButton(onClick = onOpenReview, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        if (reviewCount > 0) {
-                            stringResource(R.string.library_open_hltb_review, reviewCount)
-                        } else {
-                            stringResource(R.string.library_hltb_match_center)
-                        },
-                    )
+        }
+        val review = @Composable { TextButton(onClick = onOpenReview) { Text(reviewLabel) } }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            // Beside the text, Review would leave too little room for the longest word at large
+            // text sizes, and "HowLongToBeat" broke mid-word. Then it moves below instead.
+            val textRoom = maxWidth - ATTENTION_ICON_AND_PADDING - reviewWidth - TEXT_BUTTON_CHROME
+            if (textRoom >= longestWord) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    icon()
+                    text(Modifier.weight(1f))
+                    review()
+                }
+            } else {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        icon()
+                        text(Modifier.weight(1f))
+                    }
+                    Box(Modifier.align(Alignment.End)) { review() }
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
-
-private fun <T : LibraryRow> List<T>.filterByGenres(selectedGenreIds: Set<String>): List<T> =
-    if (selectedGenreIds.isEmpty()) {
-        this
-    } else {
-        filter { game -> game.genres.any { it.id in selectedGenreIds } }
-    }
 
 /** Pure presentation filter: selected IDs live in the ViewModel and are intentionally untouched. */
 internal fun <T> List<T>.filterByHltbCoverage(
@@ -1323,35 +1338,6 @@ internal fun <T> List<T>.filterByFamilySharedOnly(
 ): List<T> = if (familySharedOnly) filter { isFamilyShared(it) } else this
 
 /**
- * Always-accessible entry point into the HLTB match center. The attention badge counts only
- * ambiguous (`NEEDS_REVIEW`) games, while unmatched games remain discoverable without inflating
- * the badge — per `hltb-data` / `app-ui` spec.
- */
-@Composable
-private fun HltbMatchCenterEntryPoint(reviewCount: Int, onOpenReview: () -> Unit) {
-    IconButton(onClick = onOpenReview) {
-        if (reviewCount > 0) {
-            BadgedBox(badge = { Badge { Text(stringResource(R.string.library_count_value, reviewCount)) } }) {
-                Icon(
-                    imageVector = TablerIcons.Clock,
-                    contentDescription = stringResource(R.string.library_hltb_match_center_review, reviewCount),
-                )
-            }
-        } else {
-            Icon(
-                imageVector = TablerIcons.Clock,
-                contentDescription = stringResource(R.string.library_hltb_match_center),
-            )
-        }
-    }
-}
-
-@Deprecated("Use HltbMatchCenterEntryPoint")
-@Composable
-private fun HltbReviewEntryPoint(reviewCount: Int, onOpenReview: () -> Unit) =
-    HltbMatchCenterEntryPoint(reviewCount, onOpenReview)
-
-/**
  * Live state of a running explicit-selection lookup: how far it has got, and what each processed
  * game resolved to.
  *
@@ -1365,7 +1351,7 @@ private fun SelectionLookupPanel(
     log: List<HltbLogEntry>,
     onStop: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column(modifier = Modifier.padding(12.dp)) {
             if (progress == null || progress.total <= 0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1373,7 +1359,7 @@ private fun SelectionLookupPanel(
                         text = stringResource(R.string.library_start_hltb_lookup),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     StopScanButton(onStop)
                 }
@@ -1386,7 +1372,8 @@ private fun SelectionLookupPanel(
                     text = stringResource(R.string.library_hltb_progress, progress.done, progress.total),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
+                    // Polite: TalkBack voices the count as it moves without cutting off other speech.
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 StopScanButton(onStop)
             }
@@ -1439,6 +1426,25 @@ private fun StopScanButton(onStop: () -> Unit) {
     }
 }
 
+/** One-line result of a selection lookup, listing only the outcomes that occurred. */
+private fun Context.batchSummaryMessage(summary: HltbBatchSummary): String {
+    val parts = buildList {
+        if (summary.matched > 0) add(getString(R.string.library_hltb_summary_matched, summary.matched))
+        if (summary.needsReview > 0) {
+            add(resources.getQuantityString(
+                R.plurals.library_hltb_summary_needs_review, summary.needsReview, summary.needsReview,
+            ))
+        }
+        if (summary.noMatch > 0) add(getString(R.string.library_hltb_summary_no_match, summary.noMatch))
+        if (summary.failed > 0) add(getString(R.string.library_hltb_summary_failed, summary.failed))
+    }.joinToString(getString(R.string.library_hltb_summary_separator))
+    return if (summary.stopped) {
+        getString(R.string.library_hltb_summary_stopped, summary.processed, summary.total, parts)
+    } else {
+        getString(R.string.library_hltb_summary_finished, parts)
+    }
+}
+
 /** The rolling log distinguishes a failed lookup from a successful no-match. */
 @Composable
 private fun outcomeLabel(outcome: HltbRefreshOutcome): String = when (outcome) {
@@ -1456,37 +1462,149 @@ private fun outcomeLabel(outcome: HltbRefreshOutcome): String = when (outcome) {
 }
 
 /**
- * Action bar for the transient multi-select. The count includes games the active filter hides, so
- * a selection is never silently narrowed by typing in the search field.
+ * While searching, one row says how many results the other tab holds and switches there with the
+ * query kept — the wishlist stays discoverable from a search without mixing into owned results.
  */
-@Composable
-private fun SelectionBar(
-    count: Int,
-    refreshing: Boolean,
-    onRefreshSelection: () -> Unit,
-    onClear: () -> Unit,
+private fun LazyListScope.crossTabLink(
+    tab: LibraryTab,
+    state: LibraryUiState,
+    wishlist: WishlistUiState,
+    onSelectTab: (LibraryTab) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.secondaryContainer)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = pluralStringResource(R.plurals.library_selection_count, count, count),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = onRefreshSelection, enabled = !refreshing && count > 0) {
-            Text(stringResource(R.string.library_hltb_lookup_selected, count))
-        }
-        IconButton(onClick = onClear) {
-            Icon(imageVector = TablerIcons.X, contentDescription = stringResource(R.string.library_clear_selection))
+    val count = crossTabMatchCount(tab, state, wishlist)
+    if (count == 0) return
+    item(key = "library-cross-tab") {
+        val other = if (tab == LibraryTab.YOUR_GAMES) LibraryTab.WISHLIST else LibraryTab.YOUR_GAMES
+        TextButton(
+            onClick = { onSelectTab(other) },
+            enabled = !state.selectionMode,
+            contentPadding = FlushTextButtonPadding,
+        ) {
+            Text(
+                pluralStringResource(
+                    if (other == LibraryTab.WISHLIST) R.plurals.library_cross_tab_wishlist_matches
+                    else R.plurals.library_cross_tab_owned_matches,
+                    count,
+                    count,
+                ),
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(TablerIcons.ArrowRight, contentDescription = null, modifier = Modifier.size(16.dp))
         }
     }
+}
+
+/**
+ * Library's two peer views. Pinned above the lists so the wishlist stays one tap away at any
+ * scroll depth in Your games, which is what lets it live outside the owned sections entirely.
+ */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun LibraryTabRow(
+    selected: LibraryTab,
+    onSelect: (LibraryTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PrimaryTabRow(selectedTabIndex = selected.ordinal, modifier = modifier) {
+        LibraryTab.entries.forEach { tab ->
+            Tab(
+                selected = tab == selected,
+                onClick = { onSelect(tab) },
+                // Tab defaults the unselected colour to the selected one; mute it so the current
+                // place reads at a glance, with the indicator carrying it without colour too.
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = {
+                    Text(
+                        stringResource(
+                            when (tab) {
+                                LibraryTab.YOUR_GAMES -> R.string.library_tab_your_games
+                                LibraryTab.WISHLIST -> R.string.library_tab_wishlist
+                            },
+                        ),
+                    )
+                },
+            )
+        }
+    }
+}
+
+/**
+ * Contextual top bar for the transient multi-select. The count includes games the active filter
+ * hides, so a selection is never silently narrowed by typing in the search field. Actions only
+ * reuse existing per-game paths; collection membership stays per game because its picker reports
+ * membership for one game at a time.
+ */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun SelectionTopBar(
+    count: Int,
+    allSelected: Boolean,
+    canAddToFocus: Boolean,
+    refreshing: Boolean,
+    height: Dp,
+    onSelectAll: () -> Unit,
+    onAddToFocus: () -> Unit,
+    onRefreshSelection: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val countLabel = pluralStringResource(R.plurals.library_selection_count, count, count)
+    val measurer = rememberTextMeasurer()
+    TopAppBar(
+        title = {
+            // With three actions beside it, large text cut the title to "2 ga…". The bare count is
+            // what matters there, so it falls back to that; TalkBack always hears the sentence.
+            BoxWithConstraints {
+                val style = LocalTextStyle.current
+                val fits = remember(countLabel, style, maxWidth) {
+                    measurer.measure(countLabel, style, maxLines = 1, softWrap = false).size.width <=
+                        constraints.maxWidth
+                }
+                Text(
+                    text = if (fits) countLabel else count.toString(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics {
+                        contentDescription = countLabel
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                )
+            }
+        },
+        expandedHeight = height,
+        navigationIcon = {
+            val label = stringResource(R.string.library_clear_selection)
+            TooltipIconButton(label, onClose) { Icon(TablerIcons.X, contentDescription = label) }
+        },
+        actions = {
+            val selectAll = stringResource(R.string.library_select_all)
+            TooltipIconButton(selectAll, onSelectAll, enabled = !allSelected) {
+                Icon(TablerIcons.Checks, contentDescription = selectAll)
+            }
+            val focus = stringResource(R.string.library_add_to_focus)
+            TooltipIconButton(focus, onAddToFocus, enabled = canAddToFocus) {
+                Icon(TablerIcons.Target, contentDescription = focus)
+            }
+            // The visible label says HLTB; the spoken one spells it out (the Library naming rule).
+            val spokenLookup = stringResource(R.string.library_hltb_lookup_selected, count)
+            TooltipIconButton(
+                stringResource(R.string.library_hltb_lookup_selected_label, count),
+                onRefreshSelection,
+                enabled = !refreshing && count > 0,
+            ) {
+                Icon(TablerIcons.Clock, contentDescription = spokenLookup)
+            }
+        },
+        // The shell already owns the status-bar inset; this bar sits inside its content area.
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        // The same gold that marks the selected rows and tiles: one colour for "selected".
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+    )
 }
 
 /** Section heading plus that list's own sort control; the two lists sort independently. */
@@ -1501,10 +1619,13 @@ private fun SectionHeader(
     onDirectionChange: (LibrarySortDirection) -> Unit,
 ) {
     Row(
+        // Same height with or without a sort control, and more room above the heading than below.
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(top = 12.dp, bottom = 4.dp)
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
             Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -1518,93 +1639,14 @@ private fun SectionHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        SortControl(
-            sort = sort,
-            direction = direction,
-            onSortChange = onSortChange,
-            onDirectionChange = onDirectionChange,
-        )
-    }
-}
-
-/**
- * Compact menu showing the active key by name — the sort labels name what they order by — plus a
- * separate toggle for which end comes first.
- *
- * The two are distinct controls rather than one menu of eight options: the menu answers "by what",
- * the chevron answers "which end first". Folding the second into the first would make "Name" and
- * "Name (Z→A)" peers in a list where they are not, and would cost two taps to do what one does.
- */
-@Composable
-private fun SortControl(
-    sort: LibrarySortKey,
-    direction: LibrarySortDirection,
-    onSortChange: (LibrarySortKey) -> Unit,
-    onDirectionChange: (LibrarySortDirection) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box {
-            TextButton(onClick = { expanded = true }) {
-                Icon(
-                    imageVector = TablerIcons.ArrowsSort,
-                    contentDescription = stringResource(R.string.library_change_sort_order),
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(librarySortLabelText(sort), style = MaterialTheme.typography.labelLarge)
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                LibrarySortKey.entries.forEach { key ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(librarySortLabelText(key))
-                                if (key == LibrarySortKey.ADDED_RECENTLY) {
-                                    Text(
-                                        stringResource(R.string.library_sort_added_explanation),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        },
-                        onClick = {
-                            onSortChange(key)
-                            expanded = false
-                        },
-                        trailingIcon = {
-                            if (key == sort) {
-                                Icon(
-                                    imageVector = TablerIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        },
-                    )
-                }
-            }
-        }
-        // Tapping flips without opening the menu: reversing a list is one gesture, not a
-        // trip through a picker.
-        IconButton(
-            onClick = { onDirectionChange(direction.flipped()) },
-            modifier = Modifier.size(32.dp),
-        ) {
-            Icon(
-                imageVector = when (direction) {
-                    LibrarySortDirection.ASCENDING -> TablerIcons.ChevronUp
-                    LibrarySortDirection.DESCENDING -> TablerIcons.ChevronDown
-                },
-                // Names where the list stands *and* what the tap will do — a bare chevron on its
-                // own says neither.
-                contentDescription = stringResource(
-                    R.string.library_sorted_direction,
-                    librarySortDirectionText(sort, direction),
-                    librarySortDirectionText(sort, direction.flipped()),
-                ),
-                modifier = Modifier.size(18.dp),
+        // Ordering one game is not a choice; the saved preference still applies once there are two.
+        if (count >= 2) {
+            LibrarySortControl(
+                sort = sort,
+                direction = direction,
+                onSortChange = onSortChange,
+                onDirectionChange = onDirectionChange,
+                modifier = Modifier.weight(1.25f, fill = false).padding(start = 8.dp),
             )
         }
     }
@@ -1612,10 +1654,10 @@ private fun SortControl(
 
 /** Filter matched nothing. Rendered in-list so the search field above it stays reachable. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun NoMatchesRow(
     filters: LibraryFilters,
     reason: LibraryEmptyReason,
-    onClearAll: () -> Unit,
     onClearQuery: () -> Unit,
     onClearGenres: () -> Unit,
     onClearCoverage: () -> Unit,
@@ -1635,63 +1677,41 @@ private fun NoMatchesRow(
                 LibraryEmptyReason.READY_TO_PLAY -> stringResource(R.string.library_no_matches_ready_to_play)
                 LibraryEmptyReason.COMBINED -> stringResource(R.string.library_no_matches_combined)
             },
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.titleMedium,
         )
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        // Clear all lives once, in the active-filter row above. The per-filter resets wrap rather
+        // than scroll, so none of them hides past the edge on a narrow screen.
+        FlowRow(
+            modifier = Modifier.padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TextButton(onClick = onClearAll) { Text(stringResource(R.string.library_clear_all_filters)) }
             if (filters.query.isNotBlank()) {
-                TextButton(onClick = onClearQuery) { Text(stringResource(R.string.library_clear_search_action)) }
+                TextButton(onClick = onClearQuery, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_clear_search_action))
+                }
             }
             if (filters.selectedGenreIds.isNotEmpty()) {
-                TextButton(onClick = onClearGenres) { Text(stringResource(R.string.library_clear_genres_action)) }
+                TextButton(onClick = onClearGenres, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_clear_genres_action))
+                }
             }
             if (filters.notCoveredOnly) {
-                TextButton(onClick = onClearCoverage) { Text(stringResource(R.string.library_show_all_coverage)) }
+                TextButton(onClick = onClearCoverage, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_show_all_coverage))
+                }
             }
             if (filters.familySharedOnly) {
-                TextButton(onClick = onClearFamilyShared) { Text(stringResource(R.string.library_show_all_games)) }
+                TextButton(onClick = onClearFamilyShared, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_show_all_games))
+                }
             }
             if (filters.readyToPlayOnly) {
-                TextButton(onClick = onClearReadyToPlay) { Text(stringResource(R.string.library_clear_ready_to_play)) }
+                TextButton(onClick = onClearReadyToPlay, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_clear_ready_to_play))
+                }
             }
         }
     }
-}
-
-@Composable
-private fun librarySortLabelText(key: LibrarySortKey): String = when (key) {
-    LibrarySortKey.PLAYTIME -> stringResource(R.string.library_sort_playtime)
-    LibrarySortKey.NAME -> stringResource(R.string.library_sort_name)
-    LibrarySortKey.RECENT_ACTIVITY -> stringResource(R.string.library_sort_recently_played)
-    LibrarySortKey.XP_CONTRIBUTED -> stringResource(R.string.library_sort_xp_contributed)
-    LibrarySortKey.ADDED_RECENTLY -> stringResource(R.string.library_sort_added_recently)
-}
-
-@Composable
-private fun librarySortDirectionText(
-    key: LibrarySortKey,
-    direction: LibrarySortDirection,
-): String = when (key) {
-    LibrarySortKey.NAME -> when (direction) {
-        LibrarySortDirection.ASCENDING -> stringResource(R.string.library_sort_a_to_z)
-        LibrarySortDirection.DESCENDING -> stringResource(R.string.library_sort_z_to_a)
-    }
-
-    LibrarySortKey.ADDED_RECENTLY -> when (direction) {
-        LibrarySortDirection.ASCENDING -> stringResource(R.string.library_sort_oldest_first)
-        LibrarySortDirection.DESCENDING -> stringResource(R.string.library_sort_newest_first)
-    }
-
-    LibrarySortKey.PLAYTIME, LibrarySortKey.RECENT_ACTIVITY, LibrarySortKey.XP_CONTRIBUTED ->
-        when (direction) {
-            LibrarySortDirection.ASCENDING -> stringResource(R.string.library_sort_lowest_first)
-            LibrarySortDirection.DESCENDING -> stringResource(R.string.library_sort_highest_first)
-        }
 }
 
 private fun GoalGameUi.toDisplayGame() = LibraryDisplayGame(
@@ -1710,6 +1730,7 @@ private fun GoalGameUi.toDisplayGame() = LibraryDisplayGame(
     isCurrentlyPlaying = isCurrentlyPlaying,
     isFamilyShared = isFamilyShared,
     recencyState = recencyState,
+    isFocus = true,
 )
 
 private fun BacklogGameUi.toDisplayGame() = LibraryDisplayGame(
@@ -1740,6 +1761,7 @@ private fun LazyListScope.libraryGameItems(
     onClick: (LibraryDisplayGame) -> Unit,
     onLongClick: (LibraryDisplayGame) -> Unit,
     onManageGoal: (LibraryDisplayGame) -> Unit,
+    onCompletionTimes: (LibraryDisplayGame) -> Unit,
     onAddCollection: (LibraryDisplayGame) -> Unit,
 ) {
     if (!density.isGrid) {
@@ -1754,6 +1776,7 @@ private fun LazyListScope.libraryGameItems(
                     onLongClick = { onLongClick(game) },
                     onManageGoal = { onManageGoal(game) },
                     onAddCollection = { onAddCollection(game) },
+                    onCompletionTimes = { onCompletionTimes(game) },
                 )
             }
         }
@@ -1776,6 +1799,7 @@ private fun LazyListScope.libraryGameItems(
                         onLongClick = { onLongClick(game) },
                         onManageGoal = { onManageGoal(game) },
                         onAddCollection = { onAddCollection(game) },
+                        onCompletionTimes = { onCompletionTimes(game) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1799,6 +1823,7 @@ internal fun LibraryGameRow(
     onLongClick: () -> Unit,
     onManageGoal: () -> Unit,
     onAddCollection: () -> Unit = {},
+    onCompletionTimes: () -> Unit = {},
 ) {
     GameCard(
         gameName = game.name,
@@ -1818,6 +1843,9 @@ internal fun LibraryGameRow(
             // so it rides the same rung as the progress bar below the name.
             showHltbStatus = density.showsCompletionProgress,
             recencyState = game.recencyState,
+            // The corner badges are voiced after the metrics (see TrailingStatusSemantics), so
+            // TalkBack starts a row with its title rather than with "Added recently, …".
+            modifier = Modifier.clearAndSetSemantics {},
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -1829,7 +1857,9 @@ internal fun LibraryGameRow(
                 } else {
                     Color.Unspecified
                 },
+                modifier = Modifier.semantics { contentDescription = game.name },
             )
+            if (game.isCurrentlyPlaying) PlayingNowLabel(Modifier.padding(vertical = 2.dp))
             if (game.isFamilyShared) FamilySharedLabel()
             if (density.showsPlaytime) {
                 PlaytimeLabel(game.playtimeForever, observed = game.isFamilyShared)
@@ -1849,21 +1879,36 @@ internal fun LibraryGameRow(
                     showXpContribution = density.showsXpContribution,
                 )
             }
+            TrailingStatusSemantics(
+                hltbDescription = if (density.showsCompletionProgress) {
+                    hltbStatusDescription(game.hltbStatus, game.fetchOp)
+                } else {
+                    null
+                },
+                recencyState = game.recencyState,
+            )
         }
         RowTrailing(
             selected = selected,
             selectionMode = selectionMode,
             onManageGoal = onManageGoal,
             name = game.name,
+            isFocus = game.isFocus,
+            onCompletionTimes = onCompletionTimes,
             onAddCollection = onAddCollection,
         )
     }
 }
 
+private val TILE_BUTTON_INSET = 4.dp
+
+/** Two 48dp tile buttons side by side, inset from both edges and not touching. */
+private val TWO_BUTTON_TILE_WIDTH = 108.dp
+
 /**
  * Grid cell renderer. The two grid densities share a deliberate tile shell and portrait Steam hero
  * capsule stage while changing only the amount of information in the body. A separate completion
- * time action exposes the same per-game lookup and review dialog as the list.
+ * times button opens the same per-game dialog the game menu does.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1877,6 +1922,7 @@ internal fun LibraryGameCell(
     modifier: Modifier = Modifier,
     onManageGoal: () -> Unit = {},
     onAddCollection: () -> Unit = {},
+    onCompletionTimes: () -> Unit = {},
 ) {
     val compact = density == GameListDensity.COMPACT_GRID
     val tileShape = RoundedCornerShape(18.dp)
@@ -1918,20 +1964,23 @@ internal fun LibraryGameCell(
         elevation = CardDefaults.cardElevation(defaultElevation = if (compact) 1.dp else 2.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                MaterialTheme.colorScheme.primaryContainer
             } else {
                 MaterialTheme.colorScheme.surface
             },
         ),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .clip(heroShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
+                // Two 48dp circles and their insets need this much; a narrower tile would stack one
+                // on the other. Compose still gives the smaller buttons their minimum touch bounds.
+                val buttonSize = if (maxWidth < TWO_BUTTON_TILE_WIDTH) 40.dp else 48.dp
                 GameHeroCapsule(
                     heroCapsuleUrl = game.heroCapsuleUrl,
                     fallbackUrls = SteamIconMapper.coverUrls(game.appId, portrait = true),
@@ -1939,27 +1988,33 @@ internal fun LibraryGameCell(
                     shape = heroShape,
                 )
 
+                // The card's own selected state speaks for the check, so it stays silent here.
                 if (selectionMode) {
                     TileSelectionIndicator(
                         selected = selected,
-                        modifier = Modifier.align(Alignment.TopStart),
+                        modifier = Modifier.align(Alignment.TopStart).clearAndSetSemantics {},
                     )
                 }
                 RecencyBadge(
                     state = game.recencyState,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp),
+                        .padding(6.dp)
+                        .clearAndSetSemantics {},
                 )
                 if (!selectionMode) {
-                    LibraryGameMenu(game.name, onManageGoal, onAddCollection,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape))
-                    IconButton(
-                        onClick = onManageGoal,
-                        enabled = game.fetchOp != HltbFetchOp.IN_PROGRESS,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                    LibraryGameMenu(game.name, game.isFocus, onManageGoal, onCompletionTimes,
+                        onAddCollection,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(TILE_BUTTON_INSET)
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
+                        buttonModifier = Modifier.size(buttonSize))
+                    IconButton(
+                        onClick = onCompletionTimes,
+                        enabled = game.fetchOp != HltbFetchOp.IN_PROGRESS,
+                        // Background before size, or it paints the 48dp minimum instead of the button.
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(TILE_BUTTON_INSET)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape)
+                            .size(buttonSize),
                     ) {
                         Icon(
                             TablerIcons.Clock,
@@ -1976,13 +2031,17 @@ internal fun LibraryGameCell(
                     .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 9.dp),
                 horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start,
             ) {
+                val titleStyle = if (compact) {
+                    MaterialTheme.typography.labelLarge
+                } else {
+                    MaterialTheme.typography.titleSmall
+                }
+                // Two title lines are always reserved, so every hero in a grid row is the same
+                // height. A playing game spends the second on "Playing now" instead.
+                val titleLines = if (game.isCurrentlyPlaying) 1 else 2
                 Text(
                     text = game.name,
-                    style = if (compact) {
-                        MaterialTheme.typography.labelLarge
-                    } else {
-                        MaterialTheme.typography.titleSmall
-                    },
+                    style = titleStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = if (game.isCurrentlyPlaying) {
                         MaterialTheme.colorScheme.playingIndicator
@@ -1990,11 +2049,21 @@ internal fun LibraryGameCell(
                         Color.Unspecified
                     },
                     textAlign = if (compact) TextAlign.Center else TextAlign.Start,
-                    maxLines = 1,
-                    softWrap = false,
+                    // One line cut most real titles to "The Elder Scr…".
+                    minLines = titleLines,
+                    maxLines = titleLines,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = game.name },
                 )
+                if (game.isCurrentlyPlaying) {
+                    val lineHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
+                    Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = lineHeight),
+                        contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart,
+                    ) {
+                        PlayingNowLabel()
+                    }
+                }
                 if (game.isFamilyShared) {
                     FamilySharedLabel(modifier = Modifier.padding(top = 4.dp))
                 }
@@ -2012,12 +2081,19 @@ internal fun LibraryGameCell(
                     )
                 }
                 if (density.showsAchievementCount) {
+                    AchievementProgressBar(
+                        unlocked = game.achievementUnlocked,
+                        total = game.achievementTotal,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                     AchievementProgressBadge(
                         unlocked = game.achievementUnlocked,
                         total = game.achievementTotal,
-                        modifier = Modifier.padding(top = 3.dp),
+                        modifier = Modifier.padding(top = 2.dp),
+                        showInlineTrack = false,
                     )
                 }
+                TrailingStatusSemantics(hltbDescription = null, recencyState = game.recencyState)
             }
         }
     }
@@ -2030,6 +2106,9 @@ private fun TileSelectionIndicator(selected: Boolean, modifier: Modifier = Modif
     } else {
         MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
     }
+    val description = stringResource(
+        if (selected) R.string.library_selected else R.string.library_not_selected,
+    )
     Box(
         modifier = modifier
             .padding(8.dp)
@@ -2037,28 +2116,25 @@ private fun TileSelectionIndicator(selected: Boolean, modifier: Modifier = Modif
             .clip(CircleShape)
             .background(fill)
             .border(
-                width = 1.dp,
+                width = 2.dp,
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+                    MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 shape = CircleShape,
-            ),
+            )
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = if (selected) TablerIcons.Check else TablerIcons.Checkbox,
-            contentDescription = stringResource(
-                if (selected) R.string.library_selected else R.string.library_not_selected,
-            ),
-            tint = if (selected) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.size(18.dp),
-        )
+        if (selected) {
+            Icon(
+                imageVector = TablerIcons.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -2102,6 +2178,73 @@ private fun PlaytimeLabel(
             },
         )
     }
+}
+
+/**
+ * "Playing now" as a filled badge in the currently-playing green, like Steam's in-game marker:
+ * the game Backlogium has observed running should be found at a glance, not read for. The words
+ * carry the state without colour, and sitting on their own fill they keep their contrast over any
+ * header art, which the green title alone does not.
+ */
+@Composable
+private fun PlayingNowLabel(modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.library_playing_now)
+    val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labelWidth = remember(label, style, density) {
+        measurer.measure(label, style, maxLines = 1, softWrap = false).size.width
+    }
+    BoxWithConstraints(modifier) {
+        // The words are the state and the glyph is decoration, so a narrow tile or large text drops
+        // the glyph, then wraps, rather than cutting the words to "Playing n…".
+        val showGlyph = labelWidth + with(density) { PLAYING_GLYPH_CHROME.roundToPx() } <=
+            constraints.maxWidth
+        Row(
+            // Not a merge boundary of its own: the words belong to the row's single reading.
+            modifier = Modifier
+                // Half the one-line height: a pill on one line, a rounded block on two.
+                .clip(RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.playingIndicator)
+                .padding(horizontal = if (showGlyph) 6.dp else 3.dp, vertical = 1.dp)
+                .clearAndSetSemantics { contentDescription = label },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showGlyph) {
+                Icon(
+                    imageVector = TablerIcons.PlayerPlay,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPlayingIndicator,
+                    modifier = Modifier.size(10.dp),
+                )
+                Spacer(Modifier.width(3.dp))
+            }
+            Text(
+                text = label,
+                style = style,
+                color = MaterialTheme.colorScheme.onPlayingIndicator,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** The play glyph, its gap and the badge's side padding. */
+private val PLAYING_GLYPH_CHROME = 25.dp
+
+/**
+ * Voices the corner badges (HowLongToBeat status, recency) after a game's metrics. Their glyphs
+ * sit before the title in layout order, which made TalkBack open each row with them. Draws nothing.
+ */
+@Composable
+private fun TrailingStatusSemantics(hltbDescription: String?, recencyState: GameRecencyState?) {
+    val recency = recencyState?.let { stringResource(it.accessibilityLabelRes) }
+    val description = listOfNotNull(hltbDescription, recency)
+        .joinToString(", ")
+    if (description.isEmpty()) return
+    Box(Modifier.semantics { contentDescription = description })
 }
 
 /**
@@ -2170,7 +2313,7 @@ private fun GameCard(
         border = selectionBorder(selected),
         colors = if (selected) {
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
             )
         } else {
             CardDefaults.cardColors()
@@ -2180,7 +2323,9 @@ private fun GameCard(
             GameHeaderBackdrop(
                 headerUrl = headerUrl,
                 fallbackUrls = fallbackUrls,
-                modifier = Modifier.matchParentSize(),
+                // Art dims while selected, or it would cover the selected fill.
+                modifier = Modifier.matchParentSize()
+                    .alpha(if (selected) SELECTED_ART_ALPHA else 1f),
             )
             Row(
                 modifier = Modifier.padding(12.dp),
@@ -2192,72 +2337,40 @@ private fun GameCard(
     }
 }
 
-/**
- * The game's store header art, anchored to the right edge of the card and dissolving to nothing
- * before it reaches the text on the left.
- *
- * The fade is a real alpha mask (`DstIn` against a horizontal gradient) drawn inside an offscreen
- * layer, not a colored scrim over the top — a scrim would have to match the card's fill, and would
- * break the moment a row is selected and its container turns `secondaryContainer`.
- *
- * Games with no header on the CDN simply render nothing; the row is designed to look right without
- * it, so no placeholder is drawn.
- */
+private const val SELECTED_ART_ALPHA = 0.35f
+
 /** While selecting, the 3-dot menu gives way to the row's selected state. */
 @Composable
 private fun RowTrailing(selected: Boolean, selectionMode: Boolean, onManageGoal: () -> Unit,
-    name: String, onAddCollection: () -> Unit) {
+    name: String, isFocus: Boolean, onCompletionTimes: () -> Unit, onAddCollection: () -> Unit) {
     if (selectionMode) {
-        Icon(
-            imageVector = if (selected) TablerIcons.Check else TablerIcons.Checkbox,
-                contentDescription = stringResource(
-                    if (selected) R.string.library_selected else R.string.library_not_selected,
-                ),
-            tint = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.size(20.dp),
+        val description = stringResource(
+            if (selected) R.string.library_selected else R.string.library_not_selected,
         )
+        // The menu's footprint, so entering selection doesn't reflow the row.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = null,
+                modifier = Modifier.semantics { contentDescription = description },
+            )
+        }
         return
     }
-    LibraryGameMenu(name, onManageGoal, onAddCollection)
+    LibraryGameMenu(name, isFocus, onManageGoal, onCompletionTimes, onAddCollection)
 }
 
 /**
  * Progress toward the HowLongToBeat Completionist length, for **any** game that has one — the
  * batch refresh fetches a length for the whole library, so this is not a tracked-games privilege.
  * A game with no length yet renders nothing at all: no bar, no placeholder.
- *
- * Past the completion length the bar **rescales** rather than sitting pinned at 100%, which said
- * nothing about how far past you were. The whole bar becomes your playtime: the HowLongToBeat
- * length keeps the accent gold, and the excess beyond it fills the rest in a darker, redder shade
- * of that same gold. So the bar stays full — no empty track — and the gold segment shrinking is
- * exactly the "how far past am I" signal.
  */
 @Composable
 private fun CompletionProgress(playtimeMinutes: Int, completionistMinutes: Int?) {
     val completionist = completionistMinutes ?: return
-    val overrun = playtimeMinutes > completionist && completionist > 0
-    val fraction = if (overrun) {
-        // Bar spans the playtime; the gold portion is the completion length's share of it.
-        completionist.toFloat() / playtimeMinutes.toFloat()
-    } else {
-        Gamification.goalProgress(playtimeMinutes, completionist).fraction.toFloat()
-    }
+    val overrun = isPastCompletion(playtimeMinutes, completionist)
     Spacer(Modifier.height(6.dp))
-    LinearProgressIndicator(
-        progress = { fraction },
-        modifier = Modifier.fillMaxWidth(),
-        // Under the length, the track is "still to play" and keeps its default treatment. Past it,
-        // the track *is* the excess, so it takes the overrun color instead.
-        trackColor = if (overrun) {
-            MaterialTheme.colorScheme.overrunExcess
-        } else {
-            ProgressIndicatorDefaults.linearTrackColor
-        },
-    )
+    CompletionBar(playtimeMinutes, completionist, decorative = true)
     Spacer(Modifier.height(2.dp))
     val percent = (playtimeMinutes.toLong() * 100 / completionist).toInt()
     val completionText = UiFormat.localizedMinutes(completionist)
@@ -2351,10 +2464,24 @@ private fun HltbStatusLabel(
     }
 }
 
+/** The sentence a HowLongToBeat badge stands for, as TalkBack should hear it. */
+@Composable
+private fun hltbStatusDescription(status: HltbMatchState, op: HltbFetchOp?): String = stringResource(
+    when {
+        op == HltbFetchOp.IN_PROGRESS -> R.string.library_hltb_lookup_in_progress
+        op == HltbFetchOp.FAILED -> R.string.library_hltb_lookup_failed
+        status == HltbMatchState.NOT_COVERED -> R.string.library_hltb_not_covered_status
+        status == HltbMatchState.RESOLVED -> R.string.library_hltb_matched_status
+        status == HltbMatchState.NEEDS_REVIEW -> R.string.library_hltb_needs_review_accessibility
+        status == HltbMatchState.UNMATCHED -> R.string.library_hltb_no_match_status
+        else -> error("Unreachable HLTB state")
+    },
+)
+
 /**
- * A clock glyph stands in for a stored HowLongToBeat outcome; not-covered uses an alert-circle
- * glyph as a non-colour-only distinction. Row real estate is scarce, so the full sentence from
- * [HltbStatusLabel] also lives in the icon's content description and focus-management dialog.
+ * Each stored HowLongToBeat outcome has its own glyph shape from [HltbGlyphs] (clock, question,
+ * dashed circle, cross, alert), so the states differ by more than tint. Row real estate is scarce, so the full sentence from
+ * [HltbStatusLabel] also lives in the icon's content description and the completion-times dialog.
  */
 @Composable
 private fun HltbIndicator(
@@ -2374,35 +2501,15 @@ private fun HltbIndicator(
         return
     }
     val greyedOut = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-    val (icon, tint, description) = when {
-        op == HltbFetchOp.FAILED ->
-            Triple(
-                TablerIcons.Clock,
-                MaterialTheme.colorScheme.error,
-                stringResource(R.string.library_hltb_lookup_failed),
-            )
-        status == HltbMatchState.NOT_COVERED ->
-            Triple(
-                TablerIcons.AlertCircle,
-                greyedOut,
-                stringResource(R.string.library_hltb_not_covered_status),
-            )
-        status == HltbMatchState.RESOLVED ->
-            Triple(
-                TablerIcons.Clock,
-                MaterialTheme.colorScheme.primary,
-                stringResource(R.string.library_hltb_matched_status),
-            )
-        status == HltbMatchState.NEEDS_REVIEW ->
-            Triple(
-                TablerIcons.Clock,
-                MaterialTheme.colorScheme.tertiary,
-                stringResource(R.string.library_hltb_needs_review_accessibility),
-            )
-        status == HltbMatchState.UNMATCHED ->
-            Triple(TablerIcons.Clock, greyedOut, stringResource(R.string.library_hltb_no_match_status))
+    val (icon, tint) = when {
+        op == HltbFetchOp.FAILED -> HltbGlyphs.Failed to MaterialTheme.colorScheme.error
+        status == HltbMatchState.NOT_COVERED -> HltbGlyphs.NotCovered to greyedOut
+        status == HltbMatchState.RESOLVED -> HltbGlyphs.Matched to MaterialTheme.colorScheme.primary
+        status == HltbMatchState.NEEDS_REVIEW -> HltbGlyphs.NeedsReview to MaterialTheme.colorScheme.tertiary
+        status == HltbMatchState.UNMATCHED -> HltbGlyphs.NoMatch to greyedOut
         else -> error("Unreachable HLTB state")
     }
+    val description = hltbStatusDescription(status, op)
     Icon(
         imageVector = icon,
         contentDescription = description,
@@ -2428,9 +2535,9 @@ private fun GameIconWithHltbBadge(
     iconSize: Dp = 40.dp,
     showHltbStatus: Boolean = true,
     recencyState: GameRecencyState? = null,
+    modifier: Modifier = Modifier,
 ) {
-    val currentlyPlayingDescription = stringResource(R.string.library_currently_playing)
-    Box {
+    Box(modifier) {
         GameIcon(iconUrl, iconSize = iconSize)
         RecencyBadge(
             state = recencyState,
@@ -2462,8 +2569,7 @@ private fun GameIconWithHltbBadge(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.playingIndicator)
-                        .semantics { contentDescription = currentlyPlayingDescription },
+                        .background(MaterialTheme.colorScheme.playingIndicator),
                 )
             }
         }
@@ -2473,9 +2579,9 @@ private fun GameIconWithHltbBadge(
 /** The only row outline left: the selection one. */
 @Composable
 private fun selectionBorder(selected: Boolean): BorderStroke? =
-    if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null
+    if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
 
-/** Align the trophy fraction and contributed XP on the first line. */
+/** Keep the trophy fraction and contributed XP on the same line. */
 @Composable
 private fun GameBadges(
     unlocked: Int?,
@@ -2484,6 +2590,9 @@ private fun GameBadges(
     showAchievementCount: Boolean = true,
     showXpContribution: Boolean = true,
 ) {
+    if (showAchievementCount) {
+        AchievementProgressBar(unlocked, total, modifier = Modifier.padding(top = 6.dp))
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2496,6 +2605,7 @@ private fun GameBadges(
                 unlocked = unlocked,
                 total = total,
                 modifier = Modifier.weight(1f, fill = false),
+                showInlineTrack = false,
             )
         }
         if (showXpContribution) {
@@ -2542,22 +2652,13 @@ private fun XpContributionLabel(xpContributed: Long) {
     }
 }
 
-/**
- * Confirm adding a game to Focus or removing it (no typed target — completion lengths come
- * from HowLongToBeat), and surface/refresh this game's HLTB state: the current match status,
- * plus a "Refresh HowLongToBeat" action that forces a fresh single-game lookup.
- */
+/** Confirm adding a game to Focus or removing it. No target is typed. */
 @Composable
-private fun GoalDialog(
+private fun FocusDialog(
     target: GoalDialogTarget,
-    hltbStatus: HltbMatchState,
-    fetchOp: HltbFetchOp?,
     onDismiss: () -> Unit,
     onTag: () -> Unit,
     onUntag: () -> Unit,
-    onRefresh: () -> Unit,
-    onChooseMatch: () -> Unit,
-    onChangeMatch: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2569,16 +2670,49 @@ private fun GoalDialog(
             )
         },
         text = {
+            Text(
+                text = if (target.isGoal) {
+                    stringResource(R.string.library_remove_from_focus_confirm, target.name)
+                } else {
+                    stringResource(R.string.library_add_to_focus_confirm, target.name)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = {
+            if (target.isGoal) {
+                TextButton(onClick = onUntag) { Text(stringResource(R.string.library_remove)) }
+            } else {
+                TextButton(onClick = onTag) { Text(stringResource(R.string.library_add)) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) }
+        },
+    )
+}
+
+/**
+ * This game's HowLongToBeat state, with a fresh single-game lookup and, where there is a match
+ * to choose or change, the way to do that. It never touches Focus.
+ */
+@Composable
+private fun CompletionTimesDialog(
+    gameName: String,
+    hltbStatus: HltbMatchState,
+    fetchOp: HltbFetchOp?,
+    onDismiss: () -> Unit,
+    onRefresh: () -> Unit,
+    onChooseMatch: () -> Unit,
+    onChangeMatch: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.library_completion_times)) },
+        text = {
             Column {
-                Text(
-                    text = if (target.isGoal) {
-                        stringResource(R.string.library_remove_from_focus_confirm, target.name)
-                    } else {
-                        stringResource(R.string.library_add_to_focus_confirm, target.name)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.height(12.dp))
+                Text(gameName, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(8.dp))
                 HltbStatusLabel(status = hltbStatus, op = fetchOp)
                 when (hltbStatus) {
                     HltbMatchState.NEEDS_REVIEW, HltbMatchState.UNMATCHED -> TextButton(
@@ -2609,14 +2743,7 @@ private fun GoalDialog(
             }
         },
         confirmButton = {
-            if (target.isGoal) {
-                TextButton(onClick = onUntag) { Text(stringResource(R.string.library_remove)) }
-            } else {
-                TextButton(onClick = onTag) { Text(stringResource(R.string.library_add)) }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_done)) }
         },
     )
 }

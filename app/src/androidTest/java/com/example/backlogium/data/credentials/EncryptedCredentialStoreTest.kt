@@ -33,6 +33,6 @@ class EncryptedCredentialStoreTest {
         val file = context.filesDir.resolve("datastore/credentials.preferences_pb")
         assertTrue("DataStore should create its file under filesDir", file.exists())
         assertFalse(String(file.readBytes(), Charsets.UTF_8).contains(token))
-        assertEquals("".repeat(token.length - 4) + token.takeLast(4), maskCredential(token))
+        assertEquals("\u2022".repeat(token.length - 4) + token.takeLast(4), maskCredential(token))
     }
 }

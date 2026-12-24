@@ -22,36 +22,31 @@ Roborazzi is pinned in `gradle/libs.versions.toml`. Captures use `en-US`, UTC, `
 | narrow | `en-rUS-w320dp-h720dp-mdpi` | 320 x 720 dp |
 | standard | `en-rUS-w412dp-h915dp-mdpi` | 412 x 915 dp |
 
-## Record baselines locally
+## Choose what is captured
 
-Recording is an explicit developer action. Run it only after reviewing the UI change that should
-alter the goldens:
+The Roborazzi tasks run the tests in the `ScreenshotTest` JUnit category and no others. Annotate a
+class that captures a baseline, or the base class it extends, with `@Category(ScreenshotTest::class)`.
+Without the annotation its capture is neither recorded nor verified.
 
-```powershell
-.\gradlew.bat :app:compileDebugUnitTestKotlin --no-daemon
-.\gradlew.bat :app:recordRoborazziDebug `
-  --tests com.example.backlogium.ui.screenshot.RoborazziSpikeTest `
-  --tests com.example.backlogium.ui.screenshot.DeadlineArchiveScreenshotTest `
-  --tests com.example.backlogium.ui.screenshot.CollectionRouletteScreenshotTest `
-  --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotNarrowTest `
-  --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotStandardTest `
-  --tests com.example.backlogium.ui.screenshot.SettingsPagesNarrowTest `
-  --tests com.example.backlogium.ui.screenshot.SettingsPagesStandardTest `
-  --tests com.example.backlogium.ui.screenshot.SettingsStatusScreenshotTest `
-  --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotNarrowTest `
-  --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotStandardTest `
-  --tests com.example.backlogium.ui.screenshot.SetupRecoveryScreenshotNarrowTest `
-  --tests com.example.backlogium.ui.screenshot.SetupRecoveryScreenshotStandardTest `
-  --tests com.example.backlogium.ui.screenshot.SyncFeedbackScreenshotNarrowTest `
-  --tests com.example.backlogium.ui.screenshot.SyncFeedbackScreenshotStandardTest `
-  --tests com.example.backlogium.ui.analytics.CorePlayInsightsUiTest `
-  --tests com.example.backlogium.ui.profile.PlayerProfileScreenshotNarrowTest `
-  --tests com.example.backlogium.ui.profile.PlayerProfileScreenshotStandardTest `
-  --no-daemon
+## Record baselines
+
+Record baselines in CI, because a PNG recorded on your own machine can fail there. JDK 20 and later put
+a narrower space in "12:00 PM" than CI's JDK 17 does, and gradients differ slightly between macOS and
+Linux even on the same JDK. Commit the UI change, then run this with an authenticated `gh`:
+
+```bash
+python3 scripts/record_screenshots.py
 ```
 
-Review the changed PNGs, then commit them with the test changes. Baseline paths are keyed by
-screen, state, theme, and viewport:
+The script pushes your last commit to a temporary branch, runs the `Record screenshot baselines`
+workflow on it, and copies the result into `app/src/test/snapshots/`. Only baselines that the
+verification would reject change. The commit can stay local until its baselines are ready, so push the
+two together.
+
+Review the changed PNGs, then commit them. If nothing changed, your edit moved no pixel: label the pull
+request `no-golden-change`, as described under [the baseline currency check](#the-baseline-currency-check).
+
+Baseline paths are keyed by screen, state, theme, and viewport:
 
 - `main/<screen>/<state>/<theme>/<viewport>.png` contains the 20 core cells.
 - `alternatives/<screen>/<state>/dark/standard.png` contains the bounded edge-state cells.
@@ -64,7 +59,7 @@ screen, state, theme, and viewport:
 - `spike/dark-standard/theme-card.png` is the toolchain compatibility spike.
 - `collections/archive-preview/dark/narrow.png` covers the deadline result, hidden member evidence and permanent archive confirmation.
 - `collections/roulette-{overview,result}/dark/narrow.png` covers the random-choice entry and the queue result with actual sampled-pool disclosure.
-- `detail/<state>/<theme>/<viewport>.png` covers owned, shared-overlay, missing-data, and achievement states.
+- `detail/<state>/<theme>/<viewport>.png` covers owned, shared-overlay, missing-data, completed-game, and achievement states.
 - `setup/<state>/<theme>/<viewport>.png` covers waiting, backoff, failure/recovery, and the optional history decision (ready, not ready, error). Every state has its own isolated composition, with actionable controls asserted before capture.
 
 - `profile/<state>/<theme>/<viewport>.png` covers the player profile's first viewport, unscrolled, in populated, sparse, never-synced, latest-sync-failed, and identity-hidden states. Below the hero, the lifetime record shows Steam's figures labelled as Steam's and the days Backlogium has tracked since it began; `sparse` has no Steam level, no tracked history, and no unlocks, so the record explains itself instead of showing zeros. At default type each capture must hold the whole hero and freshness line. `large-font` shows the 2× layout with the single "About stats" action.
@@ -75,33 +70,16 @@ screen, state, theme, and viewport:
 Generated actual, compare/diff, JSON, and HTML report files live below `app/build/` and are
 ignored. They must not be committed as baselines.
 
-## Verify baselines locally
+## Iterate locally
 
-Verification never records or rewrites tracked PNGs. Run it with the same screenshot test
-classes used by CI:
+Verification never records or rewrites tracked PNGs:
 
 ```powershell
 .\gradlew.bat :app:compileDebugUnitTestKotlin --offline --no-daemon
-.\gradlew.bat :app:verifyRoborazziDebug `
-  --tests com.example.backlogium.ui.screenshot.RoborazziSpikeTest `
-  --tests com.example.backlogium.ui.screenshot.DeadlineArchiveScreenshotTest `
-  --tests com.example.backlogium.ui.screenshot.CollectionRouletteScreenshotTest `
-  --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotNarrowTest `
-  --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotStandardTest `
-  --tests com.example.backlogium.ui.screenshot.SettingsPagesNarrowTest `
-  --tests com.example.backlogium.ui.screenshot.SettingsPagesStandardTest `
-  --tests com.example.backlogium.ui.screenshot.SettingsStatusScreenshotTest `
-  --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotNarrowTest `
-  --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotStandardTest `
-  --tests com.example.backlogium.ui.screenshot.SetupRecoveryScreenshotNarrowTest `
-  --tests com.example.backlogium.ui.screenshot.SetupRecoveryScreenshotStandardTest `
-  --tests com.example.backlogium.ui.screenshot.SyncFeedbackScreenshotNarrowTest `
-  --tests com.example.backlogium.ui.screenshot.SyncFeedbackScreenshotStandardTest `
-  --tests com.example.backlogium.ui.analytics.CorePlayInsightsUiTest `
-  --tests com.example.backlogium.ui.profile.PlayerProfileScreenshotNarrowTest `
-  --tests com.example.backlogium.ui.profile.PlayerProfileScreenshotStandardTest `
-  --offline --no-daemon
+.\gradlew.bat :app:verifyRoborazziDebug --offline --no-daemon
 ```
+
+For the reasons above, it can report differences that CI does not.
 
 For a clean repeat, remove only the generated Roborazzi directories under `app/build/`, run the
 command twice, and confirm `git status` shows no baseline rewrites. A mismatch leaves expected
@@ -109,7 +87,17 @@ baselines in `app/src/test/snapshots/` and actual/compare images plus reports un
 `app/build/outputs/roborazzi/compare/`, `app/build/test-results/roborazzi/`, and
 `app/build/reports/roborazzi/`.
 
-CI runs compilation and verification only. It never runs a record task. On failure, the named
+To see a change while you work on it, record one class:
+
+```powershell
+.\gradlew.bat :app:recordRoborazziDebug `
+  --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotNarrowTest
+```
+
+Do not commit those PNGs. Discard them with `git restore app/src/test/snapshots` before you record in
+CI.
+
+The `CI` workflow only compiles and verifies. It never records. On failure, the named
 `roborazzi-visual-regression-*` artifact contains the tracked expected snapshots and generated
 comparison outputs for review.
 
@@ -136,6 +124,5 @@ It fails only when a fixture-rendered source changed and no file under
   list stays a statement about the fixtures instead of a judgement about each change. Removing the
   label re-runs the check.
 
-A copy-only edit to `strings.xml` counts as visual, because it moves rendered pixels. A pull request
-that regenerates the whole suite satisfies the gate on any recorded baseline, because
-`recordRoborazziDebug` always re-records every matching test.
+A copy-only edit to `strings.xml` counts as visual, because it moves rendered pixels. Any recorded
+baseline satisfies the gate, because a recording always covers the whole suite.

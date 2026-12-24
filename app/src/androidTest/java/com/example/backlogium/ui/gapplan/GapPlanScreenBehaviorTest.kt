@@ -171,7 +171,7 @@ class GapPlanScreenBehaviorTest {
 
         PlanIntensity.entries.forEach { intensity ->
             composeRule.onNodeWithTag(pickTag(intensity)).performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag(hookTag(intensity)).performScrollTo().assertIsDisplayed()
+            onNodeInPick(intensity, hasTestTag(hookTag(intensity))).performScrollTo().assertIsDisplayed()
         }
     }
 
@@ -216,10 +216,9 @@ class GapPlanScreenBehaviorTest {
         setContent(state = { GapPlanUiState(loading = false, result = result()) })
 
         PlanIntensity.entries.forEach { intensity ->
-            composeRule.onNodeWithTag(shareTag(intensity)).performScrollTo().assertIsDisplayed()
-            composeRule.onNode(
-                inPick(intensity, hasText(GapPlanPresentation.pickAgainstShare(result().pick(intensity)!!))),
-            ).performScrollTo().assertIsDisplayed()
+            onNodeInPick(intensity, hasTestTag(shareTag(intensity))).performScrollTo().assertIsDisplayed()
+            onNodeInPick(intensity, hasText(GapPlanPresentation.pickAgainstShare(result().pick(intensity)!!)))
+                .performScrollTo().assertIsDisplayed()
         }
         composeRule.onNodeWithText("Holding back 30h of your forecast.").assertDoesNotExistNow()
         composeRule.onNodeWithText("Planning around 70h of it").assertDoesNotExistNow()
@@ -240,16 +239,16 @@ class GapPlanScreenBehaviorTest {
         )
         setContent(state = { GapPlanUiState(loading = false, result = result(game = enriched)) })
 
-        composeRule.onNodeWithTag(genreTag(2L)).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(reviewTag(2L)).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(playersTag(2L)).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(affinityTag(2L)).performScrollTo().assertIsDisplayed()
+        onNodeInPick(PlanIntensity.RELAXED, hasTestTag(genreTag(2L))).performScrollTo().assertIsDisplayed()
+        onNodeInPick(PlanIntensity.RELAXED, hasTestTag(reviewTag(2L))).performScrollTo().assertIsDisplayed()
+        onNodeInPick(PlanIntensity.RELAXED, hasTestTag(playersTag(2L))).performScrollTo().assertIsDisplayed()
+        onNodeInPick(PlanIntensity.RELAXED, hasTestTag(affinityTag(2L))).performScrollTo().assertIsDisplayed()
         // Abbreviated, because four indicators share one row.
-        composeRule.onNode(inPick(PlanIntensity.RELAXED, hasText("Action, Metroidvania")))
+        onNodeInPick(PlanIntensity.RELAXED, hasText("Action, Metroidvania"))
             .performScrollTo().assertIsDisplayed()
-        composeRule.onNode(inPick(PlanIntensity.RELAXED, hasText("Overwhelmingly Positive · 260K")))
+        onNodeInPick(PlanIntensity.RELAXED, hasText("Overwhelmingly Positive · 260K"))
             .assertIsDisplayed()
-        composeRule.onNode(inPick(PlanIntensity.RELAXED, hasText("4.3K"))).performScrollTo().assertIsDisplayed()
+        onNodeInPick(PlanIntensity.RELAXED, hasText("4.3K")).performScrollTo().assertIsDisplayed()
     }
 
     /** A started game's progress is a bar, not a sentence. */
@@ -258,7 +257,7 @@ class GapPlanScreenBehaviorTest {
         val started = game(2, facts = listOf(GapPlanFact.Progress(1_312, 6_827)))
         setContent(state = { GapPlanUiState(loading = false, result = result(game = started)) })
 
-        composeRule.onNodeWithTag(progressTag(2L)).performScrollTo().assertIsDisplayed()
+        onNodeInPick(PlanIntensity.RELAXED, hasTestTag(progressTag(2L))).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("21h 52m of 113h 47m played").assertDoesNotExistNow()
     }
 
@@ -282,10 +281,10 @@ class GapPlanScreenBehaviorTest {
             composeRule.onNodeWithText(disclosure).assertIsDisplayed()
         }
         // The remaining time is still there; the facts that were never cached simply are not.
-        composeRule.onNode(inPick(PlanIntensity.RELAXED, hasText("10h"))).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(genreTag(1L)).assertDoesNotExistNow()
-        composeRule.onNodeWithTag(reviewTag(1L)).assertDoesNotExistNow()
-        composeRule.onNodeWithTag(playersTag(1L)).assertDoesNotExistNow()
+        onNodeInPick(PlanIntensity.RELAXED, hasText("10h")).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(genreTag(1L), useUnmergedTree = true).assertDoesNotExistNow()
+        composeRule.onNodeWithTag(reviewTag(1L), useUnmergedTree = true).assertDoesNotExistNow()
+        composeRule.onNodeWithTag(playersTag(1L), useUnmergedTree = true).assertDoesNotExistNow()
     }
 
     @Test
@@ -328,7 +327,7 @@ class GapPlanScreenBehaviorTest {
             },
         )
 
-        composeRule.onNodeWithTag(familySharedTag(1L)).performScrollTo().assertIsDisplayed()
+        onNodeInPick(PlanIntensity.RELAXED, hasTestTag(familySharedTag(1L))).performScrollTo().assertIsDisplayed()
     }
 
     // --- Inspection in place -----------------------------------------------------------------
@@ -674,14 +673,17 @@ class GapPlanScreenBehaviorTest {
     }
 
     /**
-     * Scopes a matcher to one recommendation card.
+     * Finds something inside one recommendation card.
      *
      * The three cards render the same kinds of indicator, so an unscoped matcher would be
      * ambiguous. Scoping also makes the assertion say what it means: not "this value exists
      * somewhere" but "this value is on the Relaxed card".
+     *
+     * A card with a pick is clickable, which merges its contents into one node. What is inside it
+     * can only be found in the unmerged tree, and that includes checking that something is absent.
      */
-    private fun inPick(intensity: PlanIntensity, matcher: SemanticsMatcher): SemanticsMatcher =
-        matcher and hasAnyAncestor(hasTestTag(pickTag(intensity)))
+    private fun onNodeInPick(intensity: PlanIntensity, matcher: SemanticsMatcher) =
+        composeRule.onNode(matcher and hasAnyAncestor(hasTestTag(pickTag(intensity))), useUnmergedTree = true)
 
     /** Scopes a matcher to the save confirmation, which overlays content sharing its wording. */
     private fun inDialog(matcher: SemanticsMatcher): SemanticsMatcher =

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -117,7 +118,7 @@ import com.example.backlogium.ui.components.XpAttributionControl
 import com.example.backlogium.ui.components.smartCollectionCaption
 import com.example.backlogium.ui.components.DerivedCollectionCard
 import com.example.backlogium.ui.components.RecencyBadge
-import com.example.backlogium.ui.components.accessibilityLabel
+import com.example.backlogium.ui.components.accessibilityLabelRes
 import com.example.backlogium.ui.theme.collectionAccentColor
 import com.example.backlogium.ui.theme.deadlineWarning
 import com.example.backlogium.ui.theme.playingIndicator
@@ -1327,7 +1328,8 @@ internal fun CollectionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(0.dp),
+                // Gives the accent stripe the height of the card's content to fill.
+                .height(IntrinsicSize.Min),
         ) {
             Box(
                 modifier = Modifier
@@ -1571,6 +1573,7 @@ private fun NowPlayingPanel(
         name,
         elapsedLabel,
     )
+    val recencyLabel = recencyState?.let { stringResource(it.accessibilityLabelRes) }
 
     Box(
         modifier = Modifier
@@ -1633,7 +1636,7 @@ private fun NowPlayingPanel(
             .semantics(mergeDescendants = true) {
                 contentDescription = listOfNotNull(
                     nowPlayingDescription,
-                    recencyState?.accessibilityLabel,
+                    recencyLabel,
                 ).joinToString(", ")
             },
     ) {

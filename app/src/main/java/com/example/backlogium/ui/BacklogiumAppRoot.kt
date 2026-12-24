@@ -96,8 +96,8 @@ import kotlinx.coroutines.flow.map
  * game needs attention and wants the match center to land on it directly; absent for the plain
  * match-center entry point, which falls back to its default first-in-queue selection.
  */
-private const val ROUTE_HLTB_REVIEW = "hltb_review?appId={appId}"
-private fun hltbReviewRoute(appId: Long?) = if (appId == null) "hltb_review" else "hltb_review?appId=$appId"
+internal const val ROUTE_HLTB_REVIEW = "hltb_review?appId={appId}"
+internal fun hltbReviewRoute(appId: Long?) = if (appId == null) "hltb_review" else "hltb_review?appId=$appId"
 
 /** Route for the credentials onboarding flow — reached from the Settings account section. */
 private const val ROUTE_ONBOARDING = "onboarding"
@@ -449,6 +449,8 @@ internal fun BacklogiumAppRoot(
                     arguments = listOf(navArgument("appId") { type = NavType.LongType }),
                 ) {
                     GameDetailScreen(
+                        onCreateCollection = { navController.navigate(collectionRoute(0L)) },
+                        onOpenMatchCenter = { appId -> navController.navigate(hltbReviewRoute(appId)) },
                         onAccentColorChanged = { accentColor = it },
                         onRemoved = { navController.popBackStack() },
                         onDismiss = { navController.popBackStack() },
@@ -488,6 +490,8 @@ internal fun BacklogiumAppRoot(
                 composable(ROUTE_GAP_PLAN) {
                     GapPlanScreen(
                         onDone = { navController.popBackStack() },
+                        onCreateCollection = { navController.navigate(collectionRoute(0L)) },
+                        onOpenMatchCenter = { appId -> navController.navigate(hltbReviewRoute(appId)) },
                         // Replaces the builder in the back stack: once the collection exists, the
                         // plan that produced it is spent, and returning to a stale preview of an
                         // already-created collection would invite a second identical save.
@@ -523,6 +527,8 @@ internal fun BacklogiumAppRoot(
                 ) {
                     CollectionScreen(
                         onDone = { navController.popBackStack() },
+                        onCreateCollection = { navController.navigate(collectionRoute(0L)) },
+                        onOpenMatchCenter = { appId -> navController.navigate(hltbReviewRoute(appId)) },
                         onArchived = { identity ->
                             navController.navigate("collection-archives/${identity.originId}/${identity.createdAt}") {
                                 popUpTo(ROUTE_COLLECTION) { inclusive = true }

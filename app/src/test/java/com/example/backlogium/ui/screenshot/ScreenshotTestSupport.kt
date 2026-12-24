@@ -4,9 +4,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
@@ -19,6 +22,7 @@ import java.util.TimeZone
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
+import org.junit.experimental.categories.Category
 
 internal const val NARROW_SCREEN_QUALIFIERS = "en-rUS-w320dp-h720dp-mdpi"
 internal const val STANDARD_SCREEN_QUALIFIERS = "en-rUS-w412dp-h915dp-mdpi"
@@ -50,6 +54,7 @@ internal data class MainScreenshotFixture(
     val darkTheme: Boolean,
 )
 
+@Category(ScreenshotTest::class)
 internal abstract class MainScreenshotTestBase {
     @get:Rule
     val composeRule = createAndroidComposeRule<ScreenshotTestActivity>()
@@ -73,28 +78,20 @@ internal abstract class MainScreenshotTestBase {
         path: String,
         kind: MainFixtureKind,
         darkTheme: Boolean,
+        fontScale: Float = 1f,
         beforeCapture: () -> Unit = {},
     ) {
-        val fixture = MainScreenshotFixture(kind = kind, darkTheme = darkTheme)
-        composeRule.setContent {
-            BacklogiumTheme(darkTheme = fixture.darkTheme) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    MainScreenshotFixtureHost(fixture)
-                }
-            }
-        }
-        // Compose needs one frame to install the content; subsequent animation frames stay frozen.
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
+        showFixture(kind, darkTheme, fontScale)
         beforeCapture()
         val root = composeRule.onRoot()
         if (kind in setOf(
                 MainFixtureKind.LIBRARY_POPULATED,
+                // The filter chip row fades out at the edge it scrolls past.
+                MainFixtureKind.LIBRARY_NO_RESULTS,
                 MainFixtureKind.LIBRARY_READY_TO_PLAY,
                 MainFixtureKind.LIBRARY_SELECTION,
+                MainFixtureKind.LIBRARY_GRID,
+                MainFixtureKind.LIBRARY_COMPACT_GRID,
                 MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT,
                 MainFixtureKind.LIBRARY_WISHLIST_PRICE_SORT_COMPACT,
                 MainFixtureKind.LIBRARY_WISHLIST_BUNDLES_LIST,
@@ -109,6 +106,25 @@ internal abstract class MainScreenshotTestBase {
         } else {
             root.captureRoboImage(path)
         }
+    }
+
+    protected fun showFixture(kind: MainFixtureKind, darkTheme: Boolean, fontScale: Float = 1f) {
+        val fixture = MainScreenshotFixture(kind = kind, darkTheme = darkTheme)
+        composeRule.setContent {
+            BacklogiumTheme(darkTheme = fixture.darkTheme) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                        MainScreenshotFixtureHost(fixture)
+                    }
+                }
+            }
+        }
+        // Compose needs one frame to install the content; subsequent animation frames stay frozen.
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
     }
 
     @After

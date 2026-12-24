@@ -14,6 +14,7 @@ SHARED_GRADLE_FILES = {
 }
 ROUTING_FILES = {".github/workflows/ci.yml", "scripts/ci_routing.py", "scripts/test_ci_routing.py"}
 SCRIPT_WORKFLOWS = {
+    ".github/workflows/record-screenshots.yml",
     ".github/workflows/release.yml",
     ".github/workflows/release-note-check.yml",
     ".github/workflows/release-notes-dry-run.yml",

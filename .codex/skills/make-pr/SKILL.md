@@ -76,8 +76,8 @@ If no template exists, use a concise `Summary`, `Changes`, `Implemented specs`, 
    `python scripts/check_visual_baseline.py check --changed-file <(git diff --name-only
    <merge-base>...HEAD) --labels '[]'`. If it fails, do not create the PR yet: report that
    `:app:verifyRoborazziDebug` will compare new pixels against stale goldens, and that the
-   remedy is re-recording (`:app:recordRoborazziDebug`, verify, commit the changed PNGs
-   under `app/src/test/snapshots/` — see `docs/visual-regression-screenshots.md`) or, when
+   remedy is re-recording (`python scripts/record_screenshots.py`, review and commit the changed
+   PNGs under `app/src/test/snapshots/` — see `docs/visual-regression-screenshots.md`) or, when
    the edit provably cannot move a pixel, the `no-golden-change` label. Re-recording means
    committing, so only do it when the user explicitly authorizes that step; otherwise stop
    after reporting.

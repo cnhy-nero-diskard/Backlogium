@@ -3,7 +3,7 @@
     Debug-only launcher badge: high-contrast amber disc with a dark outline and dark
     "DBG" lettering, placed in the lower-right adaptive-icon safe zone (badge outer
     radius 10dp around (69,69); worst-case reach ~31.2dp < the 33dp safe-zone radius).
-    Drawn over the unchanged release foreground artwork by ic_launcher_foreground_debug.
+    Drawn over the release foreground artwork by ic_launcher_foreground_debug.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"

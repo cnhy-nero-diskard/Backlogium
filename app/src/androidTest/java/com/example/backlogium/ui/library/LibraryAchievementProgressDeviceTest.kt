@@ -118,7 +118,8 @@ class LibraryAchievementProgressDeviceTest {
         compose.runOnUiThread { mode.value = GameListDensity.COMPACT_GRID }
         compose.onAllNodes(hasContentDescription("achievements unlocked", substring = true)).assertCountEquals(0)
         compose.onNodeWithText("150%").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Newly played", useUnmergedTree = true).assertIsDisplayed()
+        // The tile announces recency after the metrics and clears the artwork badge's semantics.
+        compose.onNodeWithContentDescription("Newly played").assertIsDisplayed()
 
         compose.runOnUiThread {
             mode.value = GameListDensity.LIST

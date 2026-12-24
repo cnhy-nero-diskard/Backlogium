@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -11,8 +12,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.backlogium.R
 import com.example.backlogium.domain.GameRecencyState
 import compose.icons.TablerIcons
 import compose.icons.tablericons.History
@@ -57,7 +60,7 @@ fun RecencyBadge(
             // Named rather than decorative: three glyphs is close to the limit of a learnable
             // vocabulary even when they are visible, and none of it is available by sight to a
             // screen-reader user.
-            contentDescription = state.accessibilityLabel,
+            contentDescription = stringResource(state.accessibilityLabelRes),
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(size * 0.7f),
         )
@@ -81,9 +84,10 @@ private val GameRecencyState.glyph: ImageVector
  * unrelated `label` extension (Home imports the collection-mode one) would otherwise be resolving
  * two same-named extensions by receiver type alone.
  */
-val GameRecencyState.accessibilityLabel: String
+@get:StringRes
+val GameRecencyState.accessibilityLabelRes: Int
     get() = when (this) {
-        GameRecencyState.NEWLY_ADDED -> "Newly added"
-        GameRecencyState.NEWLY_PLAYED -> "Newly played"
-        GameRecencyState.RETURNED -> "Returned to play"
+        GameRecencyState.NEWLY_ADDED -> R.string.recency_newly_added
+        GameRecencyState.NEWLY_PLAYED -> R.string.recency_newly_played
+        GameRecencyState.RETURNED -> R.string.recency_returned
     }

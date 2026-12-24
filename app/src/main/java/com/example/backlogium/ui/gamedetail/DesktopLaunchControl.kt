@@ -2,9 +2,14 @@ package com.example.backlogium.ui.gamedetail
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +26,8 @@ import com.example.backlogium.data.agent.LaunchAttempt
 import com.example.backlogium.data.agent.LaunchAvailability
 import com.example.backlogium.data.agent.LaunchPresence
 import com.example.backlogium.data.agent.LaunchResponse
+import compose.icons.TablerIcons
+import compose.icons.tablericons.PlayerPlay
 
 @Composable
 internal fun DesktopLaunchControl(state: DesktopLaunchState, onCheck: () -> Unit, onLaunch: () -> Unit) {
@@ -42,7 +49,9 @@ internal fun DesktopLaunchControl(state: DesktopLaunchState, onCheck: () -> Unit
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (available) {
-            FilledTonalButton(onClick = onLaunch, enabled = !active) {
+            FilledTonalButton(onClick = onLaunch, enabled = !active, modifier = Modifier.fillMaxWidth()) {
+                Icon(TablerIcons.PlayerPlay, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                 Text(stringResource(R.string.desktop_launch_action))
             }
         } else if (!active) {

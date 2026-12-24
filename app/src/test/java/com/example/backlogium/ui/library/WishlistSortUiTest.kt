@@ -5,13 +5,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -138,7 +142,22 @@ class WishlistSortUiTest {
         db.close()
     }
 
-    @Test fun selectionAndDatedGroupLabelsSurviveCollapseAndEveryDensity() {
+    @Test fun nothingIsReadFromSteamUntilTheWishlistTabIsShown() {
+        showLibrary()
+        compose.runOnIdle { library.value = library.value.copy(filters = LibraryFilters("portal")) }
+        compose.waitForIdle()
+        compose.onNodeWithText("A Portal Story").assertDoesNotExist()
+        assertEquals(0, priceRequests.get())
+        assertEquals(0, wishlistApi.wishlistCalls)
+
+        compose.runOnIdle { library.value = library.value.copy(filters = LibraryFilters()) }
+        openTab("Wishlist")
+        waitForState { priceRequests.get() == 1 && !subject.uiState.value.refreshing }
+        assertEquals(1, wishlistApi.wishlistCalls)
+        // Re-showing the tab is gated by the repository's freshness window (WishlistRepositoryTest).
+    }
+
+    @Test fun selectionAndDatedGroupLabelsSurviveTabSwitchesAndEveryDensity() {
         showLibraryAndOpenWishlist()
 
         selectSort("Price low to high", previouslySelected = "Deals first")
@@ -159,10 +178,9 @@ class WishlistSortUiTest {
         assertEquals(1, priceRequests.get())
         assertEquals(1, wishlistApi.wishlistCalls)
 
-        scrollTo("wishlist-header")
-        compose.onNodeWithContentDescription("Hide wishlist").performClick()
+        openTab("Your games")
         compose.onNodeWithContentDescription("Sort wishlist").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Show wishlist").performClick()
+        openTab("Wishlist")
         assertSort("Price low to high")
         selectSort("Price high to low", previouslySelected = "Price low to high")
         awaitWishlistOrder(1L, 2L, 3L, 4L, 5L)
@@ -184,20 +202,25 @@ class WishlistSortUiTest {
         awaitWishlistOrder(2L, 1L, 3L, 4L, 5L)
         assertEquals(listOf(10L, 11L), ownedIds())
 
+        openTab("Your games")
         scrollTo("library-backlog")
         compose.onNodeWithContentDescription("Change sort order").performClick()
         compose.onNodeWithText("Name").performClick()
         assertEquals(listOf(11L, 10L), ownedIds())
+        openTab("Wishlist")
+        // Returning is a fresh showing; this fixture's prices are stale, so it may re-request once.
+        waitForState { !subject.uiState.value.refreshing }
+        val requestsAfterReturn = priceRequests.get()
         assertSort("Price low to high")
 
         compose.runOnIdle { library.value = library.value.copy(filters = LibraryFilters("portal")) }
         scrollTo("wishlist-header")
-        compose.onNodeWithText("Wishlist results").assertIsDisplayed()
+        compose.onNodeWithText("3 matches").assertIsDisplayed()
         compose.onNodeWithContentDescription("Sort wishlist").assertDoesNotExist()
         val searchRows = rows().filter { it.key.startsWith("wishlist-") }
         assertEquals(listOf(1L, 2L, 3L), searchRows.flatMap { it.gameIds })
         assertEquals(emptyList<LibraryScrollItem>(), searchRows.filter { it.key.startsWith("wishlist-price-") })
-        assertEquals(1, priceRequests.get())
+        assertEquals(requestsAfterReturn, priceRequests.get())
 
         compose.runOnIdle { library.value = library.value.copy(filters = LibraryFilters()) }
         assertSort("Price low to high")
@@ -210,7 +233,7 @@ class WishlistSortUiTest {
         scrollTo("wishlist-price-unranked")
         compose.onNodeWithText("Display only").assertIsDisplayed()
         assertEquals(listOf(11L, 10L), ownedIds())
-        assertEquals(2, priceRequests.get())
+        assertEquals(requestsAfterReturn + 1, priceRequests.get())
     }
 
     @Test
@@ -274,7 +297,7 @@ class WishlistSortUiTest {
     )
 
     @Suppress("DEPRECATION")
-    private fun showLibraryAndOpenWishlist() {
+    private fun showLibrary() {
         compose.setContent {
             val wishlist by subject.uiState.collectAsState()
             val systemDensity = LocalDensity.current
@@ -287,7 +310,7 @@ class WishlistSortUiTest {
                         state = library.value,
                         wishlistState = wishlist,
                         actions = LibraryContentActions(
-                            onSetWishlistExpanded = subject::setExpanded,
+                            onWishlistShown = subject::onWishlistShown,
                             onSetWishlistSort = subject::setSortMode,
                             onSetLibrarySort = { sort ->
                                 val state = library.value
@@ -303,7 +326,11 @@ class WishlistSortUiTest {
             }
         }
         waitForState { subject.uiState.value.entries.size == names.size }
-        compose.onNodeWithContentDescription("Show wishlist").performClick()
+    }
+
+    private fun showLibraryAndOpenWishlist() {
+        showLibrary()
+        openTab("Wishlist")
         waitForState {
             priceRequests.get() == 1 && !subject.uiState.value.refreshing &&
                 subject.uiState.value.availability == WishlistAvailability.AVAILABLE
@@ -313,18 +340,31 @@ class WishlistSortUiTest {
     private fun selectSort(label: String, previouslySelected: String) {
         assertSort(previouslySelected)
         compose.onNodeWithContentDescription("Sort wishlist").performClick()
-        compose.onNodeWithText(previouslySelected).assertIsSelected()
-        compose.onNodeWithText(label).performClick()
+        val inMenu = hasAnyAncestor(isPopup())
+        compose.onNode(hasText(previouslySelected) and inMenu).assertIsSelected()
+        compose.onNode(hasText(label) and inMenu).performClick()
         assertSort(label)
     }
 
+    private fun openTab(label: String) {
+        compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .performClick()
+        compose.waitForIdle()
+        onWishlist = label == "Wishlist"
+    }
+
     private fun assertSort(label: String) {
-        scrollTo("wishlist-sort")
+        scrollTo("wishlist-header")
         compose.onNodeWithContentDescription("Sort wishlist")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label))
     }
 
-    private fun rows() = compose.runOnIdle { libraryScrollItems(library.value, subject.uiState.value) }
+    private var onWishlist = false
+
+    private fun rows() = compose.runOnIdle {
+        if (onWishlist) wishlistScrollItems(library.value, subject.uiState.value)
+        else libraryScrollItems(library.value)
+    }
 
     private fun scrollTo(key: String) {
         val index = rows().indexOfFirst { it.key == key }
@@ -332,9 +372,12 @@ class WishlistSortUiTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
     }
 
-    private fun wishlistIds() = rows().filter { it.key.startsWith("wishlist-") }.flatMap { it.gameIds }
+    private fun wishlistIds() = compose.runOnIdle {
+        wishlistScrollItems(library.value, subject.uiState.value)
+    }.filter { it.key.startsWith("wishlist-") }.flatMap { it.gameIds }
 
-    private fun ownedIds() = rows().filter { it.key.startsWith("library-game-") }.flatMap { it.gameIds }
+    private fun ownedIds() = compose.runOnIdle { libraryScrollItems(library.value) }
+        .filter { it.key.startsWith("library-game-") }.flatMap { it.gameIds }
 
     private fun awaitWishlistOrder(vararg ids: Long) {
         waitForState { subject.uiState.value.entries.map { it.appId } == ids.toList() }

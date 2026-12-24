@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -20,31 +19,31 @@ import coil.request.ImageRequest
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.GameArtworkVariant
 
+/** A placeholder banner has a labelled entry to the cover chooser. */
 @Composable
-internal fun GameArtworkControls(
-    appId: Long,
-    placeholder: Boolean,
+internal fun BoxScope.GameArtworkControls(
     state: ArtworkActionState,
-    onSelect: (GameArtworkVariant?) -> Unit,
+    onChooseCover: () -> Unit,
 ) {
-    var chooser by rememberSaveable(appId) { mutableStateOf(false) }
-    val selected = state.preference?.variant
-    Column(Modifier.fillMaxWidth()) {
-        if (placeholder || selected != null) {
-            TextButton(onClick = { chooser = true }, enabled = state.preference != null && !state.pending) {
-                Text(if (selected == null) "Choose cover" else "Manage cover")
-            }
-        }
-        if (selected != null) {
-            Text("Selected cover: ${selected.label}", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { onSelect(null) }, enabled = !state.pending) { Text("Reset cover") }
-        }
-        if (state.pending) Text("Saving cover…", style = MaterialTheme.typography.bodySmall)
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    FilledTonalButton(
+        onClick = onChooseCover,
+        enabled = state.preference != null && !state.pending,
+        modifier = Modifier.align(Alignment.Center),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Text(if (state.pending) "Saving cover…" else "Choose cover")
     }
-    if (chooser) {
-        SteamArtworkChooser(appId, selected, state.pending, onDismiss = { chooser = false },
-            onSelect = { onSelect(it); chooser = false })
+}
+
+/** A failed cover write, reported just below the banner whose control started it. */
+@Composable
+internal fun GameArtworkFailure(state: ArtworkActionState) {
+    state.error?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 8.dp))
     }
 }
 

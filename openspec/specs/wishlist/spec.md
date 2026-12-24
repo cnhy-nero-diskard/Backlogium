@@ -9,7 +9,7 @@ wishlist or price unavailability without affecting the rest of the app.
 ## Requirements
 
 ### Requirement: The wishlist is retrieved, and ordered by what is worth deciding on now
-The system SHALL retrieve the player's Steam wishlist. The expanded wishlist SHALL offer Deals
+The system SHALL retrieve the player's Steam wishlist. The Wishlist tab SHALL offer Deals
 first, Price low to high, and Price high to low in list and both grid densities. By default,
 Deals first SHALL put entries currently observed to be discounted ahead of the others and
 preserve Steam priority within each group. A retained discount SHALL NOT promote an entry. The app
@@ -36,7 +36,7 @@ SHALL NOT modify the Steam wishlist.
 - **THEN** changing the order uses cached data and leaves owned-game ordering and Library text-search relevance intact
 
 #### Scenario: Sort selection survives temporary presentation changes
-- **WHEN** the player selects a wishlist order and collapses/reopens the section, changes density, or enters and exits Library search
+- **WHEN** the player selects a wishlist order and switches between the Wishlist and Your games tabs, changes density, or enters and exits Library search
 - **THEN** the selection is retained for the lifetime of the Library wishlist's presentation state, search results use relevance order while search is active, and the selected wishlist order resumes when search is cleared
 - **AND** recreated presentation state starts at Deals first
 
@@ -46,7 +46,7 @@ SHALL NOT modify the Steam wishlist.
 
 #### Scenario: Empty wishlist
 - **WHEN** the player's wishlist contains no games
-- **THEN** the section reports that it is empty, distinctly from being unavailable
+- **THEN** the Wishlist tab reports that it is empty, distinctly from being unavailable
 
 ### Requirement: A price is rankable only when its evidence is complete
 An entry SHALL be rankable only when its latest observation has a nonblank Steam-formatted price,
@@ -184,7 +184,7 @@ A current price SHALL be displayed without an observation-date label.
 - **THEN** no price is claimed for it
 
 ### Requirement: Prices are refreshed on viewing, within a freshness window
-The system SHALL refresh wishlist membership and game prices when the section is opened, unless the
+The system SHALL refresh wishlist membership and game prices when the Wishlist tab is opened, unless the
 last successful membership read and every applicable game-price observation are within their
 documented freshness windows; an entry without a current game-price observation is stale. Repeated
 navigation within those windows does not re-request those data. This freshness gate SHALL apply only
@@ -193,7 +193,7 @@ rules. Fresh prices alone SHALL NOT suppress a membership refresh while the last
 not succeed.
 
 #### Scenario: Opening with stale prices
-- **WHEN** the section is opened and the retained prices are older than the freshness window
+- **WHEN** the Wishlist tab is opened and the retained prices are older than the freshness window
 - **THEN** prices are refreshed
 
 #### Scenario: Opening with fresh prices
@@ -202,7 +202,7 @@ not succeed.
 
 #### Scenario: Fresh game prices do not suppress eligible bundle discovery
 - **WHEN** membership and game prices are fresh, but bundle discovery has unchecked or stale entries ready for refresh, or unresolved entries whose transient-failure backoff has elapsed
-- **THEN** opening the section runs a bounded bundle pass independently, prioritizing unchecked or stale entries
+- **THEN** opening the Wishlist tab runs a bounded bundle pass independently, prioritizing unchecked or stale entries
 - **AND** the bundle pass stays within its time budget and does not retry entries whose backoff has not elapsed
 - **AND** entries not reached or still unresolved retain their cached results and remain eligible on a later opening under the same backoff rules
 
@@ -213,7 +213,7 @@ not succeed.
 
 #### Scenario: A failed membership read is retried
 - **WHEN** the last wishlist read failed but the retained prices were observed successfully
-- **THEN** opening the section retries the wishlist read rather than treating the section as fresh
+- **THEN** opening the Wishlist tab retries the wishlist read rather than treating the wishlist as fresh
 
 #### Scenario: Requests are batched
 - **WHEN** prices are refreshed for a wishlist of many games
@@ -223,6 +223,15 @@ not succeed.
 - **WHEN** prices are requested in several groups and one group fails
 - **THEN** the successful groups are retained and only the failed group's prices remain at their
   previous values
+
+#### Scenario: Viewing owned games makes no wishlist request
+- **WHEN** the player uses Library on Your games, including searching, without opening the Wishlist tab
+- **THEN** no wishlist membership, game-price, or bundle request is made on that account, and any
+  cross-tab match count uses cached wishlist entries only
+
+#### Scenario: Restored onto the Wishlist tab
+- **WHEN** a retained Library visit resumes directly on the Wishlist tab
+- **THEN** that counts as opening the tab, subject to the same freshness windows
 
 ### Requirement: Price observations accumulate over time
 The system SHALL record each observed price for each wishlisted game, retaining prior observations

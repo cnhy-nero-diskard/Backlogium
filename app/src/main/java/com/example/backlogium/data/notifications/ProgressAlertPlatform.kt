@@ -46,7 +46,7 @@ class ProgressAlertPlatform @Inject constructor(@ApplicationContext private val 
             Uri.Builder().scheme("backlogium").authority("progress").appendPath(alert.eventKey).build(),
         )
         return NotificationCompat.Builder(context, ProgressCategory.valueOf(alert.category).channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_backlogium)
             .setContentTitle(alert.title)
             .setContentText(alert.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(alert.text))

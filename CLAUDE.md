@@ -129,7 +129,9 @@ shared vocabulary, and never replace the visible result.
 `res/values/strings.xml`, or a screenshot fixture changes pixels the tracked Roborazzi baselines
 assert on. Re-record in the same change, or label the pull request `no-golden-change` when the edit
 provably cannot move a rendered pixel — never in a later fix-up commit. The `Visual baseline check`
-workflow enforces this; `docs/visual-regression-screenshots.md` has the record and verify commands.
+workflow enforces this. Record with `python3 scripts/record_screenshots.py`, which renders your last
+commit in CI before you push it; `docs/visual-regression-screenshots.md` explains why not to record
+locally.
 A stale golden is not a cosmetic problem: it is the reason a branch can publish four consecutive red
 runs before anyone looks, each costing a Gradle round-trip to diagnose.
 

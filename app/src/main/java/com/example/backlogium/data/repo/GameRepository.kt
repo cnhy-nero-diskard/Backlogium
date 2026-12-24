@@ -11,6 +11,9 @@ import com.example.backlogium.domain.exactExpiryTicks
 import com.example.backlogium.domain.GameRecencyState
 import com.example.backlogium.domain.LibraryRecency
 import com.example.backlogium.domain.TimeProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -168,6 +171,25 @@ class GameRepository @Inject constructor(
         gameDao.setGoalFlag(appId, isGoal = true)
         val game = gameDao.getById(appId) ?: return
         runCatching { hltbRepository.fetchForGame(appId, game.name) }
+    }
+
+    private val bulkGoalLookups = Mutex()
+
+    /** Notify the caller after Room commits, before any optional work, even for overlapping batches. */
+    suspend fun tagGoals(appIds: Set<Long>, onCommitted: () -> Unit) {
+        val added = gameDao.addGoals(appIds)
+        onCommitted()
+        bulkGoalLookups.withLock {
+            for (game in added) {
+                try {
+                    hltbRepository.fetchForGame(game.appId, game.name)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A failed lookup cannot undo a tag or prevent later games from being enriched.
+                }
+            }
+        }
     }
 
     /** Remove a game's goal tag and clear its target. */

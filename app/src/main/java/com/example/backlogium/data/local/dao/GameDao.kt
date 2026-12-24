@@ -195,6 +195,15 @@ interface GameDao {
     @Query("UPDATE games SET isGoal = :isGoal, targetMinutes = :targetMinutes WHERE appId = :appId")
     suspend fun setGoal(appId: Long, isGoal: Boolean, targetMinutes: Int?)
 
+    /** Read eligibility and commit all flags together, without a bind limit on Select all. */
+    @Transaction
+    suspend fun addGoals(appIds: Set<Long>): List<Game> = appIds.mapNotNull { id ->
+        val game = getById(id) ?: return@mapNotNull null
+        if (game.isGoal) return@mapNotNull null
+        setGoalFlag(id, isGoal = true)
+        game
+    }
+
     /** Toggle only the goal flag, leaving the dormant targetMinutes column untouched. */
     @Query("UPDATE games SET isGoal = :isGoal WHERE appId = :appId")
     suspend fun setGoalFlag(appId: Long, isGoal: Boolean)

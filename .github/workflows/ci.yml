@@ -5,6 +5,12 @@ on:
     branches: [master]
   pull_request:
 
+# A newer push supersedes a pull request's earlier run. Master runs each get their own group, because
+# GitHub drops the older queued run in a shared group even when cancel-in-progress is false.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   route:
     name: Route pull request checks
@@ -45,17 +51,29 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       # Robolectric downloads Android runtimes outside Gradle's dependency cache.
+      # Any version bump changes the key. Without the fallback the runtimes are then downloaded again, and
+      # Maven Central sometimes answers that with HTTP 429, which fails every Robolectric test.
       - name: Cache Robolectric runtimes
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-v1-${{ runner.os }}-
+
+      - name: Check that release ships the Compose versions we test
+        run: ./gradlew :app:checkComposeVersions
 
       - name: Run unit tests
         run: ./gradlew test
 
       - name: Compile release Kotlin
         run: ./gradlew :app:compileReleaseKotlin
+
+      # The release job restores the Gradle cache this job saves on master. Building the release here puts
+      # everything it downloads, such as the tools behind lintVitalRelease, into that cache.
+      - name: Assemble the release APK
+        if: github.event_name == 'push'
+        run: ./gradlew :app:assembleRelease
 
       - name: Assemble the instrumentation APK
         run: ./gradlew :app:assembleDebugAndroidTest
@@ -94,30 +112,13 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-v1-${{ runner.os }}-
 
       - name: Compile unit test sources
         run: ./gradlew :app:compileDebugUnitTestKotlin
 
       - name: Verify tracked screenshots
-        run: >-
-          ./gradlew :app:verifyRoborazziDebug
-          --tests com.example.backlogium.ui.screenshot.RoborazziSpikeTest
-          --tests com.example.backlogium.ui.screenshot.DeadlineArchiveScreenshotTest
-          --tests com.example.backlogium.ui.screenshot.CollectionRouletteScreenshotTest
-          --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotNarrowTest
-          --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotStandardTest
-          --tests com.example.backlogium.ui.screenshot.SettingsPagesNarrowTest
-          --tests com.example.backlogium.ui.screenshot.SettingsPagesStandardTest
-          --tests com.example.backlogium.ui.screenshot.SettingsStatusScreenshotTest
-          --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotNarrowTest
-          --tests com.example.backlogium.ui.screenshot.GameDetailScreenshotStandardTest
-          --tests com.example.backlogium.ui.screenshot.SetupRecoveryScreenshotNarrowTest
-          --tests com.example.backlogium.ui.screenshot.SetupRecoveryScreenshotStandardTest
-          --tests com.example.backlogium.ui.screenshot.SyncFeedbackScreenshotNarrowTest
-          --tests com.example.backlogium.ui.screenshot.SyncFeedbackScreenshotStandardTest
-          --tests com.example.backlogium.ui.analytics.CorePlayInsightsUiTest
-          --tests com.example.backlogium.ui.profile.PlayerProfileScreenshotNarrowTest
-          --tests com.example.backlogium.ui.profile.PlayerProfileScreenshotStandardTest
+        run: ./gradlew :app:verifyRoborazziDebug
 
       - name: Upload Roborazzi failure artifacts
         if: failure()

@@ -2,6 +2,7 @@ package com.example.backlogium.data.repo
 
 import com.example.backlogium.data.hltb.HltbCandidate
 import com.example.backlogium.data.hltb.HltbDataSource
+import com.example.backlogium.data.hltb.HltbDirectLookupResult
 import com.example.backlogium.data.hltb.HltbFailureClass
 import com.example.backlogium.data.hltb.HltbMatcher
 import com.example.backlogium.data.local.dao.HltbDataDao
@@ -10,10 +11,14 @@ import com.example.backlogium.data.local.entity.HltbDataOrigin
 import com.example.backlogium.data.local.entity.HltbMatchStatus
 import com.example.backlogium.domain.FakeHiddenGameDao
 import com.example.backlogium.domain.TimeProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -293,6 +298,159 @@ class HltbRepositoryTest {
     }
 
     @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun refreshSelectionCoordinatesWithDetailLookupForTheSameGame() = runTest {
+        val requestStarted = CompletableDeferred<Unit>()
+        val batchResponse = CompletableDeferred<List<HltbCandidate>>()
+        var requestCount = 0
+        var activeRequests = 0
+        var maxConcurrentRequests = 0
+        val source = object : HltbDataSource {
+            override suspend fun search(name: String): List<HltbCandidate> {
+                requestCount++
+                activeRequests++
+                maxConcurrentRequests = maxOf(maxConcurrentRequests, activeRequests)
+                requestStarted.complete(Unit)
+                return try {
+                    batchResponse.await()
+                } finally {
+                    activeRequests--
+                }
+            }
+
+            override suspend fun lookupById(hltbId: Long): HltbDirectLookupResult =
+                HltbDirectLookupResult.NotFound
+        }
+        val dao = FakeHltbDataDao()
+        val repository = repository(dao = dao, source = source)
+        val batch = async { repository.refreshSelection(listOf(1L to "Portal")) }
+        requestStarted.await()
+        val detail = async { repository.lookupForGame(1L, "Portal") }
+        runCurrent()
+
+        assertEquals("detail lookup must wait for the batch request", 1, requestCount)
+        batchResponse.complete(listOf(candidate("Portal", id = 11L)))
+
+        assertEquals(1, batch.await().refreshed)
+        val detailResult = detail.await()
+        assertEquals(dao.getByAppId(1L), detailResult)
+        assertEquals(11L, detailResult?.hltbId)
+        assertEquals(1, requestCount)
+        assertEquals(1, maxConcurrentRequests)
+    }
+
+    @Test
+    fun lookupForGameRefreshesManualMatchByIdAndNeverRematchesItByName() = runTest {
+        fun manualRow(appId: Long, hltbId: Long) = HltbData(
+            appId = appId,
+            hltbId = hltbId,
+            fetchedAt = 1_000L,
+            matchStatus = HltbMatchStatus.RESOLVED,
+            origin = HltbDataOrigin.MANUAL,
+        )
+
+        val noLengths = manualRow(2L, 102L)
+        val directFailure = manualRow(3L, 103L)
+        val searches = mutableListOf<String>()
+        val directLookups = mutableListOf<Long>()
+        val dao = FakeHltbDataDao(listOf(manualRow(1L, 101L), noLengths, directFailure))
+        val repository = repository(
+            dao = dao,
+            results = mapOf(
+                "Chosen game" to listOf(candidate("Conflicting name result", id = 999L)),
+                "No lengths" to listOf(candidate("Conflicting name result", id = 999L)),
+                "Lookup failed" to listOf(candidate("Conflicting name result", id = 999L)),
+            ),
+            searches = searches,
+            lookupResults = mapOf(
+                101L to HltbCandidate(hltbId = 101L, name = "Chosen HLTB entry", mainStoryMinutes = 600),
+                102L to HltbCandidate(hltbId = 102L, name = "Chosen HLTB entry"),
+            ),
+            lookupFailures = setOf(103L),
+            directLookups = directLookups,
+        )
+
+        val refreshed = repository.lookupForGame(1L, "Chosen game")
+        val missingLengths = repository.lookupForGame(2L, "No lengths")
+        val failed = repository.lookupForGame(3L, "Lookup failed")
+
+        assertEquals(101L, refreshed?.hltbId)
+        assertEquals(600, refreshed?.mainStoryMinutes)
+        assertEquals(HltbMatchStatus.RESOLVED, refreshed?.matchStatus)
+        assertEquals(HltbDataOrigin.MANUAL, refreshed?.origin)
+        assertEquals(noLengths, missingLengths)
+        assertEquals(directFailure, failed)
+        assertTrue("manual matches must not use name search", searches.isEmpty())
+        assertEquals(listOf(101L, 102L, 103L), directLookups)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun replaceMatchDuringManualIdRefreshWinsAfterTheRefreshCompletes() = runTest {
+        val requestStarted = CompletableDeferred<Unit>()
+        val response = CompletableDeferred<HltbDirectLookupResult>()
+        val source = object : HltbDataSource {
+            override suspend fun search(name: String): List<HltbCandidate> = emptyList()
+
+            override suspend fun lookupById(hltbId: Long): HltbDirectLookupResult {
+                requestStarted.complete(Unit)
+                return response.await()
+            }
+        }
+        val original = HltbData(
+            appId = 1L,
+            hltbId = 101L,
+            fetchedAt = 1_000L,
+            matchStatus = HltbMatchStatus.RESOLVED,
+            origin = HltbDataOrigin.MANUAL,
+        )
+        val replacement = HltbCandidate(
+            hltbId = 202L,
+            name = "Manual choice B",
+            mainStoryMinutes = 120,
+            mainExtraMinutes = 240,
+            completionistMinutes = 360,
+            allStylesMinutes = 480,
+        )
+        val dao = FakeHltbDataDao(listOf(original))
+        val repository = repository(dao = dao, source = source)
+        val refresh = async { repository.lookupForGame(1L, "Game A") }
+        requestStarted.await()
+
+        val replacementStarted = CompletableDeferred<Unit>()
+        val replace = async {
+            replacementStarted.complete(Unit)
+            repository.replaceMatch(1L, replacement)
+        }
+        replacementStarted.await()
+        runCurrent()
+        assertFalse("manual replacement waits for the in-flight lookup", replace.isCompleted)
+
+        response.complete(
+            HltbDirectLookupResult.Success(
+                HltbCandidate(
+                    hltbId = 101L,
+                    name = "Manual choice A refreshed",
+                    mainStoryMinutes = 600,
+                    mainExtraMinutes = 900,
+                    completionistMinutes = 1_200,
+                    allStylesMinutes = 1_800,
+                ),
+            ),
+        )
+        refresh.await()
+        replace.await()
+
+        val persisted = dao.getByAppId(1L)
+        assertEquals(202L, persisted?.hltbId)
+        assertEquals(120, persisted?.mainStoryMinutes)
+        assertEquals(240, persisted?.mainExtraMinutes)
+        assertEquals(360, persisted?.completionistMinutes)
+        assertEquals(480, persisted?.allStylesMinutes)
+        assertEquals(HltbDataOrigin.MANUAL, persisted?.origin)
+    }
+
+    @Test
     fun fetchForGame_makesNoRequestForAHiddenGame() = runTest {
         val dao = FakeHltbDataDao()
         val searches = mutableListOf<String>()
@@ -544,8 +702,14 @@ class HltbRepositoryTest {
         datasetRows: Map<Long, HltbData> = emptyMap(),
         searches: MutableList<String>? = null,
         hidden: Set<Long> = emptySet(),
+        lookupResults: Map<Long, HltbCandidate> = emptyMap(),
+        lookupFailures: Set<Long> = emptySet(),
+        directLookups: MutableList<Long>? = null,
+        source: HltbDataSource? = null,
     ) = HltbRepository(
-        dataSource = FakeHltbDataSource(results, failing, cancellation, searches),
+        dataSource = source ?: FakeHltbDataSource(
+            results, failing, cancellation, searches, lookupResults, lookupFailures, directLookups,
+        ),
         hltbDataDao = dao,
         datasetLookup = FakeHltbDatasetLookup(datasetRows),
         hiddenGameDao = FakeHiddenGameDao(hidden),
@@ -567,7 +731,7 @@ class HltbRepositoryTest {
         private val searches: MutableList<String>?,
         private val lookupResults: Map<Long, HltbCandidate> = emptyMap(),
         private val lookupFailures: Set<Long> = emptySet(),
-        private val lookupNotFound: Set<Long> = emptySet(),
+        private val directLookups: MutableList<Long>? = null,
     ) : HltbDataSource {
         override suspend fun search(name: String): List<HltbCandidate> {
             searches?.add(name)
@@ -576,7 +740,7 @@ class HltbRepositoryTest {
             return results[name].orEmpty()
         }
         override suspend fun lookupById(hltbId: Long): com.example.backlogium.data.hltb.HltbDirectLookupResult {
-            if (hltbId in lookupNotFound) return com.example.backlogium.data.hltb.HltbDirectLookupResult.NotFound
+            directLookups?.add(hltbId)
             if (hltbId in lookupFailures) return com.example.backlogium.data.hltb.HltbDirectLookupResult.Failure(com.example.backlogium.data.hltb.HltbFailureClass.TRANSPORT)
             val cand = lookupResults[hltbId] ?: return com.example.backlogium.data.hltb.HltbDirectLookupResult.NotFound
             return com.example.backlogium.data.hltb.HltbDirectLookupResult.Success(cand)

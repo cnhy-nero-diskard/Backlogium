@@ -21,10 +21,11 @@ internal class DetailVisitState(private val saved: SavedStateHandle) {
             ?: AchievementFilter.ALL,
     ))
 
-    fun open(token: String) {
-        if (saved.get<String>("detailVisit") == token) return
+    fun open(token: String): Boolean {
+        if (saved.get<String>("detailVisit") == token) return false
         saved["detailVisit"] = token
         update(AchievementLens())
+        return true
     }
 
     fun setSort(value: AchievementSort) {

@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# A newer push supersedes a pull request's earlier run. Master runs each get their own group, because
+# GitHub drops the older queued run in a shared group even when cancel-in-progress is false.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   agent:
     name: Go tests, vet, and Windows cross-build

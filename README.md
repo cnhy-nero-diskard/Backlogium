@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp" alt="" width="92" height="92">
+<img src="docs/brand/app-icon.png" alt="" width="92" height="92">
 
 # Backlogium
 

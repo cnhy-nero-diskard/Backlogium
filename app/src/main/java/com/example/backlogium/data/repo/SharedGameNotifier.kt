@@ -57,7 +57,7 @@ class AndroidSharedGameNotifier @Inject constructor(
         )
         val text = "Played through Family Sharing. Tracked time is what Backlogium observes."
         val notification: Notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_backlogium)
             .setContentTitle("Now tracking $name")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
