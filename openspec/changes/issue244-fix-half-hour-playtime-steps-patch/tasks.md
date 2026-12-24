@@ -17,13 +17,13 @@
 
 ## 4. Earlier estimates
 
-- [ ] 4.1 Add the query and use case that convert qualifying stored estimates. Verify with Room tests: fits, fits in part, doesn't fit, protected, multi-day, hidden game, interrupted between increases, and run twice.
-- [ ] 4.2 Run it from `SteamSyncWorker` before the new observation is committed. Verify in a worker test that it makes no extra request and leaves daily minutes, quests, streaks, XP and level unchanged with no progress event.
-- [ ] 4.3 Extend `BackupRecoveryRoundTripTest`. Verify that a session with two shares survives export and restore, that an older backup over converted data and a newer backup over unconverted data keep the same total without duplicate sessions, and that restored estimates convert on the next sync.
+- [x] 4.1 Add the query and use case that convert qualifying stored estimates. Verify with Room tests: fits, fits in part, doesn't fit, protected, multi-day, hidden game, interrupted between increases, and run twice.
+- [x] 4.2 Run it from `SteamSyncWorker` before the new observation is committed. Verify in a worker test that it makes no extra request and leaves daily minutes, quests, streaks, XP and level unchanged with no progress event.
+- [x] 4.3 Extend `BackupRecoveryRoundTripTest`. Verify that a session with two shares survives export and restore, that an older backup over converted data and a newer backup over unconverted data keep the same total without duplicate sessions, and that restored estimates convert on the next sync.
 
 ## 5. Integration
 
-- [ ] 5.1 Run `./gradlew :gamification:test :app:testDebugUnitTest` and the storage-import check from `CLAUDE.md`. Verify that both pass and that no file covered by the screenshot baselines changed.
+- [x] 5.1 Run `./gradlew :gamification:test :app:testDebugUnitTest` and the storage-import check from `CLAUDE.md`. Verify that both pass and that no file covered by the screenshot baselines changed.
 - [ ] 5.2 Run the conversion on a private backup in a local, uncommitted test. Verify that estimated shares are about 40% for November and 9% for December 1–24, total minutes are unchanged, and no session overlaps another of the same game or exceeds its own length because of the conversion. Don't commit the backup or details from it.
 
 ## Workflow follow-up

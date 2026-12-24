@@ -1,5 +1,6 @@
 package com.example.backlogium.work
 
+import com.example.backlogium.domain.EarlierEstimatePlacementUseCase
 import com.example.backlogium.domain.OperationCounts
 import com.example.backlogium.domain.OperationPhase
 import com.example.backlogium.domain.OperationProgress
@@ -207,6 +208,7 @@ class SteamSyncWorker @AssistedInject constructor(
     private val unknownTimeMaterializer: UnknownTimeMaterializer,
     private val recoveryDerivedFinalizer: RecoveryDerivedFinalizer,
     private val recoveryPlacementReconciler: RecoveryPlacementReconcileUseCase,
+    private val earlierEstimatePlacement: EarlierEstimatePlacementUseCase,
     private val recoveryReadStatus: RecoveryReadStatusStore,
     private val achievementAdmissionScheduler: AchievementAdmissionWorkScheduler,
     private val achievementAdmissionDao: AchievementAdmissionDao,
@@ -590,6 +592,9 @@ class SteamSyncWorker @AssistedInject constructor(
                             )
                         }
                     }
+                    // After late evidence, which can supply real times, and before this poll's own
+                    // sessions, which must see what these minutes already occupy.
+                    earlierEstimatePlacement.placeWhileLocked(steamId)
                     accountChangeMarker.withAccountState {
                         if (!isAccountActive(steamId)) return@withAccountState null
                         RoomDatabaseTransactionScope(database, time).runDeadlineEvidence {

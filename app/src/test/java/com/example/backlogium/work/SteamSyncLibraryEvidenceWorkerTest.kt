@@ -25,6 +25,7 @@ import com.example.backlogium.data.repo.CloudPresencePlacementReader
 import com.example.backlogium.data.repo.CredentialsProvider
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.HiddenGamesRepository
+import com.example.backlogium.domain.EarlierEstimatePlacementUseCase
 import com.example.backlogium.domain.DerivedStateWriteCoordinator
 import com.example.backlogium.domain.FakeSettingsRepository
 import com.example.backlogium.domain.GamificationRecoveryDerivedCompute
@@ -445,6 +446,37 @@ class SteamSyncLibraryEvidenceWorkerTest {
     }
 
     @Test
+    fun syncPlacesAnEarlierEstimateBeforeCommittingItsOwnIncrease() = runTest {
+        ownedGames = { snapshot(100) }
+        output(worker())
+        // Two increases 15 minutes apart; the first is rewritten to how it was stored before the rule.
+        now = now.plusSeconds(15 * 60)
+        ownedGames = { snapshot(130) }
+        output(worker())
+        val recovery = db.playtimeRecoveryDao()
+        val stored = recovery.contributionsForGame(ACCOUNT, 10L).single()
+        db.sessionDao().getAll().forEach { db.sessionDao().deleteById(it.id) }
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("DELETE FROM recovery_timed_placements")
+        recovery.insertAllocations(listOf(com.example.backlogium.data.local.entity.UnknownTimeAllocation(
+            placementId = "earlier", contributionId = stored.contributionId, account = ACCOUNT, appId = 10L,
+            revision = stored.revision, date = "2026-10-01", minutes = 30, method = "SINGLE_DAY", zone = "UTC",
+            windowStartAt = stored.windowStartAt, windowEndAt = stored.windowEndAt, createdAt = 0L,
+        )))
+        val firstEnd = now.toEpochMilli()
+
+        now = now.plusSeconds(15 * 60)
+        ownedGames = { snapshot(160) }
+        output(worker())
+
+        val sessions = db.sessionDao().getAll().sortedBy { it.startAt }
+        assertEquals(listOf(30, 15), sessions.map { it.minutes })
+        assertEquals(firstEnd, sessions.first().endAt)
+        assertEquals("the new increase must not overlap the converted one", firstEnd, sessions.last().startAt)
+        assertEquals(60, db.sessionDao().creditedMinutesByGame().single().minutes)
+    }
+
+    @Test
     fun receiptRollbackAndRetryAfterRawCommitUseTheSameManualOperation() = runTest {
         val sql = db.openHelper.writableDatabase
         sql.execSQL("CREATE TRIGGER fixture_rollback BEFORE INSERT ON library_poll_commits " +
@@ -566,6 +598,7 @@ class SteamSyncLibraryEvidenceWorkerTest {
                         recovery, sessions, dailyCredit, testSettings, updater, time, sync, derived,
                         RoomDatabaseTransactionScope(db),
                     ),
+                    EarlierEstimatePlacementUseCase(recovery, sessions, time, RoomDatabaseTransactionScope(db)),
                     RecoveryReadStatusStore(context),
                     admissionScheduler,
                     db.achievementAdmissionDao(),
