@@ -1,5 +1,9 @@
 package com.example.backlogium.data.repo
 
+import android.content.Context
+import androidx.work.WorkerFactory
+import androidx.work.WorkerParameters
+import androidx.work.testing.TestListenableWorkerBuilder
 import com.example.backlogium.data.backup.RoomDatabaseTransactionScope
 import com.example.backlogium.data.credentials.AccountChangeMarkerStore
 import com.example.backlogium.data.credentials.JevKeyStore
@@ -18,6 +22,7 @@ import com.example.backlogium.data.remote.dto.StoreAppDetails
 import com.example.backlogium.di.NetworkModule
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.work.TagEnrichmentScheduler
+import com.example.backlogium.work.TagEnrichmentWorker
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -134,12 +139,10 @@ internal class JevTestBed(val settings: SettingsDataStore) {
 
     /** The connected Steam account. */
     var account = "76561198000000000"
-    private val guard = RoomAccountDataWriteGuard(
-        db, AccountChangeMarkerStore(context),
-        object : CredentialsProvider {
-            override suspend fun currentCredentials() = CredentialsState.Configured("steam-key", account)
-        },
-    )
+    val credentials = object : CredentialsProvider {
+        override suspend fun currentCredentials() = CredentialsState.Configured("steam-key", account)
+    }
+    private val guard = RoomAccountDataWriteGuard(db, AccountChangeMarkerStore(context), credentials)
     val tags = GameTagRepository(cache, settings, TagEnrichmentScheduler(context))
     val jev = JevRepository(keys, typeSafe, cache, tags, time)
     val lookup = JevTagLookup(
@@ -156,6 +159,15 @@ internal class JevTestBed(val settings: SettingsDataStore) {
 
     suspend fun saveAnswer(game: Long, vararg ids: String, at: Long = time.now, questions: Int = JevTagQuestions.VERSION) =
         cache.saveJevAnswer(game, *ids, at = at, questions = questions)
+
+    /** The background job, with the lookups of both sources. */
+    fun worker(): TagEnrichmentWorker = TestListenableWorkerBuilder<TagEnrichmentWorker>(context)
+        .setWorkerFactory(object : WorkerFactory() {
+            override fun createWorker(appContext: Context, workerClassName: String, params: WorkerParameters) =
+                TagEnrichmentWorker(
+                    appContext, params, tags, SteamTagLookup(cache, SteamTagDataSource(steam), settings, time), lookup,
+                )
+        }).build()
 
     fun close() = db.close()
 }

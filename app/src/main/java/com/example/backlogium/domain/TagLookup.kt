@@ -42,7 +42,9 @@ data class TagLookupStatus(
     val problem: TagLookupResult? = null,
     /** When the source last answered for a game or refused one. */
     val lastLookupAt: Long? = null,
+    /** A restore left games for Jev to look up, and the player has not confirmed what they cost. */
+    val isOnHold: Boolean = false,
 ) {
     /** No lookup starts until the player acts on the Game tags page. */
-    val needsPlayer: Boolean get() = problem?.needsPlayer == true
+    val needsPlayer: Boolean get() = isOnHold || problem?.needsPlayer == true
 }

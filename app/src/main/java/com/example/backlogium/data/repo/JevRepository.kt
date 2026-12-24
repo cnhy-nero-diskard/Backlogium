@@ -69,6 +69,12 @@ class JevRepository @Inject constructor(
     /** The same for every visible game with an answer. */
     suspend fun askAgainAboutAll() = askAgain { now -> cache.askJevAgainAboutAll(now) }
 
+    /** The player has confirmed the cost of the games that a restore left for Jev. */
+    suspend fun goOnAfterRestore() = withContext(NonCancellable) {
+        cache.endJevHold()
+        tags.lookUpNext()
+    }
+
     private suspend fun askAgain(mark: suspend (Long) -> Unit) = withContext(NonCancellable) {
         if (tags.source.first() == TagSource.JEV) {
             mark(time.nowMillis())

@@ -194,8 +194,9 @@ class LibraryTagFiltersUiTest {
         for ((lookup, text) in listOf(
             steam.copy(work = TagLookupWork.Waiting) to "are being looked up",
             steam.copy(work = TagLookupWork.Running(0, 3)) to "are being looked up",
-            unreachable to "The tag lookup has not worked. The Game tags page says why.",
-            unreachable.copy(work = TagLookupWork.Waiting) to "The tag lookup has not worked.",
+            unreachable to "The tag lookup has not finished. The Game tags page says why.",
+            unreachable.copy(work = TagLookupWork.Waiting) to "The tag lookup has not finished.",
+            TagLookupStatus(TagSource.JEV, isOnHold = true) to "The tag lookup has not finished.",
             unreachable.copy(work = TagLookupWork.Running(1, 3)) to "are being looked up",
             steam to "No tags have been found for your games yet.",
         )) {

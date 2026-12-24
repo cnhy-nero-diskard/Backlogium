@@ -26,8 +26,8 @@ interface GameTagCacheDao {
     suspend fun find(source: String, appId: Long): GameTagCache?
 
     /**
-     * Saves a new answer. It replaces the previous one and settles an earlier refusal and a request
-     * to ask again. Nothing is written for a game that has left the library in the meantime.
+     * Saves a new answer. It replaces the previous one and settles an earlier refusal, a request to
+     * ask again and a hold. Nothing is written for a game that has left the library in the meantime.
      */
     @Query(
         "INSERT OR REPLACE INTO game_tag_cache (source, appId, answerJson, answeredAt, declinedAt, askAgainAt) " +
@@ -39,7 +39,8 @@ interface GameTagCacheDao {
     @Query(
         "INSERT INTO game_tag_cache (source, appId, declinedAt) " +
             "SELECT :source, appId, :declinedAt FROM games WHERE appId = :appId " +
-            "ON CONFLICT(source, appId) DO UPDATE SET declinedAt = excluded.declinedAt, askAgainAt = NULL",
+            "ON CONFLICT(source, appId) DO UPDATE SET " +
+            "declinedAt = excluded.declinedAt, askAgainAt = NULL, isOnHold = 0",
     )
     suspend fun saveRefusal(source: String, appId: Long, declinedAt: Long)
 
@@ -91,8 +92,23 @@ interface GameTagCacheDao {
     @Query("$ASK_JEV_AGAIN AND appId NOT IN (SELECT appId FROM hidden_games)")
     suspend fun askJevAgainAboutAll(at: Long)
 
-    @Query("UPDATE game_tag_cache SET askAgainAt = NULL WHERE askAgainAt IS NOT NULL")
-    suspend fun dropAskAgain()
+    /** Puts every game that is due for Jev on hold until the player confirms what they cost. */
+    @Query(
+        "INSERT INTO game_tag_cache (source, appId, isOnHold) " +
+            "SELECT 'jev', games.appId, 1 FROM $VISIBLE_GAMES_WITH_JEV AND $DUE_FOR_JEV " +
+            "ON CONFLICT(source, appId) DO UPDATE SET isOnHold = 1",
+    )
+    suspend fun holdDueForJev(outdatedAt: Long)
+
+    @Query("SELECT EXISTS (SELECT 1 FROM $VISIBLE_GAMES_WITH_JEV AND tags.isOnHold = 1)")
+    fun observeJevOnHold(): Flow<Boolean>
+
+    @Query("UPDATE game_tag_cache SET isOnHold = 0 WHERE isOnHold = 1")
+    suspend fun endJevHold()
+
+    /** Forgets what the player asked for or still had to confirm. Answers and refusals stay. */
+    @Query("UPDATE game_tag_cache SET askAgainAt = NULL, isOnHold = 0 WHERE askAgainAt IS NOT NULL OR isOnHold = 1")
+    suspend fun dropRequests()
 
     @Query("DELETE FROM game_tag_cache WHERE source = :source")
     suspend fun deleteSource(source: String)

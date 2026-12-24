@@ -193,10 +193,11 @@ class JevTagLookup @Inject constructor(
             if (keys.readJevKey() != null && isSameAccount()) save()
         }
 
-        /** Null once the player has ended the lookup or TypeSafe has refused it. */
+        /** Null once the player has ended the lookup or has to act before it can go on. */
         private suspend fun keyIfAllowed(): String? {
             val isAllowed = settings.tagSourceFlow.first() == TagSource.JEV &&
-                settings.tagLookupProblemFlow.first()?.needsPlayer != true && isSameAccount()
+                settings.tagLookupProblemFlow.first()?.needsPlayer != true &&
+                !cache.observeJevOnHold().first() && isSameAccount()
             return if (isAllowed) keys.readJevKey() else null
         }
 

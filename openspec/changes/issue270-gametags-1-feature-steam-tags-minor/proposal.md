@@ -62,7 +62,7 @@ IGDB stays planned as another optional sidegrade, in its own change. Testing it 
 
 - **Steam requests:** asks for tags through `IStoreBrowseService/GetItems`, which the wishlist already uses, and adds `IStoreService/GetTagList` for tag names. Neither needs the player's key. A 273-game library takes four requests per refresh.
 - **Jev requests:** adds `https://api.typesafe.ai`, with one request per game, only after the player connects it and confirms the cost. Descriptions come from `GetItems` and, for about 1 in 20 games, from one `appdetails` request each, which genre lookups already use.
-- **Storage:** one new Room table, taking the database from version 62 to 63, at less than 1 KB per game and source.
+- **Storage:** one new Room table, taking the database from version 62 to 64, at less than 1 KB per game and source.
 - **Backups:** one optional section of about 0.8 MB per 1,000 games. The answers for 5,000 games take an eighth of the 32 MiB import limit, and they are left out if only they would push a backup over it. The format version stays the same.
 - **Credentials:** one new entry in the encrypted store. Debug builds can fill in the key field from `local.properties`. Release builds contain no key.
 - **App code:** `data/remote`, `data/local`, `data/credentials`, `data/repo`, `data/backup`, `work`, and the game detail, Library, Analytics and Settings screens. `:gamification`, `functions/` and `agent/` are untouched.

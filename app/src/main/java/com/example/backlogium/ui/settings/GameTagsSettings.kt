@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagLookupStatus
 import com.example.backlogium.domain.TagLookupWork
 import com.example.backlogium.domain.TagSource
+import com.example.backlogium.ui.components.jevCostEstimate
 import com.example.backlogium.ui.util.UiFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -72,6 +74,9 @@ internal sealed interface GameTagsAction {
     class CheckKey(val key: String) : GameTagsAction
     data object TryAgain : GameTagsAction
     data object AskAgain : GameTagsAction
+
+    /** The page itself states the number of games and the cost, so this needs no dialog. */
+    data object GoOnAfterRestore : GameTagsAction
     data object Disconnect : GameTagsAction
     data object ConfirmDialog : GameTagsAction
     data object CloseDialog : GameTagsAction
@@ -101,6 +106,7 @@ internal class GameTagsViewModel @Inject constructor(
             is GameTagsAction.CheckKey -> check(action.key)
             GameTagsAction.TryAgain -> viewModelScope.launch { tags.tryAgain() }
             GameTagsAction.AskAgain -> show(JevSetup(dialog = JevDialog.ASK_AGAIN))
+            GameTagsAction.GoOnAfterRestore -> viewModelScope.launch { jev.goOnAfterRestore() }
             GameTagsAction.Disconnect -> show(JevSetup(dialog = JevDialog.DISCONNECT))
             GameTagsAction.ConfirmDialog -> {
                 val confirmed = setup.value.dialog
@@ -223,6 +229,8 @@ private fun TagSourceChoice(title: String, details: List<String>, selected: Bool
 private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Unit) {
     val lookup = state.lookup
     val isJev = lookup.source == TagSource.JEV
+    val isRefused = lookup.problem?.needsPlayer == true
+    val showsProblem = isRefused || lookup.problem != null && !lookup.isOnHold
     Card(Modifier.fillMaxWidth().testTag("game-tags-status")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             lookupMessage(state)?.let { message ->
@@ -232,7 +240,7 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
                     Modifier.semantics {
                         if (lookup.work !is TagLookupWork.Running) liveRegion = LiveRegionMode.Polite
                     },
-                    color = if (lookup.problem != null && lookup.work !is TagLookupWork.Running) {
+                    color = if (showsProblem && lookup.work !is TagLookupWork.Running) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface
@@ -246,9 +254,14 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
-            if (lookup.needsPlayer) {
+            if (isRefused) {
                 OutlinedButton({ onAction(GameTagsAction.TryAgain) }) {
                     Text(stringResource(R.string.game_tags_try_again))
+                }
+            } else if (lookup.isOnHold) {
+                Text(jevCostEstimate(state.jevGames.due), style = MaterialTheme.typography.bodyMedium)
+                Button({ onAction(GameTagsAction.GoOnAfterRestore) }) {
+                    Text(stringResource(R.string.game_tags_look_up))
                 }
             }
             if (state.games > 0) {
@@ -260,7 +273,8 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            if (isJev && state.answered < state.games && lookup.work is TagLookupWork.Idle && lookup.problem == null) {
+            val isDone = lookup.work is TagLookupWork.Idle && lookup.problem == null && !lookup.isOnHold
+            if (isJev && isDone && state.answered < state.games) {
                 Text(stringResource(R.string.game_tags_jev_not_asked), style = MaterialTheme.typography.bodyMedium)
             }
             val unchanged = state.jevGames.unchanged
@@ -291,7 +305,10 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
 internal fun lookupMessage(state: GameTagsState): SettingsText? {
     val work = state.lookup.work
     val problem = problemText(state.lookup.problem)
+    val isRefused = state.lookup.problem?.needsPlayer == true
     return when {
+        // A refusal comes first, because agreeing to more lookups would not help. Other problems solve themselves.
+        state.lookup.isOnHold && !isRefused -> SettingsText(R.string.game_tags_jev_on_hold)
         work is TagLookupWork.Running && work.total > 0 ->
             SettingsText(R.string.game_tags_running_progress, listOf(work.done, work.total))
         work is TagLookupWork.Running -> SettingsText(R.string.game_tags_running)

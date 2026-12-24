@@ -1,5 +1,6 @@
 package com.example.backlogium.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -35,4 +36,6 @@ data class GameTagCache(
     val declinedAt: Long? = null,
     /** When the player asked for a new answer that has not arrived yet. Only Jev uses it. */
     val askAgainAt: Long? = null,
+    /** A restore left this game for Jev to look up, and the player has not confirmed the cost yet. */
+    @ColumnInfo(defaultValue = "0") val isOnHold: Boolean = false,
 )

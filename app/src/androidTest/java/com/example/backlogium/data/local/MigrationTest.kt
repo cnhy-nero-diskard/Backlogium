@@ -128,6 +128,7 @@ class MigrationTest {
         BacklogiumDatabase.MIGRATION_60_61,
         BacklogiumDatabase.MIGRATION_61_62,
         BacklogiumDatabase.MIGRATION_62_63,
+        BacklogiumDatabase.MIGRATION_63_64,
     )
 
     @Test
@@ -169,6 +170,36 @@ class MigrationTest {
                 db.execSQL("INSERT INTO game_tag_cache (source, appId) VALUES ('steam', 10), ('jev', 10)")
                 db.execSQL("DELETE FROM games WHERE appId = 10")
                 db.query("SELECT * FROM game_tag_cache").use { assertFalse(it.moveToFirst()) }
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun v63ToV64KeepsEverySavedAnswerAndHoldsNoGame() {
+        val name = "game-tags-hold-${System.nanoTime()}"
+        try {
+            migrationTestHelper.createDatabase(name, 63).use { db ->
+                db.execSQL(
+                    "INSERT INTO games (appId, name, iconUrl, playtimeForever, playtime2Weeks, " +
+                        "lastPlaytime, isGoal, lastSyncedAt, backfillMinutes, source, manualSharedMinutes) " +
+                        "VALUES (10, 'Existing', '', 90, 0, 90, 1, 1, 0, 'STEAM_OWNED', 0)",
+                )
+                db.execSQL(
+                    "INSERT INTO game_tag_cache (source, appId, answerJson, answeredAt, declinedAt, askAgainAt) " +
+                        "VALUES ('jev', 10, '{}', 100, 200, 300)",
+                )
+            }
+
+            migrationTestHelper.runMigrationsAndValidate(
+                name, 64, true, BacklogiumDatabase.MIGRATION_63_64,
+            ).use { db ->
+                db.query("SELECT answerJson, answeredAt, declinedAt, askAgainAt, isOnHold FROM game_tag_cache").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(listOf("{}", "100", "200", "300", "0"), (0..4).map(it::getString))
+                    assertFalse(it.moveToNext())
+                }
             }
         } finally {
             context.deleteDatabase(name)
@@ -2512,6 +2543,7 @@ class MigrationTest {
                 BacklogiumDatabase.MIGRATION_60_61,
                 BacklogiumDatabase.MIGRATION_61_62,
                 BacklogiumDatabase.MIGRATION_62_63,
+                BacklogiumDatabase.MIGRATION_63_64,
             ).use { db ->
                 db.query("SELECT name FROM games WHERE appId = 10").use {
                     assertTrue(it.moveToFirst())

@@ -54,15 +54,19 @@ class GameTagRepository @Inject constructor(
         if (source == TagSource.OFF) return@flatMapLatest flowOf(TagLookupStatus())
         combine(
             scheduler.work, settings.tagLookupProblemFlow, cache.observeLastLookupAt(source.key),
-        ) { work, problem, lastLookupAt -> TagLookupStatus(source, work, problem, lastLookupAt) }
+            if (source == TagSource.JEV) cache.observeJevOnHold() else flowOf(false),
+        ) { work, problem, lastLookupAt, isOnHold ->
+            TagLookupStatus(source, work, problem, lastLookupAt, isOnHold)
+        }
     }
 
     /**
      * Saves the choice before ending the running lookup, so its last answer is never shown. Requests
-     * for new answers end first: the player confirmed their cost for the choice that ends here.
+     * for new answers end first: the player confirmed their cost for the choice that ends here. So
+     * does a hold, because choosing Jev has a confirmation of its own.
      */
     suspend fun choose(source: TagSource) = withContext(NonCancellable) {
-        cache.dropAskAgain()
+        cache.dropRequests()
         settings.setTagSource(source)
         if (source == TagSource.OFF) scheduler.cancel() else scheduler.restart()
     }

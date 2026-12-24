@@ -15,24 +15,13 @@ import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.local.entity.GameRecoveryState
 import com.example.backlogium.data.local.entity.PlayerProfile
 import com.example.backlogium.data.local.entity.Session
-import com.example.backlogium.data.remote.SteamApi
 import com.example.backlogium.data.repo.CredentialsProvider
 import com.example.backlogium.data.repo.CredentialsState
-import com.example.backlogium.data.repo.LiveStatusRepository
-import com.example.backlogium.data.repo.PlaySessionEndPublisher
-import com.example.backlogium.data.repo.PresenceObserver
-import com.example.backlogium.data.repo.SettingsRepository
-import com.example.backlogium.domain.DerivedStateWriteCoordinator
 import com.example.backlogium.domain.BackupEntry
 import com.example.backlogium.domain.BackupFolderAccess
-import com.example.backlogium.domain.FakeSettingsRepository
-import com.example.backlogium.domain.GamificationUpdater
 import com.example.backlogium.domain.TimeProvider
-import com.example.backlogium.work.SteamSyncCoordinator
-import com.example.backlogium.work.SyncScheduler
 import java.io.File
 import java.io.RandomAccessFile
-import java.lang.reflect.Proxy
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -84,7 +73,9 @@ class BackupRepositoryRecoveryPreflightTest {
         seedReceivingState()
         snapshots = SnapshotStore(context)
         portable = PortableBackupStore(context, json, snapshots)
-        repository = realBackupRepository(context)
+        repository = testBackupRepository(
+            context, database, SettingsDataStore(context), portable, ConfiguredCredentials, FixedTime, appScope, json,
+        )
     }
 
     @After
@@ -452,93 +443,6 @@ class BackupRepositoryRecoveryPreflightTest {
             ),
         )
     }
-
-    private fun realBackupRepository(context: android.content.Context): BackupRepository {
-        val settingsDataStore = SettingsDataStore(context)
-        val credentialsProvider = ConfiguredCredentials
-        val settingsRepository: SettingsRepository = FakeSettingsRepository()
-        val liveStatus = LiveStatusRepository(
-            steamApi = unusedSteamApi(),
-            gameDao = database.gameDao(),
-            hiddenGameDao = database.hiddenGameDao(),
-            profileDao = database.playerProfileDao(),
-            credentials = credentialsProvider,
-            settings = settingsRepository,
-            time = FixedTime,
-            sessionEnds = PlaySessionEndPublisher(),
-            presenceObserver = PresenceObserver { _, _, _ -> },
-            diagnostics = null,
-            scope = appScope,
-        )
-        val recoveryStore = DaoRecoveryBackupStore(database.playtimeRecoveryDao(), database.sessionDao())
-        val transaction = RoomDatabaseTransactionScope(database)
-        val exportMapper = BackupExportMapper(
-            gameDao = database.gameDao(),
-            gameAchievementSyncDao = database.gameAchievementSyncDao(),
-            gamePreferenceDao = database.gamePreferenceDao(),
-            achievementDao = database.achievementDao(),
-            sessionDao = database.sessionDao(),
-            dailyProgressDao = database.dailyProgressDao(),
-            hltbDataDao = database.hltbDataDao(),
-            playerProfileDao = database.playerProfileDao(),
-            collectionDao = database.collectionDao(),
-            hiddenGameDao = database.hiddenGameDao(),
-            excludedSharedGameDao = database.excludedSharedGameDao(),
-            recoveryStore = recoveryStore,
-            settings = settingsDataStore,
-            credentials = credentialsProvider,
-            time = FixedTime,
-            transaction = transaction,
-        )
-        val updater = GamificationUpdater(
-            database.sessionDao(),
-            database.dailyProgressDao(),
-            database.playerProfileDao(),
-            database.hltbDataDao(),
-            database.achievementDao(),
-            database.gameDao(),
-            database.hiddenGameDao(),
-        )
-        val mergeEngine = BackupMergeEngine(
-            gameDao = database.gameDao(),
-            gamePreferenceDao = database.gamePreferenceDao(),
-            sessionDao = database.sessionDao(),
-            dailyProgressDao = database.dailyProgressDao(),
-            hltbDataDao = database.hltbDataDao(),
-            achievementDao = database.achievementDao(),
-            gameAchievementSyncDao = database.gameAchievementSyncDao(),
-            playerProfileDao = database.playerProfileDao(),
-            collectionDao = database.collectionDao(),
-            excludedSharedGameDao = database.excludedSharedGameDao(),
-            hiddenGameDao = database.hiddenGameDao(),
-            gamificationUpdater = updater,
-            time = FixedTime,
-            derivedStateWrites = DerivedStateWriteCoordinator(),
-            transaction = transaction,
-            recoveryStore = recoveryStore,
-            credentials = credentialsProvider,
-        )
-        return BackupRepository(
-            context = context,
-            json = json,
-            exportMapper = exportMapper,
-            mergeEngine = mergeEngine,
-            settings = settingsDataStore,
-            credentials = ConfiguredCredentials,
-            time = FixedTime,
-            syncScheduler = SyncScheduler(context, appScope),
-            derivedStateWrites = DerivedStateWriteCoordinator(),
-            liveStatusRepository = liveStatus,
-            syncCoordinator = SteamSyncCoordinator(),
-            portable = portable,
-            applicationScope = appScope,
-        )
-    }
-
-    private fun unusedSteamApi(): SteamApi = Proxy.newProxyInstance(
-        SteamApi::class.java.classLoader,
-        arrayOf(SteamApi::class.java),
-    ) { _, method, _ -> error("Unexpected Steam API call in import-preflight test: ${method.name}") } as SteamApi
 
     private fun iso(text: String): Long = java.time.Instant.parse(text).toEpochMilli()
 

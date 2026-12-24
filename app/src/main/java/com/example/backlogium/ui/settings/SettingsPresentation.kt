@@ -173,6 +173,7 @@ enum class SettingsOperation {
     REPLACE_JEV_KEY,
     RETRY_JEV_LOOKUP,
     ASK_JEV_AGAIN,
+    GO_ON_AFTER_RESTORE,
     DISCONNECT_JEV,
 }
 
@@ -419,6 +420,7 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
             SettingsOperation.REPLACE_JEV_KEY,
             SettingsOperation.RETRY_JEV_LOOKUP,
             SettingsOperation.ASK_JEV_AGAIN,
+            SettingsOperation.GO_ON_AFTER_RESTORE,
             SettingsOperation.DISCONNECT_JEV,
         ),
         dialogs = setOf(SettingsDialog.JEV_LOOKUP, SettingsDialog.JEV_ASK_AGAIN, SettingsDialog.JEV_DISCONNECT),

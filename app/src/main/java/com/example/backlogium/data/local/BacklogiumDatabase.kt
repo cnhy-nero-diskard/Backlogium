@@ -147,7 +147,7 @@ import com.example.backlogium.data.local.entity.SyncRun
         InstalledGameRow::class,
         InstalledReportRow::class,
     ],
-    version = 63,
+    version = 64,
     exportSchema = true,
 )
 @TypeConverters(Converters::class, WishlistBundleConverters::class)
@@ -287,6 +287,13 @@ abstract class BacklogiumDatabase : RoomDatabase() {
                         "FOREIGN KEY(`appId`) REFERENCES `games`(`appId`) ON UPDATE NO ACTION ON DELETE CASCADE )",
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_game_tag_cache_appId` ON `game_tag_cache` (`appId`)")
+            }
+        }
+
+        /** Marks the games that a restore left for Jev to look up. */
+        val MIGRATION_63_64 = object : Migration(63, 64) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `game_tag_cache` ADD COLUMN `isOnHold` INTEGER NOT NULL DEFAULT 0")
             }
         }
 

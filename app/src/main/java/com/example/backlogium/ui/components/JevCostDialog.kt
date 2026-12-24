@@ -33,14 +33,7 @@ internal fun JevCostDialog(
     title = { Text(title) },
     text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                if (games == 0) {
-                    stringResource(R.string.jev_cost_nothing)
-                } else {
-                    val count = pluralStringResource(R.plurals.jev_games, games, games)
-                    stringResource(R.string.jev_cost_estimate, count, jevCost(games))
-                },
-            )
+            Text(jevCostEstimate(games))
             for (detail in details) Text(detail)
         }
     },
@@ -48,10 +41,17 @@ internal fun JevCostDialog(
     dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.jev_cancel)) } },
 )
 
+/** The number of games and what they cost, as the player has to see them before confirming. */
 @Composable
-internal fun jevCost(games: Int): String {
+internal fun jevCostEstimate(games: Int): String {
+    if (games == 0) return stringResource(R.string.jev_cost_nothing)
+    val count = pluralStringResource(R.plurals.jev_games, games, games)
     val cents = JevCost.cents(games)
-    return if (cents <= 1) stringResource(R.string.jev_cost_small) else stringResource(R.string.jev_cost_cents, cents)
+    val cost = when {
+        cents <= 1 -> stringResource(R.string.jev_cost_small)
+        else -> stringResource(R.string.jev_cost_cents, cents)
+    }
+    return stringResource(R.string.jev_cost_estimate, count, cost)
 }
 
 /** Promises nothing: asked twice with the same model and description, Jev changes few tags. */

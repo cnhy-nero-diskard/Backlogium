@@ -53,7 +53,7 @@ import compose.icons.tablericons.Tag
 data class LibraryTagCount(val id: String, val label: String, val games: Int)
 
 /** Why there are no tags to choose from. */
-enum class LibraryTagNotice { OFF, LOOKING_UP, LOOKUP_FAILED, NONE_FOUND }
+enum class LibraryTagNotice { OFF, LOOKING_UP, LOOKUP_UNFINISHED, NONE_FOUND }
 
 /** What the tag filters can offer for the visible library. */
 data class LibraryTagCatalog(
@@ -78,7 +78,7 @@ internal fun libraryTagCatalog(games: List<GameTags?>, noticeWithoutTags: Librar
 internal fun TagLookupStatus.noticeWithoutTags(): LibraryTagNotice = when {
     source == TagSource.OFF -> LibraryTagNotice.OFF
     work is TagLookupWork.Running -> LibraryTagNotice.LOOKING_UP
-    problem != null -> LibraryTagNotice.LOOKUP_FAILED
+    problem != null || isOnHold -> LibraryTagNotice.LOOKUP_UNFINISHED
     work == TagLookupWork.Waiting -> LibraryTagNotice.LOOKING_UP
     else -> LibraryTagNotice.NONE_FOUND
 }
@@ -95,7 +95,7 @@ internal fun LibraryTagsEntry(
     val detail = when (notice) {
         LibraryTagNotice.OFF -> stringResource(R.string.library_tags_set_up_detail)
         LibraryTagNotice.LOOKING_UP -> stringResource(R.string.library_tags_looking_up)
-        LibraryTagNotice.LOOKUP_FAILED -> stringResource(R.string.library_tags_lookup_failed)
+        LibraryTagNotice.LOOKUP_UNFINISHED -> stringResource(R.string.library_tags_lookup_unfinished)
         LibraryTagNotice.NONE_FOUND -> stringResource(R.string.library_tags_none_found)
         null -> chosenTagsText(filters)?.let { chosen ->
             listOfNotNull(chosen, unknownTagsText(catalog)).joinToString("\n")

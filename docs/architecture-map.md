@@ -74,7 +74,7 @@ collection-entity boundary breach documented in the root README.
 ```text
 +------------------------------ Android local state ----------------------+
 |                                                                         |
-|  Room database (schema version 63)                                     |
+|  Room database (schema version 64)                                     |
 |    games                 sessions              daily_progress            |
 |    player_profile       hltb_data              achievements              |
 |    game_achievement_sync                         collections             |
@@ -204,6 +204,7 @@ Settings -> forced "Full achievement refresh"
 Settings -> choosing a tag source starts TagEnrichmentWorker; Off cancels it
             Jev is asked only after a confirmation of the number of games and cost,
             and stops until the player acts when TypeSafe refuses
+Restore  -> games it leaves for Jev are held until the player confirms their cost
 Library  -> explicit per-game HLTB lookup / Match Center candidate selection
 App foreground -> live status check -> PresenceService (60s cadence)
 ```

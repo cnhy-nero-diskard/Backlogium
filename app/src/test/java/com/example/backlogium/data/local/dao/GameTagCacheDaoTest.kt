@@ -11,7 +11,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -139,9 +141,44 @@ class GameTagCacheDaoTest {
         assertEquals(listOf(3L, 1L), jevDue(outdatedAt = 50))
         assertEquals(0, counts.first().unchanged)
 
-        tags.dropAskAgain()
+        tags.dropRequests()
         assertEquals(listOf(1L), jevDue(outdatedAt = 50))
         assertEquals("old", tags.find(JEV, 3)?.answerJson)
+    }
+
+    @Test fun aHoldCoversTheDueGamesAndEndsWithEachOfThem() = runBlocking {
+        games(1, 2, 3, 4, 5)
+        tags.saveAnswer(JEV, 1, "answered", answeredAt = 10)
+        tags.saveRefusal(JEV, 2, declinedAt = 100)
+        db.hiddenGameDao().upsertAll(listOf(HiddenGame(appId = 3, hiddenAt = 0)))
+        val isOnHold = tags.observeJevOnHold()
+
+        tags.holdDueForJev(outdatedAt = 50)
+        assertEquals(listOf(4L, 5L), (1L..5L).filter { tags.find(JEV, it)?.isOnHold == true })
+        assertTrue(isOnHold.first())
+
+        tags.saveAnswer(JEV, 4, "new", answeredAt = 20)
+        assertTrue(isOnHold.first())
+        tags.saveRefusal(JEV, 5, declinedAt = 100)
+        assertFalse(isOnHold.first())
+
+        // Nothing is due now, so there is nothing to hold.
+        tags.holdDueForJev(outdatedAt = 50)
+        assertFalse(isOnHold.first())
+
+        // A request to ask again is due as well. Its answer stays in use.
+        tags.askJevAgain(1, at = 30)
+        tags.holdDueForJev(outdatedAt = 50)
+        assertTrue(isOnHold.first())
+        tags.endJevHold()
+        assertFalse(isOnHold.first())
+        assertEquals(listOf(1L), jevDue(outdatedAt = 50))
+        assertEquals("answered", tags.find(JEV, 1)?.answerJson)
+
+        tags.holdDueForJev(outdatedAt = 50)
+        tags.dropRequests()
+        assertFalse(isOnHold.first())
+        assertEquals(emptyList<Long>(), jevDue(outdatedAt = 50))
     }
 
     @Test fun askingAgainAboutAllGamesLeavesOutHiddenOnesAndSteam() = runBlocking {

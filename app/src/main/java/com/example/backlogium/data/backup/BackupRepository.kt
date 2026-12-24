@@ -10,6 +10,7 @@ import com.example.backlogium.di.ApplicationScope
 import com.example.backlogium.domain.BackupEntry
 import com.example.backlogium.domain.BackupFolderAccess
 import com.example.backlogium.domain.DerivedStateWriteCoordinator
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.work.SteamSyncCoordinator
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.work.SyncScheduler
@@ -199,8 +200,9 @@ class BackupRepository @Inject constructor(
                 // is held only across the raw-data transaction, never across the gamification
                 // recompute that follows. The outer sync barrier keeps a Steam/account-reset commit
                 // from making the recovery merge plan stale before its Room transaction begins.
+                val holdJev = settings.tagSourceFlow.first() == TagSource.JEV
                 val rawSummary = liveStatusRepository.mutateHiddenSetAndReconcile {
-                    mergeEngine.mergeRawWithLockHeld(file)
+                    mergeEngine.mergeRawWithLockHeld(file, holdJev)
                 }
                 mergeEngine.recomputeAfterMerge(file, rules.config, rules.version)
                 rawSummary

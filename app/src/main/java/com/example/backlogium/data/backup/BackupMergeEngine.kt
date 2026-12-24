@@ -48,6 +48,7 @@ import com.example.backlogium.domain.defaultSort
 import com.example.backlogium.data.repo.CredentialsProvider
 import com.example.backlogium.data.repo.JevAnswer
 import com.example.backlogium.data.repo.JevAnswerCodec
+import com.example.backlogium.data.repo.TAG_REFRESH_MILLIS
 import com.example.backlogium.gamification.RuleConfig
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -141,7 +142,7 @@ class BackupMergeEngine @Inject constructor(
      * the reconciliation that [mutateHiddenSetAndReconcile] performs: the recompute below stays
      * outside it (see [recomputeAfterMerge]).
      */
-    internal suspend fun mergeRawWithLockHeld(file: BackupFile): RecoveryMergeSummary {
+    internal suspend fun mergeRawWithLockHeld(file: BackupFile, holdJev: Boolean = false): RecoveryMergeSummary {
         require(BackupValidator.preferenceProblems(file).isEmpty()) { "Invalid game preferences" }
         require(deadlineArchiveProblems(file).isEmpty()) { "Invalid deadline archive or collection identity" }
         val importedLongestStreak = file.playerProfile.longestStreak
@@ -225,6 +226,10 @@ class BackupMergeEngine @Inject constructor(
             // Applied before the recompute below, so the restored XP already excludes the games the
             // file records as hidden rather than briefly counting them and then correcting.
             mergeHiddenGames(file.hiddenGames)
+            // A restore can add games or show hidden ones again. The next sync would ask Jev about them
+            // and spend money that the player never confirmed. Holding them in this transaction leaves no
+            // moment in which that could happen, even if the app is closed right after it.
+            if (holdJev) requireNotNull(gameTagCacheDao).holdDueForJev(time.nowMillis() - TAG_REFRESH_MILLIS)
 
             // A fresh install may not yet have admitted the credential SteamID into the singleton
             // profile. The raw backup sections have already passed the receiving-account warning

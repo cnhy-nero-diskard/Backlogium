@@ -1,23 +1,17 @@
 package com.example.backlogium.work
 
 import android.app.Application
-import android.content.Context
 import androidx.work.Configuration
 import androidx.work.ListenableWorker.Result
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import androidx.work.WorkerFactory
-import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
-import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.example.backlogium.data.repo.AccountRoomReset
 import com.example.backlogium.data.repo.FakeJevApi
 import com.example.backlogium.data.repo.JevKeyCheck
 import com.example.backlogium.data.repo.JevTestBed
-import com.example.backlogium.data.repo.SteamTagDataSource
-import com.example.backlogium.data.repo.SteamTagLookup
 import com.example.backlogium.data.repo.tagTestGame
 import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagLookupWork
@@ -279,12 +273,5 @@ class TagEnrichmentWorkerTest {
         it.getInt(0)
     }
 
-    private fun worker(): TagEnrichmentWorker = TestListenableWorkerBuilder<TagEnrichmentWorker>(context)
-        .setWorkerFactory(object : WorkerFactory() {
-            override fun createWorker(appContext: Context, workerClassName: String, params: WorkerParameters) =
-                TagEnrichmentWorker(
-                    appContext, params, tags,
-                    SteamTagLookup(bed.cache, SteamTagDataSource(api), settings, bed.time), bed.lookup,
-                )
-        }).build()
+    private fun worker() = bed.worker()
 }

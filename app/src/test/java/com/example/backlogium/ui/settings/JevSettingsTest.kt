@@ -275,6 +275,42 @@ class JevSettingsTest {
         button("Ask Jev again").assertDoesNotExist()
     }
 
+    @Test fun afterARestoreThePageStatesTheCostAndWaitsForThePlayer() = page("the-key") { bed ->
+        runBlocking {
+            bed.chooseJevFor(1L..3L)
+            bed.saveAnswer(1, "horror")
+            bed.cache.holdDueForJev(outdatedAt = 0)
+        }
+        waitFor("Lookups have been on hold since you restored a backup.")
+        text("Jev will be asked about 2 games. The estimated cost is less than 1 US cent").assertExists()
+        text("Jev is not asked about games without").assertDoesNotExist()
+        button("Ask Jev again").assertIsNotEnabled()
+        runBlocking { bed.lookup.run() }
+        assertEquals(emptyList<String>(), bed.typeSafe.asked)
+
+        button("Look up tags").performScrollTo().performClick()
+        waitForNo("on hold")
+        runBlocking { bed.lookup.run() }
+        assertEquals(listOf("Game 2", "Game 3"), bed.typeSafe.asked)
+    }
+
+    @Test fun aRefusedKeyIsDealtWithBeforeTheHold() {
+        jev(problem = TagLookupResult.KEY_REJECTED)
+        state = state.copy(lookup = state.lookup.copy(isOnHold = true), jevGames = JevGames(due = 2))
+        show()
+        text("TypeSafe no longer accepts your key").assertExists()
+        button("Look up tags").assertDoesNotExist()
+        button("Try again").performScrollTo().performClick()
+
+        // The problem is over, and the hold is what remains. A lookup cannot be running then.
+        val onHold = TagLookupStatus(TagSource.JEV, TagLookupWork.Waiting, isOnHold = true)
+        compose.runOnIdle { state = state.copy(lookup = onHold) }
+        text("Lookups have been on hold since you restored a backup.").assertExists()
+        button("Try again").assertDoesNotExist()
+        button("Look up tags").performScrollTo().performClick()
+        assertEquals(listOf(GameTagsAction.TryAgain, GameTagsAction.GoOnAfterRestore), actions)
+    }
+
     @Test fun gamesWithoutANewAnswerAreCounted() {
         jev(answered = 270)
         state = state.copy(jevGames = JevGames(answered = 270, unchanged = 2))

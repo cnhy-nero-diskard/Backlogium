@@ -66,8 +66,9 @@ Rejected: *merging sources under a shared vocabulary*, as the issue describes. I
 - `answeredAt`: when the source last answered for the game.
 - `declinedAt`: when the source last refused the game or, for Jev, when no description was found for it, or null.
 - `askAgainAt`: when the player asked for a new answer that has not arrived yet, or null. Only Jev uses it.
+- `isOnHold`: whether a restore left the game for Jev to look up and the player has not confirmed the cost yet (decision 14).
 
-An answer takes less than 1 KB. The limits, genre words and related tags are applied on read, so an app update can change them without a new lookup or another charge. Turning tags off or switching source changes the setting and clears `askAgainAt`. The answers stay for later.
+An answer takes less than 1 KB. The limits, genre words and related tags are applied on read, so an app update can change them without a new lookup or another charge. Turning tags off or switching source changes the setting and clears `askAgainAt` and `isOnHold`. The answers stay for later.
 
 Rejected:
 
@@ -229,7 +230,11 @@ Rejected: *saving bare numbers in list order*, at 208 bytes per game. It saves l
 
 **Restore.** Answers merge inside the existing import transaction, after the games they belong to. The later `answeredAt` wins, and a tie keeps the device's answer.
 
-**No paid lookup.** The first Steam sync after a restore would start the tag job, and the job would ask Jev about every game without an answer. So if Jev is chosen, the restore first sets the same saved stop as a refusal, with its own reason. After the merge the stop is cleared if no visible game is due for a lookup. Otherwise the Game tags page shows the number of games and the estimated cost, and lookups go on once the player confirms. Setting the stop before the merge keeps this safe if the app is closed in between. The check looks at all visible games, because a restore also replaces the list of hidden games.
+**No paid lookup.** The first Steam sync after a restore would start the tag job, and the job would ask Jev about every game without an answer. So if Jev is chosen, the last step of the import puts every visible game that is due for Jev on hold. It looks at all visible games, because a restore also replaces the list of hidden games. While any game is on hold, no Jev lookup starts, and a running one stops before its next requests. The Game tags page shows the number of games and the estimated cost, and lookups go on once the player confirms. If no game is due, nothing is held and lookups go on by themselves.
+
+The hold is a column of the tag table, written in the same transaction as the restored games. The two are saved together or not at all, so closing the app in between leaves no gap, and a failed restore holds nothing. A hold ends with the player's confirmation, a new answer or refusal for the game, another choice of source, disconnecting Jev, or an account change. Trying again after a refusal or replacing the key does not end it.
+
+Rejected: *the same saved stop as a refusal*. One saved reason cannot say that the key was refused and that a restore is waiting. It would also have to be set before the merge and corrected after it.
 
 ## Risks / Trade-offs
 
@@ -242,8 +247,8 @@ Rejected: *saving bare numbers in list order*, at 208 bytes per game. It saves l
 - [A later app version may change the question list and leave games with older answers] → The list's version is saved with each answer, and the player can ask again. That change has to decide how older answers are used until then.
 - [A new answer can be worse than the one it replaces] → Only a complete answer replaces an old one, and the confirmation says that asking again may not improve the tags.
 - [Overlapping shares can be misread as a split of the player's time] → The section says that shares overlap, and nothing adds them up.
-- [Another branch may also claim database version 63] → Renumber this migration when merging.
+- [Another branch may also claim database version 63 or 64] → Renumber these migrations when merging.
 
 ## Migration Plan
 
-Migration 62 to 63 only adds an empty table. Nothing is fetched until the player chooses a source. After upgrading, they see only the new Settings page, its Privacy & permissions link and one line in Library filters. For one player, turning tags off hides the feature at once. For everyone, a later release can stop reading the table without another migration.
+Migration 62 to 63 only adds an empty table, and 63 to 64 adds its `isOnHold` column. They are separate because builds of this branch with version 63 may already be installed. Nothing is fetched until the player chooses a source. After upgrading, they see only the new Settings page, its Privacy & permissions link and one line in Library filters. For one player, turning tags off hides the feature at once. For everyone, a later release can stop reading the table without another migration.
