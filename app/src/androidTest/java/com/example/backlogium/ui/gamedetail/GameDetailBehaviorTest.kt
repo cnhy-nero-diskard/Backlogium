@@ -92,6 +92,9 @@ class GameDetailBehaviorTest {
         lastPlayedAt = 1_768_464_000_000)
 
     @Before fun setup() = runBlocking {
+        // A test that presses a key leaves the emulator out of touch mode for the tests after it. There, a
+        // sheet scrolls again after restoring its position.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         previousFontScale = shell("settings get system font_scale").trim()
         shell("settings put system font_scale 1.6")
         compose.activityRule.scenario.recreate()
