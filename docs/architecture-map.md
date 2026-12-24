@@ -1,6 +1,6 @@
 # Backlogium architecture map
 
-Status snapshot: 2026-11-12 (`origin/master` at `ffc28ff2`)
+Status snapshot: 2026-12-24 (`origin/master` at `ff44ed1a`, plus game tags)
 
 This is a source-oriented map of the current repository. It describes the Android
 client and the independent cloud presence writer and reader as they exist on the current
@@ -17,7 +17,7 @@ branch; it is not a proposed replacement architecture.
 +-------------------------------------------------------------------------+
 | Android client (:app)                                                   |
 |                                                                         |
-|  MainActivity -> BacklogiumApp -> BacklogiumAppRoot                     |
+|  BacklogiumApp -> MainActivity -> BacklogiumAppRoot                     |
 |                                      |                                  |
 |                         +------------+-------------+                    |
 |                         |                          |                    |
@@ -59,7 +59,7 @@ branch; it is not a proposed replacement architecture.
                               +--------------------------+
                               | Persistence + integrations|
                               | Room, DataStore, Steam,  |
-                              | HLTB, Store genres       |
+                              | HLTB, Store genres, tags |
                               +--------------------------+
 ```
 
@@ -74,11 +74,11 @@ collection-entity boundary breach documented in the root README.
 ```text
 +------------------------------ Android local state ----------------------+
 |                                                                         |
-|  Room database (schema version 43)                                     |
+|  Room database (schema version 63)                                     |
 |    games                 sessions              daily_progress            |
 |    player_profile       hltb_data              achievements              |
 |    game_achievement_sync                         collections             |
-|    collection_members   game_genre_cache                               |
+|    collection_members   game_genre_cache      game_tag_cache           |
 |    cloud_historical_operations / intervals / boundaries / journals    |
 |    recovery observations / contributions / placements                  |
 |    sync_runs            request_breakdowns       presence_decisions     |
@@ -101,7 +101,7 @@ SteamSyncWorker / ViewModels / BackupRepository
         | data.repo                 |
         | Game, Session, Profile,   |
         | Achievement, HLTB, Genre, |
-        | Collection, Backup,       |
+        | Tag, Collection, Backup,  |
         | Settings, Live status     |
         +-------------+-------------+
                       |
@@ -112,10 +112,16 @@ SteamSyncWorker / ViewModels / BackupRepository
 ```
 
 `BackupRepository` serializes a local JSON backup, merges it through
-`BackupMergeEngine`, and uses `SnapshotStore` for optional rolling automatic
-snapshots. Backup v3 preserves recovery observations, funded contributions,
-placements, and provenance; v1/v2 imports remain supported. A restore also queues
+`BackupMergeEngine`, and uses `PortableBackupStore` for optional rolling automatic
+snapshots in the folder the player chose. Backup v3 and later preserve recovery
+observations, funded contributions, placements, and provenance; v4 adds deadline
+archives, and older imports remain supported. A restore also queues
 a deferred achievement reconciliation pass.
+
+`GameTagRepository` joins optional tags into each library game. `game_tag_cache`
+holds one answer per game and source, so sources are never mixed and switching
+between them asks nothing again. Tags are off until the player chooses a source in
+Settings; without one, nothing is requested and no tag is shown.
 
 Missed-playtime recovery retains durable per-game Steam observation baselines.
 New cumulative minutes fund contributions exactly once; validated local or cloud
@@ -136,8 +142,9 @@ corrective finalization must preserve earned-event eligibility. See the
 | Steam Web API     | ----> | Retrofit / OkHttp             |
 | library, profile, |       | SteamApi                     |
 | level, playtime,  |       | SteamStoreApi                |
-| achievements,     |       |                              |
-| presence, players |       +---------------+--------------+
+| achievements,     |       | SteamTagApi                  |
+| presence, players,|       |                              |
+| tags              |       +---------------+--------------+
 +-------------------+                       |
                                             v
                                      repositories -> Room
@@ -161,7 +168,7 @@ ordinary read cursor.
 
 ```text
 +---------------------------+
-| Backlogium.onCreate()     |
+| BacklogiumApp.onCreate()  |
 +-------------+-------------+
               |
       +-------+-------------------------+
@@ -177,9 +184,11 @@ connected network                  charging + unmetered network
       +--> tiered achievement refresh
       +--> sessions, XP, diagnostics
       +--> enqueue genre enrichment
+      +--> enqueue TagEnrichmentWorker, only while a tag source is chosen
 
 Settings -> expedited "Sync now"
 Settings -> forced "Full achievement refresh"
+Settings -> choosing a tag source starts TagEnrichmentWorker; Off cancels it
 Library  -> explicit per-game HLTB lookup / Match Center candidate selection
 App foreground -> live status check -> PresenceService (60s cadence)
 ```
