@@ -13,6 +13,9 @@ interface GameTagCacheDao {
     @Query("SELECT * FROM game_tag_cache WHERE source = :source AND answeredAt IS NOT NULL")
     fun observeAnswers(source: String): Flow<List<GameTagCache>>
 
+    @Query("SELECT * FROM game_tag_cache WHERE source = :source AND answeredAt IS NOT NULL ORDER BY appId")
+    suspend fun answers(source: String): List<GameTagCache>
+
     @Query(
         "SELECT MAX(MAX(COALESCE(answeredAt, 0), COALESCE(declinedAt, 0))) FROM game_tag_cache " +
             "WHERE source = :source AND (answeredAt IS NOT NULL OR declinedAt IS NOT NULL)",

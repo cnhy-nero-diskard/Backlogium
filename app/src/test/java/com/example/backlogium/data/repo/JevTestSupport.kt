@@ -109,6 +109,18 @@ internal class FakeStorePages : SteamStorePageApi {
     }
 }
 
+/** Saves an answer that gives [game] the tags with [ids]. */
+internal suspend fun GameTagCacheDao.saveJevAnswer(
+    game: Long,
+    vararg ids: String,
+    at: Long,
+    questions: Int = JevTagQuestions.VERSION,
+    model: String = JevTagQuestions.MODEL,
+) {
+    val probabilities = JevTagQuestions.all.associate { it.id to if (it.id in ids) 0.9 else 0.1 }
+    saveAnswer(TagSource.JEV.key, game, JevAnswerCodec.encode(JevAnswer(model, questions, probabilities)), at)
+}
+
 /** The real Jev lookup over one in-memory library, with Steam and TypeSafe replaced. */
 internal class JevTestBed(val settings: SettingsDataStore) {
     private val context = RuntimeEnvironment.getApplication()
@@ -142,12 +154,8 @@ internal class JevTestBed(val settings: SettingsDataStore) {
         settings.setTagSource(TagSource.JEV)
     }
 
-    /** Saves an earlier answer that gives [game] the tags with [ids]. */
-    suspend fun saveAnswer(game: Long, vararg ids: String, at: Long = time.now, questions: Int = JevTagQuestions.VERSION) {
-        val probabilities = JevTagQuestions.all.associate { it.id to if (it.id in ids) 0.9 else 0.1 }
-        val answer = JevAnswer(JevTagQuestions.MODEL, questions, probabilities)
-        cache.saveAnswer(TagSource.JEV.key, game, JevAnswerCodec.encode(answer), at)
-    }
+    suspend fun saveAnswer(game: Long, vararg ids: String, at: Long = time.now, questions: Int = JevTagQuestions.VERSION) =
+        cache.saveJevAnswer(game, *ids, at = at, questions = questions)
 
     fun close() = db.close()
 }

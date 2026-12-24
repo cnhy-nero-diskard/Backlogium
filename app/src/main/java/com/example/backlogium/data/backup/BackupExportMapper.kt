@@ -9,6 +9,7 @@ import com.example.backlogium.domain.DeadlineArchive
 import com.example.backlogium.data.local.dao.DailyProgressDao
 import com.example.backlogium.data.local.dao.GameDao
 import com.example.backlogium.data.local.dao.GamePreferenceDao
+import com.example.backlogium.data.local.dao.GameTagCacheDao
 import com.example.backlogium.data.local.dao.GameAchievementSyncDao
 import com.example.backlogium.data.local.entity.GamePreference
 import com.example.backlogium.data.local.dao.ExcludedSharedGameDao
@@ -23,11 +24,14 @@ import com.example.backlogium.data.local.entity.DailyProgress
 import com.example.backlogium.data.local.entity.ExcludedSharedGame
 import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.local.entity.GameAchievementSync
+import com.example.backlogium.data.local.entity.GameTagCache
 import com.example.backlogium.data.local.entity.HiddenGame
 import com.example.backlogium.data.local.entity.PlayerProfile
 import com.example.backlogium.data.local.entity.Session
 import com.example.backlogium.data.repo.CredentialsProvider
+import com.example.backlogium.data.repo.JevAnswerCodec
 import com.example.backlogium.domain.CollectionSort
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.defaultSort
 import com.example.backlogium.gamification.AchievementInput
@@ -57,6 +61,7 @@ private data class ExportSnapshot(
     /** The active account's recovery graph, read in the same transaction as everything else. */
     val recovery: BackupRecovery,
     val steamId64: String,
+    val jevAnswers: List<GameTagCache>,
 )
 
 /**
@@ -100,6 +105,7 @@ class BackupExportMapper @Inject constructor(
     private val transaction: DatabaseTransactionScope = PassThroughTransactionScope,
     private val gamePreferenceDao: GamePreferenceDao,
     private val deadlineArchiveDao: DeadlineArchiveDao? = null,
+    private val gameTagCacheDao: GameTagCacheDao? = null,
 ) {
     suspend fun buildExport(): BackupFile {
         val config = settings.ruleConfigFlow.first()
@@ -135,6 +141,7 @@ class BackupExportMapper @Inject constructor(
                 hiddenGames = hiddenGameDao.getAll(),
                 gamePreferences = gamePreferenceDao.getAll(),
                 recovery = recoveryStore.read(account),
+                jevAnswers = gameTagCacheDao?.answers(TagSource.JEV.key).orEmpty(),
             )
         }
         val (games, excludedSharedGames, achievements, achievementCompletions, sessions, days, hltb, profile, collections, collectionMembers) = snapshot
@@ -191,6 +198,7 @@ class BackupExportMapper @Inject constructor(
                 BackupGamePreference(it.appId, it.isFavorite, BackupArtwork(it.artworkVariant))
             },
             recovery = snapshot.recovery,
+            jevAnswers = snapshot.jevAnswers.mapNotNull { it.toBackup() },
         )
     }
 
@@ -357,6 +365,18 @@ private fun HiddenGame.toBackup() = BackupHiddenGame(
     hiddenAt = hiddenAt.toIso8601(),
     fromBulkAction = fromBulkAction,
 )
+
+/** Null for an unreadable answer, which the app does not use either. */
+private fun GameTagCache.toBackup(): BackupJevAnswer? {
+    val answer = answerJson?.let(JevAnswerCodec::decodeOrNull) ?: return null
+    return BackupJevAnswer(
+        appId = appId,
+        answeredAt = requireNotNull(answeredAt).toIso8601(),
+        model = answer.model,
+        questionListVersion = answer.questions,
+        probabilities = answer.probabilities,
+    )
+}
 
 private fun CollectionMember.toBackup() = BackupCollectionMember(
     collectionId = collectionId,
