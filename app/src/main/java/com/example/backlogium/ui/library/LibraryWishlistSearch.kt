@@ -28,7 +28,8 @@ internal fun wishlistForLibrary(library: LibraryUiState, wishlist: WishlistUiSta
 
 /** Owned-only predicates say nothing about wanted games, so no wishlist title can satisfy them. */
 internal val LibraryFilters.restrictsToOwnedGames: Boolean
-    get() = selectedGenreIds.isNotEmpty() || notCoveredOnly || familySharedOnly || readyToPlayOnly
+    get() = selectedGenreIds.isNotEmpty() || tagFilters.isNotEmpty() ||
+        notCoveredOnly || familySharedOnly || readyToPlayOnly
 
 /**
  * How many results the *other* tab holds for the active query, for the link that switches to it.

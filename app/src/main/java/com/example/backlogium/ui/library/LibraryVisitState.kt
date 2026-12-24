@@ -2,10 +2,17 @@ package com.example.backlogium.ui.library
 
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.backlogium.data.repo.GameTagRepository
 import com.example.backlogium.domain.GameListDensity
+import com.example.backlogium.domain.TagSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.scopes.ActivityRetainedScoped
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** One activity's discovery context. Never serialized into saved state or preferences. */
@@ -56,6 +63,14 @@ class LibraryVisitState @Inject constructor() {
         selectedTab.value = tab
     }
 
+    /**
+     * A tag filter belongs to the source it was chosen from. Turning tags off or switching source
+     * clears it, and going back does not bring it back.
+     */
+    suspend fun clearTagsOnSourceChange(source: Flow<TagSource>) {
+        source.drop(1).collect { filters.update(LibraryFilters::clearTags) }
+    }
+
     private fun depart(now: Long) {
         if (absenceStartedAt == null) absenceStartedAt = now
     }
@@ -89,4 +104,12 @@ data class LibraryScrollAnchor(
 
 /** The shell's activity-scoped ViewModel shares the retained holder with destination ViewModels. */
 @HiltViewModel
-class LibraryVisitViewModel @Inject constructor(val visit: LibraryVisitState) : ViewModel()
+class LibraryVisitViewModel @Inject constructor(
+    val visit: LibraryVisitState,
+    tags: GameTagRepository,
+) : ViewModel() {
+    init {
+        // The source is changed in Settings, so this cannot rely on the Library screen being open.
+        viewModelScope.launch { visit.clearTagsOnSourceChange(tags.source) }
+    }
+}

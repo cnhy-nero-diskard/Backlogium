@@ -24,6 +24,7 @@ import com.example.backlogium.data.repo.toDomain
 import com.example.backlogium.domain.GameXpInput
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.domain.GameRecencyState
+import com.example.backlogium.domain.GameTags
 import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortPrefs
@@ -113,6 +114,7 @@ data class GoalGameUi(
      */
     override val isFamilyShared: Boolean = false,
     override val firstSeenAt: Long? = null,
+    override val tags: GameTags? = null,
 ) : LibraryRow
 
 data class BacklogGameUi(
@@ -145,6 +147,7 @@ data class BacklogGameUi(
      */
     override val isFamilyShared: Boolean = false,
     override val firstSeenAt: Long? = null,
+    override val tags: GameTags? = null,
 ) : LibraryRow
 
 /** One processed game in a running selection lookup, including structured failure evidence. */
@@ -463,6 +466,22 @@ class LibraryViewModel @Inject constructor(
 
     fun clearGenreFilters() {
         filters.update { it.copy(selectedGenreIds = emptySet()) }
+    }
+
+    fun toggleTagFilter(id: String, label: String, excluded: Boolean) {
+        filters.update { it.toggleTag(id, label, excluded) }
+    }
+
+    fun clearTagFilter(id: String) {
+        filters.update { it.clearTag(id) }
+    }
+
+    fun clearTagFilters() {
+        filters.update(LibraryFilters::clearTags)
+    }
+
+    fun setMatchAllTags(enabled: Boolean) {
+        filters.update { it.copy(matchAllTags = enabled) }
     }
 
     fun setNotCoveredOnly(enabled: Boolean) {
@@ -806,6 +825,7 @@ internal fun LibraryGame.toGoalUi(
     genres = genres,
     recencyState = recencyState,
     firstSeenAt = firstSeenAt,
+    tags = tags,
     isFamilyShared = when (source) {
         GameSource.FAMILY_SHARED -> true
         GameSource.STEAM_OWNED -> false
@@ -835,6 +855,7 @@ internal fun LibraryGame.toBacklogUi(
     genres = genres,
     recencyState = recencyState,
     firstSeenAt = firstSeenAt,
+    tags = tags,
     isFamilyShared = when (source) {
         GameSource.FAMILY_SHARED -> true
         GameSource.STEAM_OWNED -> false

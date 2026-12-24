@@ -23,7 +23,7 @@ Steam's tags and the shared screens come first (groups 1 to 5). Jev is added las
 
 ## 4. Library filters
 
-- [ ] 4.1 Add included tags, excluded tags and the any/all choice to `LibraryFilters`, including chips, clear all, the empty-result reason and the owned-only rule for wishlist counts. Verify in `LibraryFiltersTest`: any, all, exclude, a general tag, unknown tags, a genre combined with a tag, removing "Match all tags", and turning tags off or switching source while a tag filter is active.
+- [x] 4.1 Add included tags, excluded tags and the any/all choice to `LibraryFilters`, including chips, clear all, the empty-result reason and the owned-only rule for wishlist counts. Verify in `LibraryFiltersTest`: any, all, exclude, a general tag, unknown tags, a genre combined with a tag, removing "Match all tags", and turning tags off or switching source while a tag filter is active.
 - [ ] 4.2 Add the tag picker sheet with counts, search, and include and exclude buttons. Verify with UI tests that search keeps choices outside the results, each tag has one state, states are announced, and filters are kept or cleared with the Library visit.
 - [ ] 4.3 Show the one-line explanation when tags are off or not saved yet. Verify with a UI test that it opens the Game tags page and does not turn tags on.
 

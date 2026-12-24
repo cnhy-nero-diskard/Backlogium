@@ -114,6 +114,8 @@ class LibraryWishlistSearchTest {
             LibraryFilters("portal", notCoveredOnly = true),
             LibraryFilters("portal", familySharedOnly = true),
             LibraryFilters("portal", readyToPlayPairingId = "desk"),
+            LibraryFilters("portal").toggleTag("1742", "Story Rich", excluded = false),
+            LibraryFilters("portal").toggleTag("1742", "Story Rich", excluded = true),
         )) {
             assertEquals(0, crossTabMatchCount(LibraryTab.YOUR_GAMES, library.copy(filters = filters), wishlist))
         }

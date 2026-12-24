@@ -17,6 +17,11 @@
     <string name="game_tags_steam_answered">Steam has answered for %1$d of %2$d games.</string>
     <string name="game_tags_last_lookup">Last lookup: %1$s</string>
 
+    <string name="library_filter_chip_all_tags">Match all tags</string>
+    <string name="library_filter_chip_excluded_tag">Without %1$s</string>
+    <string name="library_no_matches_tags">No games match the selected tags</string>
+    <string name="library_clear_tags_action">Clear tags</string>
+
     <string name="detail_tags">Tags</string>
     <string name="detail_tags_by_steam">Chosen by Steam\'s players</string>
     <string name="detail_tags_show_more">Show %1$d more tags</string>

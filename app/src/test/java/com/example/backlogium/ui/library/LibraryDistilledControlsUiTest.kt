@@ -85,11 +85,11 @@ class LibraryDistilledControlsUiTest {
                 selectedGenreIds = setOf("strategy"),
                 notCoveredOnly = true,
                 familySharedOnly = true,
-            ),
+            ).toggleTag("1742", "Story Rich", excluded = false),
         )
         show()
         compose.onAllNodesWithText("Clear all", substring = true).assertCountEquals(1)
-        for (reset in listOf("Clear search", "Clear genres", "Show all coverage", "Show all games")) {
+        for (reset in listOf("Clear search", "Clear genres", "Clear tags", "Show all coverage", "Show all games")) {
             compose.onNodeWithText(reset).assertIsDisplayed()
         }
         compose.onNodeWithText("Clear all").performClick()
