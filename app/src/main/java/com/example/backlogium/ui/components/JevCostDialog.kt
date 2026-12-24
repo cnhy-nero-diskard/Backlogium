@@ -53,3 +53,14 @@ internal fun jevCost(games: Int): String {
     val cents = JevCost.cents(games)
     return if (cents <= 1) stringResource(R.string.jev_cost_small) else stringResource(R.string.jev_cost_cents, cents)
 }
+
+/** Promises nothing: asked twice with the same model and description, Jev changes few tags. */
+@Composable
+internal fun AskJevAgainDialog(title: String, games: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) = JevCostDialog(
+    title = title,
+    games = games,
+    details = listOf(stringResource(R.string.jev_again_same), stringResource(R.string.jev_again_keep)),
+    confirmLabel = stringResource(R.string.jev_again_confirm),
+    onConfirm = onConfirm,
+    onDismiss = onDismiss,
+)

@@ -454,6 +454,7 @@ internal fun BacklogiumAppRoot(
                     GameDetailScreen(
                         onCreateCollection = { navController.navigate(collectionRoute(0L)) },
                         onOpenMatchCenter = { appId -> navController.navigate(hltbReviewRoute(appId)) },
+                        onOpenGameTags = { navController.navigateToSettingsSection(SettingsSection.GAME_TAGS) },
                         onAccentColorChanged = { accentColor = it },
                         onRemoved = { navController.popBackStack() },
                         onDismiss = { navController.popBackStack() },
@@ -495,6 +496,7 @@ internal fun BacklogiumAppRoot(
                         onDone = { navController.popBackStack() },
                         onCreateCollection = { navController.navigate(collectionRoute(0L)) },
                         onOpenMatchCenter = { appId -> navController.navigate(hltbReviewRoute(appId)) },
+                        onOpenGameTags = { navController.navigateToSettingsSection(SettingsSection.GAME_TAGS) },
                         // Replaces the builder in the back stack: once the collection exists, the
                         // plan that produced it is spent, and returning to a stale preview of an
                         // already-created collection would invite a second identical save.
@@ -532,6 +534,7 @@ internal fun BacklogiumAppRoot(
                         onDone = { navController.popBackStack() },
                         onCreateCollection = { navController.navigate(collectionRoute(0L)) },
                         onOpenMatchCenter = { appId -> navController.navigate(hltbReviewRoute(appId)) },
+                        onOpenGameTags = { navController.navigateToSettingsSection(SettingsSection.GAME_TAGS) },
                         onArchived = { identity ->
                             navController.navigate("collection-archives/${identity.originId}/${identity.createdAt}") {
                                 popUpTo(ROUTE_COLLECTION) { inclusive = true }

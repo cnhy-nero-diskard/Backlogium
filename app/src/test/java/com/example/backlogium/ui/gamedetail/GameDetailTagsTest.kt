@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -32,6 +35,7 @@ import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.LibraryGame
 import com.example.backlogium.domain.GameTag
 import com.example.backlogium.domain.GameTags
+import com.example.backlogium.domain.TagRenewal
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.gamification.RuleConfig
 import com.example.backlogium.ui.screenshot.WithFixtureArtwork
@@ -95,8 +99,7 @@ class GameDetailTagsTest {
                 }
             }
         }
-        compose.onNodeWithContentDescription("More actions for Celeste").performClick()
-        compose.onNodeWithText("About these numbers").performClick()
+        openMenu().onNodeWithText("About these numbers").performClick()
         val date = UiFormat.dateTime(ASKED_AT)
         compose.onNodeWithText("Tags from Jev", substring = true).assertExists()
         compose.onNodeWithText("Jev, an AI model from TypeSafe, judged these tags", substring = true).assertExists()
@@ -108,6 +111,87 @@ class GameDetailTagsTest {
         compose.onNodeWithText("Last checked $date", substring = true).assertExists()
         compose.onNodeWithText("Jev", substring = true).assertDoesNotExist()
     }
+
+    @Test fun askingJevAgainIsConfirmedFirst_alsoForAGameWithoutTags() {
+        var asked = 0
+        val noTags = GameTags(TagSource.JEV, emptyList(), checkedAt = 1)
+        val state = detail(noTags, GameDetailActions(onAskJevAgain = { asked++ }))
+        compose.onNodeWithText("Tags").assertDoesNotExist()
+
+        openMenu().onNodeWithText("Ask Jev again about tags").performClick()
+        compose.onNodeWithText("Ask Jev again about Celeste?").assertIsDisplayed()
+        val cost = "Jev will be asked about 1 game. The estimated cost is less than 1 US cent"
+        compose.onNodeWithText(cost, substring = true).assertIsDisplayed()
+        compose.onNodeWithText("The tags may stay the same.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Ask Jev again about Celeste?").assertDoesNotExist()
+        assertEquals(0, asked)
+
+        openMenu().onNodeWithText("Ask Jev again about tags").performClick()
+        compose.onNodeWithText("Ask again").performClick()
+        assertEquals(1, asked)
+
+        // The request is waiting, then the answer arrives while the page is open.
+        fun answer(at: Long, renewal: TagRenewal?, vararg labels: String) = compose.runOnIdle {
+            state.value = GameTags(TagSource.JEV, labels.map { GameTag(it, it) }, checkedAt = at, renewal = renewal)
+        }
+        answer(at = 1, TagRenewal.WAITING)
+        compose.onNodeWithText(WAITING_NOTE).performScrollTo().assertIsDisplayed()
+        openMenu().onNodeWithText("Waiting for Jev's new answer").assertIsNotEnabled()
+
+        answer(at = 2, renewal = null, "Horror")
+        compose.onNodeWithText("Jev has answered again about this game's tags.").assertExists()
+        compose.onNodeWithText("Horror").assertExists()
+    }
+
+    @Test fun aRequestWithoutANewAnswerIsReportedOnlyWhereItWasSeen() {
+        val horror = listOf(GameTag("horror", "Horror"))
+        val unchanged = GameTags(TagSource.JEV, horror, checkedAt = 1, renewal = TagRenewal.NO_NEW_ANSWER)
+        val state = detail(unchanged)
+        compose.onNodeWithText("no new answer", substring = true).assertDoesNotExist()
+
+        compose.runOnIdle { state.value = unchanged.copy(renewal = TagRenewal.WAITING) }
+        compose.onNodeWithText(WAITING_NOTE).assertExists()
+        compose.runOnIdle { state.value = unchanged }
+        compose.onNodeWithText("Jev gave no new answer. This game's tags have not changed.").assertExists()
+        compose.onNodeWithText("Horror").assertExists()
+    }
+
+    @Test fun whileLookupsHaveStoppedTheMenuLeadsToTheGameTagsPage() {
+        var opened = 0
+        val tags = GameTags(TagSource.JEV, emptyList(), checkedAt = 1)
+        val actions = GameDetailActions(onOpenGameTags = { opened++ }, onAskJevAgain = { error("asked") })
+        val state = detail(tags, actions, isJevStopped = true)
+        openMenu().onNodeWithText("Ask Jev again about tags").performClick()
+        compose.onNodeWithText("Ask Jev again about Celeste?").assertDoesNotExist()
+        assertEquals(1, opened)
+
+        compose.runOnIdle { state.value = tags.copy(renewal = TagRenewal.WAITING) }
+        openMenu().onNodeWithText("Waiting for Jev's new answer").performClick()
+        assertEquals(2, opened)
+    }
+
+    private fun detail(
+        tags: GameTags, actions: GameDetailActions = GameDetailActions(), isJevStopped: Boolean = false,
+    ): MutableState<GameTags> {
+        val shown = mutableStateOf(tags)
+        compose.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                WithFixtureArtwork {
+                    GameDetailContent(
+                        GameDetailUiState(
+                            loading = false, gameName = "Celeste", summary = GameSummaryUi(tags = shown.value),
+                            isJevStopped = isJevStopped,
+                        ),
+                        appId = 1, actions = actions,
+                    )
+                }
+            }
+        }
+        return shown
+    }
+
+    private fun openMenu() = compose.also { it.onNodeWithContentDescription("More actions for Celeste").performClick() }
 
     @Test fun fewTags_needNoAction() {
         // Six fit, and a seventh takes less room than an action that reveals it.
@@ -199,6 +283,7 @@ class GameDetailTagsTest {
 
     private companion object {
         const val ASKED_AT = 1_800_000_000_000L
+        const val WAITING_NOTE = "Waiting for Jev's new answer about this game's tags."
     }
 
     private fun hasState(state: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)

@@ -6,6 +6,7 @@ import com.example.backlogium.data.local.entity.GameTagCache
 import com.example.backlogium.domain.GameTags
 import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagLookupStatus
+import com.example.backlogium.domain.TagRenewal
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.work.TagEnrichmentScheduler
 import kotlinx.coroutines.Dispatchers
@@ -56,8 +57,12 @@ class GameTagRepository @Inject constructor(
         ) { work, problem, lastLookupAt -> TagLookupStatus(source, work, problem, lastLookupAt) }
     }
 
-    /** Saves the choice before ending the running lookup, so its last answer is never shown. */
+    /**
+     * Saves the choice before ending the running lookup, so its last answer is never shown. Requests
+     * for new answers end first: the player confirmed their cost for the choice that ends here.
+     */
     suspend fun choose(source: TagSource) = withContext(NonCancellable) {
+        cache.dropAskAgain()
         settings.setTagSource(source)
         if (source == TagSource.OFF) scheduler.cancel() else scheduler.restart()
     }
@@ -73,6 +78,9 @@ class GameTagRepository @Inject constructor(
         settings.clearTagLookupState()
         scheduler.startNext()
     }
+
+    /** Looks up games that have just become due, even if a running lookup is already past them. */
+    suspend fun lookUpNext() = scheduler.startNext()
 
     /** The source asked the running lookup for a break. */
     fun continueLookupAfter(waitMillis: Long) = scheduler.continueAfter(waitMillis)
@@ -104,7 +112,12 @@ private fun GameTagCache.toDomain(source: TagSource): GameTags? {
             GameTags(source, SteamTagRules.reported(ranked), SteamTagRules.implied(ranked), checkedAt)
         }
         TagSource.JEV -> JevAnswerCodec.decodeOrNull(answer)?.let { judged ->
-            GameTags(source, JevTagRules.reported(judged), checkedAt = checkedAt)
+            val renewal = when {
+                askAgainAt != null -> TagRenewal.WAITING
+                declinedAt != null -> TagRenewal.NO_NEW_ANSWER
+                else -> null
+            }
+            GameTags(source, JevTagRules.reported(judged), checkedAt = checkedAt, renewal = renewal)
         }
         TagSource.OFF -> null
     }

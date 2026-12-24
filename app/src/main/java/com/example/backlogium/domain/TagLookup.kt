@@ -42,4 +42,7 @@ data class TagLookupStatus(
     val problem: TagLookupResult? = null,
     /** When the source last answered for a game or refused one. */
     val lastLookupAt: Long? = null,
-)
+) {
+    /** No lookup starts until the player acts on the Game tags page. */
+    val needsPlayer: Boolean get() = problem?.needsPlayer == true
+}

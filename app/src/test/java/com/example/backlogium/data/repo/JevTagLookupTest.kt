@@ -13,6 +13,7 @@ import com.example.backlogium.domain.TagLookupResult.REFUSED
 import com.example.backlogium.domain.TagLookupResult.STEAM_UNREACHABLE
 import com.example.backlogium.domain.TagLookupResult.STOPPED
 import com.example.backlogium.domain.TagLookupResult.TYPESAFE_UNREACHABLE
+import com.example.backlogium.domain.TagRenewal
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.test.SettingsDataStoreRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -100,6 +101,67 @@ class JevTagLookupTest {
             answer()
         }
         assertEquals(names(1L..3L), askedInNextRun())
+    }
+
+    // --- Asking again ----------------------------------------------------------------------------
+
+    @Test fun onlyTheRequestedGameIsAskedAgain_withItsCurrentDescription() = library(1L..3L) {
+        for (game in 1L..3L) bed.saveAnswer(game, "horror", questions = 0)
+        bed.steam.description = { "New text about $it" }
+        bed.typeSafe.reply = { answer("roguelike") }
+        askAgain(2)
+
+        assertEquals(listOf("Game 2"), askedInNextRun())
+        assertEquals("Game: Game 2\nStore description: New text about 2", bed.typeSafe.states.single())
+        assertEquals(listOf("Roguelike"), labels(2))
+        assertEquals(listOf("Horror"), labels(1))
+        assertEquals(emptyList<String>(), askedInNextRun())
+    }
+
+    @Test fun anInterruptedRequestGoesOnWithTheRemainingGames() = library(1L..8L) {
+        for (game in 1L..8L) bed.saveAnswer(game, "horror")
+        bed.cache.askJevAgainAboutAll(bed.time.now)
+        bed.typeSafe.reply = { if (bed.typeSafe.asked.size <= 4) answer("roguelike") else error(500) }
+        assertEquals(TYPESAFE_UNREACHABLE, runAndRecord())
+
+        // Every game keeps its earlier answer until the new one is here.
+        assertEquals(listOf("Roguelike"), labels(1))
+        assertEquals(listOf("Horror"), labels(8))
+        assertEquals(TagRenewal.WAITING, bed.tags.tags.first().getValue(8).renewal)
+
+        bed.typeSafe.reply = { answer("roguelike") }
+        assertEquals(names(5L..8L), askedInNextRun())
+        assertEquals(listOf("Roguelike"), labels(8))
+        assertEquals(setOf(null), bed.tags.tags.first().values.map { it.renewal }.toSet())
+    }
+
+    @Test fun aRequestWithoutANewAnswerKeepsTheOldOneAndSaysSo() = library(1L..3L) {
+        for (game in 1L..3L) bed.saveAnswer(game, "horror")
+        bed.cache.askJevAgainAboutAll(bed.time.now)
+        bed.steam.description = { if (it == 1L) null else "Listed" }
+        bed.typeSafe.reply = { game -> if (game == "Game 2") error(422) else answer("horror") }
+
+        assertEquals(listOf("Game 2", "Game 3"), askedInNextRun())
+
+        val tags = bed.tags.tags.first()
+        assertEquals(setOf(listOf("Horror")), tags.values.map { game -> game.reported.map { it.label } }.toSet())
+        assertEquals(
+            mapOf(1L to TagRenewal.NO_NEW_ANSWER, 2L to TagRenewal.NO_NEW_ANSWER, 3L to null),
+            tags.mapValues { it.value.renewal },
+        )
+        assertEquals(2, bed.jev.games.first().unchanged)
+    }
+
+    @Test fun aRefusedKeyLeavesTheRequestWaitingForThePlayer() = library(1L..1L) {
+        bed.saveAnswer(1, "horror")
+        askAgain(1)
+        bed.typeSafe.reply = { error(401) }
+        assertEquals(KEY_REJECTED, runAndRecord())
+        assertEquals(TagRenewal.WAITING, bed.tags.tags.first().getValue(1).renewal)
+
+        bed.settings.clearTagLookupState()
+        bed.typeSafe.reply = { answer() }
+        assertEquals(listOf("Game 1"), askedInNextRun())
     }
 
     // --- Descriptions ------------------------------------------------------------------------
@@ -357,6 +419,5 @@ class JevTagLookupTest {
 
     private suspend fun labels(game: Long) = bed.tags.tags.first().getValue(game).reported.map { it.label }
 
-    private suspend fun askAgain(game: Long) = bed.db.openHelper.writableDatabase
-        .execSQL("UPDATE game_tag_cache SET askAgainAt = ${bed.time.now} WHERE appId = $game AND source = 'jev'")
+    private suspend fun askAgain(game: Long) = bed.cache.askJevAgain(game, bed.time.now)
 }

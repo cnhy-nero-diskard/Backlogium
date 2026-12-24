@@ -25,6 +25,10 @@
     <string name="game_tags_steam_answered">Steam has answered for %1$d of %2$d games.</string>
     <string name="game_tags_jev_answered">Jev has answered for %1$d of %2$d games.</string>
     <string name="game_tags_jev_not_asked">Jev is not asked about games without a Store description.</string>
+    <plurals name="game_tags_jev_unchanged">
+        <item quantity="one">When asked again, Jev gave no new answer for %d game. Its tags have not changed.</item>
+        <item quantity="other">When asked again, Jev gave no new answer for %d games. Their tags have not changed.</item>
+    </plurals>
     <string name="game_tags_last_lookup">Last lookup: %1$s</string>
 
     <string name="jev_connect">Connect Jev</string>
@@ -56,6 +60,12 @@
     <string name="jev_look_up_later">Games added later are looked up without asking you again, at about 1 US cent per 200 games.</string>
     <string name="jev_look_up_sent">TypeSafe receives each game\'s name and Store description.</string>
     <string name="jev_look_up_confirm">Use Jev</string>
+    <string name="jev_again">Ask Jev again</string>
+    <string name="jev_again_title">Ask Jev again?</string>
+    <string name="jev_again_title_game">Ask Jev again about %1$s?</string>
+    <string name="jev_again_same">The tags may stay the same. Asking again mostly helps after an app update with a newer Jev model, or after a game\'s Store description has changed.</string>
+    <string name="jev_again_keep">Current tags stay in use until a new answer arrives.</string>
+    <string name="jev_again_confirm">Ask again</string>
 
     <string name="library_tags">Tags</string>
     <string name="library_tags_choose">Choose tags</string>
@@ -133,6 +143,11 @@
     <string name="detail_tags">Tags</string>
     <string name="detail_tags_by_steam">Chosen by Steam\'s players</string>
     <string name="detail_tags_by_jev">Chosen by Jev, an AI model</string>
+    <string name="detail_jev_again">Ask Jev again about tags</string>
+    <string name="detail_jev_waiting">Waiting for Jev\'s new answer</string>
+    <string name="detail_jev_note_waiting">Waiting for Jev\'s new answer about this game\'s tags.</string>
+    <string name="detail_jev_note_answered">Jev has answered again about this game\'s tags.</string>
+    <string name="detail_jev_note_unchanged">Jev gave no new answer. This game\'s tags have not changed.</string>
     <string name="detail_tags_show_more">Show %1$d more tags</string>
     <string name="detail_tags_show_fewer">Show fewer tags</string>
     <string name="detail_tags_expanded">Expanded</string>

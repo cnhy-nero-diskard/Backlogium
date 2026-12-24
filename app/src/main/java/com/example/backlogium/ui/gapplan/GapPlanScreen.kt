@@ -98,6 +98,7 @@ fun GapPlanScreen(
     onOpenCollection: (Long) -> Unit,
     onCreateCollection: () -> Unit,
     onOpenMatchCenter: (Long) -> Unit,
+    onOpenGameTags: () -> Unit,
     viewModel: GapPlanViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -130,6 +131,7 @@ fun GapPlanScreen(
         GameDetailScreen(
             onCreateCollection = onCreateCollection,
             onOpenMatchCenter = onOpenMatchCenter,
+            onOpenGameTags = onOpenGameTags,
             appId = appId,
             presentation = GameDetailPresentation.COLLECTION_OVERLAY,
             viewModel = hiltViewModel(key = appId.toString()),

@@ -280,6 +280,7 @@ class CollectionRouletteBehaviorTest {
                     onDone = {},
                     onCreateCollection = {},
                     onOpenMatchCenter = {},
+                    onOpenGameTags = {},
                     viewModel = collection,
                     memberActions = actions,
                     archiveViewModel = archive,

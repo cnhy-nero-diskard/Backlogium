@@ -117,6 +117,49 @@ class GameTagCacheDaoTest {
         assertEquals(listOf(GameDueForJev(appId = 7, name = "Game 7")), tags.dueForJev(outdatedAt = 0))
     }
 
+    @Test fun askingAgainComesFirstAndEndsWithAnAnswerOrARefusal() = runBlocking {
+        games(1, 2, 3, 4)
+        tags.saveAnswer(JEV, 2, "old", answeredAt = 10)
+        tags.saveAnswer(JEV, 3, "old", answeredAt = 10)
+        tags.saveRefusal(JEV, 4, declinedAt = 100)
+
+        // Only a saved answer can be replaced by a new one.
+        for (game in 1L..4L) tags.askJevAgain(game, at = 20 + game)
+        assertEquals(listOf(2L, 3L, 1L), jevDue(outdatedAt = 50))
+
+        tags.saveAnswer(JEV, 2, "new", answeredAt = 30)
+        tags.saveRefusal(JEV, 3, declinedAt = 30)
+        assertEquals(listOf(1L), jevDue(outdatedAt = 50))
+        assertEquals(listOf("new", "old"), listOf(2L, 3L).map { tags.find(JEV, it)?.answerJson })
+        val counts = tags.observeJevCounts(outdatedAt = 50)
+        assertEquals(JevGameCounts(due = 1, answered = 2, unchanged = 1), counts.first())
+
+        // A new request starts afresh, also for a game that was refused before.
+        tags.askJevAgain(3, at = 40)
+        assertEquals(listOf(3L, 1L), jevDue(outdatedAt = 50))
+        assertEquals(0, counts.first().unchanged)
+
+        tags.dropAskAgain()
+        assertEquals(listOf(1L), jevDue(outdatedAt = 50))
+        assertEquals("old", tags.find(JEV, 3)?.answerJson)
+    }
+
+    @Test fun askingAgainAboutAllGamesLeavesOutHiddenOnesAndSteam() = runBlocking {
+        games(1, 2, 3)
+        for (game in 1L..3L) {
+            tags.saveAnswer(JEV, game, "old", answeredAt = 10)
+            tags.saveAnswer(STEAM, game, "steam", answeredAt = 10)
+        }
+        db.hiddenGameDao().upsertAll(listOf(HiddenGame(appId = 2, hiddenAt = 0)))
+        assertEquals(2, tags.observeJevCounts(outdatedAt = 0).first().answered)
+
+        tags.askJevAgainAboutAll(at = 20)
+
+        assertEquals(listOf(1L, 3L), jevDue(outdatedAt = 0))
+        assertNull(tags.find(JEV, 2)?.askAgainAt)
+        assertEquals(listOf(null, null, null), (1L..3L).map { tags.find(STEAM, it)?.askAgainAt })
+    }
+
     @Test fun savedAnswersLeaveWithTheirGame() = runBlocking {
         games(1, 2)
         for (source in listOf(STEAM, JEV)) {

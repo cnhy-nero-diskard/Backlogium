@@ -74,10 +74,22 @@ interface GameTagCacheDao {
 
     /** Counts what [dueForJev] would return, so the player confirms exactly the games it covers. */
     @Query(
-        "SELECT COUNT(CASE WHEN $DUE_FOR_JEV THEN 1 END) AS due, COUNT(tags.answeredAt) AS answered " +
+        "SELECT COUNT(CASE WHEN $DUE_FOR_JEV THEN 1 END) AS due, COUNT(tags.answeredAt) AS answered, " +
+            "COUNT(CASE WHEN tags.answeredAt IS NOT NULL AND tags.declinedAt IS NOT NULL THEN 1 END) AS unchanged " +
             "FROM $VISIBLE_GAMES_WITH_JEV",
     )
     fun observeJevCounts(outdatedAt: Long): Flow<JevGameCounts>
+
+    /** The player wants a new answer for this game. Only a saved answer can be replaced by one. */
+    @Query("$ASK_JEV_AGAIN AND appId = :appId")
+    suspend fun askJevAgain(appId: Long, at: Long)
+
+    /** The same for every visible game. */
+    @Query("$ASK_JEV_AGAIN AND appId NOT IN (SELECT appId FROM hidden_games)")
+    suspend fun askJevAgainAboutAll(at: Long)
+
+    @Query("UPDATE game_tag_cache SET askAgainAt = NULL WHERE askAgainAt IS NOT NULL")
+    suspend fun dropAskAgain()
 
     @Query("DELETE FROM game_tag_cache WHERE source = :source")
     suspend fun deleteSource(source: String)
@@ -89,11 +101,15 @@ interface GameTagCacheDao {
 /** A game to ask Jev about. Jev is given the name, so it comes along. */
 data class GameDueForJev(val appId: Long, val name: String)
 
-data class JevGameCounts(val due: Int, val answered: Int)
+data class JevGameCounts(val due: Int, val answered: Int, val unchanged: Int)
 
 private const val VISIBLE_GAMES_WITH_JEV =
     "games LEFT JOIN game_tag_cache AS tags ON tags.appId = games.appId AND tags.source = 'jev' " +
         "WHERE games.appId NOT IN (SELECT appId FROM hidden_games)"
+
+/** An earlier refusal says nothing about the new request. */
+private const val ASK_JEV_AGAIN =
+    "UPDATE game_tag_cache SET askAgainAt = :at, declinedAt = NULL WHERE source = 'jev' AND answeredAt IS NOT NULL"
 
 private const val DUE_FOR_JEV =
     "(tags.askAgainAt IS NOT NULL OR (tags.answeredAt IS NULL " +

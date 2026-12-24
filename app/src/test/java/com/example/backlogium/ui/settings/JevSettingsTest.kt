@@ -224,6 +224,66 @@ class JevSettingsTest {
         assertEquals(List(2) { listOf(GameTagsAction.TryAgain, GameTagsAction.EnterKey) }.flatten(), actions)
     }
 
+    @Test fun askingAgainAboutAllGamesIsConfirmedFirst() = page("the-key") { bed ->
+        runBlocking {
+            bed.chooseJevFor(1L..3L)
+            bed.saveAnswer(1, "horror")
+            bed.saveAnswer(2)
+            bed.lookup.run()
+            bed.typeSafe.asked.clear()
+        }
+        waitFor("Jev has answered for 3 of 3 games.")
+
+        button("Ask Jev again").performScrollTo().performClick()
+        waitFor("Ask Jev again?")
+        text("Jev will be asked about 3 games. The estimated cost is less than 1 US cent").assertExists()
+        text("The tags may stay the same. Asking again mostly helps after an app update with a newer Jev model")
+            .assertExists()
+        button("Cancel").performClick()
+        waitForNo("Ask Jev again?")
+        runBlocking { bed.lookup.run() }
+        assertEquals(emptyList<String>(), bed.typeSafe.asked)
+
+        button("Ask Jev again").performScrollTo().performClick()
+        waitFor("Ask Jev again?")
+        button("Ask again").performClick()
+        waitFor("Waiting to look up tags. This needs a connection.")
+        button("Ask Jev again").assertIsNotEnabled()
+        runBlocking { bed.lookup.run() }
+        assertEquals(3, bed.typeSafe.asked.size)
+        assertEquals("Jev has answered for 3 of 3 games.", 1, count("Jev has answered for 3 of 3 games."))
+    }
+
+    @Test fun askingAgainIsOfferedOnlyWhenItCanBeDone() {
+        jev(answered = 270)
+        show()
+        button("Ask Jev again").assertDoesNotExist()
+
+        state = state.copy(jevGames = JevGames(answered = 270))
+        button("Ask Jev again").performScrollTo().assertIsEnabled().performClick()
+        assertEquals(listOf(GameTagsAction.AskAgain), actions)
+
+        for (lookup in listOf(
+            TagLookupStatus(TagSource.JEV, TagLookupWork.Running(1, 270)),
+            TagLookupStatus(TagSource.JEV, problem = TagLookupResult.KEY_REJECTED),
+            TagLookupStatus(TagSource.JEV, problem = TagLookupResult.REFUSED),
+        )) {
+            compose.runOnIdle { state = state.copy(lookup = lookup) }
+            button("Ask Jev again").assertIsNotEnabled()
+        }
+        compose.runOnIdle { state = state.copy(lookup = TagLookupStatus(TagSource.STEAM)) }
+        button("Ask Jev again").assertDoesNotExist()
+    }
+
+    @Test fun gamesWithoutANewAnswerAreCounted() {
+        jev(answered = 270)
+        state = state.copy(jevGames = JevGames(answered = 270, unchanged = 2))
+        show()
+        text("When asked again, Jev gave no new answer for 2 games. Their tags have not changed.").assertExists()
+        compose.runOnIdle { state = state.copy(jevGames = JevGames(answered = 270)) }
+        text("no new answer").assertDoesNotExist()
+    }
+
     @Test fun jevCanBeDisconnectedWhileSteamIsInUse() {
         state = state.copy(
             lookup = TagLookupStatus(TagSource.STEAM), jevKey = MASKED, jevSetup = JevSetup(dialog = JevDialog.DISCONNECT),

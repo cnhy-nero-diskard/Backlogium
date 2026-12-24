@@ -49,7 +49,7 @@ Game Detail SHALL put the formatted Steam concurrent player count and a person i
 - **THEN** it offers View on Steam, Add to collection, the game's Focus action, About these numbers, and Hide this game, with Hide this game last
 - **AND** About these numbers opens the explanation of the detail figures
 - **AND** it offers changing the cover only when the game has a saved cover choice
-- **AND** it offers asking Jev again only while Jev is the chosen tag source and has already been asked about the game
+- **AND** it offers asking Jev again only while Jev is the chosen tag source and the game has a saved Jev answer
 - **AND** the summary card shows no separate View on Steam or Hide this game buttons
 
 #### Scenario: Menu identifies its game
@@ -151,7 +151,7 @@ While game tags are on, game detail SHALL show the game's tags, strongest first,
 - **THEN** it reads the group's name and each tag as text, and announces whether the full list is shown
 
 ### Requirement: Game detail offers to ask Jev again
-While Jev is the chosen source, the banner menu SHALL offer to ask Jev again about a game that Jev has already been asked about, even when the game shows no tags. The action SHALL open a confirmation for that one game. While a request for the game is waiting, the menu SHALL say so and SHALL NOT start another.
+While Jev is the chosen source, the banner menu SHALL offer to ask Jev again about a game with a saved Jev answer, even when the game shows no tags. The action SHALL open a confirmation for that one game. While a request for the game is waiting, the menu SHALL say so and SHALL NOT start another.
 
 #### Scenario: Game without tags
 - **WHEN** Jev has answered for a game without any tag that the app uses
@@ -159,10 +159,10 @@ While Jev is the chosen source, the banner menu SHALL offer to ask Jev again abo
 
 #### Scenario: New answer arrives
 - **WHEN** a new answer is saved while the game's detail is open
-- **THEN** its tags are updated in place, and About these numbers gives the new date
+- **THEN** its tags are updated in place, the page says that Jev has answered again, and About these numbers gives the new date
 
 #### Scenario: Not offered
-- **WHEN** game tags are off, Steam is the chosen source, or Jev has not been asked about the game yet
+- **WHEN** game tags are off, Steam is the chosen source, or the game has no saved Jev answer yet
 - **THEN** the menu does not offer to ask Jev again
 
 #### Scenario: Lookups have stopped

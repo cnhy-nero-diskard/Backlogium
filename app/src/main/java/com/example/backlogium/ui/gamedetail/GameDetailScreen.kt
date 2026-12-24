@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.example.backlogium.R
 import com.example.backlogium.ui.components.AboutPanel
+import com.example.backlogium.ui.components.AskJevAgainDialog
 import com.example.backlogium.ui.components.CompletionBar
 import com.example.backlogium.ui.components.isPastCompletion
 import com.example.backlogium.ui.components.ProvenanceFigure
@@ -143,6 +144,7 @@ enum class GameDetailPresentation {
 fun GameDetailScreen(
     onCreateCollection: () -> Unit,
     onOpenMatchCenter: (Long) -> Unit,
+    onOpenGameTags: () -> Unit,
     appId: Long? = null,
     presentation: GameDetailPresentation = GameDetailPresentation.FULL_DESTINATION,
     viewModel: GameDetailViewModel = hiltViewModel(),
@@ -173,6 +175,8 @@ fun GameDetailScreen(
     val artworkState by artworkViewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(detailAppId) { artworkViewModel.show(detailAppId) }
     val collectionPicker: CollectionPickerViewModel = hiltViewModel(key = "collection-picker-$detailAppId")
+    val jevAgain: JevAgainViewModel = hiltViewModel(key = "jev-again-$detailAppId")
+    val isJevStopped by jevAgain.isStopped.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel, appId) {
         appId?.let(viewModel::setAppId)
@@ -192,7 +196,8 @@ fun GameDetailScreen(
     }
 
     GameDetailCollectionPicker(collectionPicker, onCreateCollection)
-    GameDetailContent(state.copy(desktopLaunch = desktopLaunch.takeUnless { state.loading }),
+    GameDetailContent(
+        state.copy(desktopLaunch = desktopLaunch.takeUnless { state.loading }, isJevStopped = isJevStopped),
         detailAppId, presentation, favoriteState, artworkState,
         GameDetailActions(
             onFavorite = favoriteViewModel::toggle, onArtwork = artworkViewModel::select,
@@ -209,6 +214,7 @@ fun GameDetailScreen(
             onRefreshPlayerCount = viewModel::refreshPlayerCount,
             onCheckDesktop = viewModel::checkDesktop,
             onLaunchOnDesktop = { pairingId -> viewModel.launchOnDesktop(detailAppId, pairingId) },
+            onAskJevAgain = { jevAgain.ask(detailAppId) }, onOpenGameTags = onOpenGameTags,
         ), onAccentColorChanged, visitToken)
 }
 
@@ -249,6 +255,8 @@ internal data class GameDetailActions(
     val onRefreshPlayerCount: () -> Unit = {},
     val onCheckDesktop: (String) -> Unit = {},
     val onLaunchOnDesktop: (String) -> Unit = {},
+    val onAskJevAgain: () -> Unit = {},
+    val onOpenGameTags: () -> Unit = {},
 )
 
 /** Common production body for full destinations and collection overlays. */
@@ -353,6 +361,7 @@ private fun GameDetailList(
     val compactSummary = LocalConfiguration.current.screenWidthDp <= 320 && LocalDensity.current.fontScale >= 1.5f
     var showArtworkChooser by rememberSaveable(appId) { mutableStateOf(false) }
     var showAboutNumbers by rememberSaveable(appId) { mutableStateOf(false) }
+    var showAskJevAgain by rememberSaveable(appId) { mutableStateOf(false) }
     if (showArtworkChooser) {
         SteamArtworkChooser(
             appId = appId,
@@ -367,6 +376,17 @@ private fun GameDetailList(
     }
     if (showAboutNumbers) {
         GameDetailAboutNumbers(state, onDismiss = { showAboutNumbers = false })
+    }
+    if (showAskJevAgain) {
+        AskJevAgainDialog(
+            title = stringResource(R.string.jev_again_title_game, gameName),
+            games = 1,
+            onConfirm = {
+                showAskJevAgain = false
+                actions.onAskJevAgain()
+            },
+            onDismiss = { showAskJevAgain = false },
+        )
     }
     LazyColumn(
         modifier = Modifier
@@ -419,6 +439,10 @@ private fun GameDetailList(
                             onAddToCollection = actions.onAddToCollection,
                             onToggleFocus = actions.onToggleFocus.takeUnless { state.focusChange == FocusChange.PENDING },
                             onAboutNumbers = { showAboutNumbers = true },
+                            jev = jevAgainOffer(state.summary.tags, state.isJevStopped),
+                            onAskJevAgain = {
+                                if (state.isJevStopped) actions.onOpenGameTags() else showAskJevAgain = true
+                            },
                         )
                     }
                 },
@@ -631,7 +655,10 @@ private fun GameSummarySection(
                     Spacer(Modifier.height(2.dp))
                     LabelTiles(summary.genres.map { it.label })
                 }
-                summary.tags?.let { GameTagGroup(it) }
+                summary.tags?.let {
+                    GameTagGroup(it)
+                    JevAgainNote(it)
+                }
                 DetailGroupLabel(stringResource(R.string.provenance_section_time_to_beat))
                 if (summary.hasHltb) HltbLengths(summary)
                 else CompletionTimeAction(completionTimeLookup, onFindCompletionTime)

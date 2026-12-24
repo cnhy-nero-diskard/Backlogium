@@ -23,4 +23,6 @@ data class JevGames(
     val due: Int = 0,
     /** These have a saved answer. */
     val answered: Int = 0,
+    /** Answered games for which the latest request brought no new answer. */
+    val unchanged: Int = 0,
 )

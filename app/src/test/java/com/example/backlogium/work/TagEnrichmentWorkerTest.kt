@@ -189,6 +189,37 @@ class TagEnrichmentWorkerTest {
         assertEquals(emptyList<WorkInfo>(), jobs().filter { !it.state.isFinished })
     }
 
+    @Test fun askingAgainStartsAJob_andEndsWhenTagsAreTurnedOffOrTheSourceIsSwitched() = runTest {
+        bed.chooseJevFor(1L..3L)
+        for (game in 1L..3L) bed.saveAnswer(game, "horror")
+
+        for (other in listOf(TagSource.OFF, TagSource.STEAM)) {
+            tags.choose(TagSource.JEV)
+            bed.jev.askAgainAboutAll()
+            assertEquals(3, bed.jev.games.first().due)
+            assertEquals(1, jobs().count { !it.state.isFinished })
+
+            tags.choose(other)
+            assertEquals(0, bed.jev.games.first().due)
+            tags.choose(TagSource.JEV)
+            assertEquals(Result.success(), worker().doWork())
+            assertEquals(emptyList<String>(), bed.typeSafe.asked)
+            assertEquals(setOf(null), tags.tags.first().values.map { it.renewal }.toSet())
+        }
+    }
+
+    @Test fun jevIsNotAskedAgainWhileAnotherSourceIsChosen() = runTest {
+        bed.chooseJevFor(1L..3L)
+        for (game in 1L..3L) bed.saveAnswer(game, "horror")
+        for (other in listOf(TagSource.OFF, TagSource.STEAM)) {
+            settings.setTagSource(other)
+            bed.jev.askAgain(1)
+            bed.jev.askAgainAboutAll()
+            assertEquals(0, bed.jev.games.first().due)
+        }
+        assertEquals(0, jobs().size)
+    }
+
     @Test fun anAccountChangeRemovesTheOldLibrarysTagsAndKeepsSteamChosen() = runTest {
         games(1, 2)
         settings.setTagSource(TagSource.STEAM)

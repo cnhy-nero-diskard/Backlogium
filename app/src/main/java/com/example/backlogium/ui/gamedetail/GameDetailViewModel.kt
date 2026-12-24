@@ -228,6 +228,8 @@ data class GameDetailUiState(
     val hasUnknownAchievementProgress: Boolean = achievements.any { !it.progressKnown },
     val installation: DesktopInstallationUi? = null,
     val desktopLaunch: DesktopLaunchState? = null,
+    /** Jev is not asked about anything until the player acts on the Game tags page. */
+    val isJevStopped: Boolean = false,
 ) {
     /** True once every known achievement for this game is unlocked (100% completion). */
     val allUnlocked: Boolean

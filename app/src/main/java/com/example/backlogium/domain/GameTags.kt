@@ -41,7 +41,17 @@ data class GameTags(
     val implied: List<GameTag> = emptyList(),
     /** When the source last answered for this game. */
     val checkedAt: Long,
+    /** What became of the player's latest request for a new answer. Only for [TagSource.JEV]. */
+    val renewal: TagRenewal? = null,
 ) {
     /** Every tag that filters and comparisons count. */
     val matching: List<GameTag> get() = reported + implied
+}
+
+/** A new answer that the player asked Jev for. Until it arrives, the earlier one stays in use. */
+enum class TagRenewal {
+    WAITING,
+
+    /** The request is over and brought nothing usable, so the tags have not changed. */
+    NO_NEW_ANSWER,
 }

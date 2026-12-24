@@ -44,7 +44,7 @@ class JevRepository @Inject constructor(
     val maskedKey: Flow<String?> = savedKey.onStart { savedKey.value = keys.readJevKey()?.let(::maskCredential) }
 
     val games: Flow<JevGames> = flow { emitAll(cache.observeJevCounts(time.nowMillis() - TAG_REFRESH_MILLIS)) }
-        .map { JevGames(due = it.due, answered = it.answered) }
+        .map { JevGames(due = it.due, answered = it.answered, unchanged = it.unchanged) }
 
     /**
      * Saves [entered] once TypeSafe has accepted it. Until then an earlier key stays in place. If Jev
@@ -61,6 +61,19 @@ class JevRepository @Inject constructor(
             }
         }
         return result
+    }
+
+    /** The player has confirmed the cost of a new answer for one game. The saved one stays until then. */
+    suspend fun askAgain(appId: Long) = askAgain { now -> cache.askJevAgain(appId, now) }
+
+    /** The same for every visible game with an answer. */
+    suspend fun askAgainAboutAll() = askAgain { now -> cache.askJevAgainAboutAll(now) }
+
+    private suspend fun askAgain(mark: suspend (Long) -> Unit) = withContext(NonCancellable) {
+        if (tags.source.first() == TagSource.JEV) {
+            mark(time.nowMillis())
+            tags.lookUpNext()
+        }
     }
 
     /**

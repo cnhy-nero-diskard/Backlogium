@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -70,6 +71,7 @@ internal sealed interface GameTagsAction {
     /** Not a data class, so that no message can contain the key. */
     class CheckKey(val key: String) : GameTagsAction
     data object TryAgain : GameTagsAction
+    data object AskAgain : GameTagsAction
     data object Disconnect : GameTagsAction
     data object ConfirmDialog : GameTagsAction
     data object CloseDialog : GameTagsAction
@@ -98,6 +100,7 @@ internal class GameTagsViewModel @Inject constructor(
             GameTagsAction.CloseKey, GameTagsAction.CloseDialog -> show(JevSetup())
             is GameTagsAction.CheckKey -> check(action.key)
             GameTagsAction.TryAgain -> viewModelScope.launch { tags.tryAgain() }
+            GameTagsAction.AskAgain -> show(JevSetup(dialog = JevDialog.ASK_AGAIN))
             GameTagsAction.Disconnect -> show(JevSetup(dialog = JevDialog.DISCONNECT))
             GameTagsAction.ConfirmDialog -> {
                 val confirmed = setup.value.dialog
@@ -105,6 +108,7 @@ internal class GameTagsViewModel @Inject constructor(
                 viewModelScope.launch {
                     when (confirmed) {
                         JevDialog.LOOK_UP -> tags.choose(TagSource.JEV)
+                        JevDialog.ASK_AGAIN -> jev.askAgainAboutAll()
                         JevDialog.DISCONNECT -> jev.disconnect()
                         null -> Unit
                     }
@@ -185,7 +189,7 @@ internal fun GameTagsContent(state: GameTagsState, initialKey: String = "", onAc
     // The first key belongs next to the choice that asks for it. Later the lookup matters more.
     val isConnected = state.jevKey != null
     if (!isConnected && state.jevSetup.isEnteringKey) JevConnectionCard(state, initialKey, onAction)
-    if (source != TagSource.OFF) TagLookupCard(state, onTryAgain = { onAction(GameTagsAction.TryAgain) })
+    if (source != TagSource.OFF) TagLookupCard(state, onAction)
     if (isConnected) JevConnectionCard(state, initialKey, onAction)
     JevDialogs(state, onAction)
 }
@@ -216,7 +220,7 @@ private fun TagSourceChoice(title: String, details: List<String>, selected: Bool
 }
 
 @Composable
-private fun TagLookupCard(state: GameTagsState, onTryAgain: () -> Unit) {
+private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Unit) {
     val lookup = state.lookup
     val isJev = lookup.source == TagSource.JEV
     Card(Modifier.fillMaxWidth().testTag("game-tags-status")) {
@@ -242,8 +246,10 @@ private fun TagLookupCard(state: GameTagsState, onTryAgain: () -> Unit) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
-            if (lookup.problem?.needsPlayer == true) {
-                OutlinedButton(onTryAgain) { Text(stringResource(R.string.game_tags_try_again)) }
+            if (lookup.needsPlayer) {
+                OutlinedButton({ onAction(GameTagsAction.TryAgain) }) {
+                    Text(stringResource(R.string.game_tags_try_again))
+                }
             }
             if (state.games > 0) {
                 Text(
@@ -257,12 +263,25 @@ private fun TagLookupCard(state: GameTagsState, onTryAgain: () -> Unit) {
             if (isJev && state.answered < state.games && lookup.work is TagLookupWork.Idle && lookup.problem == null) {
                 Text(stringResource(R.string.game_tags_jev_not_asked), style = MaterialTheme.typography.bodyMedium)
             }
+            val unchanged = state.jevGames.unchanged
+            if (isJev && unchanged > 0) {
+                Text(
+                    pluralStringResource(R.plurals.game_tags_jev_unchanged, unchanged, unchanged),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             lookup.lastLookupAt?.let {
                 Text(
                     stringResource(R.string.game_tags_last_lookup, UiFormat.dateTime(it)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (isJev && state.jevGames.answered > 0) {
+                OutlinedButton(
+                    onClick = { onAction(GameTagsAction.AskAgain) },
+                    enabled = lookup.work is TagLookupWork.Idle && !lookup.needsPlayer,
+                ) { Text(stringResource(R.string.jev_again)) }
             }
         }
     }

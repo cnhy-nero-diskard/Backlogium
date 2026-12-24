@@ -148,6 +148,8 @@ Rejected:
 - A new answer replaces the old one and clears the mark in one write. Until then the old answer stays in use.
 - After a temporary failure the mark stays, so the confirmed request goes on later. If TypeSafe refuses only that game, or Steam no longer has a description for it, its mark is cleared and the old answer stays. If TypeSafe refuses the key or the account, the marks wait until the player acts.
 - Turning tags off or switching source clears every mark. An app update sets none.
+- Both actions need a saved answer. Without one there is nothing to replace: the ordinary lookup covers the game, or tries it again 30 days after a refusal or a missing description.
+- New tags are often the same as before, so the outcome is said in words. Game detail follows a request it saw waiting until Jev has answered again or gave no new answer. The Game tags page counts the games whose latest request brought no new answer.
 
 The action for one game sits in the banner menu and not beside the tags, because a game without any strong tag shows no tag group, and that is the game most likely to need it.
 

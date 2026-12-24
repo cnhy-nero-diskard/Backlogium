@@ -37,9 +37,10 @@ import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.data.repo.JevKeyCheck
 import com.example.backlogium.domain.TagSource
+import com.example.backlogium.ui.components.AskJevAgainDialog
 import com.example.backlogium.ui.components.JevCostDialog
 
-/** What the player is doing about Jev. No game is sent before [JevDialog.LOOK_UP] is confirmed. */
+/** What the player is doing about Jev. No game is sent before a dialog about its cost is confirmed. */
 internal data class JevSetup(
     val isEnteringKey: Boolean = false,
     val isChecking: Boolean = false,
@@ -48,7 +49,7 @@ internal data class JevSetup(
     val dialog: JevDialog? = null,
 )
 
-internal enum class JevDialog { LOOK_UP, DISCONNECT }
+internal enum class JevDialog { LOOK_UP, ASK_AGAIN, DISCONNECT }
 
 /** The player's TypeSafe key: entering it, and once it is saved, replacing or deleting it. */
 @Composable
@@ -143,6 +144,12 @@ internal fun JevDialogs(state: GameTagsState, onAction: (GameTagsAction) -> Unit
             games = state.jevGames.due,
             details = listOf(stringResource(R.string.jev_look_up_later), stringResource(R.string.jev_look_up_sent)),
             confirmLabel = stringResource(R.string.jev_look_up_confirm),
+            onConfirm = confirm,
+            onDismiss = dismiss,
+        )
+        JevDialog.ASK_AGAIN -> AskJevAgainDialog(
+            title = stringResource(R.string.jev_again_title),
+            games = state.jevGames.answered,
             onConfirm = confirm,
             onDismiss = dismiss,
         )

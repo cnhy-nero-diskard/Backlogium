@@ -172,6 +172,7 @@ enum class SettingsOperation {
     CONNECT_JEV,
     REPLACE_JEV_KEY,
     RETRY_JEV_LOOKUP,
+    ASK_JEV_AGAIN,
     DISCONNECT_JEV,
 }
 
@@ -190,6 +191,7 @@ enum class SettingsDialog {
     RANGE_CONFIRMATION,
     STOREFRONT_SELECTION,
     JEV_LOOKUP,
+    JEV_ASK_AGAIN,
     JEV_DISCONNECT,
 }
 
@@ -416,9 +418,10 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
             SettingsOperation.CONNECT_JEV,
             SettingsOperation.REPLACE_JEV_KEY,
             SettingsOperation.RETRY_JEV_LOOKUP,
+            SettingsOperation.ASK_JEV_AGAIN,
             SettingsOperation.DISCONNECT_JEV,
         ),
-        dialogs = setOf(SettingsDialog.JEV_LOOKUP, SettingsDialog.JEV_DISCONNECT),
+        dialogs = setOf(SettingsDialog.JEV_LOOKUP, SettingsDialog.JEV_ASK_AGAIN, SettingsDialog.JEV_DISCONNECT),
         busyStates = setOf(SettingsBusyState.TAG_LOOKUP, SettingsBusyState.JEV_KEY_CHECK),
         testTags = setOf("game-tags-status", "jev-connection"),
     ),
