@@ -51,3 +51,18 @@ While a source is chosen, the page SHALL state how many library games it has ans
 #### Scenario: Jev has stopped
 - **WHEN** TypeSafe has refused the key or a request
 - **THEN** the page says which of the two it was, that saved tags are still used, and offers to replace the key or try again
+
+#### Scenario: Games are waiting after a restore
+- **WHEN** a restored backup has left games without a Jev answer while Jev is the chosen source
+- **THEN** the page states how many games are waiting and the estimated cost, and looks them up only after the player confirms
+
+### Requirement: Game tags page offers to ask Jev again
+While Jev is the chosen source, the page SHALL offer to ask Jev again about every library game with a saved Jev answer. The action SHALL open a confirmation with the number of games and the estimated cost. It SHALL be unavailable while a lookup is running or has stopped until the player acts.
+
+#### Scenario: Asking again about all games
+- **WHEN** the player confirms asking again about 273 games
+- **THEN** the page shows how many new answers have arrived, and earlier tags stay in use until they are replaced
+
+#### Scenario: Nothing to ask again
+- **WHEN** another source is chosen, or no game has a saved Jev answer yet
+- **THEN** the page does not offer the action

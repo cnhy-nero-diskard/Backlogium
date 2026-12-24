@@ -106,8 +106,8 @@ While a source is chosen, the app SHALL look up tags in the background for libra
 - **WHEN** a lookup stops after saving answers for some games
 - **THEN** those answers are kept and a later run continues with the remaining games
 
-### Requirement: Jev is asked about each game once
-Choosing Jev SHALL require a confirmation that states how many games will be looked up, the estimated cost, and that the player's own TypeSafe credit pays for it. The app SHALL then ask Jev only about games without a saved Jev answer, and SHALL keep each answer until the player disconnects Jev, the game leaves the library or the Steam account changes.
+### Requirement: The app never repeats a paid Jev lookup by itself
+Choosing Jev SHALL require a confirmation that states how many games will be looked up, the estimated cost, and that the player's own TypeSafe credit pays for it. The app SHALL then ask Jev only about games without a saved Jev answer. It SHALL NOT ask about an answered game again unless the player requests it.
 
 #### Scenario: Before the first lookup
 - **WHEN** the player chooses Jev with 273 games still to look up
@@ -119,11 +119,38 @@ Choosing Jev SHALL require a confirmation that states how many games will be loo
 
 #### Scenario: App update
 - **WHEN** an app update changes the tag questions or the Jev model
-- **THEN** saved answers stay in use, and no paid lookup is repeated because of the update
+- **THEN** saved answers stay in use, and no answered game is asked about again until the player requests it
 
 #### Scenario: Nothing left to look up
-- **WHEN** the player returns to Jev and every game already has a saved answer
+- **WHEN** the player chooses Jev and every game already has a saved answer, for example from a restored backup
 - **THEN** the confirmation says that nothing will be charged now
+
+### Requirement: The player can ask Jev again
+While Jev is the chosen source, the player SHALL be able to request a new answer for one game or for every game with a saved Jev answer. The app SHALL first state the number of games and the estimated cost, and SHALL send nothing until the player confirms. A saved answer SHALL stay in use until its replacement is saved, and SHALL be kept if the request fails. The app SHALL NOT promise better tags.
+
+#### Scenario: One game
+- **WHEN** the player requests a new answer for one game and confirms
+- **THEN** Jev is asked about that game only, with its current Store description and the app's current questions and model
+
+#### Scenario: All games
+- **WHEN** the player requests new answers for all games and confirms
+- **THEN** each visible library game with a saved answer is asked about again, and an interrupted run later goes on with the remaining games without another confirmation
+
+#### Scenario: Not confirmed
+- **WHEN** the player closes the confirmation
+- **THEN** nothing is sent, and every answer stays as it was
+
+#### Scenario: No new answer arrives
+- **WHEN** a request fails or TypeSafe refuses it
+- **THEN** the game keeps its earlier answer, and the app says that its tags have not changed
+
+#### Scenario: Tags turned off while games are waiting
+- **WHEN** the player turns game tags off or switches source before every new answer has arrived
+- **THEN** the remaining games keep their earlier answers, and returning to Jev does not resume the request
+
+#### Scenario: What the player is told
+- **WHEN** the app offers to ask Jev again
+- **THEN** it says that the tags may stay the same, and that asking again mostly helps after an app update with a newer Jev model or after a game's Store description has changed
 
 ### Requirement: A failed lookup keeps the last known tags
 A failed lookup or an empty response SHALL leave saved tags in place and SHALL be retried with increasing delays. Saved tags SHALL remain usable offline.
@@ -137,7 +164,7 @@ A failed lookup or an empty response SHALL leave saved tags in place and SHALL b
 - **THEN** its last known tags stay in use
 
 ### Requirement: A refused Jev lookup waits for the player
-When TypeSafe rejects the key or stops serving the player's account, the app SHALL stop asking Jev and SHALL NOT try again until the player acts. A refusal that concerns a single game SHALL leave only that game unknown. Saved Jev tags SHALL stay in use.
+When TypeSafe rejects the key or stops serving the player's account, the app SHALL stop asking Jev and SHALL NOT try again until the player acts. A refusal that concerns a single game SHALL affect only that game. Saved Jev tags SHALL stay in use.
 
 #### Scenario: Key no longer accepted
 - **WHEN** TypeSafe rejects the saved key during a lookup
@@ -153,11 +180,11 @@ When TypeSafe rejects the key or stops serving the player's account, the app SHA
 
 #### Scenario: One game is refused
 - **WHEN** TypeSafe refuses the request for one game as invalid
-- **THEN** that game stays unknown and is not asked about again for 30 days, and the lookup goes on with the other games
+- **THEN** the lookup goes on with the other games, and the refused game keeps its earlier answer, or stays unknown and is not asked about again for 30 days
 
 #### Scenario: Continuing
 - **WHEN** the player replaces the key or chooses to try again
-- **THEN** the lookup goes on with the games that have no answer yet
+- **THEN** the lookup goes on with the games that have no answer yet or are waiting for a new one
 
 ### Requirement: Turning tags off or switching source keeps saved tags
 Turning game tags off or choosing the other source SHALL cancel the current source's queued and running lookups, hide its tags and clear any active tag filter. Its saved tags SHALL stay on the device, so that returning to it repeats no lookup that is still current. Genres, play history and other settings SHALL NOT change.
@@ -171,7 +198,7 @@ Turning game tags off or choosing the other source SHALL cancel the current sour
 - **THEN** its saved tags appear at once, and only missing or outdated games are looked up
 
 ### Requirement: Disconnecting Jev removes its key and tags
-Disconnecting Jev SHALL delete the saved TypeSafe key and every saved Jev answer, after a confirmation that says that looking the games up again would cost credit. If Jev is the chosen source, game tags SHALL turn off. Steam's saved tags SHALL NOT change.
+Disconnecting Jev SHALL delete the saved TypeSafe key and every saved Jev answer, after a confirmation that says that only a backup or another paid lookup can bring them back. If Jev is the chosen source, game tags SHALL turn off. Steam's saved tags SHALL NOT change.
 
 #### Scenario: Disconnected while in use
 - **WHEN** the player disconnects Jev while it is the chosen source
@@ -192,8 +219,8 @@ The app SHALL use only a TypeSafe key that the player provides, SHALL store it e
 - **WHEN** the player exports a backup or opens diagnostics after Jev lookups
 - **THEN** neither these nor the app's logs contain any part of the key
 
-### Requirement: Saved tags belong to this device and account
-Saved tags from both sources SHALL be removed when the connected Steam account changes and SHALL NOT be included in backups. Restoring a backup SHALL leave this device's chosen source, saved tags and TypeSafe key unchanged.
+### Requirement: Saved tags follow the Steam account
+Saved tags from both sources SHALL be removed when the connected Steam account changes. Backups SHALL include Jev's saved answers, because the player paid for them. They SHALL NOT include Steam's tags, the chosen source or the TypeSafe key, and restoring a backup SHALL leave this device's own unchanged.
 
 #### Scenario: Account change while Steam is chosen
 - **WHEN** the player connects a different Steam account while Steam is the chosen source
@@ -204,6 +231,10 @@ Saved tags from both sources SHALL be removed when the connected Steam account c
 - **THEN** the previous library's tags are removed and game tags turn off, so that Jev is not asked about the new library until the player chooses it again
 - **AND** the saved TypeSafe key is kept
 
-#### Scenario: Backup and restore
-- **WHEN** the player exports a backup and later restores it
-- **THEN** the file contains no tags, source choice or TypeSafe key, and this device keeps its own
+#### Scenario: Reinstall or new phone
+- **WHEN** the player restores a backup with Jev answers on a new installation
+- **THEN** game tags stay off, and once the player has connected and chosen Jev, games with a restored answer show their tags without another paid lookup
+
+#### Scenario: Restore where a source is already chosen
+- **WHEN** the player restores a backup while a source is chosen
+- **THEN** that choice, the TypeSafe key and Steam's saved tags stay as they are on this device

@@ -27,6 +27,51 @@ action, presented with the active filters, SHALL restore the unfiltered library.
   Family Shared-only state, and ready-to-play state are all reset while density and sort preferences
   remain unchanged
 
+### Requirement: Game Detail condenses the summary and actions
+Game Detail SHALL put the formatted Steam concurrent player count and a person icon in a legible capsule at the bottom-right of the banner when a count is available. It SHALL offer View on Steam, Hide this game, and its other secondary game actions from one accessibly labelled menu on the banner in every detail presentation, SHALL give no summary action other than Play on Desktop visual emphasis, and SHALL present game information and genre tags with compact spacing.
+
+#### Scenario: Player count and artwork availability
+- **WHEN** Steam returns a count, including a valid zero
+- **THEN** the capsule displays that count and has an accessible label identifying what it measures, even with missing art
+- **AND** an unavailable count has no numeric value and does not appear as a separate player-count row
+
+#### Scenario: Summary actions at enlarged text
+- **WHEN** the player opens either detail presentation and uses enlarged text
+- **THEN** the banner menu remains visible and tappable, its Steam and hide items are legible, and the existing hide confirmation and safeguards are reachable
+
+#### Scenario: Imported play and rarity standing
+- **WHEN** the game has imported playtime or a supported rarity standing
+- **THEN** redundant import status is absent below Steam lifetime and the tracked/imported distinction remains accessible from the summary
+- **AND** rarity placement uses short wording that retains its upper-bound meaning and population caveat
+
+#### Scenario: Secondary actions in the banner menu
+- **WHEN** the player opens the banner menu on a tracked game's detail
+- **THEN** it offers View on Steam, Add to collection, the game's Focus action, About these numbers, and Hide this game, with Hide this game last
+- **AND** About these numbers opens the explanation of the detail figures
+- **AND** it offers changing the cover only when the game has a saved cover choice
+- **AND** it offers asking Jev again only while Jev is the chosen tag source and has already been asked about the game
+- **AND** the summary card shows no separate View on Steam or Hide this game buttons
+
+#### Scenario: Menu identifies its game
+- **WHEN** an accessibility service focuses the banner menu button
+- **THEN** it is announced as a button for more actions that names the game
+
+#### Scenario: Same menu in every presentation
+- **WHEN** the same game is opened as a full screen from Library and as an overlay from a collection
+- **THEN** both presentations show the banner menu in the same place with the same items
+
+#### Scenario: Placeholder banner
+- **WHEN** the game's header art is unavailable and the banner shows a placeholder
+- **THEN** the banner menu remains available and the placeholder keeps its labelled cover chooser
+
+#### Scenario: Play on Desktop is the single emphasized action
+- **WHEN** Play on Desktop is offered
+- **THEN** it appears directly after the playtime and achievement progress figures, together with the installation line and request status, and is the only emphasized action on the summary
+
+#### Scenario: No desktop action available
+- **WHEN** Play on Desktop is not offered
+- **THEN** no other action takes an emphasized place on the summary, and any installation or check status the desktop rules require appears in the same position
+
 ## ADDED Requirements
 
 ### Requirement: Library filters by game tags
@@ -104,6 +149,25 @@ While game tags are on, game detail SHALL show the game's tags, strongest first,
 #### Scenario: Screen reader
 - **WHEN** a screen reader reaches the group
 - **THEN** it reads the group's name and each tag as text, and announces whether the full list is shown
+
+### Requirement: Game detail offers to ask Jev again
+While Jev is the chosen source, the banner menu SHALL offer to ask Jev again about a game that Jev has already been asked about, even when the game shows no tags. The action SHALL open a confirmation for that one game. While a request for the game is waiting, the menu SHALL say so and SHALL NOT start another.
+
+#### Scenario: Game without tags
+- **WHEN** Jev has answered for a game without any tag that the app uses
+- **THEN** the game shows no tag group, and its menu still offers to ask Jev again
+
+#### Scenario: New answer arrives
+- **WHEN** a new answer is saved while the game's detail is open
+- **THEN** its tags are updated in place, and About these numbers gives the new date
+
+#### Scenario: Not offered
+- **WHEN** game tags are off, Steam is the chosen source, or Jev has not been asked about the game yet
+- **THEN** the menu does not offer to ask Jev again
+
+#### Scenario: Lookups have stopped
+- **WHEN** the player chooses the action while Jev lookups have stopped until the player acts
+- **THEN** nothing is sent, and the app opens the Game tags page, which says why
 
 ### Requirement: Analytics compares tags owned with tags played
 While game tags are on, Analytics SHALL offer one section, collapsed at first, that compares each tag's share of the player's owned games with its share of their playtime in the selected period. Expanding it SHALL name the tag source, show the largest supported differences and give access to every supported tag. Shares and differences SHALL be available as text.

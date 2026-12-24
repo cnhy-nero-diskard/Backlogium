@@ -12,11 +12,13 @@ Store genres are too broad to answer "which of my games are turn-based?" or "do 
 - Make Jev an optional sidegrade. A player who connects their own TypeSafe key can use it in place of Steam's tags and can switch back. Steam never needs Jev, and the two are never mixed.
 - Explain what each source sends, to whom, what it costs and who pays before it is used. Check a Jev key before saving it, keep it encrypted on the device, and show the number of games and the estimated cost before any credit is spent.
 - Keep saved tags when the player turns tags off or switches source, so nothing is paid for twice. Disconnecting Jev deletes its key and its tags.
+- Let the player ask Jev again, for one game or for all of them, after showing the number of games and the estimated cost. New games can get weak answers, which would otherwise stay for good. The app never asks again by itself and does not promise better tags.
+- Include Jev's saved answers in backups, so a reinstall or a new phone does not mean paying again. The key, the chosen source and Steam's tags stay out. A restore keeps newer answers and never starts a paid lookup.
 - Show a game's tags on game detail as a compact, expandable list that says who judged them.
 - Let Library filter by tags: games with any or all of the chosen tags, and games without a tag.
 - Add one expandable Analytics comparison of each tag's share of the player's owned games with its share of their playtime. It shows the contributing games, what each share is out of, and how many games have no tag information.
 - Treat games without tag information as unknown, never as lacking a tag.
-- Keep Store genres, the genre mix, Steam sync and backups as they are.
+- Keep Store genres, the genre mix and Steam sync as they are. Older backups still restore.
 
 ### The two sources
 
@@ -24,7 +26,7 @@ Store genres are too broad to answer "which of my games are turn-based?" or "do 
 |---|---|---|
 | Who judges the tags | Steam's players | An AI model, from the game's name and Store description |
 | What the player needs | Nothing | Their own TypeSafe key with credit |
-| Cost | Free | About half a US cent per 100 games, asked once |
+| Cost | Free | About half a US cent per 100 games, each time they are asked about |
 | Possible tags | About 300 in the games checked | 43 fixed tags |
 | Check on 108 well-known games | 88 right, 7 wrong, 6 missed | 89 right, 0 wrong, 5 missed |
 | Weak point | Open World was wrong 6 times out of 35 | Misses more on games it does not know |
@@ -50,16 +52,18 @@ IGDB stays planned as another optional sidegrade, in its own change. Testing it 
 
 ### Modified Capabilities
 
-- `app-ui`: Adds tag filters to Library and its active filters, a tag summary to game detail, and the tag comparison to Analytics.
+- `app-ui`: Adds tag filters to Library and its active filters, a tag summary and asking Jev again to game detail, and the tag comparison to Analytics.
 - `play-insights`: Adds how tag time is counted, compared and withheld.
-- `app-settings`: Adds the Game tags page and connecting Jev.
+- `app-settings`: Adds the Game tags page, connecting Jev and asking it again about all games.
+- `backup-restore`: Adds Jev's saved answers to backups, and the rules for restoring them.
 
 ## Impact
 
 - **Steam requests:** asks for tags through `IStoreBrowseService/GetItems`, which the wishlist already uses, and adds `IStoreService/GetTagList` for tag names. Neither needs the player's key. A 273-game library takes four requests per refresh.
 - **Jev requests:** adds `https://api.typesafe.ai`, with one request per game, only after the player connects it and confirms the cost.
 - **Storage:** one new Room table, taking the database from version 62 to 63, at less than 1 KB per game and source.
+- **Backups:** one optional section of about 0.8 MB per 1,000 games. The answers for 5,000 games take an eighth of the 32 MiB import limit, and they are left out if only they would push a backup over it. The format version stays the same.
 - **Credentials:** one new entry in the encrypted store. Debug builds can fill in the key field from `local.properties`. Release builds contain no key.
-- **App code:** `data/remote`, `data/local`, `data/credentials`, `data/repo`, `work`, and the game detail, Library, Analytics and Settings screens. `:gamification`, `functions/` and `agent/` are untouched.
+- **App code:** `data/remote`, `data/local`, `data/credentials`, `data/repo`, `data/backup`, `work`, and the game detail, Library, Analytics and Settings screens. `:gamification`, `functions/` and `agent/` are untouched.
 - **Screenshots:** baselines for the changed screens are re-recorded in the same change.
 - **Release:** a minor 2.x release, as the issue suggests.

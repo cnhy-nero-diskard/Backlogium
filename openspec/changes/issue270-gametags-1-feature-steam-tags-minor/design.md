@@ -10,6 +10,8 @@ See `proposal.md` for the motivation and `tag-check.md` for the measurements. Th
 - `GameRepository` joins genres into `LibraryGame`, which Library, game detail and Analytics all read.
 - `EncryptedCredentialStore` and the cloud connection page already show how to check a key before saving it, mask it and remove it.
 - Syncs and backup restores only insert or update rows in `games`. A row is deleted only when a Family Shared game is removed or the account changes.
+- Follow-up lookups such as genres are queued after every successful Steam library sync, so tag lookups would also start with the first sync after a restore.
+- A backup above the 32 MiB import limit cannot be restored, and an automatic backup above it fails as a whole.
 
 ### What was checked
 
@@ -33,7 +35,7 @@ See `proposal.md` for the motivation and `tag-check.md` for the measurements. Th
 **Goals:**
 
 - Steam's tags work alone, with no account or key.
-- A player can use Jev in place of Steam with their own key, sees the estimated cost first, and pays for each game once.
+- A player can use Jev in place of Steam with their own key, sees the estimated cost before anything is sent, and never pays again for a saved answer unless they ask for a new one.
 - Another source can be added later without changes to Library, game detail or Analytics.
 - A wrong or missing tag does not quietly become a claim about the player.
 
@@ -62,8 +64,9 @@ Rejected: *merging sources under a shared vocabulary*, as the issue describes. I
 - `answerJson`: the source's answer, or null when it has never given a usable one. Steam's holds up to 20 tags with id, trimmed name and weight. Jev's holds the probability for each question, the model, and the version of the question list.
 - `answeredAt`: when the source last answered for the game.
 - `declinedAt`: when the source last refused the game, or null.
+- `askAgainAt`: when the player asked for a new answer that has not arrived yet, or null. Only Jev uses it.
 
-An answer takes less than 1 KB. The limits, genre words and related tags are applied on read, so an app update can change them without a new lookup or another charge. Turning tags off or switching source changes only the setting, and the rows stay for later.
+An answer takes less than 1 KB. The limits, genre words and related tags are applied on read, so an app update can change them without a new lookup or another charge. Turning tags off or switching source changes the setting and clears `askAgainAt`. The answers stay for later.
 
 Rejected:
 
@@ -123,18 +126,31 @@ Rejected:
 - *A server with one shared key*, as #196 sketches. The maintainer would pay for everyone, and an optional extra would depend on a server.
 - *A key shipped in the app.* Anyone could extract it.
 
-### 8. Jev: confirm first, ask once, stop when refused
+### 8. Jev: confirm first, never repeat by itself, stop when refused
 
 **Confirm.** Choosing Jev shows how many games have no answer yet and what they would cost. The estimate is 1,200 tokens per game at TypeSafe's standard $0.042 per million, rounded up to a cent, so 273 games show about 2 US cents. The price is built into the app and can go out of date, so the text calls it an estimate. The confirmation also covers games added later, which cost about a cent per 200.
 
-**Ask once.** Four games are asked about at a time, and each answer is saved as it arrives, so a stopped or cancelled job loses at most four paid answers. Before saving, the job checks that Jev is still connected and the account is the same, so a late answer cannot return after a disconnect or an account change.
+**Save each answer.** Four games are asked about at a time, and each answer is saved as it arrives, so a stopped or cancelled job loses at most four paid answers. Before saving, the job checks that Jev is still connected and the account is the same, so a late answer cannot return after a disconnect or an account change.
+
+**Ask again on request.** New games can get weak answers, and those would otherwise stay for good. The player can ask for a new answer for one game from its banner menu, or for every answered game from the Game tags page. Both open the same confirmation, which says "less than 1 US cent" for a single game.
+
+- Confirming sets `askAgainAt` on the chosen rows and starts the job. It fetches the current Store descriptions and uses the app's current questions and model.
+- A new answer replaces the old one and clears the mark in one write. Until then the old answer stays in use.
+- After a temporary failure the mark stays, so the confirmed request goes on later. If TypeSafe refuses only that game, its mark is cleared and the old answer stays. If TypeSafe refuses the key or the account, the marks wait until the player acts.
+- Turning tags off or switching source clears every mark. An app update sets none.
+
+The action for one game sits in the banner menu and not beside the tags, because a game without any strong tag shows no tag group, and that is the game most likely to need it.
+
+The text promises nothing. Asked twice with the same model and descriptions, only 17 of 487 tags changed (`tag-check.md`). So it says that tags may stay the same, and that asking again mostly helps after an app update with a newer model or after a game's Store description has changed.
+
+Rejected: *asking again automatically* for games with few tags or after an update. That would spend the player's credit without their decision.
 
 **Stop when refused.**
 
 | TypeSafe's reply | What the app does |
 |---|---|
 | 429, 529, another server error, or no reply | Pauses, follows `Retry-After` if it is sent, and retries with growing delays. After five failures in a row the job ends and runs again later. |
-| 400, 413 or 422 | Leaves that game unknown, goes on with the others, and asks about it again after 30 days. Five in a row count as a refusal. |
+| 400, 413 or 422 | Goes on with the other games. The refused game keeps its earlier answer, or stays unknown and is asked about again after 30 days. Five in a row count as a refusal. |
 | 401 | Stops and says that the key is no longer accepted. |
 | Any other refusal | Stops and asks the player to check their key and credit. |
 
@@ -144,7 +160,7 @@ TypeSafe does not document how it reports used-up credit. The last row covers an
 
 ### 9. One background job, separate from genres
 
-`TagEnrichmentWorker` has one unique work name, so switching source replaces a running job. It runs when the player chooses a source and after a successful sync while one is chosen. It needs a connection, and it retries with increasing delays. It is separate from the genre job because it can be switched off and its requests work differently.
+`TagEnrichmentWorker` has one unique work name, so switching source replaces a running job. It runs when the player chooses a source or asks Jev again, and after a successful library sync while a source is chosen. It needs a connection, and it retries with increasing delays. It is separate from the genre job because it can be switched off and its requests work differently.
 
 One run covers every eligible game. For 1,000 games, Steam takes 11 requests. Jev takes 10 requests to Steam for descriptions and 1,000 to TypeSafe. At the speed measured on a computer, 108 games in 7 seconds, that is about a minute. Android stops a background job after ten minutes, and the next run then goes on with the remaining games.
 
@@ -178,6 +194,30 @@ The section sits below genre insights in the period highlights panel and uses th
 
 "About these numbers" gains one entry on game detail for the tags and one in Analytics for the comparison. Steam's tags are Observed, because they are a source report. Jev's are Inferred, because they are estimates. The comparison is Inferred for both. The tag group and the comparison each name their source once in plain text. No badges are added beside tags or figures.
 
+### 14. Backups carry Jev's answers and nothing else about tags
+
+Jev's answers were paid for, so a backup includes them whichever source is chosen. Steam's tags are free to look up again, and the chosen source and the key belong to the device. `askAgainAt` stays out too, because restoring it would start a paid lookup.
+
+**Format.** An optional `jevAnswers` section holds each game's app id, the time as ISO-8601, the model, the question list's version and the probability for each question id. The format version stays the same, as it did for `achievementCompletions`. Older backups simply have no such section, and the current decoder already skips sections it does not know.
+
+**Size.** One answer adds 838 bytes, measured on the 108 checked games. The import limit of 32 MiB is 33.6 MB.
+
+| Backup | Without Jev | With Jev's answers |
+|---|---|---|
+| 5,000 games, the estimate the limit was based on | about 8.5 MB | about 12.7 MB |
+| 1,000 games and 25,000 recovery contributions, restored in a scale test | 23.5 MB | 24.3 MB |
+| 3,000 games and 100,000 recovery contributions, stress test | 84.7 MB | 87.2 MB |
+
+Large libraries fit: the answers for 5,000 games take an eighth of the limit. Long play history is what fills a backup. The estimate in the first row is older than recovery contributions, which take about 0.8 MB per 1,000. The stress test is over the limit with or without Jev. That is an existing limit and not part of this change.
+
+If Jev's answers alone would push a backup over the limit, it is written without them and the player is told. An optional extra must not stop the backup of play history, which cannot be looked up again.
+
+Rejected: *saving bare numbers in list order*, at 208 bytes per game. It saves little beside the history, and every old answer would depend on the exact order of an old list.
+
+**Restore.** Answers merge inside the existing import transaction, after the games they belong to. The later `answeredAt` wins, and a tie keeps the device's answer.
+
+**No paid lookup.** The first Steam sync after a restore would start the tag job, and the job would ask Jev about every game without an answer. So if Jev is chosen, the restore first sets the same saved stop as a refusal, with its own reason. After the merge the stop is cleared if every visible game has an answer. Otherwise the Game tags page shows the number of games and the estimated cost, and lookups go on once the player confirms. Setting the stop before the merge keeps this safe if the app is closed in between. The check looks at all visible games, because a restore also replaces the list of hidden games.
+
 ## Risks / Trade-offs
 
 - [Steam can change or withdraw these endpoints without notice, as it did with the old wishlist endpoint] → Tags are optional and isolated, saved tags keep working, and the page says when Steam cannot be reached.
@@ -186,7 +226,8 @@ The section sits below genre insights in the period highlights panel and uses th
 - [The check was small and labelled by an AI assistant] → A person checks both sources on a real library before release (task 7.4).
 - [Jev learns which games are in the player's library] → It is off by default, the page and the confirmation say what is sent, and no Steam ID or play history goes with it.
 - [TypeSafe can change its price, limits or terms] → The cost is called an estimate, a refusal stops the lookup, and Steam's tags never depend on TypeSafe.
-- [A later app version may change the question list and leave games with older answers] → The list's version is saved with each answer. That change has to decide how older answers are used.
+- [A later app version may change the question list and leave games with older answers] → The list's version is saved with each answer, and the player can ask again. That change has to decide how older answers are used until then.
+- [A new answer can be worse than the one it replaces] → Only a complete answer replaces an old one, and the confirmation says that asking again may not improve the tags.
 - [Overlapping shares can be misread as a split of the player's time] → The section says that shares overlap, and nothing adds them up.
 - [Another branch may also claim database version 63] → Renumber this migration when merging.
 
