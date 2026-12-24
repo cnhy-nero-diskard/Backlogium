@@ -60,7 +60,7 @@
     <string name="jev_cost_nothing">No game needs to be looked up, so nothing will be charged now.</string>
     <string name="jev_look_up_title">Look up tags with Jev?</string>
     <string name="jev_look_up_later">Games added later are looked up without asking you again, at about 1 US cent per 200 games.</string>
-    <string name="jev_look_up_sent">TypeSafe receives each game\'s name and Store description.</string>
+    <string name="jev_look_up_sent">TypeSafe receives each game\'s name and Store description. Games without a description are not sent and cost nothing.</string>
     <string name="jev_look_up_confirm">Use Jev</string>
     <string name="jev_again">Ask Jev again</string>
     <string name="jev_again_title">Ask Jev again?</string>

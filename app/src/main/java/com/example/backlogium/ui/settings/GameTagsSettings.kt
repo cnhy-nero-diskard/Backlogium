@@ -229,6 +229,7 @@ private fun TagSourceChoice(title: String, details: List<String>, selected: Bool
 private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Unit) {
     val lookup = state.lookup
     val isJev = lookup.source == TagSource.JEV
+    val isRunning = lookup.work is TagLookupWork.Running
     val isRefused = lookup.problem?.needsPlayer == true
     val showsProblem = isRefused || lookup.problem != null && !lookup.isOnHold
     Card(Modifier.fillMaxWidth().testTag("game-tags-status")) {
@@ -238,9 +239,9 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
                     message.resolveText(),
                     // Progress changes too often to be read out each time.
                     Modifier.semantics {
-                        if (lookup.work !is TagLookupWork.Running) liveRegion = LiveRegionMode.Polite
+                        if (!isRunning) liveRegion = LiveRegionMode.Polite
                     },
-                    color = if (showsProblem && lookup.work !is TagLookupWork.Running) {
+                    color = if (showsProblem && !isRunning) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface
@@ -284,7 +285,8 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            lookup.lastLookupAt?.let {
+            // While a lookup is running, this would be the time of its latest answer.
+            lookup.lastLookupAt?.takeIf { !isRunning }?.let {
                 Text(
                     stringResource(R.string.game_tags_last_lookup, UiFormat.dateTime(it)),
                     style = MaterialTheme.typography.bodySmall,

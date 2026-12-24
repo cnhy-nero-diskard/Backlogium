@@ -166,7 +166,7 @@ class JevSettingsTest {
         show()
         text("Jev will be asked about 273 games. The estimated cost is about 2 US cents, paid with your own TypeSafe credit.")
             .assertExists()
-        text("TypeSafe receives each game's name and Store description.").assertExists()
+        text("Games without a description are not sent and cost nothing.").assertExists()
 
         compose.runOnIdle { state = state.copy(jevGames = JevGames(due = 1)) }
         text("Jev will be asked about 1 game. The estimated cost is less than 1 US cent").assertExists()

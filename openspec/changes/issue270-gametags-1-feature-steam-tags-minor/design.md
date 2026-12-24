@@ -139,7 +139,7 @@ Rejected:
 
 ### 8. Jev: confirm first, never repeat by itself, stop when refused
 
-**Confirm.** Choosing Jev shows how many games have no answer yet and what they would cost. The estimate is 1,200 tokens per game at TypeSafe's standard $0.042 per million, rounded up to a cent, so 273 games show about 2 US cents. Games that turn out to have no description are part of that number but are never charged. The price is built into the app and can go out of date, so the text calls it an estimate. The confirmation also covers games added later, which cost about a cent per 200.
+**Confirm.** Choosing Jev shows how many games have no answer yet and what they would cost. The estimate is 1,200 tokens per game at TypeSafe's standard $0.042 per million, rounded up to a cent, so 273 games show about 2 US cents. Games that turn out to have no description are part of that number but are never charged, and the text says so. The price is built into the app and can go out of date, so the text calls it an estimate. The confirmation also covers games added later, which cost about a cent per 200.
 
 **Save each answer.** Four games are asked about at a time, and each answer is saved as it arrives, so a stopped or cancelled job loses at most four paid answers. Before saving, the job checks that Jev is still connected and the account is the same, so a late answer cannot return after a disconnect or an account change.
 

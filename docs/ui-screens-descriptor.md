@@ -482,7 +482,7 @@ Turn-Based or Story Rich. After a short introduction it shows three radio-button
 (the default), **"Steam (standard)"** and **"Jev (AI)"**. The last two say who chooses the tags,
 what is sent to whom, and what it costs.
 - With a source chosen, a card below shows the lookup's progress or why it stopped, for how many
-  games the source has answered, and `"Last lookup: {date}"`.
+  games the source has answered, and `"Last lookup: {date}"` once it has ended.
 - Jev needs the player's own TypeSafe key. Choosing it without one opens a **"Connect Jev"** card
   with "Get a key from TypeSafe", a password field and "Check and save key". Once saved, the card
   is titled "Jev is connected" and shows only a masked key, with "Replace key" and "Disconnect Jev".

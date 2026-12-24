@@ -123,7 +123,7 @@ Choosing Jev SHALL require a confirmation that states how many games will be loo
 
 #### Scenario: Before the first lookup
 - **WHEN** the player chooses Jev with 273 games still to look up
-- **THEN** the app states that number and the estimated cost, says that later games are looked up without asking again, and sends no game until the player confirms
+- **THEN** the app states that number and the estimated cost, says that games without a Store description cost nothing and that later games are looked up without asking again, and sends no game until the player confirms
 
 #### Scenario: New game later
 - **WHEN** a sync adds a game while Jev is the chosen source

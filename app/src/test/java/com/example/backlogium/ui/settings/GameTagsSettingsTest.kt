@@ -78,11 +78,13 @@ class GameTagsSettingsTest {
     }
 
     @Test fun running_showsProgressAndCanBeTurnedOff() {
-        lookup(TagLookupStatus(TagSource.STEAM, TagLookupWork.Running(done = 100, total = 273)), answered = 100)
+        val running = TagLookupWork.Running(done = 100, total = 273)
+        lookup(TagLookupStatus(TagSource.STEAM, running, lastLookupAt = CHECKED_AT), answered = 100)
         show()
 
         text("Looking up tags: 100 of 273 games").assertIsDisplayed()
         text("Steam has answered for 100 of 273 games.").assertIsDisplayed()
+        text("Last lookup:").assertDoesNotExist()
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(100f / 273, 0f..1f))).assertExists()
 
         choice("Off").performClick()

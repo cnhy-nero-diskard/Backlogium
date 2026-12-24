@@ -113,6 +113,8 @@ internal fun LibraryTagsEntry(
         icon = TablerIcons.Tag,
         trailingIcon = TablerIcons.ChevronRight,
         onClick = if (notice == null) onChooseTags else onOpenGameTags,
+        // Lines the title up with the checkbox rows above, whose boxes are wider than the icon.
+        modifier = Modifier.padding(start = 2.dp),
     )
 }
 
