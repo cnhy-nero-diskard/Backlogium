@@ -7,6 +7,7 @@ import com.example.backlogium.data.remote.CloudPresenceApi
 import com.example.backlogium.data.remote.SteamApi
 import com.example.backlogium.data.remote.SteamSaleApi
 import com.example.backlogium.data.remote.SteamStoreApi
+import com.example.backlogium.data.remote.SteamTagApi
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
 import dagger.Provides
@@ -67,6 +68,10 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideSteamSaleApi(retrofit: Retrofit): SteamSaleApi = retrofit.create(SteamSaleApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSteamTagApi(retrofit: Retrofit): SteamTagApi = retrofit.create(SteamTagApi::class.java)
 
     @Provides
     @Singleton
