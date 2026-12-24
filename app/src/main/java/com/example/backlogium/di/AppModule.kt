@@ -2,6 +2,7 @@ package com.example.backlogium.di
 
 import com.example.backlogium.data.credentials.CloudCredentialsStore
 import com.example.backlogium.data.credentials.EncryptedCredentialStore
+import com.example.backlogium.data.credentials.JevKeyStore
 import com.example.backlogium.data.backup.BackupExportGateway
 import com.example.backlogium.data.backup.ScheduledBackupGateway
 import com.example.backlogium.data.backup.BackupRepository
@@ -116,6 +117,10 @@ abstract class AppModule {
     @Binds
     @Singleton
     abstract fun bindCloudCredentialsStore(impl: EncryptedCredentialStore): CloudCredentialsStore
+
+    @Binds
+    @Singleton
+    abstract fun bindJevKeyStore(impl: EncryptedCredentialStore): JevKeyStore
 
     @Binds
     @Singleton

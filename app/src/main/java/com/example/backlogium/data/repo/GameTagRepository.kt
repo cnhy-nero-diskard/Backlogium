@@ -10,6 +10,7 @@ import com.example.backlogium.domain.TagSource
 import com.example.backlogium.work.TagEnrichmentScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -55,7 +57,7 @@ class GameTagRepository @Inject constructor(
     }
 
     /** Saves the choice before ending the running lookup, so its last answer is never shown. */
-    suspend fun choose(source: TagSource) {
+    suspend fun choose(source: TagSource) = withContext(NonCancellable) {
         settings.setTagSource(source)
         if (source == TagSource.OFF) scheduler.cancel() else scheduler.restart()
     }
@@ -91,7 +93,10 @@ private fun GameTagCache.toDomain(source: TagSource): GameTags? {
         TagSource.STEAM -> SteamTagCodec.decodeOrNull(answer)?.let { ranked ->
             GameTags(source, SteamTagRules.reported(ranked), SteamTagRules.implied(ranked), checkedAt)
         }
-        TagSource.JEV, TagSource.OFF -> null
+        TagSource.JEV -> JevAnswerCodec.decodeOrNull(answer)?.let { judged ->
+            GameTags(source, JevTagRules.reported(judged), checkedAt = checkedAt)
+        }
+        TagSource.OFF -> null
     }
 }
 

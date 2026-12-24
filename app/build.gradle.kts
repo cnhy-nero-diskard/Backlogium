@@ -89,6 +89,7 @@ val localProperties = Properties().apply {
 }
 val steamApiKey: String = localProperties.getProperty("steam.apiKey", "").trim()
 val steamId: String = localProperties.getProperty("steam.steamId", "").trim()
+val jevApiKey: String = localProperties.getProperty("jevapikey", "").trim()
 
 val buildVersionName: String = providers.gradleProperty("versionName").orNull ?: "0.0.0-dev"
 val suppliedVersionCode: String? = providers.gradleProperty("versionCode").orNull
@@ -150,10 +151,13 @@ android {
             versionNameSuffix = "-debug"
             buildConfigField("String", "STEAM_API_KEY", "\"$steamApiKey\"")
             buildConfigField("String", "STEAM_ID", "\"$steamId\"")
+            // Only fills in the key field on the Game tags page. Connecting still takes a tap.
+            buildConfigField("String", "JEV_API_KEY", "\"$jevApiKey\"")
         }
         release {
             buildConfigField("String", "STEAM_API_KEY", "\"\"")
             buildConfigField("String", "STEAM_ID", "\"\"")
+            buildConfigField("String", "JEV_API_KEY", "\"\"")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

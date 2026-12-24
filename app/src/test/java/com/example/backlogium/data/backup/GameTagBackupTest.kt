@@ -5,17 +5,26 @@ import com.example.backlogium.data.local.BacklogiumDatabase
 import com.example.backlogium.data.local.entity.PlayerProfile
 import com.example.backlogium.data.repo.CredentialsProvider
 import com.example.backlogium.data.repo.CredentialsState
+import com.example.backlogium.data.repo.GameTagRepository
+import com.example.backlogium.data.repo.InMemoryJevKeyStore
+import com.example.backlogium.data.repo.JevKeyCheck
+import com.example.backlogium.data.repo.JevRepository
+import com.example.backlogium.data.repo.TagTestTime
+import com.example.backlogium.data.repo.jevApi
+import com.example.backlogium.data.repo.leaksInto
 import com.example.backlogium.data.repo.tagTestDatabase
 import com.example.backlogium.data.repo.tagTestGame
-import com.example.backlogium.data.repo.TagTestTime
 import com.example.backlogium.domain.DerivedStateWriteCoordinator
 import com.example.backlogium.domain.GamificationUpdater
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.gamification.RuleConfig
 import com.example.backlogium.test.SettingsDataStoreRule
+import com.example.backlogium.work.TagEnrichmentScheduler
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +33,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** What a backup says about game tags, and what a restore leaves alone. */
@@ -58,6 +68,22 @@ class GameTagBackupTest {
 
         assertEquals(before, export())
         assertFalse(encoded(export()).contains("Story Rich"))
+    }
+
+    @Test fun theTypeSafeKeyStaysOutOfABackup() = runBlocking {
+        val before = export()
+        val key = "ts-Q7wX2mV9kLr4ZpB8"
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse())
+            val tags = GameTagRepository(
+                old.gameTagCacheDao(), oldPhone.create(), TagEnrichmentScheduler(RuntimeEnvironment.getApplication()),
+            )
+            val jev = JevRepository(InMemoryJevKeyStore(), jevApi(server), old.gameTagCacheDao(), tags)
+            assertEquals(JevKeyCheck.ACCEPTED, jev.connect(key))
+        }
+
+        assertEquals(before, export())
+        assertFalse(key.leaksInto(encoded(export())))
     }
 
     @Test fun aRestoreLeavesTheChosenSourceAndSteamsTagsAlone() = runBlocking {

@@ -7,7 +7,7 @@ This check compares Steam's player tags and Jev on the same games. It ran on 202
 - **Games.** 108 well-known games that are not in the shared completion-times dataset, plus the 273 games that are.
 - **Labels.** Four attributes: Open World, Turn-Based, First-Person and Roguelike. The 108 games were labelled before their tags were fetched. The dataset games were judged for Open World only, and only where Steam lists that tag. Debatable cases were left out.
 - **Steam.** Each game's strongest tags, with related tags grouped as in `design.md` decision 4.
-- **Jev.** The game's name and Store short description, with one yes-or-no question for each tag.
+- **Jev.** The game's name and Store short description, with one yes-or-no question for each tag. Both were sent as one text of two lines: `Game: <name>` and `Store description: <description>`.
 
 ## Steam results
 

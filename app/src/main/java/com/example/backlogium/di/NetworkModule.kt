@@ -4,6 +4,7 @@ import com.example.backlogium.BuildConfig
 import com.example.backlogium.data.diagnostics.RedactingTimingInterceptor
 import com.example.backlogium.data.hltb.HltbHttpClient
 import com.example.backlogium.data.remote.CloudPresenceApi
+import com.example.backlogium.data.remote.JevApi
 import com.example.backlogium.data.remote.SteamApi
 import com.example.backlogium.data.remote.SteamSaleApi
 import com.example.backlogium.data.remote.SteamStoreApi
@@ -30,6 +31,7 @@ object NetworkModule {
     private const val STEAM_BASE_URL = "https://api.steampowered.com/"
     private const val STEAM_STORE_BASE_URL = "https://store.steampowered.com/"
     private const val GITHUB_BASE_URL = "https://api.github.com/"
+    private const val TYPESAFE_BASE_URL = "https://api.typesafe.ai/"
 
     @Provides
     @Singleton
@@ -97,6 +99,15 @@ object NetworkModule {
     @Singleton
     fun provideGitHubReleaseApi(@Named("githubRetrofit") retrofit: Retrofit): GitHubReleaseApi =
         retrofit.create(GitHubReleaseApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideJevApi(json: Json, client: OkHttpClient): JevApi = Retrofit.Builder()
+        .baseUrl(TYPESAFE_BASE_URL)
+        .client(client)
+        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+        .build()
+        .create(JevApi::class.java)
 
     @Provides
     @Singleton

@@ -105,6 +105,7 @@ Each batch is saved before the next one starts. A response that is missing, empt
 
 For each game the app sends one `POST https://api.typesafe.ai/v1/systemone` request with the model `jev-1.16.0`, the game's name, its short Store description, and the 43 questions listed in `tag-check.md`. Jev returns the probability of a yes for each question.
 
+- **The wording is the checked one.** The name and description go out as one text of two lines, `Game: <name>` and `Store description: <description>`. Another layout would need a new check.
 - **The line is 70%.** From 50%, two wrong labels got through on the 108 games. From 70% none did, for two more misses. TypeSafe's documentation suggests the same line for a yes.
 - **The version is pinned.** An alias such as `jev-latest` moves to newer models, which could shift answers around the 70% line.
 - **The list is fixed.** Every question can be checked, and every game costs about the same.
@@ -160,6 +161,7 @@ Rejected: *asking again automatically* for games with few tags or after an updat
 |---|---|
 | 429, 529, another server error, or no reply | Pauses, follows `Retry-After` if it is sent, and retries with growing delays. After five failures in a row the job ends and runs again later. |
 | 400, 413 or 422 | Goes on with the other games. The refused game keeps its earlier answer, or stays unknown and is asked about again after 30 days. Five in a row count as a refusal. |
+| 200, but without a usable answer to every question | Nothing is saved. The game counts as refused, like the row above, because the request may have been charged and asking again at once could be charged again. |
 | 401 | Stops and says that the key is no longer accepted. |
 | Any other refusal | Stops and asks the player to check their key and credit. |
 

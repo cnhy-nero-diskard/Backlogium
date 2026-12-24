@@ -1,0 +1,79 @@
+package com.example.backlogium.data.repo
+
+import com.example.backlogium.data.credentials.JevKeyStore
+import com.example.backlogium.data.credentials.maskCredential
+import com.example.backlogium.data.local.dao.GameTagCacheDao
+import com.example.backlogium.data.remote.JevApi
+import com.example.backlogium.domain.TagSource
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** What TypeSafe said about a key that the player entered. */
+enum class JevKeyCheck {
+    ACCEPTED,
+    REJECTED,
+
+    /** The check could not be completed, which says nothing about the key. */
+    UNREACHABLE,
+}
+
+/** The player's connection to Jev, the AI model that can judge tags instead of Steam's players. */
+@Singleton
+class JevRepository @Inject constructor(
+    private val keys: JevKeyStore,
+    private val api: JevApi,
+    private val cache: GameTagCacheDao,
+    private val tags: GameTagRepository,
+) {
+    private val savedKey = MutableStateFlow<String?>(null)
+
+    /** The saved key with only its last characters readable, or null while Jev is not connected. */
+    val maskedKey: Flow<String?> = savedKey.onStart { savedKey.value = keys.readJevKey()?.let(::maskCredential) }
+
+    /** Saves [entered] once TypeSafe has accepted it. Until then an earlier key stays in place. */
+    suspend fun connect(entered: String): JevKeyCheck {
+        val key = entered.trim()
+        val result = check(key)
+        if (result == JevKeyCheck.ACCEPTED) {
+            keys.writeJevKey(key)
+            savedKey.value = maskCredential(key)
+        }
+        return result
+    }
+
+    /**
+     * Deletes the key and every answer from Jev. The key goes first, because an answer is saved only
+     * while there is one: a late answer cannot return after its row was deleted.
+     */
+    suspend fun disconnect() = withContext(NonCancellable) {
+        if (tags.source.first() == TagSource.JEV) tags.choose(TagSource.OFF)
+        keys.clearJevKey()
+        savedKey.value = null
+        cache.deleteSource(TagSource.JEV.key)
+    }
+
+    /** Only the status is used. An error text could repeat the key, so it is dropped unread. */
+    private suspend fun check(key: String): JevKeyCheck {
+        // No key contains such characters, and a header cannot carry them.
+        if (key.isEmpty() || key.any { it !in '!'..'~' }) return JevKeyCheck.REJECTED
+        val status = try {
+            api.checkKey(jevAuthorization(key)).code()
+        } catch (_: IOException) {
+            return JevKeyCheck.UNREACHABLE
+        }
+        return when (status) {
+            in 200..299 -> JevKeyCheck.ACCEPTED
+            401, 403 -> JevKeyCheck.REJECTED
+            else -> JevKeyCheck.UNREACHABLE
+        }
+    }
+}
+
+internal fun jevAuthorization(key: String): String = "Bearer $key"

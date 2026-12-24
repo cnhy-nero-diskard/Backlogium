@@ -52,6 +52,13 @@ interface CloudCredentialsStore {
     }
 }
 
+/** The player's own TypeSafe key, with which game tags can ask Jev. */
+interface JevKeyStore {
+    suspend fun readJevKey(): String?
+    suspend fun writeJevKey(key: String)
+    suspend fun clearJevKey()
+}
+
 /**
  * At-rest store for the Steam credentials (API key + SteamID64). Each value is encrypted with an
  * `AES/GCM/NoPadding` key held in the [AndroidKeyStore][ANDROID_KEYSTORE] and persisted to a
@@ -65,9 +72,10 @@ interface CloudCredentialsStore {
 @Singleton
 class EncryptedCredentialStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : CloudCredentialsStore {
+) : CloudCredentialsStore, JevKeyStore {
     private object Keys {
         val DESKTOP_PAIRING = stringPreferencesKey("desktop_pairing")
+        val JEV_KEY = stringPreferencesKey("jev_key")
         val API_KEY = stringPreferencesKey("api_key")
         val STEAM_ID = stringPreferencesKey("steam_id")
         val CLOUD_ENDPOINT = stringPreferencesKey("cloud_endpoint")
@@ -94,6 +102,17 @@ class EncryptedCredentialStore @Inject constructor(
 
     internal suspend fun clearDesktopPairing() {
         context.credentialsDataStore.edit { it.remove(Keys.DESKTOP_PAIRING) }
+    }
+
+    override suspend fun readJevKey(): String? = read(Keys.JEV_KEY)
+
+    override suspend fun writeJevKey(key: String) {
+        val encrypted = encrypt(key)
+        context.credentialsDataStore.edit { it[Keys.JEV_KEY] = encrypted }
+    }
+
+    override suspend fun clearJevKey() {
+        context.credentialsDataStore.edit { it.remove(Keys.JEV_KEY) }
     }
 
     suspend fun readApiKey(): String? = read(Keys.API_KEY)

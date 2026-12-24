@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,6 +20,7 @@ class EncryptedCredentialStoreTest {
     @After
     fun clearStoredCloudCredentials() = runBlocking {
         EncryptedCredentialStore(context).clearCloudCredentials()
+        EncryptedCredentialStore(context).clearJevKey()
     }
 
     @Test
@@ -34,5 +36,21 @@ class EncryptedCredentialStoreTest {
         assertTrue("DataStore should create its file under filesDir", file.exists())
         assertFalse(String(file.readBytes(), Charsets.UTF_8).contains(token))
         assertEquals("\u2022".repeat(token.length - 4) + token.takeLast(4), maskCredential(token))
+    }
+
+    @Test
+    fun jevKeyIsEncryptedReplacedAndClearedWithoutTouchingOtherCredentials() = runBlocking {
+        val store = EncryptedCredentialStore(context)
+        store.writeCloudCredentials("https://reader.example.com/read", "test-cloud-reader-token")
+        store.writeJevKey("first-typesafe-key")
+        store.writeJevKey("second-typesafe-key")
+
+        assertEquals("second-typesafe-key", EncryptedCredentialStore(context).readJevKey())
+        val file = context.filesDir.resolve("datastore/credentials.preferences_pb")
+        assertFalse(String(file.readBytes(), Charsets.UTF_8).contains("typesafe-key"))
+
+        store.clearJevKey()
+        assertNull(store.readJevKey())
+        assertEquals("test-cloud-reader-token", store.readCloudCredentials()?.token)
     }
 }
