@@ -31,6 +31,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -224,7 +225,10 @@ class AnalyticsRedesignDeviceTest {
                 val filter = rule.onNodeWithTag(TAG_ANALYTICS_CHART_OPTIONS)
                 filter.performScrollTo().performClick().assertIsNotSelected()
                 rule.onNodeWithTag(TAG_ANALYTICS_SELECTED_GAP).assertDoesNotExist()
-                rule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY).performScrollTo().assertTextContains("0 mins")
+                rule.onNodeWithTag(TAG_ANALYTICS_INSPECTED_DAY).performScrollTo()
+                // The figure is an element of its own, so the day's combined text leaves it out.
+                rule.onNode(hasText("0 mins") and hasAnyAncestor(hasTestTag(TAG_ANALYTICS_INSPECTED_DAY)), useUnmergedTree = true)
+                    .assertIsDisplayed()
                 capture("quiet-unfiltered", dark, enlarged)
                 rule.onNodeWithTag(TAG_ANALYTICS_PREVIOUS_DAY).performScrollTo().performClick()
                 rule.onNodeWithTag(TAG_ANALYTICS_CHART_ESTIMATE_HELP).performScrollTo().performClick()
@@ -236,12 +240,13 @@ class AnalyticsRedesignDeviceTest {
                 rule.onNodeWithText("No standout increases").assertIsDisplayed()
                 capture("momentum-empty", dark, enlarged)
                 rule.onNodeWithContentDescription("Momentum rules").performClick()
-                rule.onNodeWithText("Gaps in tracking can affect results.").assertIsDisplayed()
+                // The card behind the dialog says this too.
+                rule.onNode(hasText("Gaps in tracking can affect results.") and hasAnyAncestor(isDialog())).assertIsDisplayed()
                 capture("momentum-help", dark, enlarged)
                 rule.onNodeWithText("OK").performClick()
 
                 alignSection("Most played")
-                rule.onNodeWithTag("analytics-rank-2").assertTextContains("Estimated").assertIsDisplayed()
+                rule.onNodeWithTag("analytics-rank-2").assertTextContains("1 hr 7 mins estimated", substring = true).assertIsDisplayed()
                 rule.onNodeWithTag("analytics-rank-estimate-2").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
                 assertSingleLine("46.9%", "analytics-rank-2")
                 capture("most-played", dark, enlarged)
@@ -335,7 +340,7 @@ class AnalyticsRedesignDeviceTest {
             date to listOf(game(played.appId, played.minutes, missing = kind == "missing-metadata"))
         }.toMutableMap()
         if (kind != "timed-only" && allocated in bounds.start..bounds.endInclusive) {
-            gamesByDate[allocated] = listOf(game(2, 67).copy(estimatedMinutes = 67))
+            gamesByDate[allocated] = listOf(game(2, 67, estimated = 67))
         }
         val days = bounds.dates().map { date ->
             val played = gamesByDate[date].orEmpty()
@@ -348,9 +353,8 @@ class AnalyticsRedesignDeviceTest {
         val mix = derivePlayMix(totals)
         val topGames = mix.map { share ->
             val id = requireNotNull(share.appId)
-            game(id, share.minutes.toInt(), missing = kind == "missing-metadata").copy(
-                estimatedMinutes = gamesByDate.values.flatten().filter { it.appId == id }.sumOf { it.estimatedMinutes },
-            )
+            game(id, share.minutes.toInt(), missing = kind == "missing-metadata",
+                estimated = gamesByDate.values.flatten().filter { it.appId == id }.sumOf { it.estimatedMinutes })
         }
         val total = days.sumOf { it.minutes }
         val timing = deriveAnalyticsTimingInsights(windowSessions, total, ZoneOffset.UTC)
@@ -395,9 +399,10 @@ class AnalyticsRedesignDeviceTest {
     private fun session(date: LocalDate, appId: Long, minutes: Int, open: Boolean = false) =
         PlaySession(date.toEpochDay(), appId, date.atTime(23, 30).toInstant(ZoneOffset.UTC).toEpochMilli(), minutes, open)
 
-    private fun game(appId: Long, minutes: Int, missing: Boolean = false): AnalyticsGame {
+    /** Takes the estimate as an argument because `copy` does not update the provenance derived from it. */
+    private fun game(appId: Long, minutes: Int, missing: Boolean = false, estimated: Int = 0): AnalyticsGame {
         val name = when (appId) { 1L -> "Outer Wilds"; 2L -> "Hades II"; else -> if (missing) "App $appId" else "Celeste" }
-        return AnalyticsGame(appId, name, "", minutes)
+        return AnalyticsGame(appId, name, "", minutes, estimatedMinutes = estimated)
     }
 
     private fun capture(kind: String, dark: Boolean, enlarged: Boolean) {
