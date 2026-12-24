@@ -45,6 +45,8 @@ import com.example.backlogium.domain.BackupFolder
 import com.example.backlogium.domain.BackupFolderAccess
 import com.example.backlogium.domain.BackupMigration
 import com.example.backlogium.domain.BackupStatus
+import com.example.backlogium.domain.TagLookupStatus
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.ui.settings.*
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.example.backlogium.ui.util.UiFormat
@@ -541,6 +543,14 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
                         SettingsDetailScreen(group, state, actions, installedVersion = "2.0.0", desktopContent = {
                             DesktopAgentSettingsContent(com.example.backlogium.data.agent.DesktopAgentState(),
                                 DesktopPairingUi(), {}, {}, {}, {}, {}, {}, { _, _ -> })
+                        }, gameTagsContent = {
+                            GameTagsContent(
+                                GameTagsState(
+                                    TagLookupStatus(TagSource.STEAM, lastLookupAt = 1_767_225_600_000),
+                                    games = 345, answered = 341,
+                                ),
+                                onChoose = {},
+                            )
                         })
                     }
                 }
@@ -558,32 +568,32 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
             composeRule.onRoot().captureRoboImage("settings-pages/${page.route.substringAfterLast('/')}/$theme/$viewport.png")
         }
     }
-
-    private fun noopActions() = SettingsActions(
-        onSyncNow = {},
-        onReconcileNow = {},
-        onFieldChanged = { _, _ -> },
-        onQuestModeChanged = {},
-        onAdvancedExpandedChanged = {},
-        onRequestSave = {},
-        onDiscardChanges = {},
-        onConfirmSave = {},
-        onDismissConfirmation = {},
-        onLiveMonitorEnabledChanged = {},
-        onImportHistory = {},
-        onResetHistoryImport = {},
-        onAutoSnapshotEnabledChanged = {},
-        onSnapshotRetentionCountChanged = {},
-        onSnapshotIntervalHoursChanged = {},
-        onExportBackup = {},
-        onImportBackup = {},
-        onRestoreSnapshot = {},
-        onDeleteSnapshot = {},
-        onConfirmMismatchImport = {},
-        onDismissMismatchImport = {},
-        onDismissBackupMessage = {},
-    )
-
 }
+
+/** Actions that do nothing, for tests of what a Settings page shows. */
+internal fun noopActions() = SettingsActions(
+    onSyncNow = {},
+    onReconcileNow = {},
+    onFieldChanged = { _, _ -> },
+    onQuestModeChanged = {},
+    onAdvancedExpandedChanged = {},
+    onRequestSave = {},
+    onDiscardChanges = {},
+    onConfirmSave = {},
+    onDismissConfirmation = {},
+    onLiveMonitorEnabledChanged = {},
+    onImportHistory = {},
+    onResetHistoryImport = {},
+    onAutoSnapshotEnabledChanged = {},
+    onSnapshotRetentionCountChanged = {},
+    onSnapshotIntervalHoursChanged = {},
+    onExportBackup = {},
+    onImportBackup = {},
+    onRestoreSnapshot = {},
+    onDeleteSnapshot = {},
+    onConfirmMismatchImport = {},
+    onDismissMismatchImport = {},
+    onDismissBackupMessage = {},
+)
 
 private const val BACKUP_TIMESTAMP_DIFF_THRESHOLD = 0.001f

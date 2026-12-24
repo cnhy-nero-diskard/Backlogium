@@ -352,6 +352,7 @@ internal fun SettingsDetailScreen(
     installedVersion: String = BuildConfig.VERSION_NAME,
     onOpen: (SettingsGroup, SettingsSection?) -> Unit = { _, _ -> },
     desktopContent: @Composable () -> Unit = {},
+    gameTagsContent: @Composable () -> Unit = {},
 ) {
     val editingRules = group == SettingsGroup.GAMEPLAY || group == SettingsGroup.ADVANCED
     val guardExit = editingRules && (state.dirty || state.hasInvalidField)
@@ -522,11 +523,18 @@ internal fun SettingsDetailScreen(
                         SettingsSection.ADVANCED_RULES -> AdvancedCard(state, actions)
                         SettingsSection.DESKTOP -> Unit
                         SettingsSection.CLOUD_HISTORY -> CloudHistoryContent(state, actions)
+                        SettingsSection.GAME_TAGS -> gameTagsContent()
                     }
                 }
             }
             if (editingRules) RuleDraftActions(state, actions)
             when (group) {
+                SettingsGroup.LIBRARY -> SettingsPreferenceRow(
+                    title = stringResource(SettingsGroup.GAME_TAGS.titleRes),
+                    icon = SettingsGroup.GAME_TAGS.icon,
+                    onClick = { onOpen(SettingsGroup.GAME_TAGS, null) },
+                    subtitle = stringResource(R.string.game_tags_link),
+                )
                 SettingsGroup.SYNCHRONIZATION -> {
                     for (page in listOf(SettingsGroup.CLOUD_CONNECTION, SettingsGroup.CLOUD_HISTORY, SettingsGroup.STEAM_HISTORY)) {
                         SettingsLink(page) { onOpen(page, null) }
@@ -548,6 +556,7 @@ internal fun SettingsDetailScreen(
                         Triple(R.string.settings_privacy_notifications, R.string.settings_privacy_notifications_info, SettingsSection.PROGRESS_ALERTS),
                         Triple(R.string.settings_privacy_cloud, R.string.settings_privacy_cloud_info, SettingsSection.CLOUD_PRESENCE),
                         Triple(R.string.settings_privacy_contribution, R.string.settings_privacy_contribution_info, SettingsSection.COMPLETION_TIMES),
+                        Triple(R.string.settings_page_game_tags, R.string.game_tags_privacy, SettingsSection.GAME_TAGS),
                     )) {
                         SettingsPreferenceRow(
                             title = stringResource(label),

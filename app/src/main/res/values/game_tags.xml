@@ -1,0 +1,19 @@
+<resources>
+    <string name="game_tags_link">Optional. See, filter and compare games by tags such as Turn-Based.</string>
+    <string name="game_tags_privacy">Optional. Steam receives your games\' app IDs, but not your Steam ID or play history.</string>
+    <string name="game_tags_intro">Tags such as Turn-Based or Story Rich say more about a game than its Store genres. You can see them on each game, filter your Library by them, and compare the tags you own with the tags you play. They are saved on this device.</string>
+
+    <string name="game_tags_off">Off</string>
+    <string name="game_tags_off_info">No tags are requested or shown.</string>
+    <string name="game_tags_steam">Steam (standard)</string>
+    <string name="game_tags_steam_judge">Chosen by Steam\'s players. Free, and needs no account or key.</string>
+    <string name="game_tags_steam_sent">Steam receives your games\' app IDs, but not your Steam ID or play history.</string>
+
+    <string name="game_tags_running">Looking up tags…</string>
+    <string name="game_tags_running_progress">Looking up tags: %1$d of %2$d games</string>
+    <string name="game_tags_waiting">Waiting to look up tags. This needs a connection.</string>
+    <string name="game_tags_steam_unreachable">Steam could not be reached. Saved tags are still used, and the app will try again.</string>
+    <string name="game_tags_empty_library">Your library is empty. Tags are looked up after the next Steam sync.</string>
+    <string name="game_tags_steam_answered">Steam has answered for %1$d of %2$d games.</string>
+    <string name="game_tags_last_lookup">Last lookup: %1$s</string>
+</resources>

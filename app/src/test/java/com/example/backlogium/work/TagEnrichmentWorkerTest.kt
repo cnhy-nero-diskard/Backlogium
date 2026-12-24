@@ -71,7 +71,7 @@ class TagEnrichmentWorkerTest {
         val job = jobs().single()
         assertEquals(WorkInfo.State.ENQUEUED, job.state)
         assertEquals(NetworkType.CONNECTED, job.constraints.requiredNetworkType)
-        assertEquals(TagLookupWork.Waiting, tags.work.first())
+        assertEquals(TagLookupWork.Waiting, tags.status.first().work)
         assertEquals(TagSource.STEAM, tags.source.first())
     }
 
@@ -84,7 +84,7 @@ class TagEnrichmentWorkerTest {
 
         tags.choose(TagSource.OFF)
         assertEquals(emptyList<WorkInfo>(), jobs().filter { !it.state.isFinished })
-        assertEquals(TagLookupWork.Idle, tags.work.first())
+        assertEquals(TagLookupWork.Idle, tags.status.first().work)
     }
 
     @Test fun aSyncQueuesALookupOnlyWhileASourceIsChosen_andKeepsAWaitingOne() = runTest {
@@ -113,11 +113,11 @@ class TagEnrichmentWorkerTest {
         api.beforeBatch = { throw IOException("offline") }
 
         assertEquals(Result.retry(), worker().doWork())
-        assertEquals(TagLookupResult.STEAM_UNREACHABLE, tags.problem.first())
+        assertEquals(TagLookupResult.STEAM_UNREACHABLE, tags.status.first().problem)
 
         api.beforeBatch = {}
         assertEquals(Result.success(), worker().doWork())
-        assertNull(tags.problem.first())
+        assertNull(tags.status.first().problem)
         assertEquals(setOf(1L, 2L), tags.tags.first().keys)
     }
 
@@ -131,12 +131,12 @@ class TagEnrichmentWorkerTest {
         }
 
         worker().doWork()
-        assertNull(tags.problem.first())
+        assertNull(tags.status.first().problem)
 
         settings.setTagSource(TagSource.STEAM)
         tags.recordLookup(TagSource.STEAM, TagLookupResult.STEAM_UNREACHABLE)
         settings.setTagSource(TagSource.STEAM)
-        assertNull(tags.problem.first())
+        assertNull(tags.status.first().problem)
     }
 
     @Test fun anAccountChangeRemovesTheOldLibrarysTagsAndKeepsSteamChosen() = runTest {
@@ -151,7 +151,7 @@ class TagEnrichmentWorkerTest {
 
         assertEquals(0, tableSize())
         assertEquals(TagSource.STEAM, tags.source.first())
-        assertNull(tags.problem.first())
+        assertNull(tags.status.first().problem)
 
         // The new library is looked up once its first sync has added games.
         api.batches.clear()

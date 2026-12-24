@@ -5,13 +5,14 @@ import com.example.backlogium.data.local.dao.GameTagCacheDao
 import com.example.backlogium.data.local.entity.GameTagCache
 import com.example.backlogium.domain.GameTags
 import com.example.backlogium.domain.TagLookupResult
-import com.example.backlogium.domain.TagLookupWork
+import com.example.backlogium.domain.TagLookupStatus
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.work.TagEnrichmentScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -36,11 +37,6 @@ class GameTagRepository @Inject constructor(
 ) {
     val source: Flow<TagSource> = settings.tagSourceFlow
 
-    /** Why the latest lookup did not finish, or null when it did. */
-    val problem: Flow<TagLookupResult?> = settings.tagLookupProblemFlow
-
-    val work: Flow<TagLookupWork> get() = scheduler.work
-
     /**
      * The chosen source's tags by app id. A game that is missing has unknown tags. Turning tags off
      * or switching source deletes nothing, so this is also what hides the other tags at once.
@@ -49,6 +45,14 @@ class GameTagRepository @Inject constructor(
     val tags: Flow<Map<Long, GameTags>> = source.flatMapLatest { source ->
         if (source == TagSource.OFF) flowOf(emptyMap()) else savedTags(source)
     }.flowOn(Dispatchers.Default)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val status: Flow<TagLookupStatus> = source.flatMapLatest { source ->
+        if (source == TagSource.OFF) return@flatMapLatest flowOf(TagLookupStatus())
+        combine(
+            scheduler.work, settings.tagLookupProblemFlow, cache.observeLastLookupAt(source.key),
+        ) { work, problem, lastLookupAt -> TagLookupStatus(source, work, problem, lastLookupAt) }
+    }
 
     /** Saves the choice before ending the running lookup, so its last answer is never shown. */
     suspend fun choose(source: TagSource) {

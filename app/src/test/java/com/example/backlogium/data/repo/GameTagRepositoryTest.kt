@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -221,21 +220,6 @@ class GameTagRepositoryTest {
         block()
     }
 
-    private suspend fun library(): List<LibraryGame> {
-        val hidden = HiddenGamesRepository(db.hiddenGameDao(), db.gameDao(), db.gameGenreCacheDao(), time)
-        return GameRepository(
-            gameDao = db.gameDao(),
-            hltbRepository = HltbRepository(
-                OfflineHltbSource, db.hltbDataDao(), HltbDatasetLookup { null }, db.hiddenGameDao(), Json, time,
-            ),
-            gameGenreRepository = GameGenreRepository(
-                db.gameGenreCacheDao(), SteamStoreGenreDataSource(OfflineStoreApi), time,
-            ),
-            hiddenGamesRepository = hidden,
-            steamApi = OfflineSteamApiDouble,
-            sessionRepository = SessionRepository(db.sessionDao(), hidden, time, database = db),
-            time = time,
-            tags = repository,
-        ).library.first().sortedBy { it.appId }
-    }
+    private suspend fun library(): List<LibraryGame> =
+        tagTestLibrary(db, repository, time).library.first().sortedBy { it.appId }
 }

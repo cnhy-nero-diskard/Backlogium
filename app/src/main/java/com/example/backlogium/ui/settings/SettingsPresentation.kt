@@ -14,6 +14,7 @@ import compose.icons.tablericons.History
 import compose.icons.tablericons.InfoCircle
 import compose.icons.tablericons.Lock
 import compose.icons.tablericons.Refresh
+import compose.icons.tablericons.Tag
 import compose.icons.tablericons.Tool
 import android.content.res.Resources
 import androidx.annotation.AnyRes
@@ -58,7 +59,8 @@ enum class SettingsGroup(
     CLOUD_CONNECTION(R.string.settings_page_cloud_connection, "settings/cloud-connection", TablerIcons.Cloud),
     CLOUD_HISTORY(R.string.settings_page_cloud_history, "settings/cloud-history", TablerIcons.History),
     STEAM_HISTORY(R.string.settings_page_steam_history, "settings/steam-history", TablerIcons.History),
-    BACKUPS(R.string.settings_page_backups, "settings/backups", TablerIcons.Database);
+    BACKUPS(R.string.settings_page_backups, "settings/backups", TablerIcons.Database),
+    GAME_TAGS(R.string.settings_page_game_tags, "settings/game-tags", TablerIcons.Tag);
 
     fun target(section: SettingsSection?): String = if (section?.group == this) "$route?setting=${section.name}" else route
 }
@@ -89,6 +91,7 @@ enum class SettingsSection(val group: SettingsGroup, @StringRes val titleRes: In
     PROGRESS_ALERTS(SettingsGroup.NOTIFICATIONS, R.string.progress_alerts_title, R.string.settings_terms_progress_alerts),
     DESKTOP(SettingsGroup.DESKTOP, R.string.desktop_title, R.string.settings_terms_desktop),
     CLOUD_HISTORY(SettingsGroup.CLOUD_HISTORY, R.string.settings_cloud_range_title, R.string.settings_terms_cloud_history),
+    GAME_TAGS(SettingsGroup.GAME_TAGS, R.string.settings_page_game_tags, R.string.settings_terms_game_tags),
 }
 
 enum class SettingsOperation {
@@ -165,6 +168,7 @@ enum class SettingsOperation {
     EDIT_ADVANCED_RULES,
     SAVE_RULES,
     DISCARD_RULES,
+    CHOOSE_TAG_SOURCE,
 }
 
 enum class SettingsDialog {
@@ -198,6 +202,7 @@ enum class SettingsBusyState {
     RULE_PREVIEW,
     DESKTOP_DISCOVERY,
     DESKTOP_PAIRING,
+    TAG_LOOKUP,
 }
 
 data class SettingsInventoryEntry(
@@ -396,6 +401,12 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
         ),
         dialogs = setOf(SettingsDialog.RANGE_CONFIRMATION),
         busyStates = setOf(SettingsBusyState.CLOUD_REFILING),
+    ),
+    SettingsInventoryEntry(
+        SettingsSection.GAME_TAGS,
+        setOf(SettingsOperation.CHOOSE_TAG_SOURCE),
+        busyStates = setOf(SettingsBusyState.TAG_LOOKUP),
+        testTags = setOf("game-tags-status"),
     ),
 )
 

@@ -29,6 +29,29 @@ internal fun tagTestGame(appId: Long, name: String = "Game $appId") = Game(
     appId = appId, name = name, iconUrl = "", playtimeForever = 0, playtime2Weeks = 0, lastPlaytime = 0,
 )
 
+/** The real library over [db], with [tags] joined in and no network. */
+internal fun tagTestLibrary(
+    db: BacklogiumDatabase,
+    tags: GameTagRepository,
+    time: TimeProvider = TagTestTime(),
+): GameRepository {
+    val hidden = HiddenGamesRepository(db.hiddenGameDao(), db.gameDao(), db.gameGenreCacheDao(), time)
+    return GameRepository(
+        gameDao = db.gameDao(),
+        hltbRepository = HltbRepository(
+            OfflineHltbSource, db.hltbDataDao(), HltbDatasetLookup { null }, db.hiddenGameDao(), Json, time,
+        ),
+        gameGenreRepository = GameGenreRepository(
+            db.gameGenreCacheDao(), SteamStoreGenreDataSource(OfflineStoreApi), time,
+        ),
+        hiddenGamesRepository = hidden,
+        steamApi = OfflineSteamApiDouble,
+        sessionRepository = SessionRepository(db.sessionDao(), hidden, time, database = db),
+        time = time,
+        tags = tags,
+    )
+}
+
 /** A clock that tests can move. */
 internal class TagTestTime(var now: Long = 1_800_000_000_000L) : TimeProvider {
     override fun nowMillis(): Long = now

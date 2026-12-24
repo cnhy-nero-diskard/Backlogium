@@ -24,3 +24,13 @@ sealed interface TagLookupWork {
     /** [total] is 0 until the job knows how many games are due. */
     data class Running(val done: Int, val total: Int) : TagLookupWork
 }
+
+/** The chosen source and the state of its lookup. */
+data class TagLookupStatus(
+    val source: TagSource = TagSource.OFF,
+    val work: TagLookupWork = TagLookupWork.Idle,
+    /** Why the latest lookup did not finish, or null when it did. */
+    val problem: TagLookupResult? = null,
+    /** When the source last answered for a game or refused one. */
+    val lastLookupAt: Long? = null,
+)

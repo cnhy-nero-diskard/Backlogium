@@ -66,6 +66,7 @@ import com.example.backlogium.ui.setup.SetupScreen
 import com.example.backlogium.ui.review.HltbReviewScreen
 import com.example.backlogium.ui.settings.DesktopAgentSettings
 import com.example.backlogium.ui.settings.DesktopAgentSettingsViewModel
+import com.example.backlogium.ui.settings.GameTagsSettings
 import com.example.backlogium.ui.settings.SettingsDetailScreen
 import com.example.backlogium.ui.settings.SettingsGraphScreen
 import com.example.backlogium.ui.settings.SettingsGroup
@@ -405,6 +406,7 @@ internal fun BacklogiumAppRoot(
                                         desktopPaired = desktopPaired,
                                         onOpen = { page, item -> navController.navigate(page.target(item)) },
                                         desktopContent = { DesktopAgentSettings() },
+                                        gameTagsContent = { GameTagsSettings() },
                                         onBack = { navController.popBackStack() },
                                         onEditCredentials = { navController.navigate(ROUTE_ONBOARDING) },
                                         onOpenSetup = { navController.navigate(ROUTE_SETUP) },

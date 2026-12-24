@@ -87,6 +87,13 @@ class SettingsSearchTest {
         assertTrue(searchSettings(resources, "xyznotasetting", configured, true).isEmpty())
     }
 
+    @Test fun tagSearchesLeadToTheGameTagsPage() {
+        for (query in listOf("tags", "game tags", "Steam player tags", "turn-based")) {
+            val result = searchSettings(resources, query, configured, false).single()
+            assertEquals(query, "settings/game-tags?setting=GAME_TAGS", result.route)
+        }
+    }
+
     @Test fun manualAdditionKeepsTheFamilySharingSearchEntry() {
         val result = searchSettings(resources, "manual addition", configured, false).single()
         assertEquals(SettingsSection.FAMILY_SHARING, result.section)
