@@ -29,7 +29,7 @@ Steam's tags and the shared screens come first (groups 1 to 5). Jev is added las
 
 ## 5. Analytics comparison
 
-- [ ] 5.1 Calculate both shares, left-out games and minutes, coverage limits, one-game differences and the change since the previous period as pure functions. Verify with unit tests for each scenario in the `play-insights` delta, and confirm that the existing genre allocation tests pass unchanged.
+- [x] 5.1 Calculate both shares, left-out games and minutes, coverage limits, one-game differences and the change since the previous period as pure functions. Verify with unit tests for each scenario in the `play-insights` delta, and confirm that the existing genre allocation tests pass unchanged.
 - [ ] 5.2 Add the comparison section with its source, its searchable list of all supported tags, the detail for one tag and its About these numbers entry. Verify with UI tests for collapsed, expanded, withheld, one-game-only and tags turned off, and that both shares and the difference are available as text.
 
 ## 6. Jev
