@@ -115,6 +115,7 @@ internal enum class ProvenanceFigure(
         R.string.provenance_tracked_recency_detail),
     PLAYER_COUNT(ProvenanceKind.OBSERVED, R.string.provenance_title_player_count, R.string.provenance_player_count_detail),
     STEAM_TAGS(ProvenanceKind.OBSERVED, R.string.provenance_title_steam_tags, R.string.provenance_steam_tags_detail),
+    JEV_TAGS(ProvenanceKind.INFERRED, R.string.provenance_title_jev_tags, R.string.provenance_jev_tags_detail),
     HLTB(ProvenanceKind.OBSERVED, R.string.provenance_hltb_estimates, R.string.provenance_hltb_detail,
         R.string.provenance_hltb_estimates),
     MANUAL_PLAYTIME(ProvenanceKind.INFERRED, R.string.provenance_your_estimate, R.string.provenance_manual_detail,

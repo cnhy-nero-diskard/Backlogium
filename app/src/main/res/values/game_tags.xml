@@ -95,6 +95,7 @@
     <string name="analytics_tags_hide">Hide tag details</string>
     <string name="analytics_tags_open">Show details of this tag</string>
     <string name="analytics_tags_by_steam">The tags are chosen by Steam\'s players.</string>
+    <string name="analytics_tags_by_jev">The tags are chosen by Jev, an AI model.</string>
     <string name="analytics_tags_largest">Largest differences between your playtime and your owned games:</string>
     <string name="analytics_tags_even">You play your tags about as much as you own them.</string>
     <string name="analytics_tags_leading">%1$s: %2$s</string>
@@ -131,6 +132,7 @@
 
     <string name="detail_tags">Tags</string>
     <string name="detail_tags_by_steam">Chosen by Steam\'s players</string>
+    <string name="detail_tags_by_jev">Chosen by Jev, an AI model</string>
     <string name="detail_tags_show_more">Show %1$d more tags</string>
     <string name="detail_tags_show_fewer">Show fewer tags</string>
     <string name="detail_tags_expanded">Expanded</string>
@@ -138,4 +140,7 @@
     <string name="provenance_title_steam_tags">Tags from Steam\'s players</string>
     <string name="provenance_steam_tags_detail">Players on Steam choose a game\'s tags. Only the strongest ones are shown.</string>
     <string name="provenance_steam_tags_checked">Last checked %1$s</string>
+    <string name="provenance_title_jev_tags">Tags from Jev</string>
+    <string name="provenance_jev_tags_detail">Jev, an AI model from TypeSafe, judged these tags from the game\'s name and Store description. They can be wrong. Tags that Jev was unsure about are not shown.</string>
+    <string name="provenance_jev_tags_asked">Asked on %1$s</string>
 </resources>

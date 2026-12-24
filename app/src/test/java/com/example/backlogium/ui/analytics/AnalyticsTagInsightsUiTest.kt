@@ -98,6 +98,14 @@ class AnalyticsTagInsightsUiTest {
         compose.onNodeWithText("your library as it is now", substring = true).assertDoesNotExist()
     }
 
+    @Test fun tagsFromJevAreAttributedToTheAi() {
+        show(broad.copy(source = TagSource.JEV))
+        header().performClick()
+
+        compose.onNodeWithText("The tags are chosen by Jev, an AI model.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("chosen by Steam", substring = true).assertDoesNotExist()
+    }
+
     @Test fun anEarlierPeriodSaysThatTheLibraryIsTodays() {
         show(broad, isCurrent = false)
         header().performClick()

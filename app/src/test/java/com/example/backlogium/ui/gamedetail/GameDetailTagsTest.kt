@@ -19,6 +19,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -35,6 +36,7 @@ import com.example.backlogium.domain.TagSource
 import com.example.backlogium.gamification.RuleConfig
 import com.example.backlogium.ui.screenshot.WithFixtureArtwork
 import com.example.backlogium.ui.theme.BacklogiumTheme
+import com.example.backlogium.ui.util.UiFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -70,6 +72,41 @@ class GameDetailTagsTest {
         compose.onNodeWithText("Show fewer tags").assert(hasState("Expanded")).performClick()
         compose.onNodeWithText("Show 3 more tags").assertIsDisplayed()
         compose.onNodeWithText("Isometric").assertDoesNotExist()
+    }
+
+    @Test fun tagsFromJevAreAttributedToTheAi() {
+        showGroup(GameTags(TagSource.JEV, listOf(GameTag("horror", "Horror")), checkedAt = 0))
+
+        compose.onNodeWithText("Chosen by Jev, an AI model").assertIsDisplayed()
+        compose.onNodeWithText("Chosen by Steam's players").assertDoesNotExist()
+        compose.onNodeWithText("Horror").assertIsDisplayed()
+    }
+
+    @Test fun aboutTheseNumbersNamesWhoChoseTheTags() {
+        fun horrorFrom(source: TagSource) = GameTags(source, listOf(GameTag("horror", "Horror")), checkedAt = ASKED_AT)
+        var tags by mutableStateOf(horrorFrom(TagSource.JEV))
+        compose.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                WithFixtureArtwork {
+                    GameDetailContent(
+                        GameDetailUiState(loading = false, gameName = "Celeste", summary = GameSummaryUi(tags = tags)),
+                        appId = 1,
+                    )
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("More actions for Celeste").performClick()
+        compose.onNodeWithText("About these numbers").performClick()
+        val date = UiFormat.dateTime(ASKED_AT)
+        compose.onNodeWithText("Tags from Jev", substring = true).assertExists()
+        compose.onNodeWithText("Jev, an AI model from TypeSafe, judged these tags", substring = true).assertExists()
+        compose.onNodeWithText("They can be wrong.", substring = true).assertExists()
+        compose.onNodeWithText("Asked on $date", substring = true).assertExists()
+
+        compose.runOnIdle { tags = horrorFrom(TagSource.STEAM) }
+        compose.onNodeWithText("Tags from Steam's players", substring = true).assertExists()
+        compose.onNodeWithText("Last checked $date", substring = true).assertExists()
+        compose.onNodeWithText("Jev", substring = true).assertDoesNotExist()
     }
 
     @Test fun fewTags_needNoAction() {
@@ -158,6 +195,10 @@ class GameDetailTagsTest {
                 Column(Modifier.width(width.dp)) { GameTagGroup(tags) }
             }
         }
+    }
+
+    private companion object {
+        const val ASKED_AT = 1_800_000_000_000L
     }
 
     private fun hasState(state: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)

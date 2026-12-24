@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.ui.library.LibraryControlSheet
 import com.example.backlogium.ui.library.LibrarySearchField
 import com.example.backlogium.ui.library.SheetPadding
@@ -73,7 +74,15 @@ internal fun TagInsights(state: AnalyticsUiState, comparison: AnalyticsTagCompar
     )
     if (comparison.gap != null) return
     if (expanded) {
-        AnalyticsDetailNote(stringResource(R.string.analytics_tags_by_steam))
+        AnalyticsDetailNote(
+            stringResource(
+                if (comparison.source == TagSource.JEV) {
+                    R.string.analytics_tags_by_jev
+                } else {
+                    R.string.analytics_tags_by_steam
+                },
+            ),
+        )
         val leading = comparison.leading.take(LEADING_TAGS)
         AnalyticsDetailNote(
             stringResource(if (leading.isEmpty()) R.string.analytics_tags_even else R.string.analytics_tags_largest),

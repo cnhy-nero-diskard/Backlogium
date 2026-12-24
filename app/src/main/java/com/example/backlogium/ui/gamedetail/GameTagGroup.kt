@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.domain.GameTags
+import com.example.backlogium.domain.TagSource
 
 /**
  * The tags the chosen source reported for this game, strongest first. Tags that only follow from
@@ -33,7 +34,9 @@ internal fun GameTagGroup(tags: GameTags) {
     DetailGroupLabel(stringResource(R.string.detail_tags))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            stringResource(R.string.detail_tags_by_steam),
+            stringResource(
+                if (tags.source == TagSource.JEV) R.string.detail_tags_by_jev else R.string.detail_tags_by_steam,
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

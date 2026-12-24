@@ -89,6 +89,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.AchievementRefreshOutcome
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.gamification.Gamification
 import com.example.backlogium.gamification.RarityTier
 import com.example.backlogium.gamification.RarityStanding
@@ -651,7 +652,10 @@ private fun GameDetailAboutNumbers(state: GameDetailUiState, onDismiss: () -> Un
         stringResource(R.string.provenance_last_played, UiFormat.dateTime(it.epochMillis))
     }
     val tagsChecked = summary.tags?.let {
-        stringResource(R.string.provenance_steam_tags_checked, UiFormat.dateTime(it.checkedAt))
+        stringResource(
+            if (it.source == TagSource.JEV) R.string.provenance_jev_tags_asked else R.string.provenance_steam_tags_checked,
+            UiFormat.dateTime(it.checkedAt),
+        )
     }
     AboutPanel(stringResource(R.string.provenance_about), onDismiss) {
         ProvenanceSections(gameDetailProvenanceSections(state, steamSynced, hltbSaved, lastPlayedTime, tagsChecked))

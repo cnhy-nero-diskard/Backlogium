@@ -1,6 +1,7 @@
 package com.example.backlogium.ui.gamedetail
 
 import com.example.backlogium.R
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.ui.components.ProvenanceEntry
 import com.example.backlogium.ui.components.ProvenanceFigure
 import com.example.backlogium.ui.components.ProvenanceSection
@@ -50,7 +51,8 @@ internal fun gameDetailProvenanceSections(
         listOf(ProvenanceEntry(ProvenanceFigure.HLTB, details = listOfNotNull(hltbSaved)))
     } else emptyList()
     val tags = if (summary.tags?.reported.isNullOrEmpty()) emptyList() else {
-        listOf(ProvenanceEntry(ProvenanceFigure.STEAM_TAGS, details = listOfNotNull(tagsChecked)))
+        val judge = if (summary.tags?.source == TagSource.JEV) ProvenanceFigure.JEV_TAGS else ProvenanceFigure.STEAM_TAGS
+        listOf(ProvenanceEntry(judge, details = listOfNotNull(tagsChecked)))
     }
     val achievements = buildList {
         if (summary.achievementsTotal > 0) add(ProvenanceEntry(ProvenanceFigure.GAME_COMPLETION))
