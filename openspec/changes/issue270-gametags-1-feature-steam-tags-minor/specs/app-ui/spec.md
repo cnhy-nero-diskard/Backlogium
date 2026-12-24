@@ -76,14 +76,14 @@ Library filters SHALL replace the tag choices with one short explanation while g
 
 #### Scenario: Game tags are off
 - **WHEN** the player opens Library filters while game tags are off
-- **THEN** one line says that games can also be filtered by tags and opens the Game tags setting
+- **THEN** one line says that games can also be filtered by tags and opens the Game tags page
 
 #### Scenario: First lookup is not finished
 - **WHEN** game tags are on and no tags have been saved yet
-- **THEN** the tag filters say that tags are being looked up, or that Steam could not be reached
+- **THEN** the tag filters say that tags are being looked up, or that the lookup has not worked and the Game tags page says why
 
 ### Requirement: Game detail tag summary
-While game tags are on, game detail SHALL show the game's tags in Steam's order as a compact group that is separate from genres and names Steam players as their source. An action SHALL show the tags that do not fit the compact form. Tags SHALL be informational only. The group SHALL be omitted when the game has no tags or its tags are unknown.
+While game tags are on, game detail SHALL show the game's tags, strongest first, as a compact group that is separate from genres and says whether Steam's players or an AI judged them. An action SHALL show the tags that do not fit the compact form. Tags SHALL be informational only. The group SHALL be omitted when the game has no tags or its tags are unknown.
 
 #### Scenario: More tags than fit
 - **WHEN** a game has more tags than the compact form shows
@@ -93,16 +93,20 @@ While game tags are on, game detail SHALL show the game's tags in Steam's order 
 - **WHEN** a game's tags are unknown or it has none
 - **THEN** no tag group, error or empty placeholder is shown
 
-#### Scenario: Where tags come from
-- **WHEN** the player opens About these numbers on a game that shows tags
+#### Scenario: Where Steam's tags come from
+- **WHEN** the player opens About these numbers on a game that shows Steam's tags
 - **THEN** it says that Steam players choose the tags, that only the strongest are shown, and when they were last checked
+
+#### Scenario: Where Jev's tags come from
+- **WHEN** the player opens About these numbers on a game that shows Jev's tags
+- **THEN** it says that Jev, an AI model, judged them from the game's name and Store description, that they can be wrong, and when it was asked
 
 #### Scenario: Screen reader
 - **WHEN** a screen reader reaches the group
 - **THEN** it reads the group's name and each tag as text, and announces whether the full list is shown
 
 ### Requirement: Analytics compares tags owned with tags played
-While game tags are on, Analytics SHALL offer one section, collapsed at first, that compares each tag's share of the player's owned games with its share of their playtime in the selected period. Expanding it SHALL show the largest supported differences and give access to every supported tag. Both shares and their difference SHALL be available as text.
+While game tags are on, Analytics SHALL offer one section, collapsed at first, that compares each tag's share of the player's owned games with its share of their playtime in the selected period. Expanding it SHALL name the tag source, show the largest supported differences and give access to every supported tag. Shares and differences SHALL be available as text.
 
 #### Scenario: Collapsed
 - **WHEN** the comparison is supported and the section is collapsed

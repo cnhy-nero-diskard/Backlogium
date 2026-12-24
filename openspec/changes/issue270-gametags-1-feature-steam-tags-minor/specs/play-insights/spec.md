@@ -14,7 +14,7 @@ Play insights SHALL credit all of a game's visible dated minutes to each of its 
 - **THEN** the genre mix and genre drift show the same figures as before
 
 ### Requirement: Tag comparison uses the same games on both sides
-The comparison SHALL cover owned, visible games whose tags are known. A tag's library share SHALL be the part of those games that have it, and its playtime share SHALL be the part of their visible dated minutes in the period spent in games that have it. The comparison SHALL state what each share is out of and what was left out.
+The comparison SHALL cover owned, visible games whose tags are known from the chosen source. A tag's library share SHALL be the part of those games that have it, and its playtime share SHALL be the part of their visible dated minutes in the period spent in games that have it. The comparison SHALL state what each share is out of and what was left out.
 
 #### Scenario: Some tags are unknown
 - **WHEN** some owned games have unknown tags
@@ -58,11 +58,11 @@ When one game supplies more than half of a tag's minutes in the period, the comp
 - **THEN** the summary says that the difference comes mostly from that game and does not describe it as a wider habit
 
 ### Requirement: Changes in tag time use the same tags for both periods
-When the selected and previous periods are comparable and both have enough tag coverage, play insights SHALL offer the change in a tag's playtime share in percentage points. Both periods SHALL use the tags saved now.
+When the selected and previous periods are comparable and both have enough tag coverage, play insights SHALL offer the change in a tag's playtime share in percentage points. Both periods SHALL use the chosen source's tags as they are now.
 
-#### Scenario: Tags were refreshed between the periods
-- **WHEN** a game's saved tags changed after the previous period ended
-- **THEN** both periods are calculated with the current tags, so the refresh alone creates no change
+#### Scenario: Tags changed between the periods
+- **WHEN** a game's tags were refreshed, or the player switched source, after the previous period ended
+- **THEN** both periods are calculated with the current tags, so that alone creates no change
 
 #### Scenario: Previous period is unsuitable
 - **WHEN** the previous period is not comparable or has too little tag coverage

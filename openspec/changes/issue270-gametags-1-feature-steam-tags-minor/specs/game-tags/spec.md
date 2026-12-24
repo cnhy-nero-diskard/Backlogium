@@ -2,35 +2,50 @@
 
 ## Purpose
 
-Lets a player describe, filter and compare their games by the tags Steam players give them. Tags are an optional extra: they stay separate from Store genres, and a missing tag is never treated as evidence.
+Lets a player describe, filter and compare their games by tags from one source they choose: Steam's players, or Jev, an AI model. Tags are an optional extra. They stay separate from Store genres, and a missing tag is never treated as evidence.
 
 ## ADDED Requirements
 
-### Requirement: Game tags are off until the player turns them on
+### Requirement: Game tags are off until the player chooses a source
 Game tags SHALL be off on a fresh install and after an upgrade. While they are off, the app SHALL make no tag request, SHALL show no tags, tag filters or tag comparison, and SHALL NOT interrupt the player to set them up. Every other feature SHALL behave as it does without game tags.
 
 #### Scenario: Fresh install or upgrade
-- **WHEN** the app is installed or upgraded and the player has not turned game tags on
+- **WHEN** the app is installed or upgraded and the player has not chosen a tag source
 - **THEN** no tag request is made, and sync, Library, genre filters, genre analytics, tracking and backups behave as before
 
-#### Scenario: Turned on
-- **WHEN** the player turns game tags on while connected
+#### Scenario: Source chosen
+- **WHEN** the player chooses a source while online
 - **THEN** tag lookup starts without waiting for the next Steam sync
 
-#### Scenario: Turned on while offline
-- **WHEN** the player turns game tags on without a connection
+#### Scenario: Source chosen while offline
+- **WHEN** the player chooses a source without a connection
 - **THEN** the choice is kept and lookup starts once a connection returns
 
-### Requirement: Steam tags work on their own
-Steam's player tags SHALL be the standard source and SHALL need no other source, account, key or payment. Any other source SHALL be an optional alternative that a player chooses in place of Steam's tags. Tags that are shown, filtered and compared SHALL all come from the one chosen source, never from a mix.
+### Requirement: One source at a time
+The player SHALL choose one source: Steam's player tags or Jev. Steam SHALL be the standard source and SHALL need no other source, account, key or payment. Jev SHALL be an optional alternative. Tags that are shown, filtered and compared SHALL all come from the chosen source, never from a mix.
 
-#### Scenario: No other provider set up
-- **WHEN** the player turns game tags on and has set up no other provider
-- **THEN** tags, tag filters and the tag comparison all work from Steam's tags alone
+#### Scenario: Jev is not set up
+- **WHEN** the player chooses Steam and has never connected Jev
+- **THEN** tags, tag filters and the tag comparison all work, and nothing is sent to TypeSafe
 
-#### Scenario: What a tag request contains
+#### Scenario: Switching source
+- **WHEN** the player switches from one source to the other
+- **THEN** only the new source's tags are used from then on, including while some games are still being looked up
+
+### Requirement: Tag requests contain only what the source needs
+A Steam tag request SHALL contain app ids and no Steam ID or Web API key. A Jev request SHALL contain only one game's name, its short Store description if it has one, the tag questions and the player's TypeSafe key. Neither SHALL contain play history or any other account detail.
+
+#### Scenario: Steam
 - **WHEN** the app looks up Steam tags
-- **THEN** the request contains app ids and no Steam ID, Web API key or play history
+- **THEN** Steam receives app ids and no Steam ID, Web API key or play history
+
+#### Scenario: Jev
+- **WHEN** the app asks Jev about a game
+- **THEN** TypeSafe receives that game's name and short Store description, which the app gets from Steam by app id
+
+#### Scenario: No description
+- **WHEN** Steam answers without a description for a game, or refuses the game
+- **THEN** Jev is asked with the game's name alone
 
 ### Requirement: Tags stay separate from genres
 Tags SHALL be stored and presented separately from Store genres. A tag that names a broad Store genre SHALL be left to genres and SHALL NOT be used as a tag.
@@ -39,22 +54,26 @@ Tags SHALL be stored and presented separately from Store genres. A tag that name
 - **WHEN** Steam's tags for a game include RPG and Story Rich
 - **THEN** Story Rich is used as a tag, and RPG appears only if the game's Store genres include it
 
-### Requirement: Only a game's strongest tags are used
-The app SHALL use only tags among the first 12 that Steam ranks for a game, because weaker tags are often wrong. A weaker tag SHALL NOT be shown, matched by a filter or counted in a comparison.
+### Requirement: Only strong tags are used
+From Steam, the app SHALL use only tags among the first 12 that Steam ranks for a game. From Jev, it SHALL use only tags that Jev gives a probability of at least 70%. A weaker tag SHALL NOT be shown, matched by a filter or counted in a comparison.
 
-#### Scenario: Weak tag
+#### Scenario: Weak Steam tag
 - **WHEN** Steam ranks Open World 17th for a game
 - **THEN** the game neither shows Open World nor matches it in a filter or comparison
 
-#### Scenario: Fewer tags than the limit
+#### Scenario: Fewer Steam tags than the limit
 - **WHEN** Steam reports five tags for a game and none names a broad Store genre
 - **THEN** all five are used
 
+#### Scenario: Unsure Jev answer
+- **WHEN** Jev gives Open World a probability of 55% for a game
+- **THEN** the game neither shows Open World nor matches it in a filter or comparison
+
 ### Requirement: Specific tags also count as their general tag
-Filters and comparisons SHALL treat a game with a specific tag as also having its general tag. This covers the turn-based, roguelike, co-op and platformer variants, FPS as First-Person, and Third-Person Shooter as Third Person. A game's own tag list SHALL show only tags that Steam reported for it.
+Filters and comparisons SHALL treat a game with a specific Steam tag as also having its general tag. This covers the turn-based, roguelike, co-op and platformer variants, FPS as First-Person, and Third-Person Shooter as Third Person. A game's own tag list SHALL show only tags that its source reported.
 
 #### Scenario: Only a variant is reported
-- **WHEN** a game is tagged Turn-Based Tactics but not Turn-Based, and the player includes Turn-Based
+- **WHEN** Steam tags a game Turn-Based Tactics but not Turn-Based, and the player includes Turn-Based
 - **THEN** the game matches, and its tag list still shows Turn-Based Tactics without adding Turn-Based
 
 #### Scenario: General tag does not imply a variant
@@ -62,60 +81,129 @@ Filters and comparisons SHALL treat a game with a specific tag as also having it
 - **THEN** the game does not match
 
 ### Requirement: Missing tags stay unknown
-A game that has not been looked up, or for which Steam gives no usable answer, SHALL have unknown tags. Unknown tags SHALL NOT be presented or counted as the absence of a tag.
+A game that the chosen source has not been asked about, or gave no usable answer for, SHALL have unknown tags. Unknown tags SHALL NOT be presented or counted as the absence of a tag.
 
 #### Scenario: Steam gives no usable answer
-- **WHEN** Steam refuses a game that has no saved tags, such as one removed from sale
-- **THEN** its tags stay unknown, other games in the same lookup keep their results, and the game is not asked for again until the normal refresh interval has passed
+- **WHEN** Steam refuses a game that has no saved Steam tags, such as one removed from sale
+- **THEN** its tags stay unknown, other games in the same lookup keep their results, and Steam is not asked for its tags again until the normal refresh interval has passed
 
-#### Scenario: Steam reports no tags
-- **WHEN** Steam answers for a game and reports no tags
+#### Scenario: The source reports no tags
+- **WHEN** the source answers for a game without any tag that the app uses
 - **THEN** the game is known to have no tags rather than unknown
 
 ### Requirement: Tag lookup is bounded and independent of sync
-While game tags are on, the app SHALL look up tags in the background for library games that are missing them or were last checked at least 30 days ago, missing games first and up to 100 games per request. Hidden games SHALL NOT be looked up. Lookup SHALL NOT delay or fail Steam sync.
+While a source is chosen, the app SHALL look up tags in the background for library games that it has no answer for. Steam tags SHALL also be refreshed once they are at least 30 days old, with up to 100 games per request. Hidden games SHALL NOT be looked up. Lookup SHALL NOT delay or fail Steam sync.
 
 #### Scenario: New game after a sync
-- **WHEN** a sync adds a game while game tags are on
+- **WHEN** a sync adds a game while a source is chosen
 - **THEN** its tags are looked up after that sync, and the sync's result does not depend on the lookup
 
 #### Scenario: Everything is current
-- **WHEN** every eligible game was checked less than 30 days ago
+- **WHEN** every eligible game has an answer and none is due for a refresh
 - **THEN** no tag request is made
 
 #### Scenario: Interrupted lookup
-- **WHEN** a lookup stops after saving tags for some games
-- **THEN** those tags are kept and a later run continues with the remaining games
+- **WHEN** a lookup stops after saving answers for some games
+- **THEN** those answers are kept and a later run continues with the remaining games
+
+### Requirement: Jev is asked about each game once
+Choosing Jev SHALL require a confirmation that states how many games will be looked up, the estimated cost, and that the player's own TypeSafe credit pays for it. The app SHALL then ask Jev only about games without a saved Jev answer, and SHALL keep each answer until the player disconnects Jev, the game leaves the library or the Steam account changes.
+
+#### Scenario: Before the first lookup
+- **WHEN** the player chooses Jev with 273 games still to look up
+- **THEN** the app states that number and the estimated cost, says that later games are looked up without asking again, and sends no game until the player confirms
+
+#### Scenario: New game later
+- **WHEN** a sync adds a game while Jev is the chosen source
+- **THEN** Jev is asked about that game and about no game that already has an answer
+
+#### Scenario: App update
+- **WHEN** an app update changes the tag questions or the Jev model
+- **THEN** saved answers stay in use, and no paid lookup is repeated because of the update
+
+#### Scenario: Nothing left to look up
+- **WHEN** the player returns to Jev and every game already has a saved answer
+- **THEN** the confirmation says that nothing will be charged now
 
 ### Requirement: A failed lookup keeps the last known tags
 A failed lookup or an empty response SHALL leave saved tags in place and SHALL be retried with increasing delays. Saved tags SHALL remain usable offline.
 
-#### Scenario: Steam is unreachable
-- **WHEN** a refresh fails because of a network, server or rate-limit error
+#### Scenario: The source is unreachable
+- **WHEN** a lookup fails because of a network, server, overload or rate-limit error
 - **THEN** saved tags, tag filters and comparisons keep working, and the lookup is retried later
 
 #### Scenario: A known game is later refused
-- **WHEN** Steam gives no usable answer for a game whose tags are already saved
+- **WHEN** Steam gives no usable answer for a game whose Steam tags are already saved
 - **THEN** its last known tags stay in use
 
-### Requirement: Turning game tags off removes them
-Turning game tags off SHALL cancel queued and running lookups, remove saved tags and clear any active tag filter. It SHALL NOT change genres, play history or any other setting.
+### Requirement: A refused Jev lookup waits for the player
+When TypeSafe rejects the key or stops serving the player's account, the app SHALL stop asking Jev and SHALL NOT try again until the player acts. A refusal that concerns a single game SHALL leave only that game unknown. Saved Jev tags SHALL stay in use.
+
+#### Scenario: Key no longer accepted
+- **WHEN** TypeSafe rejects the saved key during a lookup
+- **THEN** the lookup stops, the Game tags page says that the key is no longer accepted, and saved tags, filters and comparisons keep working
+
+#### Scenario: Credit used up
+- **WHEN** TypeSafe refuses further requests because the player's credit is used up
+- **THEN** the lookup stops, answers saved so far are kept, and the Game tags page asks the player to check their key and credit
+
+#### Scenario: Rate limit that does not clear
+- **WHEN** five lookups in a row end with a rate limit and without a single new answer
+- **THEN** the app treats this as a refusal and stops until the player acts
+
+#### Scenario: One game is refused
+- **WHEN** TypeSafe refuses the request for one game as invalid
+- **THEN** that game stays unknown and is not asked about again for 30 days, and the lookup goes on with the other games
+
+#### Scenario: Continuing
+- **WHEN** the player replaces the key or chooses to try again
+- **THEN** the lookup goes on with the games that have no answer yet
+
+### Requirement: Turning tags off or switching source keeps saved tags
+Turning game tags off or choosing the other source SHALL cancel the current source's queued and running lookups, hide its tags and clear any active tag filter. Its saved tags SHALL stay on the device, so that returning to it repeats no lookup that is still current. Genres, play history and other settings SHALL NOT change.
 
 #### Scenario: Turned off during a lookup
 - **WHEN** the player turns game tags off while a lookup is running
 - **THEN** no further tag request is started, and no tag appears afterwards, even from an answer that was already on its way
 
-#### Scenario: Turned on again
-- **WHEN** the player turns game tags back on
-- **THEN** tags are looked up again
+#### Scenario: Returning to a source
+- **WHEN** the player returns to a source they used before
+- **THEN** its saved tags appear at once, and only missing or outdated games are looked up
+
+### Requirement: Disconnecting Jev removes its key and tags
+Disconnecting Jev SHALL delete the saved TypeSafe key and every saved Jev answer, after a confirmation that says that looking the games up again would cost credit. If Jev is the chosen source, game tags SHALL turn off. Steam's saved tags SHALL NOT change.
+
+#### Scenario: Disconnected while in use
+- **WHEN** the player disconnects Jev while it is the chosen source
+- **THEN** no further request goes to TypeSafe, its key and tags are gone, and game tags stay off until the player chooses a source
+
+#### Scenario: Disconnected while Steam is in use
+- **WHEN** the player disconnects Jev while Steam is the chosen source
+- **THEN** Steam's tags stay in use without interruption
+
+### Requirement: The TypeSafe key stays private
+The app SHALL use only a TypeSafe key that the player provides, SHALL store it encrypted on the device and SHALL send it only to TypeSafe. The key SHALL NOT appear in backups, logs, diagnostics or error messages, or in full on screen once it is saved. A release build SHALL NOT contain a provider key.
+
+#### Scenario: After saving
+- **WHEN** a key has been saved
+- **THEN** the app shows it only in masked form
+
+#### Scenario: Backup, diagnostics and logs
+- **WHEN** the player exports a backup or opens diagnostics after Jev lookups
+- **THEN** neither these nor the app's logs contain any part of the key
 
 ### Requirement: Saved tags belong to this device and account
-Saved tags SHALL be removed when the connected Steam account changes and SHALL NOT be included in backups. Restoring a backup SHALL leave this device's game tags choice unchanged.
+Saved tags from both sources SHALL be removed when the connected Steam account changes and SHALL NOT be included in backups. Restoring a backup SHALL leave this device's chosen source, saved tags and TypeSafe key unchanged.
 
-#### Scenario: Account change
-- **WHEN** the player connects a different Steam account while game tags are on
+#### Scenario: Account change while Steam is chosen
+- **WHEN** the player connects a different Steam account while Steam is the chosen source
 - **THEN** the previous library's tags are removed, and the new library's tags are looked up after its first sync
+
+#### Scenario: Account change while Jev is chosen
+- **WHEN** the player connects a different Steam account while Jev is the chosen source
+- **THEN** the previous library's tags are removed and game tags turn off, so that Jev is not asked about the new library until the player chooses it again
+- **AND** the saved TypeSafe key is kept
 
 #### Scenario: Backup and restore
 - **WHEN** the player exports a backup and later restores it
-- **THEN** the file contains no tags, and game tags stay on or off as they were on this device
+- **THEN** the file contains no tags, source choice or TypeSafe key, and this device keeps its own
