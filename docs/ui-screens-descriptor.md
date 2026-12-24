@@ -260,6 +260,22 @@ padding, sections rendered only if they have rows:
    for each list. Added recently defaults to newest first using Backlogium's recorded
    first observation, not Steam purchase time; unknown dates stay last. Recently
    played uses Steam's rolling two-week activity, a separate measure.
+
+**Tag filters** (optional, see Game tags under Settings): the last row of the "Game filters"
+group in the **Filters** sheet.
+- With tags to choose from it is **"Choose tags"**, with the current choice below it
+  (`"2 included · 1 excluded"`). It opens a full-height **"Tags"** sheet: a "Match any tag" /
+  "Match all tags" segmented button, how many games have no tag information, a "Search tags"
+  field, and one row per tag with its number of games, a plus button to include it and a minus
+  button to exclude it. The row also says `"Included · {n} games"` or `"Excluded · {n} games"`,
+  so the state never depends on color. "Clear tags" in the header resets the tags and the match
+  choice.
+- While tags are off it is **"Set up game tags"**. While they are being looked up, when the
+  lookup has not finished, or when no tags were found, it is **"Open Game tags"** with the
+  reason below it. Both open the Game tags page.
+- Chosen tags appear with the other active filters as removable chips, an excluded one as
+  `"Without {tag}"`. Without a match the list says "No games match the selected tags" and offers
+  "Clear tags". Switching the tag source clears the chosen tags.
 7. **Your games row** (repeated): identical to a Focus row, except the HLTB status label appears
    only once there is something to report.
 8. **No-matches row** (only when a filter matched nothing): `"No games match \"{query}\""` + a
@@ -390,6 +406,14 @@ its own information):
   a label/value row per known length (Main Story, Main + Extra, Completionist, All Styles). Each
   is omitted individually when unknown and the whole block is gated on at least one being
   present — no zeros, no dashes, no placeholders.
+- **"Tags"** group, only when the chosen tag source has tags for this game: "Chosen by Steam's
+  players" or "Chosen by Jev, an AI model", then up to six label tiles, strongest first. With two
+  or more further tags, "Show {n} more tags" and "Show fewer tags" toggle the rest. "About these
+  numbers" names the source again and when it last answered.
+- With Jev as the source and a saved answer for this game, the banner menu offers **"Ask Jev again
+  about tags"**. A dialog states the estimated cost before anything is sent. Until the new answer
+  arrives the menu entry reads "Waiting for Jev's new answer", and a note on the page then says
+  whether there was one. While Jev is stopped, the menu entry opens the Game tags page instead.
 
 **Rarity Standing section** (directly below the summary when achievement rows exist):
 - A compact, dynamically tinted `Card` headed **"Rarity standing"** with a trophy icon and a
@@ -444,14 +468,28 @@ the route into onboarding.
 
 | Section | Destinations |
 | --- | --- |
-| Preferences | **Library & games** manages shared games, hidden games and the wishlist storefront. **Gameplay & tracking** holds Live monitor and daily quest rules. **Notifications** holds achievement watch, unlock alerts, progress alerts and Android notification controls. |
+| Preferences | **Library & games** manages shared games, hidden games and the wishlist storefront, and links to **Game tags**. **Gameplay & tracking** holds Live monitor and daily quest rules. **Notifications** holds achievement watch, unlock alerts, progress alerts and Android notification controls. |
 | Connectivity & data | **Synchronization** offers Steam sync, reconciliation and focused Cloud connection, Cloud history and Steam history pages. **Desktop companion** manages pairing. **Storage & backups** holds offline Steam assets and Backups & snapshots. **Completion times** offers dataset checks, contribution export and Match Center. |
-| Application | **Privacy & permissions** links to disclosures and permission controls. **Advanced & diagnostics** opens sync diagnostics and expert rule drafts. **About & updates** shows the installed version, project links, and eligible in-app updates. |
+| Application | **Privacy & permissions** links to disclosures, including Game tags, and permission controls. **Advanced & diagnostics** opens sync diagnostics and expert rule drafts. **About & updates** shows the installed version, project links, and eligible in-app updates. |
 
 Cloud history acquisition exposes the selected range, bounded continuation,
 completion state, and separate confirmation before applying it. Recovery activity
 retains unknown-time or estimated-date disclosures rather than implying exact
 session boundaries.
+
+**Game tags** (Library & games → Game tags) is where the player chooses who supplies tags such as
+Turn-Based or Story Rich. After a short introduction it shows three radio-button cards: **"Off"**
+(the default), **"Steam (standard)"** and **"Jev (AI)"**. The last two say who chooses the tags,
+what is sent to whom, and what it costs.
+- With a source chosen, a card below shows the lookup's progress or why it stopped, for how many
+  games the source has answered, and `"Last lookup: {date}"`.
+- Jev needs the player's own TypeSafe key. Choosing it without one opens a **"Connect Jev"** card
+  with "Get a key from TypeSafe", a password field and "Check and save key". Once saved, the card
+  is titled "Jev is connected" and shows only a masked key, with "Replace key" and "Disconnect Jev".
+- Choosing Jev asks "Look up tags with Jev?" and "Ask Jev again" asks the same way. Both dialogs
+  state the number of games and the estimated cost, and nothing is sent before the player agrees.
+- When TypeSafe refuses a request, the card says why and offers "Try again". When a restored backup
+  left games for Jev, it states their number and cost and waits for "Look up tags".
 
 ---
 
@@ -503,6 +541,14 @@ insights, time-of-day pattern, achievement rarity, and most-played games.
 Windows include rolling **2 weeks**, **30 days**, and **90 days**, plus calendar **1 month** and
 **1 year** views. Earlier windows can be selected while tracked history still covers them. Tapping
 a daily chart bar reveals its exact total and quest status.
+
+**"Tags owned and played"** is a part of the "Period highlights" card, shown only while a tag source
+is chosen. Closed, it states the tag with the largest difference between its share of playtime and
+its share of owned games. "Tag details" adds who chose the tags, up to five such tags, what the
+shares are out of and what they leave out, and `"All tags ({n})"`, a searchable sheet. A tag opens a
+dialog with "Share of playtime", "Share of owned games", "Difference", "Change in share of playtime"
+and up to five "Most played games with this tag". With too little data the part says what is
+missing instead.
 
 **Empty state:** a configured account with no data in the selected window keeps the summary and
 shows "No analytics in this window" with guidance to play and sync.

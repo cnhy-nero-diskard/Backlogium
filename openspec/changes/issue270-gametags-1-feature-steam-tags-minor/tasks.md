@@ -52,7 +52,7 @@ Steam's tags and the shared screens come first (groups 1 to 5). Jev is added las
 - [ ] 7.2 On a device with a real library, use the network inspector to verify that no tag request is made before a source is chosen, that choosing Steam makes one names request plus one per 100 games, that saved tags work in airplane mode, and that turning tags off hides them everywhere.
 - [ ] 7.3 On the same device with a real TypeSafe key, verify that nothing goes to TypeSafe before the confirmation except the key check, that each game with a Store description is sent once, that switching to Steam and back sends nothing again, that asking again about one game sends one request, and that the charge in the TypeSafe console is close to the estimate. Then export a backup, clear the app's data, restore it and connect Jev again: choosing Jev must show that nothing will be charged.
 - [ ] 7.4 Have a person check both sources' tags for 20 lesser-known games from that library, including its most recent releases, against the games themselves, and record the wrong ones in the pull request. If more than one tag in ten from a source is wrong, revisit that source's limit before release.
-- [ ] 7.5 Describe the Game tags page, the tag filters, the tag group and the comparison in `docs/ui-screens-descriptor.md`. Verify that every label and path in it matches the app.
+- [x] 7.5 Describe the Game tags page, the tag filters, the tag group and the comparison in `docs/ui-screens-descriptor.md`. Verify that every label and path in it matches the app.
 - [ ] 7.6 Re-record the changed screens with `python3 scripts/record_screenshots.py`. Verify that the `Visual baseline check` workflow passes.
 
 ## Workflow follow-up
