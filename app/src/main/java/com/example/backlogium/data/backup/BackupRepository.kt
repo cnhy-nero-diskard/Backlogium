@@ -109,12 +109,14 @@ class BackupRepository @Inject constructor(
 
     /** Export to a user-chosen SAF destination. Independent of the auto-snapshot toggle. */
     @OptIn(ExperimentalSerializationApi::class)
-    override suspend fun exportTo(uri: Uri) {
-        val file = exportMapper.buildExport()
+    override suspend fun exportTo(uri: Uri): BackupExport = withContext(Dispatchers.IO) {
+        val complete = exportMapper.buildExport()
+        val withoutJev = complete.withoutJevIfTooLarge(json)
         context.contentResolver.openOutputStream(uri)?.use { output ->
-            json.encodeToStream(BackupFile.serializer(), file, output)
+            json.encodeToStream(BackupFile.serializer(), withoutJev ?: complete, output)
         }
             ?: error("Unable to open $uri for writing")
+        if (withoutJev == null) BackupExport.COMPLETE else BackupExport.WITHOUT_JEV_ANSWERS
     }
 
     /**
@@ -254,8 +256,11 @@ class BackupRepository @Inject constructor(
          * - 3,650 daily-progress rows × ~90 B ≈ 0.3 MB
          * - 5,000 HLTB rows × ~150 B ≈ 0.8 MB
          * - computed rollups (xpPerGame + xpTimeline) ≈ 0.6 MB
+         * - 5,000 Jev answers × ~840 B ≈ 4.2 MB
          *
-         * ≈ 8.5 MB total. A 4× allowance for whitespace, longer names, and growth gives 32 MB.
+         * ≈ 12.7 MB total. 32 MiB is more than 2.5 times that, for whitespace, longer names and
+         * growth, most of all in playtime recovery. If only Jev's answers would exceed it, a backup
+         * leaves them out ([withoutJevIfTooLarge]).
          *
          * This is deliberately far below the previous 256 MB. Even streaming the parse, the
          * decoded object graph is a multiple of the wire size, and Android heaps are small — a

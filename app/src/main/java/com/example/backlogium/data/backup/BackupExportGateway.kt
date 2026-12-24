@@ -8,7 +8,15 @@ import android.net.Uri
  * graph.
  */
 interface BackupExportGateway {
-    suspend fun exportTo(uri: Uri)
+    suspend fun exportTo(uri: Uri): BackupExport
+}
+
+/** What a finished export holds. */
+enum class BackupExport {
+    COMPLETE,
+
+    /** Only without Jev's answers was the file small enough to be imported again. */
+    WITHOUT_JEV_ANSWERS,
 }
 
 fun interface ScheduledBackupGateway {

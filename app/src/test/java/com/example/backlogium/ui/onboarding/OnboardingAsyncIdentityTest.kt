@@ -1,6 +1,7 @@
 package com.example.backlogium.ui.onboarding
 
 import android.net.Uri
+import com.example.backlogium.data.backup.BackupExport
 import com.example.backlogium.data.backup.BackupExportGateway
 import com.example.backlogium.data.repo.AccountChangeGateway
 import com.example.backlogium.data.repo.CredentialVerification
@@ -27,6 +28,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * Request-identity coverage for the onboarding credential flow, exercised through the ViewModel
@@ -39,6 +42,7 @@ import org.junit.Test
  * requirement rests on.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class OnboardingAsyncIdentityTest {
 
     @Test
@@ -184,6 +188,40 @@ class OnboardingAsyncIdentityTest {
     }
 
     @Test
+    fun theExportBeforeAnAccountSwitchSaysWhetherJevsAnswersAreInIt() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            for ((export, message) in listOf(
+                BackupExport.COMPLETE to "Backup exported. You can now switch accounts.",
+                BackupExport.WITHOUT_JEV_ANSWERS to "Backup exported without Jev's answers. " +
+                    "With them, it would be too large to import. You can now switch accounts.",
+            )) {
+                val credentials = FakeCredentials()
+                credentials.saveResult = CredentialsSaveResult.IdentityChanged("the-old-account", STEAM_ID_A)
+                val viewModel = OnboardingViewModel(credentials, FakeBackup(export), FakeAccountChange(), FakeSetup())
+                advanceUntilIdle()
+                viewModel.onApiKeyChange(KEY)
+                viewModel.onSteamIdInputChange(INPUT_A)
+                viewModel.resolveSteamId()
+                runCurrent()
+                credentials.resolveRequests[0].gate.complete(SteamIdResolution.Resolved(STEAM_ID_A))
+                runCurrent()
+                viewModel.finish()
+                runCurrent()
+                credentials.verifyRequests[0].gate.complete(CredentialVerification.Verified)
+                runCurrent()
+
+                viewModel.exportIdentityChange(Uri.EMPTY)
+                runCurrent()
+
+                assertEquals(message, viewModel.uiState.value.identityChange?.exportMessage)
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun retryAfterUnreachablePersistsWithoutReentry() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -240,6 +278,7 @@ class OnboardingAsyncIdentityTest {
         val resolveRequests = mutableListOf<ResolveRequest>()
         val verifyRequests = mutableListOf<VerifyRequest>()
         val saveCalls = mutableListOf<Pair<String, String>>()
+        var saveResult: CredentialsSaveResult = CredentialsSaveResult.Saved
 
         override suspend fun currentCredentials(): CredentialsState.Configured? = configured
 
@@ -262,7 +301,7 @@ class OnboardingAsyncIdentityTest {
 
         override suspend fun save(apiKey: String, steamId: String): CredentialsSaveResult {
             saveCalls += apiKey to steamId
-            return CredentialsSaveResult.Saved
+            return saveResult
         }
 
         override suspend fun refresh(): CredentialsState =
@@ -300,8 +339,8 @@ class OnboardingAsyncIdentityTest {
         } finally { Dispatchers.resetMain() }
     }
 
-    private class FakeBackup : BackupExportGateway {
-        override suspend fun exportTo(uri: Uri) = Unit
+    private class FakeBackup(private val result: BackupExport = BackupExport.COMPLETE) : BackupExportGateway {
+        override suspend fun exportTo(uri: Uri) = result
     }
 
     private class FakeAccountChange : AccountChangeGateway {

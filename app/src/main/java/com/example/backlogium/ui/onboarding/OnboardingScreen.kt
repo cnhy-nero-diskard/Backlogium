@@ -409,7 +409,7 @@ private fun IdentityChangeDialog(
                 )
                 Text(
                     "Switching will discard the current library, sessions, daily progress, " +
-                        "achievements, collections, sync history, and XP/streak profile.",
+                        "achievements, collections, game tags, sync history, and XP/streak profile.",
                 )
                 Text(
                     "HowLongToBeat data, rules, display preferences, and automatic snapshots " +

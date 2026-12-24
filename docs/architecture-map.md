@@ -116,8 +116,9 @@ SteamSyncWorker / ViewModels / BackupRepository
 `BackupMergeEngine`, and uses `PortableBackupStore` for optional rolling automatic
 snapshots in the folder the player chose. Backup v3 and later preserve recovery
 observations, funded contributions, placements, and provenance; v4 adds deadline
-archives, and older imports remain supported. A restore also queues
-a deferred achievement reconciliation pass.
+archives, and older imports remain supported. Jev's saved answers are included too,
+but left out if only they would make the file too large to import. A restore also
+queues a deferred achievement reconciliation pass.
 
 `GameTagRepository` joins optional tags into each library game. `game_tag_cache`
 holds one answer per game and source, so sources are never mixed and switching

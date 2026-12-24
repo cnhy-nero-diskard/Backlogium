@@ -3,6 +3,7 @@ package com.example.backlogium.ui.onboarding
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.backlogium.data.backup.BackupExport
 import com.example.backlogium.data.backup.BackupExportGateway
 import com.example.backlogium.data.repo.AccountChangeGateway
 import com.example.backlogium.data.repo.CredentialsSaveResult
@@ -389,12 +390,16 @@ class OnboardingViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                backupRepository.exportTo(uri)
+                val exported = when (backupRepository.exportTo(uri)) {
+                    BackupExport.COMPLETE -> "Backup exported."
+                    BackupExport.WITHOUT_JEV_ANSWERS ->
+                        "Backup exported without Jev's answers. With them, it would be too large to import."
+                }
                 _uiState.update {
                     it.copy(
                         identityChange = it.identityChange?.copy(
                             exporting = false,
-                            exportMessage = "Backup exported. You can now switch accounts.",
+                            exportMessage = "$exported You can now switch accounts.",
                         ),
                     )
                 }

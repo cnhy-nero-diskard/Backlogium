@@ -254,6 +254,12 @@ private fun BackupFolderControls(state: SettingsUiState, actions: SettingsAction
                         )
                     }
                 }
+                if (status.entries.firstOrNull()?.leavesOutJev == true) {
+                    Text(
+                        stringResource(R.string.settings_backup_without_jev),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 if (state.autoSnapshotEnabled && access != BackupFolderAccess.Ready && access != BackupFolderAccess.NotConfigured) {
                     Text(stringResource(R.string.settings_backup_paused_access), style = MaterialTheme.typography.titleSmall)
                 }

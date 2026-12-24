@@ -219,7 +219,7 @@ Jev's answers were paid for, so a backup includes them whichever source is chose
 | Backup | Without Jev | With Jev's answers |
 |---|---|---|
 | 5,000 games, the estimate the limit was based on | about 8.5 MB | about 12.7 MB |
-| 1,000 games and 25,000 recovery contributions, restored in a scale test | 23.5 MB | 24.3 MB |
+| 1,000 games and 25,000 recovery contributions, restored in a scale test | 23.5 MB | 24.4 MB |
 | 3,000 games and 100,000 recovery contributions, stress test | 84.7 MB | 87.2 MB |
 
 Large libraries fit: the answers for 5,000 games take an eighth of the limit. Long play history is what fills a backup. The estimate in the first row is older than recovery contributions, which take about 0.8 MB per 1,000. The stress test is over the limit with or without Jev. That is an existing limit and not part of this change.

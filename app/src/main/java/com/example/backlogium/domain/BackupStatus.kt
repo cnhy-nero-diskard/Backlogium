@@ -14,6 +14,8 @@ data class BackupEntry(
     val fileName: String,
     val writtenAtMillis: Long,
     val isPrivate: Boolean = false,
+    /** Jev's saved answers are missing, because the backup would be too large to import with them. */
+    val leavesOutJev: Boolean = false,
 )
 
 data class BackupStatus(
