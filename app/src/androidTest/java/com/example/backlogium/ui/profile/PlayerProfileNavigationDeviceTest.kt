@@ -33,6 +33,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.backlogium.BuildConfig
 import com.example.backlogium.MainActivity
 import com.example.backlogium.data.repo.LivePresence
 import com.example.backlogium.ui.ROUTE_PLAYER_PROFILE
@@ -46,6 +47,8 @@ import com.example.backlogium.ui.shell.ProfileHeaderUiState
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -61,11 +64,16 @@ private fun tabMatcher(label: String): SemanticsMatcher = (hasText(label) or has
  * profile hides the shell header and bottom navigation, and Back returns to the origin intact.
  *
  * Runs on a debug build, whose credentials are seeded from `local.properties`; the header only
- * renders for a configured account. No sync is needed — the header and the profile both render
- * from what is stored.
+ * renders for a configured account. A build without one skips these tests. Made-up values are
+ * enough, because no sync is needed — the header and the profile both render from what is stored.
  */
 class PlayerProfileShellDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before fun requireAccount() = assumeTrue(
+        "Set steam.apiKey and steam.steamId in local.properties to run this test. Made-up values work.",
+        BuildConfig.STEAM_API_KEY.isNotBlank() && BuildConfig.STEAM_ID.isNotBlank(),
+    )
 
     private fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.exists(matcher: SemanticsMatcher) =
         runCatching { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
