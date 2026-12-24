@@ -24,7 +24,7 @@
 ## 5. Integration
 
 - [x] 5.1 Run `./gradlew :gamification:test :app:testDebugUnitTest` and the storage-import check from `CLAUDE.md`. Verify that both pass and that no file covered by the screenshot baselines changed.
-- [ ] 5.2 Run the conversion on a private backup in a local, uncommitted test. Verify that estimated shares are about 40% for November and 9% for December 1–24, total minutes are unchanged, and no session overlaps another of the same game or exceeds its own length because of the conversion. Don't commit the backup or details from it.
+- [x] 5.2 Run the conversion on a private backup in a local, uncommitted test. Verify that estimated shares are about 40% for November and 9% for December 1–24, total minutes are unchanged, and no session overlaps another of the same game or exceeds its own length because of the conversion. Don't commit the backup or details from it.
 
 ## Workflow follow-up
 
