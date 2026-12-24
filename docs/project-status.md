@@ -1,21 +1,22 @@
 # Project status
 
-This snapshot covers Backlogium 2.0.0 at commit `5373a452`.
-[Release notes](https://github.com/cnhy-nero-diskard/Backlogium/releases/tag/v2.0.0)
+This snapshot covers Backlogium 2.14.1 at commit `f795641e`.
+[Release notes](https://github.com/cnhy-nero-diskard/Backlogium/releases/tag/v2.14.1)
+· [Changes since 2.0.0](https://github.com/cnhy-nero-diskard/Backlogium/compare/v2.0.0...v2.14.1)
 
 ## Release snapshot
 
-| Area | State at v2.0.0 |
+| Area | State at v2.14.1 |
 | --- | --- |
-| Android app | Home, Library, History, Analytics, and Settings. Verified Steam onboarding offers optional initial sync, offline Steam artwork download, and shared HowLongToBeat data. |
+| Android app | Home, Library, History, Analytics, and Settings. Verified Steam onboarding offers optional initial sync, offline Steam artwork download, and shared HowLongToBeat data. The identity header opens a player profile with level, streak, and lifetime Steam stats. Settings is grouped by task and searchable. [Player profile](../openspec/specs/player-profile/spec.md) |
 | Paired Windows PC | The desktop agent reports Steam installations over the local network. Library can filter to **Ready to play**. Game detail can request **Play on Desktop** and report separately when Steam sees the game running on the account. [Desktop setup](desktop-agent-setup.md) |
-| Backlog planning | Focus games, custom and smart collections, completion goals, ordered queues, deadline archives, Personal Pace forecasts, and gap-plan suggestions. Library also surfaces wishlist prices, Family Shared games, and recently added or returned games. |
-| Play and progress | History groups sessions, quest results, and achievement unlocks by day. Analytics adds comparisons, play insights, and momentum to playtime, streaks, rarity, and most-played games. XP comes from playtime and rarity-weighted Steam achievements. [Play insights](../openspec/specs/play-insights/spec.md) · [Gamification](../openspec/specs/gamification/spec.md) |
-| Playtime recovery | Steam cumulative minutes determine how much time is credited. Validated timing evidence can place those minutes. History and Analytics distinguish timestamped play from unknown-time and estimated attribution. [Recovery spec](../openspec/specs/playtime-recovery/spec.md) |
+| Backlog planning | Focus games, custom and smart collections, completion goals, ordered queues, deadline archives, Personal Pace forecasts, gap-plan suggestions, and a random pick from a custom collection. Library also surfaces Family Shared games and recently added or returned games, and supports bulk selection. The wishlist has its own Library tab with regional prices, verified sale expiry, and Steam bundles. [Wishlist](../openspec/specs/wishlist/spec.md) |
+| Play and progress | History groups sessions, quest results, and achievement unlocks by day, with daily XP and dated unlocks from before tracking began. Analytics adds comparisons, play insights, and momentum to playtime, streaks, rarity, and most-played games. XP comes from playtime and rarity-weighted Steam achievements. [Play insights](../openspec/specs/play-insights/spec.md) · [Gamification](../openspec/specs/gamification/spec.md) |
+| Playtime recovery | Steam cumulative minutes determine how much time is credited. Validated timing evidence can place those minutes. History and Analytics distinguish timestamped play from unknown-time and estimated attribution, and an **About these numbers** panel on each covered screen explains its figures. [Recovery spec](../openspec/specs/playtime-recovery/spec.md) |
 | Completion estimates | The release-served HowLongToBeat dataset is the primary source. Explicit single-game and batch lookups fill gaps, with match review and optional contribution export. An exported contribution reveals the included Steam app IDs. [Dataset tooling](../tools/hltb-dataset/) |
-| Offline data and backups | Room and DataStore preserve local progress and settings. Credentials use an Android Keystore-backed key. Steam artwork can be downloaded on demand. Version 4 backups preserve recovery metadata and deadline archives, and the app can retain rolling local snapshots. [Backup spec](../openspec/specs/backup-restore/spec.md) |
+| Offline data and backups | Room and DataStore preserve local progress and settings. Credentials use an Android Keystore-backed key. Steam artwork can be downloaded on demand. Version 4 backups preserve recovery metadata and deadline archives, and the app can retain rolling local snapshots or back up automatically to a folder you choose, which survives a reinstall. [Backup spec](../openspec/specs/backup-restore/spec.md) |
 | Optional cloud presence | A Firebase function records raw Steam presence observations. Android can read recent data and explicitly acquire and apply a complete, bounded historical range. The on-device engine owns sessions, playtime, and XP. [Cloud operations](../functions/README.md) |
-| Sync, updates, and diagnostics | Sync commits playtime baselines and related progress atomically. Achievement updates use refresh tiers and weekly cold-tier reconciliation. Release builds can discover and verify app updates, and diagnostics expose persisted timings, presence decisions, and request counters. [Steam sync](../openspec/specs/steam-sync/spec.md) · [App updates](../openspec/specs/app-updates/spec.md) |
+| Sync, updates, and diagnostics | Sync commits playtime baselines and related progress atomically. Achievement updates use refresh tiers and weekly cold-tier reconciliation. Release builds can discover and verify app updates, show notes for skipped releases, and optionally announce newer HowLongToBeat datasets. Diagnostics expose persisted timings, presence decisions, and request counters. [Steam sync](../openspec/specs/steam-sync/spec.md) · [App updates](../openspec/specs/app-updates/spec.md) |
 
 The [architecture map](architecture-map.md), [screen reference](ui-screens-descriptor.md),
 and [OpenSpec capabilities](../openspec/specs/) cover implementation and behavior in
@@ -26,8 +27,11 @@ proposals and archived decisions.
 
 - The planned OBS Browser Source overlay would surface Steam presence and could
   show quest completions, streak milestones, and level-ups.
-- Some device-dependent achievement-sync verification remains tracked in
-  [issue #52](https://github.com/cnhy-nero-diskard/Backlogium/issues/52).
+- Cloud-observed playtime should take priority over recovery estimates, and past
+  attribution needs repair. This is the top-priority open bug:
+  [issue #244](https://github.com/cnhy-nero-diskard/Backlogium/issues/244).
+- A browser transport for maintainer-run HowLongToBeat dataset refreshes is proposed in
+  [pull request #260](https://github.com/cnhy-nero-diskard/Backlogium/pull/260).
 
 ## Previous snapshot
 
