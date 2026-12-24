@@ -125,7 +125,7 @@ Library filters SHALL replace the tag choices with one short explanation while g
 
 #### Scenario: First lookup is not finished
 - **WHEN** game tags are on and no tags have been saved yet
-- **THEN** the tag filters say that tags are being looked up, or that the lookup has not worked and the Game tags page says why
+- **THEN** the tag filters say that tags are being looked up, or that the lookup has not finished and the Game tags page says why
 
 ### Requirement: Game detail tag summary
 While game tags are on, game detail SHALL show the game's tags, strongest first, as a compact group that is separate from genres and says whether Steam's players or an AI judged them. An action SHALL show the tags that do not fit the compact form. Tags SHALL be informational only. The group SHALL be omitted when the game has no tags or its tags are unknown.
