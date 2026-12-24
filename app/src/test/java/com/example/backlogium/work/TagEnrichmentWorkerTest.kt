@@ -12,14 +12,12 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.example.backlogium.data.local.BacklogiumDatabase
 import com.example.backlogium.data.repo.AccountRoomReset
-import com.example.backlogium.data.repo.GameTagRepository
-import com.example.backlogium.data.repo.LibraryTagApi
+import com.example.backlogium.data.repo.FakeJevApi
+import com.example.backlogium.data.repo.JevKeyCheck
+import com.example.backlogium.data.repo.JevTestBed
 import com.example.backlogium.data.repo.SteamTagDataSource
 import com.example.backlogium.data.repo.SteamTagLookup
-import com.example.backlogium.data.repo.TagTestTime
-import com.example.backlogium.data.repo.tagTestDatabase
 import com.example.backlogium.data.repo.tagTestGame
 import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagLookupWork
@@ -48,20 +46,20 @@ class TagEnrichmentWorkerTest {
 
     private val context = RuntimeEnvironment.getApplication()
     private val settings = settingsFile.create()
-    private val api = LibraryTagApi()
-    private lateinit var db: BacklogiumDatabase
-    private lateinit var tags: GameTagRepository
+    private lateinit var bed: JevTestBed
+    private val api get() = bed.steam
+    private val db get() = bed.db
+    private val tags get() = bed.tags
 
     @Before fun setUp() {
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context, Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
         )
-        db = tagTestDatabase()
-        tags = GameTagRepository(db.gameTagCacheDao(), settings, TagEnrichmentScheduler(context))
+        bed = JevTestBed(settings)
     }
 
     @After fun tearDown() {
-        db.close()
+        bed.close()
         WorkManagerTestInitHelper.closeWorkDatabase()
     }
 
@@ -139,6 +137,58 @@ class TagEnrichmentWorkerTest {
         assertNull(tags.status.first().problem)
     }
 
+    @Test fun jevIsAskedByTheSameJobAndRetriedAfterATemporaryProblem() = runTest {
+        bed.chooseJevFor(1L..2L)
+        bed.typeSafe.reply = { throw IOException("offline") }
+        assertEquals(Result.retry(), worker().doWork())
+        assertEquals(TagLookupResult.TYPESAFE_UNREACHABLE, tags.status.first().problem)
+
+        bed.typeSafe.reply = { FakeJevApi.answer("horror") }
+        assertEquals(Result.success(), worker().doWork())
+        assertNull(tags.status.first().problem)
+        assertEquals(setOf(1L, 2L), tags.tags.first().keys)
+        assertEquals(emptyList<WorkInfo>(), jobs())
+    }
+
+    @Test fun aLongBreakThatTypeSafeAsksForIsFollowedByTheNextJob() = runTest {
+        bed.chooseJevFor(1L..2L)
+        bed.typeSafe.reply = { FakeJevApi.error(429, retryAfter = "3600") }
+
+        assertEquals(Result.success(), worker().doWork())
+
+        val next = jobs().single()
+        assertEquals(WorkInfo.State.ENQUEUED, next.state)
+        assertEquals(3_600_000, next.initialDelayMillis)
+        assertEquals(TagLookupWork.Waiting, tags.status.first().work)
+    }
+
+    @Test fun afterARefusalOnlyThePlayerCanStartJevAgain() = runTest {
+        bed.chooseJevFor(1L..2L)
+        bed.typeSafe.reply = { FakeJevApi.error(402) }
+        assertEquals(Result.success(), worker().doWork())
+
+        tags.lookUpAfterSync()
+        assertEquals(0, jobs().size)
+        assertEquals(TagLookupResult.REFUSED, tags.status.first().problem)
+
+        tags.tryAgain()
+        assertEquals(WorkInfo.State.ENQUEUED, jobs().single().state)
+        assertNull(tags.status.first().problem)
+    }
+
+    @Test fun aNewKeyGoesOnWithTheLookupOnlyWhileJevIsChosen() = runTest {
+        bed.chooseJevFor(1L..2L)
+        tags.recordLookup(TagSource.JEV, TagLookupResult.KEY_REJECTED)
+
+        assertEquals(JevKeyCheck.ACCEPTED, bed.jev.connect("another-key"))
+        assertEquals(1, jobs().size)
+        assertNull(tags.status.first().problem)
+
+        tags.choose(TagSource.OFF)
+        bed.jev.connect("one-more-key")
+        assertEquals(emptyList<WorkInfo>(), jobs().filter { !it.state.isFinished })
+    }
+
     @Test fun anAccountChangeRemovesTheOldLibrarysTagsAndKeepsSteamChosen() = runTest {
         games(1, 2)
         settings.setTagSource(TagSource.STEAM)
@@ -177,7 +227,7 @@ class TagEnrichmentWorkerTest {
             override fun createWorker(appContext: Context, workerClassName: String, params: WorkerParameters) =
                 TagEnrichmentWorker(
                     appContext, params, tags,
-                    SteamTagLookup(db.gameTagCacheDao(), SteamTagDataSource(api), settings, TagTestTime()),
+                    SteamTagLookup(bed.cache, SteamTagDataSource(api), settings, bed.time), bed.lookup,
                 )
         }).build()
 }

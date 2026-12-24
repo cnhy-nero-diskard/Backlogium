@@ -114,7 +114,7 @@ For each game the app sends one `POST https://api.typesafe.ai/v1/systemone` requ
 **A description is required.** Descriptions come from `GetItems` with `include_basic_info`, 100 games at a time, and are not saved. If a game has none there or is refused, the app asks for its own store page with `appdetails`, which genre lookups already use. It asks in English and for the US, 500 ms apart, and decodes the HTML character codes that this text can contain.
 
 - **No description there either.** Jev is not asked. `declinedAt` is set, the game keeps its earlier answer or stays unknown, and the app looks again after 30 days, which is free. TypeSafe has refused nothing, so this never stops the lookup.
-- **A request to Steam fails.** The game waits for the next run, and games that have a description are still asked about. An empty response counts as a failure, not as a missing description.
+- **A request to Steam fails.** The game waits for the next run, and games that have a description are still asked about. An empty response counts as a failure, not as a missing description. Five failures in a row end the run, and Steam is named as the source that could not be reached.
 
 Rejected:
 
@@ -159,8 +159,8 @@ Rejected: *asking again automatically* for games with few tags or after an updat
 
 | TypeSafe's reply | What the app does |
 |---|---|
-| 429, 529, another server error, or no reply | Pauses, follows `Retry-After` if it is sent, and retries with growing delays. After five failures in a row the job ends and runs again later. |
-| 400, 413 or 422 | Goes on with the other games. The refused game keeps its earlier answer, or stays unknown and is asked about again after 30 days. Five in a row count as a refusal. |
+| 429, 529, another server error, or no reply | Pauses, follows `Retry-After` if it is sent, and retries with growing delays. After five failures in a row the job ends and runs again later. A requested pause of more than a minute ends the job at once, and the next one starts when it is over. |
+| 400, 413 or 422 | Goes on with the other games. The refused game keeps its earlier answer, or stays unknown and is asked about again after 30 days. Five in a row count as a refusal of all requests. Those five are not marked as refused, so they are asked about when the player tries again. |
 | 200, but without a usable answer to every question | Nothing is saved. The game counts as refused, like the row above, because the request may have been charged and asking again at once could be charged again. |
 | 401 | Stops and says that the key is no longer accepted. |
 | Any other refusal | Stops and asks the player to check their key and credit. |

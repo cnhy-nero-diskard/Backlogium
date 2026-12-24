@@ -13,6 +13,7 @@ import com.example.backlogium.domain.TagLookupWork
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -36,6 +37,14 @@ class TagEnrichmentScheduler @Inject constructor(
     /** Starts over, which also ends a lookup for the previously chosen source. */
     fun restart() = enqueue(ExistingWorkPolicy.REPLACE)
 
+    /** Starts now, or right after a running lookup, which may already be past the new work. */
+    suspend fun startNext() = enqueue(
+        if (work.first() is TagLookupWork.Running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE,
+    )
+
+    /** For the running lookup, when its source asked for a break. */
+    fun continueAfter(waitMillis: Long) = enqueue(ExistingWorkPolicy.APPEND_OR_REPLACE, waitMillis)
+
     /** Leaves a running lookup alone, because it also picks up games added in the meantime. */
     fun ensureEnqueued() = enqueue(ExistingWorkPolicy.KEEP)
 
@@ -43,8 +52,9 @@ class TagEnrichmentScheduler @Inject constructor(
         workManager.cancelUniqueWork(TagEnrichmentWorker.UNIQUE_WORK_NAME)
     }
 
-    private fun enqueue(policy: ExistingWorkPolicy) {
+    private fun enqueue(policy: ExistingWorkPolicy, waitMillis: Long = 0) {
         val request = OneTimeWorkRequestBuilder<TagEnrichmentWorker>()
+            .setInitialDelay(waitMillis, TimeUnit.MILLISECONDS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(
                 BackoffPolicy.EXPONENTIAL, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS,

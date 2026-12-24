@@ -8,6 +8,7 @@ import com.example.backlogium.data.remote.JevApi
 import com.example.backlogium.data.remote.SteamApi
 import com.example.backlogium.data.remote.SteamSaleApi
 import com.example.backlogium.data.remote.SteamStoreApi
+import com.example.backlogium.data.remote.SteamStorePageApi
 import com.example.backlogium.data.remote.SteamTagApi
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
@@ -77,13 +78,19 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideSteamStoreApi(json: Json, client: OkHttpClient): SteamStoreApi = Retrofit.Builder()
+    fun provideSteamStoreApi(json: Json, client: OkHttpClient): SteamStoreApi =
+        steamStoreRetrofit(json, client).create(SteamStoreApi::class.java)
 
+    @Provides
+    @Singleton
+    fun provideSteamStorePageApi(json: Json, client: OkHttpClient): SteamStorePageApi =
+        steamStoreRetrofit(json, client).create(SteamStorePageApi::class.java)
+
+    private fun steamStoreRetrofit(json: Json, client: OkHttpClient): Retrofit = Retrofit.Builder()
         .baseUrl(STEAM_STORE_BASE_URL)
         .client(client)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
-        .create(SteamStoreApi::class.java)
 
     @Provides
     @Singleton

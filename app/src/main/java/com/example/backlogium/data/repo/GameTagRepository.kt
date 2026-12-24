@@ -64,8 +64,18 @@ class GameTagRepository @Inject constructor(
 
     /** Follow-up to a Steam sync, which may have added games. */
     suspend fun lookUpAfterSync() {
-        if (source.first() != TagSource.OFF) scheduler.ensureEnqueued()
+        val needsPlayer = settings.tagLookupProblemFlow.first()?.needsPlayer == true
+        if (source.first() != TagSource.OFF && !needsPlayer) scheduler.ensureEnqueued()
     }
+
+    /** The player wants to go on after a refusal, with the same key or a new one. */
+    suspend fun tryAgain() = withContext(NonCancellable) {
+        settings.clearTagLookupState()
+        scheduler.startNext()
+    }
+
+    /** The source asked the running lookup for a break. */
+    fun continueLookupAfter(waitMillis: Long) = scheduler.continueAfter(waitMillis)
 
     suspend fun recordLookup(source: TagSource, result: TagLookupResult) {
         if (result != TagLookupResult.STOPPED) {

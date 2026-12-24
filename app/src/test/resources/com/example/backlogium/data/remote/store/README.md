@@ -28,5 +28,8 @@ Captured 2026-12-24 with the requests `SteamTagDataSource` makes (issue270-gamet
 | `gettaglist-english.json` | `IStoreService/GetTagList/v1/?language=english` | Every tag's id and name. Two names end in a space |
 | `getitems-tags.json` | `IStoreBrowseService/GetItems/v1/` for apps 646570, 220, 268500, 1178980 and 205930, `include_tag_count: 20`, English, US | Three tagged games, one app without tags and one that Steam refuses |
 
+| `getitems-descriptions.json` | `IStoreBrowseService/GetItems/v1/` for apps 220, 70 and 205930, `include_basic_info: true`, English, US | A game with a description, one without, and one that Steam refuses |
+| `appdetails-70-basic.json` | `api/appdetails?appids=70&filters=basic&l=english&cc=US` | Half-Life's own page has the description that the list leaves out |
+
 `SteamTagRulesTest` reads the ids of the tag rules out of the captured list, so a remembered but
 wrong id cannot pass.

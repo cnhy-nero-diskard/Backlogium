@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.backlogium.data.repo.GameTagRepository
+import com.example.backlogium.data.repo.JevTagLookup
 import com.example.backlogium.data.repo.SteamTagLookup
 import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagSource
@@ -21,13 +22,16 @@ class TagEnrichmentWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val tags: GameTagRepository,
     private val steam: SteamTagLookup,
+    private val jev: JevTagLookup,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val source = tags.source.first()
+        var waitMillis: Long? = null
         val result = try {
             when (source) {
                 TagSource.STEAM -> steam.run(::report)
-                TagSource.JEV, TagSource.OFF -> TagLookupResult.STOPPED
+                TagSource.JEV -> jev.run(::report).also { waitMillis = it.waitMillis }.result
+                TagSource.OFF -> TagLookupResult.STOPPED
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -35,7 +39,11 @@ class TagEnrichmentWorker @AssistedInject constructor(
             return Result.retry()
         }
         tags.recordLookup(source, result)
-        return if (result.isTemporary) Result.retry() else Result.success()
+        if (!result.isTemporary) return Result.success()
+        // Retrying would come back after WorkManager's own delay, which can be shorter than requested.
+        val wait = waitMillis ?: return Result.retry()
+        tags.continueLookupAfter(wait)
+        return Result.success()
     }
 
     private suspend fun report(done: Int, total: Int) =

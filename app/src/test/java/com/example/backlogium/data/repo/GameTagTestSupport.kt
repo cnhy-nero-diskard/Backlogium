@@ -4,6 +4,7 @@ import androidx.room.Room
 import com.example.backlogium.data.local.BacklogiumDatabase
 import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.remote.SteamTagApi
+import com.example.backlogium.data.remote.dto.StoreItemBasicInfoDto
 import com.example.backlogium.data.remote.dto.StoreItemDto
 import com.example.backlogium.data.remote.dto.StoreItemTagDto
 import com.example.backlogium.data.remote.dto.StoreItemsResponse
@@ -65,6 +66,9 @@ internal class TagTestTime(var now: Long = 1_800_000_000_000L) : TimeProvider {
 
 /** Answers for any app id with [tagIds], and records what was asked. Names are Steam's real ones. */
 internal class LibraryTagApi(var tagIds: (Long) -> List<Long>? = { listOf(STORY_RICH) }) : SteamTagApi {
+    /** Null for a game that this answer describes only on its own Store page. */
+    var description: (Long) -> String? = { "About game $it" }
+
     val batches = mutableListOf<List<Long>>()
     var nameRequests = 0
 
@@ -89,6 +93,7 @@ internal class LibraryTagApi(var tagIds: (Long) -> List<Long>? = { listOf(STORY_
         return StoreItemDto(
             id = appId, appId = appId, success = STORE_ITEM_ANSWERED,
             tags = tags.mapIndexed { index, id -> StoreItemTagDto(id, weight = 1000 - index) },
+            basicInfo = StoreItemBasicInfoDto(description(appId)),
         )
     }
 

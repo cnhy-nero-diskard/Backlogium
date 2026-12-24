@@ -37,13 +37,19 @@ class JevRepository @Inject constructor(
     /** The saved key with only its last characters readable, or null while Jev is not connected. */
     val maskedKey: Flow<String?> = savedKey.onStart { savedKey.value = keys.readJevKey()?.let(::maskCredential) }
 
-    /** Saves [entered] once TypeSafe has accepted it. Until then an earlier key stays in place. */
+    /**
+     * Saves [entered] once TypeSafe has accepted it. Until then an earlier key stays in place. If Jev
+     * is in use, the lookup goes on with the new key.
+     */
     suspend fun connect(entered: String): JevKeyCheck {
         val key = entered.trim()
         val result = check(key)
         if (result == JevKeyCheck.ACCEPTED) {
-            keys.writeJevKey(key)
-            savedKey.value = maskCredential(key)
+            withContext(NonCancellable) {
+                keys.writeJevKey(key)
+                savedKey.value = maskCredential(key)
+                if (tags.source.first() == TagSource.JEV) tags.tryAgain()
+            }
         }
         return result
     }

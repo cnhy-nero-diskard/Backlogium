@@ -162,6 +162,7 @@ class SettingsDataStore internal constructor(
         /** Where game tags come from; deliberately absent from backups, like everything about it. */
         val TAG_SOURCE = stringPreferencesKey("tag_source")
         val TAG_LOOKUP_PROBLEM = stringPreferencesKey("tag_lookup_problem")
+        val JEV_RATE_LIMITED_RUNS = intPreferencesKey("jev_rate_limited_runs")
         val LIVE_MONITORING_AVAILABILITY = stringPreferencesKey("live_monitoring_availability")
         val CLOUD_READ_POSITION = stringPreferencesKey("cloud_read_position")
         val CLOUD_READER_GENERATION = longPreferencesKey("cloud_reader_generation")
@@ -1278,7 +1279,7 @@ class SettingsDataStore internal constructor(
             prefs.remove(Keys.ACQUIRED_APP_IDS)
             prefs.remove(Keys.ACQUIRED_AT)
             prefs.remove(Keys.ACQUIRED_DISMISSED)
-            prefs.remove(Keys.TAG_LOOKUP_PROBLEM)
+            prefs.clearTagLookupState()
         }
     }
 
@@ -1338,8 +1339,18 @@ class SettingsDataStore internal constructor(
     suspend fun setTagSource(source: TagSource) {
         store.edit {
             it[Keys.TAG_SOURCE] = source.key
-            it.remove(Keys.TAG_LOOKUP_PROBLEM)
+            it.clearTagLookupState()
         }
+    }
+
+    /** Lets a lookup start again after a problem that waited for the player. */
+    suspend fun clearTagLookupState() {
+        store.edit { it.clearTagLookupState() }
+    }
+
+    private fun MutablePreferences.clearTagLookupState() {
+        remove(Keys.TAG_LOOKUP_PROBLEM)
+        remove(Keys.JEV_RATE_LIMITED_RUNS)
     }
 
     /** Why the chosen source's latest tag lookup did not finish, or null when it did. */
@@ -1356,6 +1367,15 @@ class SettingsDataStore internal constructor(
                 else -> it[Keys.TAG_LOOKUP_PROBLEM] = problem.name
             }
         }
+    }
+
+    /** Counts another Jev run that ended with a rate limit and brought no answer. Returns how many in a row. */
+    suspend fun countJevRateLimitedRun(): Int = checkNotNull(
+        store.edit { it[Keys.JEV_RATE_LIMITED_RUNS] = (it[Keys.JEV_RATE_LIMITED_RUNS] ?: 0) + 1 }[Keys.JEV_RATE_LIMITED_RUNS],
+    )
+
+    suspend fun clearJevRateLimitedRuns() {
+        store.edit { it.remove(Keys.JEV_RATE_LIMITED_RUNS) }
     }
 
     val liveMonitorEnabledFlow: Flow<Boolean> = store.data.map { prefs ->

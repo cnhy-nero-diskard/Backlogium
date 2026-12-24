@@ -1,13 +1,34 @@
 package com.example.backlogium.data.repo
 
+import com.example.backlogium.data.backup.RoomDatabaseTransactionScope
+import com.example.backlogium.data.credentials.AccountChangeMarkerStore
 import com.example.backlogium.data.credentials.JevKeyStore
 import com.example.backlogium.data.diagnostics.RedactingTimingInterceptor
+import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.data.local.SettingsDataStore
+import com.example.backlogium.data.local.dao.GameTagCacheDao
+import com.example.backlogium.data.local.entity.PlayerProfile
 import com.example.backlogium.data.remote.JevApi
+import com.example.backlogium.data.remote.SteamStorePageApi
+import com.example.backlogium.data.remote.dto.JevAnswerDto
+import com.example.backlogium.data.remote.dto.JevRequest
+import com.example.backlogium.data.remote.dto.JevResponse
+import com.example.backlogium.data.remote.dto.StoreAppData
+import com.example.backlogium.data.remote.dto.StoreAppDetails
 import com.example.backlogium.di.NetworkModule
+import com.example.backlogium.domain.TagSource
+import com.example.backlogium.work.TagEnrichmentScheduler
+import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockWebServer
+import org.robolectric.RuntimeEnvironment
+import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.util.Collections
 
 /** The shipped store needs the Android Keystore, so `EncryptedCredentialStoreTest` runs on a device. */
 internal class InMemoryJevKeyStore(var key: String? = null) : JevKeyStore {
@@ -35,4 +56,94 @@ internal object JevTestAnswers {
         }
         return """{"model":"jev-1.16.0","answers":{$answers},"usage":{"input_tokens":1150,"output_tokens":43}}"""
     }
+}
+
+/** TypeSafe with scripted replies. Records the name of every game it was asked about. */
+internal class FakeJevApi : JevApi {
+    val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val states: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    var reply: suspend (game: String) -> Response<JevResponse> = { answer() }
+
+    override suspend fun checkKey(authorization: String): Response<Unit> = Response.success(Unit)
+
+    override suspend fun ask(authorization: String, request: JevRequest): Response<JevResponse> {
+        val game = request.state.lineSequence().first().removePrefix("Game: ")
+        states += request.state
+        asked += game
+        return reply(game)
+    }
+
+    companion object {
+        /** A complete answer that gives the game the tags with [ids]. */
+        fun answer(vararg ids: String): Response<JevResponse> = Response.success(
+            JevResponse(
+                JevTagQuestions.MODEL,
+                JevTagQuestions.all.associate { it.id to JevAnswerDto(if (it.id in ids) 0.9 else 0.1) },
+            ),
+        )
+
+        fun error(status: Int, retryAfter: String? = null): Response<JevResponse> = Response.error(
+            "".toResponseBody(),
+            okhttp3.Response.Builder().code(status).message("").protocol(Protocol.HTTP_1_1)
+                .headers(if (retryAfter == null) Headers.headersOf() else Headers.headersOf("Retry-After", retryAfter))
+                .request(Request.Builder().url("https://api.typesafe.ai/").build()).build(),
+        )
+    }
+}
+
+/** Single Store pages. By default Steam shows none. */
+internal class FakeStorePages : SteamStorePageApi {
+    val asked = mutableListOf<Long>()
+    var description: suspend (Long) -> String? = { null }
+
+    override suspend fun page(
+        appId: Long, filters: String, language: String, countryCode: String,
+    ): Map<String, StoreAppDetails> {
+        asked += appId
+        val text = description(appId)
+        return mapOf(appId.toString() to StoreAppDetails(text != null, StoreAppData(shortDescription = text)))
+    }
+}
+
+/** The real Jev lookup over one in-memory library, with Steam and TypeSafe replaced. */
+internal class JevTestBed(val settings: SettingsDataStore) {
+    private val context = RuntimeEnvironment.getApplication()
+    val db: BacklogiumDatabase = tagTestDatabase()
+    val cache: GameTagCacheDao = db.gameTagCacheDao()
+    val time = TagTestTime()
+    val steam = LibraryTagApi()
+    val pages = FakeStorePages()
+    val typeSafe = FakeJevApi()
+    val keys = InMemoryJevKeyStore("the-key")
+
+    /** The connected Steam account. */
+    var account = "76561198000000000"
+    private val guard = RoomAccountDataWriteGuard(
+        db, AccountChangeMarkerStore(context),
+        object : CredentialsProvider {
+            override suspend fun currentCredentials() = CredentialsState.Configured("steam-key", account)
+        },
+    )
+    val tags = GameTagRepository(cache, settings, TagEnrichmentScheduler(context))
+    val jev = JevRepository(keys, typeSafe, cache, tags)
+    val lookup = JevTagLookup(
+        cache, GameDescriptionSource(steam, pages), JevTagDataSource(typeSafe, time), keys, settings, guard,
+        RoomDatabaseTransactionScope(db), time,
+    )
+
+    /** A library of [games], named "Game 1" and so on, with Jev as the chosen source. */
+    suspend fun chooseJevFor(games: Iterable<Long>) {
+        db.playerProfileDao().upsert(PlayerProfile(steamId = account))
+        db.gameDao().upsertAll(games.map { tagTestGame(it) })
+        settings.setTagSource(TagSource.JEV)
+    }
+
+    /** Saves an earlier answer that gives [game] the tags with [ids]. */
+    suspend fun saveAnswer(game: Long, vararg ids: String, at: Long = time.now, questions: Int = JevTagQuestions.VERSION) {
+        val probabilities = JevTagQuestions.all.associate { it.id to if (it.id in ids) 0.9 else 0.1 }
+        val answer = JevAnswer(JevTagQuestions.MODEL, questions, probabilities)
+        cache.saveAnswer(TagSource.JEV.key, game, JevAnswerCodec.encode(answer), at)
+    }
+
+    fun close() = db.close()
 }

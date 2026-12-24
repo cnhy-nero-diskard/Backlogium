@@ -4,6 +4,8 @@ package com.example.backlogium.domain
 enum class TagLookupResult(
     /** A temporary problem. The answers so far are saved, and a later run goes on from there. */
     val isTemporary: Boolean = false,
+    /** Nothing more is asked until the player acts. The answers so far stay in use. */
+    val needsPlayer: Boolean = false,
 ) {
     /** Every game that was due has an answer or a refusal. */
     FINISHED,
@@ -12,6 +14,13 @@ enum class TagLookupResult(
     STOPPED,
 
     STEAM_UNREACHABLE(isTemporary = true),
+    TYPESAFE_UNREACHABLE(isTemporary = true),
+
+    /** TypeSafe no longer accepts the player's key. */
+    KEY_REJECTED(needsPlayer = true),
+
+    /** TypeSafe refuses requests for another reason, for example because the credit is used up. */
+    REFUSED(needsPlayer = true),
 }
 
 /** What the background job is doing. */
