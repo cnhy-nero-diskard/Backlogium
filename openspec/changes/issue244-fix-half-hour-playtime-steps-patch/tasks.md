@@ -13,7 +13,7 @@
 
 ## 3. Estimated amounts
 
-- [ ] 3.1 Stop counting `ESTIMATE` session shares as estimated in `PlaytimeProvenance`. Verify with projector, History and Analytics tests that a mixed period counts only unknown-time minutes and that session starts keep the approximate-start qualifier.
+- [x] 3.1 Stop counting `ESTIMATE` session shares as estimated in `PlaytimeProvenance`. Verify with projector, History and Analytics tests that a mixed period counts only unknown-time minutes and that session starts keep the approximate-start qualifier.
 
 ## 4. Earlier estimates
 

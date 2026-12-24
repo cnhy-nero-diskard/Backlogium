@@ -35,6 +35,9 @@ import com.example.backlogium.ui.analytics.deriveRecords
 import com.example.backlogium.ui.analytics.deriveVariety
 import com.example.backlogium.ui.analytics.periodFacts
 import com.example.backlogium.ui.analytics.sessionsWithinStartBounds
+import com.example.backlogium.ui.components.ProvenanceFigure
+import com.example.backlogium.ui.history.groupHistory
+import com.example.backlogium.ui.history.historyProvenanceSections
 import com.example.backlogium.ui.history.recoveryShares
 import com.example.backlogium.ui.history.toHistoryAllocationUi
 import kotlinx.coroutines.CompletableDeferred
@@ -129,6 +132,45 @@ class SessionRepositoryRecoveryProjectionTest {
         assertEquals(setOf(10L, 13L), bounds.keys)
         assertEquals(RecordedActivityBounds(day.minusDays(2), day.minusDays(2)), bounds[10L])
         assertEquals(RecordedActivityBounds(earlier, earlier), bounds[13L])
+    }
+
+    @Test
+    fun historyAndAnalyticsEstimateOnlyTheUnknownTimePartOfAMixedDay() = runTest {
+        val host = db.sessionDao().insert(session(10L, day, 60))
+        val recovery = db.playtimeRecoveryDao()
+        recovery.insertContributionChecked(contribution("approximate", 10L, 60))
+        recovery.insertTimedPlacements(listOf(timed("approximate-share", "approximate", 10L, host, 60, day)))
+        recovery.insertContributionChecked(
+            contribution("unknown", 10L, 80).copy(fromMinutes = 60, authorizedMinutes = 20),
+        )
+        recovery.insertAllocations(
+            listOf(allocation("unknown-leaf", "unknown", 10L, day, 20, RecoveryAllocationMethods.SINGLE_DAY)),
+        )
+
+        val analytics = periodFacts(sessions.datedCreditedTotalsBetween(zone, day, day.plusDays(1)).first())
+        assertEquals(80L, analytics.minutes)
+        assertEquals(20L, analytics.estimatedMinutes)
+
+        val activity = sessions.activityBetween(zone, day, day.plusDays(1)).first()
+        val history = groupHistory(
+            sessions = sessions.sessionsBetween(at(day), at(day.plusDays(1))).first(),
+            games = emptyList(),
+            dailyProgress = emptyList(),
+            achievementUnlocks = emptyList(),
+            zone = zone,
+            sessionActivities = activity.filterIsInstance<PlaytimeActivity.TimestampedSession>(),
+            allocations = sessions.datedAllocationsBetween(day, day.plusDays(1)).first()
+                .map { it.toHistoryAllocationUi() },
+        ).single()
+        assertEquals(80, history.minutesPlayed)
+        assertEquals(20, history.estimatedMinutes)
+        val sessionLeaf = history.games.single().sessions.single()
+        assertEquals("an approximate session needs no estimated amount", 0L, sessionLeaf.provenance.estimatedMinutes)
+        val sessionEntries = historyProvenanceSections(listOf(history)).flatMap { it.entries }
+        assertTrue(
+            "its start is still explained as approximate",
+            sessionEntries.any { it.figure == ProvenanceFigure.SESSION_START },
+        )
     }
 
     @Test
