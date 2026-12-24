@@ -23,12 +23,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelStore
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.example.backlogium.data.repo.GameTagRepository
+import com.example.backlogium.data.repo.JevTestBed
 import com.example.backlogium.data.repo.LibraryTagApi
 import com.example.backlogium.data.repo.SteamTagDataSource
 import com.example.backlogium.data.repo.SteamTagLookup
-import com.example.backlogium.data.repo.TagTestTime
-import com.example.backlogium.data.repo.tagTestDatabase
 import com.example.backlogium.data.repo.tagTestGame
 import com.example.backlogium.data.repo.tagTestLibrary
 import com.example.backlogium.domain.TagLookupResult
@@ -39,7 +37,6 @@ import com.example.backlogium.test.SettingsDataStoreRule
 import com.example.backlogium.ui.screenshot.noopActions
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.example.backlogium.ui.util.UiFormat
-import com.example.backlogium.work.TagEnrichmentScheduler
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -69,6 +66,10 @@ class GameTagsSettingsTest {
         text("They are saved on this device.").assertIsDisplayed()
         text("Free, and needs no account or key.").assertIsDisplayed()
         text("but not your Steam ID or play history.").assertIsDisplayed()
+        text("Chosen by Jev, an AI model from TypeSafe").assertIsDisplayed()
+        text("TypeSafe receives each game's name and Store description").assertIsDisplayed()
+        text("Needs your own TypeSafe key.").assertIsDisplayed()
+        compose.onNodeWithTag("jev-connection").assertDoesNotExist()
         compose.onNodeWithTag("game-tags-status").assertDoesNotExist()
         assertEquals(emptyList<TagSource>(), chosen)
 
@@ -137,7 +138,8 @@ class GameTagsSettingsTest {
         }
         compose.onNodeWithText("Game tags").performScrollTo().performClick()
         compose.runOnIdle { group = SettingsGroup.PRIVACY }
-        text("Steam receives your games' app IDs, but not your Steam ID").performScrollTo().assertIsDisplayed()
+        text("Steam receives your games' app IDs. If you use Jev, TypeSafe also receives each game's name")
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Game tags").performScrollTo().performClick()
 
         assertEquals(listOf("settings/game-tags", "settings/game-tags?setting=GAME_TAGS"), opened)
@@ -146,13 +148,10 @@ class GameTagsSettingsTest {
     @Test fun thePageFollowsTheChoiceAndTheSavedAnswers() {
         val context = RuntimeEnvironment.getApplication()
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
-        val db = tagTestDatabase()
-        val settings = settingsFile.create()
-        val time = TagTestTime()
-        val tags = GameTagRepository(db.gameTagCacheDao(), settings, TagEnrichmentScheduler(context))
-        val api = LibraryTagApi { appId -> if (appId == 3L) null else listOf(LibraryTagApi.STORY_RICH) }
-        runBlocking { db.gameDao().upsertAll((1L..3L).map { tagTestGame(it) }) }
-        val viewModel = GameTagsViewModel(tags, tagTestLibrary(db, tags, time))
+        val bed = JevTestBed(settingsFile.create())
+        bed.steam.tagIds = { appId -> if (appId == 3L) null else listOf(LibraryTagApi.STORY_RICH) }
+        runBlocking { bed.db.gameDao().upsertAll((1L..3L).map { tagTestGame(it) }) }
+        val viewModel = GameTagsViewModel(bed.tags, bed.jev, tagTestLibrary(bed.db, bed.tags, bed.time))
         val owner = ViewModelStore().apply { put("page", viewModel) }
         compose.setContent { BacklogiumTheme(darkTheme = true) { Column { GameTagsSettings(viewModel) } } }
 
@@ -161,14 +160,14 @@ class GameTagsSettingsTest {
         waitFor("Waiting to look up tags. This needs a connection.")
         text("Steam has answered for 0 of 3 games.").assertExists()
 
-        runBlocking { SteamTagLookup(db.gameTagCacheDao(), SteamTagDataSource(api), settings, time).run() }
+        runBlocking { SteamTagLookup(bed.cache, SteamTagDataSource(bed.steam), bed.settings, bed.time).run() }
         waitFor("Steam has answered for 2 of 3 games.")
-        waitFor("Last lookup: ${UiFormat.dateTime(time.now)}")
+        waitFor("Last lookup: ${UiFormat.dateTime(bed.time.now)}")
 
         choice("Off").performClick()
         waitUntil { compose.onAllNodesWithTag("game-tags-status").fetchSemanticsNodes().isEmpty() }
         compose.runOnIdle { owner.clear() }
-        db.close()
+        bed.close()
         WorkManagerTestInitHelper.closeWorkDatabase()
     }
 
@@ -178,7 +177,9 @@ class GameTagsSettingsTest {
 
     private fun show() = compose.setContent {
         BacklogiumTheme(darkTheme = true) {
-            Column(Modifier.verticalScroll(rememberScrollState())) { GameTagsContent(state, chosen::add) }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                GameTagsContent(state) { chosen += (it as GameTagsAction.Choose).source }
+            }
         }
     }
 

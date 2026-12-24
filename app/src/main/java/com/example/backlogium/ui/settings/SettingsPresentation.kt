@@ -169,6 +169,10 @@ enum class SettingsOperation {
     SAVE_RULES,
     DISCARD_RULES,
     CHOOSE_TAG_SOURCE,
+    CONNECT_JEV,
+    REPLACE_JEV_KEY,
+    RETRY_JEV_LOOKUP,
+    DISCONNECT_JEV,
 }
 
 enum class SettingsDialog {
@@ -185,6 +189,8 @@ enum class SettingsDialog {
     DESKTOP_VERIFICATION,
     RANGE_CONFIRMATION,
     STOREFRONT_SELECTION,
+    JEV_LOOKUP,
+    JEV_DISCONNECT,
 }
 
 enum class SettingsBusyState {
@@ -203,6 +209,7 @@ enum class SettingsBusyState {
     DESKTOP_DISCOVERY,
     DESKTOP_PAIRING,
     TAG_LOOKUP,
+    JEV_KEY_CHECK,
 }
 
 data class SettingsInventoryEntry(
@@ -404,9 +411,16 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
     ),
     SettingsInventoryEntry(
         SettingsSection.GAME_TAGS,
-        setOf(SettingsOperation.CHOOSE_TAG_SOURCE),
-        busyStates = setOf(SettingsBusyState.TAG_LOOKUP),
-        testTags = setOf("game-tags-status"),
+        setOf(
+            SettingsOperation.CHOOSE_TAG_SOURCE,
+            SettingsOperation.CONNECT_JEV,
+            SettingsOperation.REPLACE_JEV_KEY,
+            SettingsOperation.RETRY_JEV_LOOKUP,
+            SettingsOperation.DISCONNECT_JEV,
+        ),
+        dialogs = setOf(SettingsDialog.JEV_LOOKUP, SettingsDialog.JEV_DISCONNECT),
+        busyStates = setOf(SettingsBusyState.TAG_LOOKUP, SettingsBusyState.JEV_KEY_CHECK),
+        testTags = setOf("game-tags-status", "jev-connection"),
     ),
 )
 

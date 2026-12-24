@@ -67,14 +67,17 @@ interface GameTagCacheDao {
      * answer. A saved answer never expires, because a new one costs the player money.
      */
     @Query(
-        "SELECT games.appId, games.name FROM games " +
-            "LEFT JOIN game_tag_cache AS tags ON tags.appId = games.appId AND tags.source = 'jev' " +
-            "WHERE games.appId NOT IN (SELECT appId FROM hidden_games) " +
-            "AND (tags.askAgainAt IS NOT NULL OR (tags.answeredAt IS NULL " +
-            "AND (tags.declinedAt IS NULL OR tags.declinedAt <= :outdatedAt))) " +
+        "SELECT games.appId, games.name FROM $VISIBLE_GAMES_WITH_JEV AND $DUE_FOR_JEV " +
             "ORDER BY tags.askAgainAt IS NULL, tags.askAgainAt, games.appId",
     )
     suspend fun dueForJev(outdatedAt: Long): List<GameDueForJev>
+
+    /** Counts what [dueForJev] would return, so the player confirms exactly the games it covers. */
+    @Query(
+        "SELECT COUNT(CASE WHEN $DUE_FOR_JEV THEN 1 END) AS due, COUNT(tags.answeredAt) AS answered " +
+            "FROM $VISIBLE_GAMES_WITH_JEV",
+    )
+    fun observeJevCounts(outdatedAt: Long): Flow<JevGameCounts>
 
     @Query("DELETE FROM game_tag_cache WHERE source = :source")
     suspend fun deleteSource(source: String)
@@ -85,3 +88,13 @@ interface GameTagCacheDao {
 
 /** A game to ask Jev about. Jev is given the name, so it comes along. */
 data class GameDueForJev(val appId: Long, val name: String)
+
+data class JevGameCounts(val due: Int, val answered: Int)
+
+private const val VISIBLE_GAMES_WITH_JEV =
+    "games LEFT JOIN game_tag_cache AS tags ON tags.appId = games.appId AND tags.source = 'jev' " +
+        "WHERE games.appId NOT IN (SELECT appId FROM hidden_games)"
+
+private const val DUE_FOR_JEV =
+    "(tags.askAgainAt IS NOT NULL OR (tags.answeredAt IS NULL " +
+        "AND (tags.declinedAt IS NULL OR tags.declinedAt <= :outdatedAt)))"

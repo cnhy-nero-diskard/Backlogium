@@ -64,7 +64,11 @@ internal class FakeJevApi : JevApi {
     val states: MutableList<String> = Collections.synchronizedList(mutableListOf())
     var reply: suspend (game: String) -> Response<JevResponse> = { answer() }
 
-    override suspend fun checkKey(authorization: String): Response<Unit> = Response.success(Unit)
+    /** The answer to a key check. */
+    var keyStatus = 200
+
+    override suspend fun checkKey(authorization: String): Response<Unit> =
+        if (keyStatus == 200) Response.success(Unit) else Response.error(keyStatus, "".toResponseBody())
 
     override suspend fun ask(authorization: String, request: JevRequest): Response<JevResponse> {
         val game = request.state.lineSequence().first().removePrefix("Game: ")
@@ -125,7 +129,7 @@ internal class JevTestBed(val settings: SettingsDataStore) {
         },
     )
     val tags = GameTagRepository(cache, settings, TagEnrichmentScheduler(context))
-    val jev = JevRepository(keys, typeSafe, cache, tags)
+    val jev = JevRepository(keys, typeSafe, cache, tags, time)
     val lookup = JevTagLookup(
         cache, GameDescriptionSource(steam, pages), JevTagDataSource(typeSafe, time), keys, settings, guard,
         RoomDatabaseTransactionScope(db), time,

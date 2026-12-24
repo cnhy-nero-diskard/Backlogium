@@ -78,7 +78,7 @@ class GameTagBackupTest {
             val tags = GameTagRepository(
                 old.gameTagCacheDao(), oldPhone.create(), TagEnrichmentScheduler(RuntimeEnvironment.getApplication()),
             )
-            val jev = JevRepository(InMemoryJevKeyStore(), jevApi(server), old.gameTagCacheDao(), tags)
+            val jev = JevRepository(InMemoryJevKeyStore(), jevApi(server), old.gameTagCacheDao(), tags, TagTestTime())
             assertEquals(JevKeyCheck.ACCEPTED, jev.connect(key))
         }
 

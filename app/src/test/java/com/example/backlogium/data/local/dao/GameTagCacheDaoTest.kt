@@ -139,7 +139,10 @@ class GameTagCacheDaoTest {
         assertNull(tags.find(JEV, 1))
     }
 
-    private suspend fun jevDue(outdatedAt: Long) = tags.dueForJev(outdatedAt).map { it.appId }
+    /** Every expectation also holds for the number that the player confirms. */
+    private suspend fun jevDue(outdatedAt: Long) = tags.dueForJev(outdatedAt).map { it.appId }.also {
+        assertEquals(it.size, tags.observeJevCounts(outdatedAt).first().due)
+    }
 
     private suspend fun games(vararg appIds: Long) = db.gameDao().upsertAll(
         appIds.map {

@@ -1,6 +1,6 @@
 <resources>
     <string name="game_tags_link">Optional. See, filter and compare games by tags such as Turn-Based.</string>
-    <string name="game_tags_privacy">Optional. Steam receives your games\' app IDs, but not your Steam ID or play history.</string>
+    <string name="game_tags_privacy">Optional. Steam receives your games\' app IDs. If you use Jev, TypeSafe also receives each game\'s name and Store description. Neither receives your Steam ID or play history.</string>
     <string name="game_tags_intro">Tags such as Turn-Based or Story Rich say more about a game than its Store genres. You can see them on each game, filter your Library by them, and compare the tags you own with the tags you play. They are saved on this device.</string>
 
     <string name="game_tags_off">Off</string>
@@ -8,14 +8,54 @@
     <string name="game_tags_steam">Steam (standard)</string>
     <string name="game_tags_steam_judge">Chosen by Steam\'s players. Free, and needs no account or key.</string>
     <string name="game_tags_steam_sent">Steam receives your games\' app IDs, but not your Steam ID or play history.</string>
+    <string name="game_tags_jev">Jev (AI)</string>
+    <string name="game_tags_jev_judge">Chosen by Jev, an AI model from TypeSafe, which reads each game\'s Store description. It can be wrong.</string>
+    <string name="game_tags_jev_sent">TypeSafe receives each game\'s name and Store description, and Steam receives the app IDs. Neither receives your Steam ID or play history.</string>
+    <string name="game_tags_jev_cost">Needs your own TypeSafe key. Your credit there pays for each lookup, about 1 US cent per 200 games.</string>
 
     <string name="game_tags_running">Looking up tags…</string>
     <string name="game_tags_running_progress">Looking up tags: %1$d of %2$d games</string>
     <string name="game_tags_waiting">Waiting to look up tags. This needs a connection.</string>
     <string name="game_tags_steam_unreachable">Steam could not be reached. Saved tags are still used, and the app will try again.</string>
+    <string name="game_tags_typesafe_unreachable">TypeSafe could not be reached. Saved tags are still used, and the app will try again.</string>
+    <string name="game_tags_jev_key_rejected">TypeSafe no longer accepts your key, so Jev is not asked about more games. Saved tags are still used. Replace the key or try again.</string>
+    <string name="game_tags_jev_refused">TypeSafe refused a request, so Jev is not asked about more games. Saved tags are still used. Check your key and your credit at TypeSafe, then try again.</string>
+    <string name="game_tags_try_again">Try again</string>
     <string name="game_tags_empty_library">Your library is empty. Tags are looked up after the next Steam sync.</string>
     <string name="game_tags_steam_answered">Steam has answered for %1$d of %2$d games.</string>
+    <string name="game_tags_jev_answered">Jev has answered for %1$d of %2$d games.</string>
+    <string name="game_tags_jev_not_asked">Jev is not asked about games without a Store description.</string>
     <string name="game_tags_last_lookup">Last lookup: %1$s</string>
+
+    <string name="jev_connect">Connect Jev</string>
+    <string name="jev_connected">Jev is connected</string>
+    <string name="jev_saved_key">TypeSafe key: %1$s</string>
+    <string name="jev_key_info">Create a key at TypeSafe and enter it here. Checking it is free and sends none of your games. The key is saved encrypted on this device and goes only to TypeSafe.</string>
+    <string name="jev_get_key">Get a key from TypeSafe</string>
+    <string name="jev_key">TypeSafe key</string>
+    <string name="jev_check_key">Check and save key</string>
+    <string name="jev_checking">Checking…</string>
+    <string name="jev_key_accepted">TypeSafe accepted the key.</string>
+    <string name="jev_key_rejected">TypeSafe did not accept this key, so it was not saved.</string>
+    <string name="jev_key_unchecked">TypeSafe could not be reached, so the key was not checked or saved.</string>
+    <string name="jev_replace_key">Replace key</string>
+    <string name="jev_disconnect">Disconnect Jev</string>
+    <string name="jev_disconnect_title">Disconnect Jev?</string>
+    <string name="jev_disconnect_info">This deletes your TypeSafe key and all of Jev\'s answers from this device. Only a backup or another paid lookup can bring the answers back.</string>
+    <string name="jev_disconnect_off">Game tags will turn off.</string>
+    <string name="jev_cancel">Cancel</string>
+    <plurals name="jev_games">
+        <item quantity="one">%d game</item>
+        <item quantity="other">%d games</item>
+    </plurals>
+    <string name="jev_cost_small">less than 1 US cent</string>
+    <string name="jev_cost_cents">about %1$d US cents</string>
+    <string name="jev_cost_estimate">Jev will be asked about %1$s. The estimated cost is %2$s, paid with your own TypeSafe credit.</string>
+    <string name="jev_cost_nothing">No game needs to be looked up, so nothing will be charged now.</string>
+    <string name="jev_look_up_title">Look up tags with Jev?</string>
+    <string name="jev_look_up_later">Games added later are looked up without asking you again, at about 1 US cent per 200 games.</string>
+    <string name="jev_look_up_sent">TypeSafe receives each game\'s name and Store description.</string>
+    <string name="jev_look_up_confirm">Use Jev</string>
 
     <string name="library_tags">Tags</string>
     <string name="library_tags_choose">Choose tags</string>

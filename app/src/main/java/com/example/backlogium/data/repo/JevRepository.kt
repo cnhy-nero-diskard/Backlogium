@@ -4,11 +4,16 @@ import com.example.backlogium.data.credentials.JevKeyStore
 import com.example.backlogium.data.credentials.maskCredential
 import com.example.backlogium.data.local.dao.GameTagCacheDao
 import com.example.backlogium.data.remote.JevApi
+import com.example.backlogium.domain.JevGames
 import com.example.backlogium.domain.TagSource
+import com.example.backlogium.domain.TimeProvider
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -31,11 +36,15 @@ class JevRepository @Inject constructor(
     private val api: JevApi,
     private val cache: GameTagCacheDao,
     private val tags: GameTagRepository,
+    private val time: TimeProvider,
 ) {
     private val savedKey = MutableStateFlow<String?>(null)
 
     /** The saved key with only its last characters readable, or null while Jev is not connected. */
     val maskedKey: Flow<String?> = savedKey.onStart { savedKey.value = keys.readJevKey()?.let(::maskCredential) }
+
+    val games: Flow<JevGames> = flow { emitAll(cache.observeJevCounts(time.nowMillis() - TAG_REFRESH_MILLIS)) }
+        .map { JevGames(due = it.due, answered = it.answered) }
 
     /**
      * Saves [entered] once TypeSafe has accepted it. Until then an earlier key stays in place. If Jev

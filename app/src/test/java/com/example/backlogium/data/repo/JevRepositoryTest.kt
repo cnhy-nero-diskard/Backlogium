@@ -46,7 +46,7 @@ class JevRepositoryTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         db = tagTestDatabase()
         tags = GameTagRepository(db.gameTagCacheDao(), settings, TagEnrichmentScheduler(context))
-        jev = JevRepository(keys, jevApi(server), db.gameTagCacheDao(), tags)
+        jev = JevRepository(keys, jevApi(server), db.gameTagCacheDao(), tags, TagTestTime())
     }
 
     @After fun tearDown() {

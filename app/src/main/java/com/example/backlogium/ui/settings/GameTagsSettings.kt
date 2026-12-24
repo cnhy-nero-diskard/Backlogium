@@ -10,6 +10,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,15 +27,21 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.example.backlogium.BuildConfig
 import com.example.backlogium.R
 import com.example.backlogium.data.repo.GameRepository
 import com.example.backlogium.data.repo.GameTagRepository
+import com.example.backlogium.data.repo.JevKeyCheck
+import com.example.backlogium.data.repo.JevRepository
+import com.example.backlogium.domain.JevGames
 import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagLookupStatus
 import com.example.backlogium.domain.TagLookupWork
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.ui.util.UiFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -48,32 +55,107 @@ internal data class GameTagsState(
     val games: Int = 0,
     /** Those that the chosen source has answered for. */
     val answered: Int = 0,
+    /** The saved TypeSafe key in masked form, or null while Jev is not connected. */
+    val jevKey: String? = null,
+    val jevGames: JevGames = JevGames(),
+    val jevSetup: JevSetup = JevSetup(),
 )
+
+internal sealed interface GameTagsAction {
+    /** Off and Steam take effect at once. Jev first leads to its key, then to its confirmation. */
+    data class Choose(val source: TagSource) : GameTagsAction
+    data object EnterKey : GameTagsAction
+    data object CloseKey : GameTagsAction
+
+    /** Not a data class, so that no message can contain the key. */
+    class CheckKey(val key: String) : GameTagsAction
+    data object TryAgain : GameTagsAction
+    data object Disconnect : GameTagsAction
+    data object ConfirmDialog : GameTagsAction
+    data object CloseDialog : GameTagsAction
+}
 
 @HiltViewModel
 internal class GameTagsViewModel @Inject constructor(
     private val tags: GameTagRepository,
+    private val jev: JevRepository,
     library: GameRepository,
 ) : ViewModel() {
-    val state: StateFlow<GameTagsState?> = combine(tags.status, library.library) { lookup, games ->
-        GameTagsState(lookup, games.size, games.count { it.tags?.source == lookup.source })
+    private val setup = MutableStateFlow(JevSetup())
+    private var keyCheck: Job? = null
+
+    val state: StateFlow<GameTagsState?> = combine(
+        tags.status, library.library, jev.maskedKey, jev.games, setup,
+    ) { lookup, games, jevKey, jevGames, setup ->
+        val answered = games.count { it.tags?.source == lookup.source }
+        GameTagsState(lookup, games.size, answered, jevKey, jevGames, setup)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun choose(source: TagSource) {
-        viewModelScope.launch { tags.choose(source) }
+    fun on(action: GameTagsAction) {
+        when (action) {
+            is GameTagsAction.Choose -> choose(action.source)
+            GameTagsAction.EnterKey -> show(JevSetup(isEnteringKey = true))
+            GameTagsAction.CloseKey, GameTagsAction.CloseDialog -> show(JevSetup())
+            is GameTagsAction.CheckKey -> check(action.key)
+            GameTagsAction.TryAgain -> viewModelScope.launch { tags.tryAgain() }
+            GameTagsAction.Disconnect -> show(JevSetup(dialog = JevDialog.DISCONNECT))
+            GameTagsAction.ConfirmDialog -> {
+                val confirmed = setup.value.dialog
+                show(JevSetup())
+                viewModelScope.launch {
+                    when (confirmed) {
+                        JevDialog.LOOK_UP -> tags.choose(TagSource.JEV)
+                        JevDialog.DISCONNECT -> jev.disconnect()
+                        null -> Unit
+                    }
+                }
+            }
+        }
+    }
+
+    private fun choose(source: TagSource) = when {
+        source != TagSource.JEV -> {
+            show(JevSetup())
+            viewModelScope.launch { tags.choose(source) }
+            Unit
+        }
+        state.value?.jevKey == null -> show(JevSetup(isEnteringKey = true))
+        else -> show(JevSetup(dialog = JevDialog.LOOK_UP))
+    }
+
+    private fun check(key: String) {
+        val isFirstKey = state.value?.jevKey == null
+        show(JevSetup(isEnteringKey = true, isChecking = true))
+        keyCheck = viewModelScope.launch {
+            val result = jev.connect(key)
+            setup.value = when {
+                result != JevKeyCheck.ACCEPTED -> JevSetup(isEnteringKey = true, check = result)
+                // The player came here by choosing Jev, so its confirmation is next.
+                isFirstKey -> JevSetup(check = result, dialog = JevDialog.LOOK_UP)
+                else -> JevSetup(check = result)
+            }
+        }
+    }
+
+    /** Whatever the player does next, a key check that is still running must not get in its way. */
+    private fun show(next: JevSetup) {
+        keyCheck?.cancel()
+        setup.value = next
     }
 }
 
 @Composable
 internal fun GameTagsSettings(viewModel: GameTagsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    state?.let { GameTagsContent(it, onChoose = viewModel::choose) }
+    // Debug builds suggest the key from local.properties. In a release build it is empty.
+    state?.let { GameTagsContent(it, if (it.jevKey == null) BuildConfig.JEV_API_KEY else "", viewModel::on) }
 }
 
 /** Everything about game tags is chosen here. Each source explains itself before it is used. */
 @Composable
-internal fun GameTagsContent(state: GameTagsState, onChoose: (TagSource) -> Unit) {
+internal fun GameTagsContent(state: GameTagsState, initialKey: String = "", onAction: (GameTagsAction) -> Unit) {
     val source = state.lookup.source
+    val onChoose = { chosen: TagSource -> onAction(GameTagsAction.Choose(chosen)) }
     Text(stringResource(R.string.game_tags_intro), style = MaterialTheme.typography.bodyMedium)
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TagSourceChoice(
@@ -90,8 +172,22 @@ internal fun GameTagsContent(state: GameTagsState, onChoose: (TagSource) -> Unit
             selected = source == TagSource.STEAM,
             onClick = { onChoose(TagSource.STEAM) },
         )
+        TagSourceChoice(
+            title = stringResource(R.string.game_tags_jev),
+            details = listOf(
+                stringResource(R.string.game_tags_jev_judge), stringResource(R.string.game_tags_jev_sent),
+                stringResource(R.string.game_tags_jev_cost),
+            ),
+            selected = source == TagSource.JEV,
+            onClick = { onChoose(TagSource.JEV) },
+        )
     }
-    if (source != TagSource.OFF) TagLookupCard(state)
+    // The first key belongs next to the choice that asks for it. Later the lookup matters more.
+    val isConnected = state.jevKey != null
+    if (!isConnected && state.jevSetup.isEnteringKey) JevConnectionCard(state, initialKey, onAction)
+    if (source != TagSource.OFF) TagLookupCard(state, onTryAgain = { onAction(GameTagsAction.TryAgain) })
+    if (isConnected) JevConnectionCard(state, initialKey, onAction)
+    JevDialogs(state, onAction)
 }
 
 @Composable
@@ -120,8 +216,9 @@ private fun TagSourceChoice(title: String, details: List<String>, selected: Bool
 }
 
 @Composable
-private fun TagLookupCard(state: GameTagsState) {
+private fun TagLookupCard(state: GameTagsState, onTryAgain: () -> Unit) {
     val lookup = state.lookup
+    val isJev = lookup.source == TagSource.JEV
     Card(Modifier.fillMaxWidth().testTag("game-tags-status")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             lookupMessage(state)?.let { message ->
@@ -145,11 +242,20 @@ private fun TagLookupCard(state: GameTagsState) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
+            if (lookup.problem?.needsPlayer == true) {
+                OutlinedButton(onTryAgain) { Text(stringResource(R.string.game_tags_try_again)) }
+            }
             if (state.games > 0) {
                 Text(
-                    stringResource(R.string.game_tags_steam_answered, state.answered, state.games),
+                    stringResource(
+                        if (isJev) R.string.game_tags_jev_answered else R.string.game_tags_steam_answered,
+                        state.answered, state.games,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+            if (isJev && state.answered < state.games && lookup.work is TagLookupWork.Idle && lookup.problem == null) {
+                Text(stringResource(R.string.game_tags_jev_not_asked), style = MaterialTheme.typography.bodyMedium)
             }
             lookup.lastLookupAt?.let {
                 Text(
@@ -165,13 +271,22 @@ private fun TagLookupCard(state: GameTagsState) {
 /** What the lookup is doing, or null when it has finished and there is nothing to add. */
 internal fun lookupMessage(state: GameTagsState): SettingsText? {
     val work = state.lookup.work
+    val problem = problemText(state.lookup.problem)
     return when {
         work is TagLookupWork.Running && work.total > 0 ->
             SettingsText(R.string.game_tags_running_progress, listOf(work.done, work.total))
         work is TagLookupWork.Running -> SettingsText(R.string.game_tags_running)
-        state.lookup.problem == TagLookupResult.STEAM_UNREACHABLE -> SettingsText(R.string.game_tags_steam_unreachable)
+        problem != null -> SettingsText(problem)
         state.games == 0 -> SettingsText(R.string.game_tags_empty_library)
         work is TagLookupWork.Waiting -> SettingsText(R.string.game_tags_waiting)
         else -> null
     }
+}
+
+private fun problemText(problem: TagLookupResult?): Int? = when (problem) {
+    TagLookupResult.STEAM_UNREACHABLE -> R.string.game_tags_steam_unreachable
+    TagLookupResult.TYPESAFE_UNREACHABLE -> R.string.game_tags_typesafe_unreachable
+    TagLookupResult.KEY_REJECTED -> R.string.game_tags_jev_key_rejected
+    TagLookupResult.REFUSED -> R.string.game_tags_jev_refused
+    TagLookupResult.FINISHED, TagLookupResult.STOPPED, null -> null
 }

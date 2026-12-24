@@ -549,7 +549,7 @@ internal abstract class SettingsPagesScreenshots(private val viewport: String) :
                                     TagLookupStatus(TagSource.STEAM, lastLookupAt = 1_767_225_600_000),
                                     games = 345, answered = 341,
                                 ),
-                                onChoose = {},
+                                onAction = {},
                             )
                         })
                     }

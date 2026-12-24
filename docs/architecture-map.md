@@ -85,6 +85,7 @@ collection-entity boundary breach documented in the root README.
 |                                                                         |
 |  DataStore / Keystore                                                    |
 |    encrypted Steam credentials     app settings and sync preferences   |
+|    encrypted TypeSafe key (optional)                                    |
 |                                                                         |
 |  Standalone :gamification JVM module                                    |
 |    XP and level calculations        achievement rarity standing        |
@@ -121,7 +122,10 @@ a deferred achievement reconciliation pass.
 `GameTagRepository` joins optional tags into each library game. `game_tag_cache`
 holds one answer per game and source, so sources are never mixed and switching
 between them asks nothing again. Tags are off until the player chooses a source in
-Settings; without one, nothing is requested and no tag is shown.
+Settings; without one, nothing is requested and no tag is shown. Steam's players are
+the standard source. `JevRepository` connects the other one: Jev, an AI model that
+the player pays for with their own TypeSafe key. Its answers never expire, and one is
+only asked for again when the player requests it.
 
 Missed-playtime recovery retains durable per-game Steam observation baselines.
 New cumulative minutes fund contributions exactly once; validated local or cloud
@@ -158,6 +162,15 @@ corrective finalization must preserve earned-event eligibility. See the
                                      HltbRepository -> Room
 ```
 
++-------------------+       +------------------------------+
+| TypeSafe (Jev)    | ----> | JevApi, with the player's key |
+| tag judgements,   |       | JevTagLookup: name and Store  |
+| optional          |       | description of one game each  |
++-------------------+       +---------------+--------------+
+                                            |
+                                            v
+                                     game_tag_cache in Room
+
 The Android client is usable without the cloud path. For configured readers,
 Settings uses the authenticated `readPresence` HTTPS endpoint rather than direct
 Firestore access. Ordinary reads retain their bounded recent-window behavior;
@@ -189,6 +202,8 @@ connected network                  charging + unmetered network
 Settings -> expedited "Sync now"
 Settings -> forced "Full achievement refresh"
 Settings -> choosing a tag source starts TagEnrichmentWorker; Off cancels it
+            Jev is asked only after a confirmation of the number of games and cost,
+            and stops until the player acts when TypeSafe refuses
 Library  -> explicit per-game HLTB lookup / Match Center candidate selection
 App foreground -> live status check -> PresenceService (60s cadence)
 ```

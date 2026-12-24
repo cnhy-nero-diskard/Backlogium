@@ -88,7 +88,7 @@ class SettingsSearchTest {
     }
 
     @Test fun tagSearchesLeadToTheGameTagsPage() {
-        for (query in listOf("tags", "game tags", "Steam player tags", "turn-based")) {
+        for (query in listOf("tags", "game tags", "Steam player tags", "turn-based", "Jev", "TypeSafe key")) {
             val result = searchSettings(resources, query, configured, false).single()
             assertEquals(query, "settings/game-tags?setting=GAME_TAGS", result.route)
         }
