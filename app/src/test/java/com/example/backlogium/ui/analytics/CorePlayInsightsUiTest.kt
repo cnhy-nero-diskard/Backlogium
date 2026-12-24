@@ -36,6 +36,7 @@ import com.example.backlogium.domain.PlaytimeProvenance
 import com.example.backlogium.domain.completedWeeks
 import com.example.backlogium.ui.components.RecoveryExplanationKind
 import com.example.backlogium.ui.components.RecoveryWindowShare
+import com.example.backlogium.ui.screenshot.ScreenshotTest
 import com.example.backlogium.ui.screenshot.ScreenshotTestActivity
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -48,6 +49,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -58,6 +60,7 @@ import org.robolectric.annotation.LooperMode
 @Config(sdk = [35], qualifiers = "en-rUS-w320dp-h720dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
+@Category(ScreenshotTest::class)
 class CorePlayInsightsUiTest {
     @get:Rule val rule = createAndroidComposeRule<ScreenshotTestActivity>()
     private lateinit var previousLocale: java.util.Locale

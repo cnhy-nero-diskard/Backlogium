@@ -1,5 +1,6 @@
 package com.example.backlogium.ui
 
+import com.example.backlogium.ui.screenshot.ScreenshotTest
 import com.example.backlogium.ui.theme.BacklogiumTheme
 import androidx.compose.ui.test.isDialog
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -15,12 +16,14 @@ import com.example.backlogium.domain.AchievementUnlockItem
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "en-rUS-w412dp-h915dp-mdpi")
+@Category(ScreenshotTest::class)
 class AchievementUnlockFeedbackTest {
     @get:Rule val compose = createComposeRule()
     @Test fun groupOffersReadableNamesAndOneActionWithoutMotion() {

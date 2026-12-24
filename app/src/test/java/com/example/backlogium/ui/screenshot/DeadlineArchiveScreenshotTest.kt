@@ -39,6 +39,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -48,6 +49,7 @@ import java.time.LocalDate
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = NARROW_SCREEN_QUALIFIERS)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Category(ScreenshotTest::class)
 class DeadlineArchiveScreenshotTest {
     @get:Rule val compose = createAndroidComposeRule<ScreenshotTestActivity>()
 

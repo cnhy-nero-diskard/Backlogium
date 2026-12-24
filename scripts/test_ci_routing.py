@@ -44,6 +44,7 @@ class RoutingTest(unittest.TestCase):
             "functions/src/index.ts": {"functions"},
             "firebase.json": {"functions"},
             "scripts/release_notes.py": {"scripts"},
+            ".github/workflows/record-screenshots.yml": {"scripts"},
             ".github/workflows/release.yml": {"scripts"},
             ".github/workflows/release-note-check.yml": {"scripts"},
             ".github/workflows/release-notes-dry-run.yml": {"scripts"},

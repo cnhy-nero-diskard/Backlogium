@@ -27,8 +27,8 @@ Maintenance, so use a conventional prefix when the change is user-visible. -->
 slow ones (Roborazzi, instrumented) get caught before you push, not after. -->
 - [ ] `./gradlew test` passes (Android unit tests)
 - [ ] `./gradlew lintDebug` passes
-- [ ] Roborazzi: this PR touches no rendered UI, **or** baselines were re-recorded and
-  `:app:verifyRoborazziDebug` passes — see `docs/visual-regression-screenshots.md`.
+- [ ] Roborazzi: this PR touches no rendered UI, **or** baselines were re-recorded with
+  `scripts/record_screenshots.py` — see `docs/visual-regression-screenshots.md`.
   Covered paths are listed in `FIXTURE_RENDERED_SOURCES` in
   `scripts/check_visual_baseline.py`; a covered change that provably moves no pixel
   gets the `no-golden-change` label instead of new PNGs.

@@ -17,6 +17,7 @@ import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -25,6 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = NARROW_SCREEN_QUALIFIERS)
+@Category(ScreenshotTest::class)
 class RoborazziSpikeTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ScreenshotTestActivity>()

@@ -22,6 +22,7 @@ import com.example.backlogium.ui.theme.BacklogiumTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -31,6 +32,7 @@ import java.time.LocalDate
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = NARROW_SCREEN_QUALIFIERS)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Category(ScreenshotTest::class)
 class CollectionRouletteScreenshotTest {
     @get:Rule val compose = createAndroidComposeRule<ScreenshotTestActivity>()
 

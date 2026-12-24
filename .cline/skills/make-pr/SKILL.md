@@ -45,23 +45,13 @@ python scripts/check_visual_baseline.py check \
 
 - Exit 0 with no fixture inputs changed: nothing to do, continue to step 3.
 - Exit 1: the branch edits rendered UI and records no baseline. Confirm the UI
-  change is intentional (review the diff), then re-record:
-  ```powershell
-  .\gradlew.bat :app:recordRoborazziDebug `
-    --tests com.example.backlogium.ui.screenshot.RoborazziSpikeTest `
-    --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotNarrowTest `
-    --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotStandardTest
+  change is intentional (review the diff), then record the baselines in CI:
+  ```bash
+  python scripts/record_screenshots.py
   ```
-  Recording re-renders the whole suite, so `git status -- app/src/test/snapshots/`
-  may show PNGs beyond the edited screen — that is expected. Review that every
-  changed PNG corresponds to an intended pixel change (spot-check the diff), then
-  verify before committing:
-  ```powershell
-  .\gradlew.bat :app:verifyRoborazziDebug `
-    --tests com.example.backlogium.ui.screenshot.RoborazziSpikeTest `
-    --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotNarrowTest `
-    --tests com.example.backlogium.ui.screenshot.MainScreenScreenshotStandardTest
-  ```
+  Recording re-renders the whole suite and rewrites every baseline that CI would
+  reject. Review that every changed PNG corresponds to an intended pixel change
+  (spot-check the diff).
   Commit only the baselines, separately from code, and push:
   ```bash
   git add app/src/test/snapshots/

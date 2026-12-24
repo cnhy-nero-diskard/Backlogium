@@ -1,0 +1,55 @@
+name: Record screenshot baselines
+
+run-name: Record screenshot baselines for ${{ github.ref_name }}
+
+# A golden recorded on another machine can fail the verification in ci.yml: text depends on the JDK's locale
+# data, and gradients on the host. This records on the JDK and image that verify. Start it with
+# scripts/record_screenshots.py, which downloads the result for review. The job does not push the PNGs
+# itself: that needs write access, and GitHub holds CI on such a push until someone approves the run.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    name: Record Roborazzi baselines
+    runs-on: ubuntu-latest
+    env:
+      # Restore the Gradle cache of the CI job that verifies these baselines.
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB: visual-regression
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore Robolectric runtimes from CI
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-v1-${{ runner.os }}-
+
+      # Recording alone rewrites every PNG that differs by a single colour level. With the compare task it
+      # rewrites only those the verification would reject. The cleanup property deletes baselines that no
+      # test captures any more.
+      - name: Record baselines
+        run: ./gradlew :app:recordRoborazziDebug :app:compareRoborazziDebug -Proborazzi.cleanupOldScreenshots=true
+
+      - name: Upload baselines
+        uses: actions/upload-artifact@v4
+        with:
+          name: roborazzi-baselines
+          path: app/src/test/snapshots/
+          if-no-files-found: error
+          retention-days: 7

@@ -28,11 +28,13 @@ import java.util.TimeZone
 import android.os.SystemClock
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+@Category(ScreenshotTest::class)
 abstract class SyncFeedbackScreenshotBase(private val viewport: String) {
     @get:Rule val compose = createAndroidComposeRule<ScreenshotTestActivity>()
     private lateinit var previousLocale: Locale

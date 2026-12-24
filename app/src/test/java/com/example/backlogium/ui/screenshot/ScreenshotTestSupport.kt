@@ -22,6 +22,7 @@ import java.util.TimeZone
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
+import org.junit.experimental.categories.Category
 
 internal const val NARROW_SCREEN_QUALIFIERS = "en-rUS-w320dp-h720dp-mdpi"
 internal const val STANDARD_SCREEN_QUALIFIERS = "en-rUS-w412dp-h915dp-mdpi"
@@ -53,6 +54,7 @@ internal data class MainScreenshotFixture(
     val darkTheme: Boolean,
 )
 
+@Category(ScreenshotTest::class)
 internal abstract class MainScreenshotTestBase {
     @get:Rule
     val composeRule = createAndroidComposeRule<ScreenshotTestActivity>()
