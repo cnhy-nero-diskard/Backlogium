@@ -212,6 +212,32 @@ class TagEnrichmentWorkerTest {
         assertEquals(listOf(listOf(3L)), api.batches)
     }
 
+    @Test fun anAccountChangeTurnsJevOffAndKeepsItsKey() = runTest {
+        bed.chooseJevFor(1L..2L)
+        worker().doWork()
+        assertEquals(2, tableSize())
+        bed.typeSafe.asked.clear()
+        api.batches.clear()
+
+        bed.account = "another-account"
+        AccountRoomReset(db).resetForAccountChange(bed.account)
+        settings.clearAccountDerivedState()
+        assertEquals(TagSource.OFF, tags.source.first())
+        assertEquals("the-key", bed.keys.key)
+        assertEquals(0, tableSize())
+
+        // The first sync adds the new library. Nothing about it is sent, not even to Steam.
+        games(3)
+        tags.lookUpAfterSync()
+        assertEquals(0, jobs().size)
+        assertEquals(Result.success(), worker().doWork())
+        assertEquals(emptyList<Any>(), bed.typeSafe.asked + api.batches)
+
+        tags.choose(TagSource.JEV)
+        worker().doWork()
+        assertEquals(listOf("Game 3"), bed.typeSafe.asked)
+    }
+
     private fun jobs(): List<WorkInfo> = WorkManager.getInstance(context)
         .getWorkInfosForUniqueWork(TagEnrichmentWorker.UNIQUE_WORK_NAME).get()
 

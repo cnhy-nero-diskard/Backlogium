@@ -1280,6 +1280,8 @@ class SettingsDataStore internal constructor(
             prefs.remove(Keys.ACQUIRED_AT)
             prefs.remove(Keys.ACQUIRED_DISMISSED)
             prefs.clearTagLookupState()
+            // The player confirmed Jev's cost for the previous library. Steam is free and stays chosen.
+            if (prefs[Keys.TAG_SOURCE] == TagSource.JEV.key) prefs.remove(Keys.TAG_SOURCE)
         }
     }
 
