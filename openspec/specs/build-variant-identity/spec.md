@@ -20,7 +20,7 @@ The debug build SHALL use a different Android application identity from the rele
 - **THEN** Android replaces only the debug installation and leaves the release installation unchanged
 
 ### Requirement: Debug builds are visibly distinguishable
-The debug build SHALL be identified as `Backlogium Debug`, SHALL expose a debug-suffixed version name, and SHALL use a launcher icon with a high-contrast `DBG` badge. The badge geometry SHALL remain recognizable in adaptive, round, and monochrome or themed icon presentation so identification does not depend on color alone. The release label and launcher icon SHALL remain unchanged.
+The debug build SHALL be identified as `Backlogium Debug`, SHALL expose a debug-suffixed version name, and SHALL use a launcher icon with a high-contrast `DBG` badge. The badge geometry SHALL remain recognizable in adaptive, round, and monochrome or themed icon presentation so identification does not depend on color alone. The debug identity SHALL NOT alter the release label or launcher icon.
 
 #### Scenario: Identify both apps in the launcher
 - **WHEN** debug and release builds are installed together
@@ -81,3 +81,18 @@ After a successful installation, run-on-device SHALL prepare the published compl
 #### Scenario: Dataset preparation fails
 - **WHEN** the workflow cannot prepare the dataset after a successful debug install
 - **THEN** it reports the dataset failure and still attempts to launch the debug application
+
+### Requirement: Release icons render in every system presentation
+The release launcher icon SHALL keep all of its artwork inside the adaptive-icon safe zone, SHALL provide a dedicated monochrome layer whose silhouette remains recognizable in themed icon presentation, and notifications SHALL use a dedicated single-colour small icon rather than the launcher icon.
+
+#### Scenario: Launcher masks
+- **WHEN** a launcher masks the icon to a circle, squircle or other supported shape
+- **THEN** no part of the artwork is clipped
+
+#### Scenario: Themed icons
+- **WHEN** the device applies themed launcher icons
+- **THEN** the icon shows a sharp single-colour silhouette of the artwork rather than a tinted copy of the colour image
+
+#### Scenario: Notification small icon
+- **WHEN** the app posts a notification
+- **THEN** the status bar and notification header show the app's silhouette rather than a blank shape

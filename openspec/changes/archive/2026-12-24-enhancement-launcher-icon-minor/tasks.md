@@ -10,4 +10,4 @@
 ## 2. Verification
 
 - [x] 2.1 Render each drawable from its XML and check masks, themed mode, small sizes, the debug badge and the safe zone.
-- [ ] 2.2 Build, install on a device, and check the launcher icon, themed icon and a notification for both variants.
+- [x] 2.2 Build, install on a device, and check the launcher icon, themed icon and a notification for both variants.
