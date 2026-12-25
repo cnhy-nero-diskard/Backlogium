@@ -14,6 +14,7 @@ import compose.icons.tablericons.History
 import compose.icons.tablericons.InfoCircle
 import compose.icons.tablericons.Lock
 import compose.icons.tablericons.Refresh
+import compose.icons.tablericons.Tag
 import compose.icons.tablericons.Tool
 import android.content.res.Resources
 import androidx.annotation.AnyRes
@@ -46,6 +47,7 @@ enum class SettingsGroup(
 ) {
     STEAM_ACCOUNT(R.string.settings_page_steam_account, "settings/steam-account", TablerIcons.BrandSteam),
     LIBRARY(R.string.settings_page_library, "settings/library", TablerIcons.Book, R.string.settings_category_preferences),
+    GAME_TAGS(R.string.settings_page_game_tags, "settings/game-tags", TablerIcons.Tag, R.string.settings_category_preferences),
     GAMEPLAY(R.string.settings_page_gameplay, "settings/gameplay", TablerIcons.DeviceGamepad, R.string.settings_category_preferences),
     NOTIFICATIONS(R.string.settings_page_notifications, "settings/notifications", TablerIcons.Bell, R.string.settings_category_preferences),
     SYNCHRONIZATION(R.string.settings_page_synchronization, "settings/synchronization", TablerIcons.Refresh, R.string.settings_category_connectivity),
@@ -89,6 +91,7 @@ enum class SettingsSection(val group: SettingsGroup, @StringRes val titleRes: In
     PROGRESS_ALERTS(SettingsGroup.NOTIFICATIONS, R.string.progress_alerts_title, R.string.settings_terms_progress_alerts),
     DESKTOP(SettingsGroup.DESKTOP, R.string.desktop_title, R.string.settings_terms_desktop),
     CLOUD_HISTORY(SettingsGroup.CLOUD_HISTORY, R.string.settings_cloud_range_title, R.string.settings_terms_cloud_history),
+    GAME_TAGS(SettingsGroup.GAME_TAGS, R.string.settings_page_game_tags, R.string.settings_terms_game_tags),
 }
 
 enum class SettingsOperation {
@@ -165,6 +168,14 @@ enum class SettingsOperation {
     EDIT_ADVANCED_RULES,
     SAVE_RULES,
     DISCARD_RULES,
+    CHOOSE_TAG_SOURCE,
+    CONNECT_JEV,
+    REPLACE_JEV_KEY,
+    RETRY_JEV_LOOKUP,
+    ASK_JEV_AGAIN,
+    GO_ON_AFTER_RESTORE,
+    DISCONNECT_JEV,
+    VIEW_JEV_USAGE,
 }
 
 enum class SettingsDialog {
@@ -181,6 +192,9 @@ enum class SettingsDialog {
     DESKTOP_VERIFICATION,
     RANGE_CONFIRMATION,
     STOREFRONT_SELECTION,
+    JEV_LOOKUP,
+    JEV_ASK_AGAIN,
+    JEV_DISCONNECT,
 }
 
 enum class SettingsBusyState {
@@ -198,6 +212,8 @@ enum class SettingsBusyState {
     RULE_PREVIEW,
     DESKTOP_DISCOVERY,
     DESKTOP_PAIRING,
+    TAG_LOOKUP,
+    JEV_KEY_CHECK,
 }
 
 data class SettingsInventoryEntry(
@@ -396,6 +412,22 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
         ),
         dialogs = setOf(SettingsDialog.RANGE_CONFIRMATION),
         busyStates = setOf(SettingsBusyState.CLOUD_REFILING),
+    ),
+    SettingsInventoryEntry(
+        SettingsSection.GAME_TAGS,
+        setOf(
+            SettingsOperation.CHOOSE_TAG_SOURCE,
+            SettingsOperation.CONNECT_JEV,
+            SettingsOperation.REPLACE_JEV_KEY,
+            SettingsOperation.RETRY_JEV_LOOKUP,
+            SettingsOperation.ASK_JEV_AGAIN,
+            SettingsOperation.GO_ON_AFTER_RESTORE,
+            SettingsOperation.DISCONNECT_JEV,
+            SettingsOperation.VIEW_JEV_USAGE,
+        ),
+        dialogs = setOf(SettingsDialog.JEV_LOOKUP, SettingsDialog.JEV_ASK_AGAIN, SettingsDialog.JEV_DISCONNECT),
+        busyStates = setOf(SettingsBusyState.TAG_LOOKUP, SettingsBusyState.JEV_KEY_CHECK),
+        testTags = setOf("game-tags-status", "jev-connection", "jev-usage"),
     ),
 )
 

@@ -2,13 +2,14 @@ package com.example.backlogium.ui.library
 
 import com.example.backlogium.data.repo.GameGenre
 import com.example.backlogium.data.repo.HltbMatchState
+import com.example.backlogium.domain.GameTags
 import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.ui.search.gameSearchMatchTier
 import java.util.Locale
 
 /**
- * The fields a Library sort reads. Both row shapes implement it, so the comparators exist
+ * The fields a Library sort or filter reads. Both row shapes implement it, so the comparators exist
  * once rather than once per section.
  */
 interface LibraryRow {
@@ -21,6 +22,9 @@ interface LibraryRow {
     val hltbStatus: HltbMatchState get() = HltbMatchState.NOT_COVERED
     val isFamilyShared: Boolean get() = false
     val firstSeenAt: Long? get() = null
+
+    /** Null while the game's tags are unknown, which includes game tags being off. */
+    val tags: GameTags? get() = null
 }
 
 /**

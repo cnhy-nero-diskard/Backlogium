@@ -30,6 +30,7 @@ import com.example.backlogium.data.local.dao.ExcludedSharedGameDao
 import com.example.backlogium.data.local.dao.GameAchievementSyncDao
 import com.example.backlogium.data.local.dao.GameDao
 import com.example.backlogium.data.local.dao.GameGenreCacheDao
+import com.example.backlogium.data.local.dao.GameTagCacheDao
 import com.example.backlogium.data.local.dao.HiddenGameDao
 import com.example.backlogium.data.local.dao.HltbDataDao
 import com.example.backlogium.data.local.dao.HltbDatasetDao
@@ -51,6 +52,7 @@ import com.example.backlogium.data.local.entity.ExcludedSharedGame
 import com.example.backlogium.data.local.entity.Game
 import com.example.backlogium.data.local.entity.GameAchievementSync
 import com.example.backlogium.data.local.entity.GameGenreCache
+import com.example.backlogium.data.local.entity.GameTagCache
 import com.example.backlogium.data.local.entity.HiddenGame
 import com.example.backlogium.data.local.entity.HltbData
 import com.example.backlogium.data.local.entity.HltbDatasetLength
@@ -118,6 +120,7 @@ import com.example.backlogium.data.local.entity.SyncRun
         com.example.backlogium.data.local.entity.DeadlineRevisionBatch::class,
         com.example.backlogium.data.local.entity.DeadlineArchiveRow::class,
         GameGenreCache::class,
+        GameTagCache::class,
         SteamAssetManifest::class,
         SteamAssetDownloadState::class,
         GameAchievementSync::class,
@@ -144,7 +147,7 @@ import com.example.backlogium.data.local.entity.SyncRun
         InstalledGameRow::class,
         InstalledReportRow::class,
     ],
-    version = 62,
+    version = 64,
     exportSchema = true,
 )
 @TypeConverters(Converters::class, WishlistBundleConverters::class)
@@ -172,6 +175,7 @@ abstract class BacklogiumDatabase : RoomDatabase() {
     abstract fun collectionDao(): CollectionDao
     abstract fun deadlineArchiveDao(): com.example.backlogium.data.local.dao.DeadlineArchiveDao
     abstract fun gameGenreCacheDao(): GameGenreCacheDao
+    abstract fun gameTagCacheDao(): GameTagCacheDao
     abstract fun gameAchievementSyncDao(): GameAchievementSyncDao
     abstract fun steamAssetDao(): SteamAssetDao
     abstract fun excludedSharedGameDao(): ExcludedSharedGameDao
@@ -269,6 +273,27 @@ abstract class BacklogiumDatabase : RoomDatabase() {
                     "CREATE INDEX IF NOT EXISTS index_wishlist_bundle_discovery_country_currency " +
                         "ON wishlist_bundle_discovery(country, currency)",
                 )
+            }
+        }
+
+        /** Adds the table for optional game tags. It stays empty until the player picks a source. */
+        val MIGRATION_62_63 = object : Migration(62, 63) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `game_tag_cache` (" +
+                        "`source` TEXT NOT NULL, `appId` INTEGER NOT NULL, `answerJson` TEXT, " +
+                        "`answeredAt` INTEGER, `declinedAt` INTEGER, `askAgainAt` INTEGER, " +
+                        "PRIMARY KEY(`source`, `appId`), " +
+                        "FOREIGN KEY(`appId`) REFERENCES `games`(`appId`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_game_tag_cache_appId` ON `game_tag_cache` (`appId`)")
+            }
+        }
+
+        /** Marks the games that a restore left for Jev to look up. */
+        val MIGRATION_63_64 = object : Migration(63, 64) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `game_tag_cache` ADD COLUMN `isOnHold` INTEGER NOT NULL DEFAULT 0")
             }
         }
 

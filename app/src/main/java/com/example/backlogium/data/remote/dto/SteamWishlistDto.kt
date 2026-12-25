@@ -48,7 +48,8 @@ data class StoreItemsResult(
 
 /**
  * One app as the store describes it. [success] is `1` when the store answered for the id;
- * anything else means it did not, and the entry carries no usable name.
+ * anything else means it did not, and the entry carries no usable name. Such an entry still has
+ * the requested [id], while its [appId] is `0`.
  */
 @Serializable
 data class StoreItemDto(
@@ -58,6 +59,21 @@ data class StoreItemDto(
     val visible: Boolean = false,
     val name: String = "",
     val assets: StoreItemAssetsDto? = null,
+    /** Answered only for `include_tag_count`, strongest first. Absent when players gave no tags. */
+    val tags: List<StoreItemTagDto> = emptyList(),
+    @SerialName("basic_info") val basicInfo: StoreItemBasicInfoDto? = null,
+)
+
+/** One of the tags Steam's players gave an app. Its name comes from `GetTagList`. */
+@Serializable
+data class StoreItemTagDto(
+    @SerialName("tagid") val tagId: Long = 0,
+    val weight: Int = 0,
+)
+
+@Serializable
+data class StoreItemBasicInfoDto(
+    @SerialName("short_description") val shortDescription: String? = null,
 )
 
 /**

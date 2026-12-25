@@ -4,9 +4,12 @@ import com.example.backlogium.BuildConfig
 import com.example.backlogium.data.diagnostics.RedactingTimingInterceptor
 import com.example.backlogium.data.hltb.HltbHttpClient
 import com.example.backlogium.data.remote.CloudPresenceApi
+import com.example.backlogium.data.remote.JevApi
 import com.example.backlogium.data.remote.SteamApi
 import com.example.backlogium.data.remote.SteamSaleApi
 import com.example.backlogium.data.remote.SteamStoreApi
+import com.example.backlogium.data.remote.SteamStorePageApi
+import com.example.backlogium.data.remote.SteamTagApi
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
 import dagger.Provides
@@ -29,6 +32,7 @@ object NetworkModule {
     private const val STEAM_BASE_URL = "https://api.steampowered.com/"
     private const val STEAM_STORE_BASE_URL = "https://store.steampowered.com/"
     private const val GITHUB_BASE_URL = "https://api.github.com/"
+    private const val TYPESAFE_BASE_URL = "https://api.typesafe.ai/"
 
     @Provides
     @Singleton
@@ -70,13 +74,23 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideSteamStoreApi(json: Json, client: OkHttpClient): SteamStoreApi = Retrofit.Builder()
+    fun provideSteamTagApi(retrofit: Retrofit): SteamTagApi = retrofit.create(SteamTagApi::class.java)
 
+    @Provides
+    @Singleton
+    fun provideSteamStoreApi(json: Json, client: OkHttpClient): SteamStoreApi =
+        steamStoreRetrofit(json, client).create(SteamStoreApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSteamStorePageApi(json: Json, client: OkHttpClient): SteamStorePageApi =
+        steamStoreRetrofit(json, client).create(SteamStorePageApi::class.java)
+
+    private fun steamStoreRetrofit(json: Json, client: OkHttpClient): Retrofit = Retrofit.Builder()
         .baseUrl(STEAM_STORE_BASE_URL)
         .client(client)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
-        .create(SteamStoreApi::class.java)
 
     @Provides
     @Singleton
@@ -92,6 +106,15 @@ object NetworkModule {
     @Singleton
     fun provideGitHubReleaseApi(@Named("githubRetrofit") retrofit: Retrofit): GitHubReleaseApi =
         retrofit.create(GitHubReleaseApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideJevApi(json: Json, client: OkHttpClient): JevApi = Retrofit.Builder()
+        .baseUrl(TYPESAFE_BASE_URL)
+        .client(client)
+        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+        .build()
+        .create(JevApi::class.java)
 
     @Provides
     @Singleton

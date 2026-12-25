@@ -35,6 +35,9 @@ import com.example.backlogium.data.repo.CredentialsProvider
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.DataStoreSettingsRepository
 import com.example.backlogium.data.repo.HiddenGamesRepository
+import com.example.backlogium.data.repo.JevAnswer
+import com.example.backlogium.data.repo.JevAnswerCodec
+import com.example.backlogium.data.repo.JevTagQuestions
 import com.example.backlogium.data.repo.PlaytimeRecoveryCommitAdapter
 import com.example.backlogium.data.repo.SessionActionWriter
 import com.example.backlogium.data.repo.SessionRepository
@@ -47,6 +50,7 @@ import com.example.backlogium.domain.RecoveryDailyCreditCoordinator
 import com.example.backlogium.domain.RecoveryPlacementReconcileUseCase
 import com.example.backlogium.domain.RecoveryPlacementReconciler.RecoveryReconcileOperation
 import com.example.backlogium.domain.SessionDiffer
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.UnknownTimeMaterializer
 import com.example.backlogium.domain.PlaytimeEvidenceSource
@@ -445,6 +449,7 @@ class RecoveryScaleBenchmarkTest {
         json: Json,
     ) {
         if (encodedBackup.length() > BackupRepository.MAX_IMPORT_BYTES) {
+            assertEquals("Only the stress tier may be too large to import", "L", scale.label)
             Log.i(
                 TAG,
                 "IMPORT_SKIPPED,${scale.label},bytes=${encodedBackup.length()}," +
@@ -465,6 +470,7 @@ class RecoveryScaleBenchmarkTest {
                     com.example.backlogium.data.backup.BackupValidationResult.Valid,
             )
             warm.engine.merge(parsed, CONFIG, CONFIG_VERSION)
+            assertEquals(scale.games, warm.database.gameTagCacheDao().answers(TagSource.JEV.key).size)
         } finally {
             warm.metrics.enabled = false
             warm.database.close()
@@ -592,6 +598,7 @@ class RecoveryScaleBenchmarkTest {
             credentials = BenchmarkCredentials,
             syncCoordinator = com.example.backlogium.work.SteamSyncCoordinator(),
             unknownTimeMaterializer = materializer,
+            gameTagCacheDao = database.gameTagCacheDao(),
         )
         return ImportTarget(databaseName, database, metrics, engine)
     }
@@ -636,6 +643,7 @@ class RecoveryScaleBenchmarkTest {
         credentials = BenchmarkCredentials,
         time = time,
         transaction = CountingTransactionScope(RoomDatabaseTransactionScope(database), metrics),
+        gameTagCacheDao = database.gameTagCacheDao(),
     )
 
     private suspend fun seedDatabase(database: BacklogiumDatabase, scale: Scale): ScaleSeed {
@@ -665,6 +673,16 @@ class RecoveryScaleBenchmarkTest {
             )
         }
         database.gameDao().upsertAll(games)
+        // Every game with an answer from Jev, which is the most that tags can add to a backup.
+        val answer = JevAnswer(
+            JevTagQuestions.MODEL, JevTagQuestions.VERSION, JevTagQuestions.all.associate { it.id to 0.87 },
+        )
+        database.withTransaction {
+            for (game in games) {
+                database.gameTagCacheDao()
+                    .saveAnswer(TagSource.JEV.key, game.appId, JevAnswerCodec.encode(answer), BASELINE_AT)
+            }
+        }
         database.playerProfileDao().upsert(
             PlayerProfile(
                 steamId = ACCOUNT,
@@ -1292,7 +1310,7 @@ class RecoveryScaleBenchmarkTest {
         val recovery = file.recovery
         return (file.games.size + file.achievements.size + file.sessions.size + file.dailyProgress.size +
             file.collections.size + file.collectionMembers.size + file.excludedSharedGames.size + file.hiddenGames.size +
-            file.computed.xpPerGame.size + file.computed.xpTimeline.size +
+            file.computed.xpPerGame.size + file.computed.xpTimeline.size + file.jevAnswers.size +
             (recovery?.observations?.size ?: 0) + (recovery?.contributions?.size ?: 0) +
             (recovery?.timedPlacements?.size ?: 0) + (recovery?.unknownAllocations?.size ?: 0) +
             (recovery?.recipes?.size ?: 0) + (recovery?.replacements?.size ?: 0)).toLong()

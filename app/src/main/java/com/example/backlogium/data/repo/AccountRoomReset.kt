@@ -24,6 +24,7 @@ class AccountRoomReset @Inject constructor(
             database.achievementCatalogueDao().clearEntries()
             database.achievementCatalogueDao().clearCache()
             database.gameGenreCacheDao().deleteAll()
+            database.gameTagCacheDao().deleteAll()
             database.gameAchievementSyncDao().deleteAll()
             database.collectionDao().deleteAllMembers()
             // A hide is a statement about one account's library. Carrying it across would hide

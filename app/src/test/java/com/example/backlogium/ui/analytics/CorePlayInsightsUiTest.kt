@@ -23,8 +23,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.data.repo.GameGenre
+import com.example.backlogium.data.repo.LibraryGame
 import com.example.backlogium.data.repo.PlaySession
 import com.example.backlogium.domain.DatedCreditedTotal
+import com.example.backlogium.domain.GameSource
+import com.example.backlogium.domain.GameTag
+import com.example.backlogium.domain.GameTags
 import com.example.backlogium.domain.MomentumAvailability
 import com.example.backlogium.domain.MomentumCandidate
 import com.example.backlogium.domain.MomentumGame
@@ -33,6 +37,7 @@ import com.example.backlogium.domain.MomentumKind
 import com.example.backlogium.domain.MomentumRead
 import com.example.backlogium.domain.PersonalMomentum
 import com.example.backlogium.domain.PlaytimeProvenance
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.completedWeeks
 import com.example.backlogium.ui.components.RecoveryExplanationKind
 import com.example.backlogium.ui.components.RecoveryWindowShare
@@ -345,6 +350,44 @@ class CorePlayInsightsUiTest {
 
         rule.runOnIdle { state.value = state.value.copy(genreDrift = deriveGenreDrift(current, current, comparable = true)) }
         rule.onNodeWithText("No change in share").assertIsDisplayed()
+    }
+
+    @Test fun tagComparisonKeepsBothSharesReadableAtLargeText() {
+        val tagged = mapOf(
+            "Story Rich" to listOf(1L, 2L, 3L, 4L), "Psychological Horror" to listOf(2L, 3L, 11L),
+            "Open World" to listOf(1L, 5L, 6L), "Turn-Based Tactics" to listOf(6L, 7L, 8L, 9L),
+            "Roguelike" to listOf(8L, 9L, 10L, 11L), "Atmospheric" to listOf(1L, 3L, 7L, 10L),
+        )
+        val play = listOf(DatedCreditedTotal(date, 1_530, mapOf(1L to 610L, 2L to 380L, 3L to 330L, 7L to 90L, 12L to 45L, 13L to 75L)))
+        val comparison = deriveTagComparison(
+            TagSource.STEAM,
+            (1L..12L).map { LibraryGame(it, "Game $it", "", playtimeForever = 0) } +
+                LibraryGame(13, "Borrowed game", "", playtimeForever = 0, source = GameSource.FAMILY_SHARED),
+            (1L..11L).associateWith { game ->
+                GameTags(TagSource.STEAM, tagged.filterValues { game in it }.keys.map { GameTag(it, it) }, checkedAt = 1)
+            },
+            selected = play, previous = null,
+        )
+        rule.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("advanced-scroll")) {
+                            AdvancedPlayInsights(advancedFixture().copy(
+                                tagComparison = comparison, gameNames = mapOf(1L to "The Game With A Long Edition Name"),
+                            ), scope)
+                        }
+                    }
+                }
+            }
+        }
+        alignAdvancedTitle("Tags owned and played")
+        rule.onNodeWithTag("analytics-tags").performClick()
+        rule.onNode(hasText("Story Rich") and hasText("93.6% of playtime, 36.4% of owned games") and hasText("+57.3 pp"))
+            .assertIsDisplayed()
+        rule.onRoot().captureRoboImage("alternatives/analytics/advanced-tags-large/dark/narrow.png")
+        rule.onNodeWithText("Mostly from The Game With A Long Edition Name").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("so the shares do not add up to 100%", substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test fun clockMatrixHasAnAccessibleValueForEveryDayAndBucket() {

@@ -41,6 +41,7 @@ import com.example.backlogium.data.remote.dto.validatedPlaytime2Weeks
 import com.example.backlogium.data.remote.dto.validatedPlaytimeForever
 import com.example.backlogium.data.repo.AchievementRepository
 import com.example.backlogium.data.repo.CredentialsProvider
+import com.example.backlogium.data.repo.GameTagRepository
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.domain.GamificationUpdater
 import com.example.backlogium.domain.CloudPresencePlaytimePlacement
@@ -196,6 +197,7 @@ class SteamSyncWorker @AssistedInject constructor(
     private val backupRepository: Lazy<ScheduledBackupGateway>,
     private val genreEnrichmentScheduler: GenreEnrichmentScheduler,
     private val reviewEnrichmentScheduler: ReviewEnrichmentScheduler,
+    private val gameTags: GameTagRepository,
     private val presenceServiceStarter: PresenceServiceStarter,
     private val diagnostics: SyncRunRecorder,
     private val time: TimeProvider,
@@ -640,9 +642,11 @@ class SteamSyncWorker @AssistedInject constructor(
 
                 // Store metadata is a separately scheduled best-effort concern: never await it or
                 // make an otherwise-valid owned-games poll fail because the public Store is
-                // unavailable. The two chains remain independent.
+                // unavailable. The chains remain independent, and tags are only looked up while
+                // the player has chosen a source for them.
                 runCatching { genreEnrichmentScheduler.ensureEnqueued() }
                 runCatching { reviewEnrichmentScheduler.ensureEnqueued() }
+                runCatching { gameTags.lookUpAfterSync() }
 
                 // Complete durable recipe pages and every journal produced by this operation
                 // before another raw observation can change the inputs. The normal earned-only

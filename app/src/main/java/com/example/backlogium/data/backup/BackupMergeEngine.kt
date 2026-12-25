@@ -11,6 +11,7 @@ import com.example.backlogium.data.local.dao.DailyProgressDao
 import com.example.backlogium.data.local.dao.GameDao
 import com.example.backlogium.data.local.dao.GameAchievementSyncDao
 import com.example.backlogium.data.local.dao.GamePreferenceDao
+import com.example.backlogium.data.local.dao.GameTagCacheDao
 import com.example.backlogium.data.local.entity.GamePreference
 import com.example.backlogium.data.local.dao.HiddenGameDao
 import com.example.backlogium.data.local.dao.HltbDataDao
@@ -39,11 +40,15 @@ import com.example.backlogium.domain.GamificationUpdater
 import com.example.backlogium.domain.GameSource
 import com.example.backlogium.domain.RecomputeSource
 import com.example.backlogium.domain.DailyProgressBackfillUseCase
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.UnknownTimeMaterializer
 import com.example.backlogium.work.SteamSyncCoordinator
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.defaultSort
 import com.example.backlogium.data.repo.CredentialsProvider
+import com.example.backlogium.data.repo.JevAnswer
+import com.example.backlogium.data.repo.JevAnswerCodec
+import com.example.backlogium.data.repo.TAG_REFRESH_MILLIS
 import com.example.backlogium.gamification.RuleConfig
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -102,6 +107,7 @@ class BackupMergeEngine @Inject constructor(
     /** Drains bounded compact-recipe slices before restored derived state is recomputed. */
     private val unknownTimeMaterializer: UnknownTimeMaterializer? = null,
     private val deadlineArchiveDao: DeadlineArchiveDao? = null,
+    private val gameTagCacheDao: GameTagCacheDao? = null,
 ) {
     /**
      * [config] is the app's currently active [RuleConfig] — never the file's own `ruleConfig`,
@@ -199,6 +205,8 @@ class BackupMergeEngine @Inject constructor(
             file.dailyProgress.forEach { mergeDailyProgress(it) }
             file.hltbData.forEach { mergeHltbData(it) }
             file.achievements.forEach { mergeAchievement(it) }
+            // Another account's backup is no exception: Jev judged the games and not the player.
+            file.jevAnswers.forEach { mergeJevAnswer(it) }
             // These observations belong to the source account; a warned cross-account merge must
             // not relabel them as evidence about the configured player.
             if (activeAccount != null && file.identity.steamId64 == activeAccount) {
@@ -218,6 +226,12 @@ class BackupMergeEngine @Inject constructor(
             // Applied before the recompute below, so the restored XP already excludes the games the
             // file records as hidden rather than briefly counting them and then correcting.
             mergeHiddenGames(file.hiddenGames)
+            // A restore can add games or show hidden ones again. The next sync would ask Jev about them
+            // and spend money that the player never confirmed. Holding them in this transaction leaves no
+            // moment in which that could happen, even if the app is closed right after it. They are held
+            // whichever source is chosen, because the player can choose Jev while this is running. With
+            // another source the hold has no effect, and choosing Jev later ends it.
+            gameTagCacheDao?.holdDueForJev(time.nowMillis() - TAG_REFRESH_MILLIS)
 
             // A fresh install may not yet have admitted the credential SteamID into the singleton
             // profile. The raw backup sections have already passed the receiving-account warning
@@ -603,6 +617,16 @@ class BackupMergeEngine @Inject constructor(
             fetchedAt = time.nowMillis(),
         )
         achievementDao.upsertAll(listOf(merged))
+    }
+
+    /** The later answer wins, and a tie keeps this phone's. */
+    private suspend fun mergeJevAnswer(incoming: BackupJevAnswer) {
+        val dao = requireNotNull(gameTagCacheDao)
+        val answeredAt = incoming.answeredAt.iso8601ToEpochMilli()
+        val existingAt = dao.find(TagSource.JEV.key, incoming.appId)?.answeredAt
+        if (existingAt != null && existingAt >= answeredAt) return
+        val answer = JevAnswer(incoming.model, incoming.questionListVersion, incoming.probabilities)
+        dao.saveAnswer(TagSource.JEV.key, incoming.appId, JevAnswerCodec.encode(answer), answeredAt)
     }
 
     /** Retain the earliest supported first-observation date; absent evidence never clears it. */

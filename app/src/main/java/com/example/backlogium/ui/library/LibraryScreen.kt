@@ -271,6 +271,7 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
     wishlistViewModel: WishlistViewModel = hiltViewModel(),
     onCreateCollection: () -> Unit = {},
+    onOpenGameTags: () -> Unit = {},
     collectionPickerViewModel: CollectionPickerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -309,6 +310,11 @@ fun LibraryScreen(
                 onToggleGenreFilter = viewModel::toggleGenreFilter,
                 onClearGenreFilter = viewModel::clearGenreFilter,
                 onClearGenreFilters = viewModel::clearGenreFilters,
+                onToggleTagFilter = viewModel::toggleTagFilter,
+                onClearTagFilter = viewModel::clearTagFilter,
+                onClearTagFilters = viewModel::clearTagFilters,
+                onSetMatchAllTags = viewModel::setMatchAllTags,
+                onOpenGameTags = onOpenGameTags,
                 onSetNotCoveredOnly = viewModel::setNotCoveredOnly,
                 onSetFamilySharedOnly = viewModel::setFamilySharedOnly,
                 onSetReadyToPlayOnly = viewModel::setReadyToPlayOnly,
@@ -357,6 +363,11 @@ internal data class LibraryContentActions(
     val onToggleGenreFilter: (String) -> Unit = {},
     val onClearGenreFilter: (String) -> Unit = {},
     val onClearGenreFilters: () -> Unit = {},
+    val onToggleTagFilter: (id: String, label: String, excluded: Boolean) -> Unit = { _, _, _ -> },
+    val onClearTagFilter: (String) -> Unit = {},
+    val onClearTagFilters: () -> Unit = {},
+    val onSetMatchAllTags: (Boolean) -> Unit = {},
+    val onOpenGameTags: () -> Unit = {},
     val onSetNotCoveredOnly: (Boolean) -> Unit = {},
     val onSetFamilySharedOnly: (Boolean) -> Unit = {},
     val onSetReadyToPlayOnly: (Boolean) -> Unit = {},
@@ -404,6 +415,7 @@ internal fun LibraryContent(
     var pickerTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var timesTarget by remember { mutableStateOf<GoalDialogTarget?>(null) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    var showTagSheet by rememberSaveable { mutableStateOf(false) }
     var showToolsSheet by rememberSaveable { mutableStateOf(false) }
     var confirmForceRefresh by rememberSaveable { mutableStateOf(false) }
     var confirmAddToFocus by rememberSaveable { mutableStateOf(false) }
@@ -413,6 +425,8 @@ internal fun LibraryContent(
         when (chip.kind) {
             LibraryFilterChipKind.QUERY -> actions.onClearQuery()
             LibraryFilterChipKind.GENRE -> chip.value?.let(actions.onClearGenreFilter)
+            LibraryFilterChipKind.TAG, LibraryFilterChipKind.EXCLUDED_TAG -> chip.value?.let(actions.onClearTagFilter)
+            LibraryFilterChipKind.ALL_TAGS -> actions.onSetMatchAllTags(false)
             LibraryFilterChipKind.NOT_COVERED -> actions.onSetNotCoveredOnly(false)
             LibraryFilterChipKind.FAMILY_SHARED -> actions.onSetFamilySharedOnly(false)
             LibraryFilterChipKind.READY_TO_PLAY -> actions.onSetReadyToPlayOnly(false)
@@ -500,6 +514,7 @@ internal fun LibraryContent(
                 actions.onClearSelection()
             }
             showFilterSheet = false
+            showTagSheet = false
             showToolsSheet = false
             confirmForceRefresh = false
             confirmAddToFocus = false
@@ -799,6 +814,7 @@ internal fun LibraryContent(
                                     reason = filters.emptyReason() ?: LibraryEmptyReason.COMBINED,
                                     onClearQuery = actions.onClearQuery,
                                     onClearGenres = actions.onClearGenreFilters,
+                                    onClearTags = actions.onClearTagFilters,
                                     onClearCoverage = { actions.onSetNotCoveredOnly(false) },
                                     onClearFamilyShared = { actions.onSetFamilySharedOnly(false) },
                                     onClearReadyToPlay = { actions.onSetReadyToPlayOnly(false) },
@@ -946,13 +962,36 @@ internal fun LibraryContent(
         LibraryFiltersSheet(
             filters = filters,
             genreCatalog = genreCatalog,
+            tagCatalog = state.tagCatalog,
             showReadyToPlay = state.readyToPlayConfirmedAt != null,
             onClearFilters = actions.onClearFilters,
             onToggleGenre = actions.onToggleGenreFilter,
             onSetFamilyShared = actions.onSetFamilySharedOnly,
             onSetReadyToPlay = actions.onSetReadyToPlayOnly,
             onSetNotCovered = actions.onSetNotCoveredOnly,
+            onChooseTags = { showTagSheet = true },
+            onOpenGameTags = {
+                showFilterSheet = false
+                actions.onOpenGameTags()
+            },
             onDismiss = { showFilterSheet = false },
+        )
+    }
+
+    // Above the filter sheet, which is still there afterwards with the other filters.
+    if (showTagSheet) {
+        LibraryTagSheet(
+            catalog = state.tagCatalog,
+            filters = filters,
+            onToggleTag = actions.onToggleTagFilter,
+            onSetMatchAll = actions.onSetMatchAllTags,
+            onClearTags = actions.onClearTagFilters,
+            onOpenGameTags = {
+                showTagSheet = false
+                showFilterSheet = false
+                actions.onOpenGameTags()
+            },
+            onDismiss = { showTagSheet = false },
         )
     }
 
@@ -1237,7 +1276,12 @@ private fun ActiveFilterChips(
                                     R.string.library_search_filter_chip,
                                     chip.value.orEmpty(),
                                 )
-                                LibraryFilterChipKind.GENRE -> chip.label.orEmpty()
+                                LibraryFilterChipKind.GENRE, LibraryFilterChipKind.TAG -> chip.label.orEmpty()
+                                LibraryFilterChipKind.ALL_TAGS -> stringResource(R.string.library_tags_match_all)
+                                LibraryFilterChipKind.EXCLUDED_TAG -> stringResource(
+                                    R.string.library_filter_chip_excluded_tag,
+                                    chip.label.orEmpty(),
+                                )
                                 LibraryFilterChipKind.NOT_COVERED -> stringResource(R.string.library_filter_chip_not_covered)
                                 LibraryFilterChipKind.FAMILY_SHARED -> stringResource(R.string.library_filter_chip_family_shared)
                                 LibraryFilterChipKind.READY_TO_PLAY -> stringResource(R.string.library_ready_to_play)
@@ -1660,6 +1704,7 @@ private fun NoMatchesRow(
     reason: LibraryEmptyReason,
     onClearQuery: () -> Unit,
     onClearGenres: () -> Unit,
+    onClearTags: () -> Unit,
     onClearCoverage: () -> Unit,
     onClearFamilyShared: () -> Unit,
     onClearReadyToPlay: () -> Unit,
@@ -1672,6 +1717,7 @@ private fun NoMatchesRow(
                     filters.query.trim(),
                 )
                 LibraryEmptyReason.GENRES -> stringResource(R.string.library_no_matches_genres)
+                LibraryEmptyReason.TAGS -> stringResource(R.string.library_no_matches_tags)
                 LibraryEmptyReason.NOT_COVERED -> stringResource(R.string.library_no_matches_not_covered)
                 LibraryEmptyReason.FAMILY_SHARED -> stringResource(R.string.library_no_matches_family_shared)
                 LibraryEmptyReason.READY_TO_PLAY -> stringResource(R.string.library_no_matches_ready_to_play)
@@ -1693,6 +1739,11 @@ private fun NoMatchesRow(
             if (filters.selectedGenreIds.isNotEmpty()) {
                 TextButton(onClick = onClearGenres, contentPadding = FlushTextButtonPadding) {
                     Text(stringResource(R.string.library_clear_genres_action))
+                }
+            }
+            if (filters.tagFilters.isNotEmpty()) {
+                TextButton(onClick = onClearTags, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(R.string.library_clear_tags_action))
                 }
             }
             if (filters.notCoveredOnly) {

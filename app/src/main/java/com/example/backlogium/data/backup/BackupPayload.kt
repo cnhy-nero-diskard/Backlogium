@@ -26,28 +26,44 @@ internal suspend fun copyBoundedBackup(source: InputStream, target: File) {
 
 @OptIn(ExperimentalSerializationApi::class)
 internal fun writeBoundedBackup(json: Json, file: BackupFile, target: File) {
-    target.outputStream().use { raw ->
-        val limited = object : OutputStream() {
-            private var bytesWritten = 0L
+    target.outputStream().use { json.encodeToStream(BackupFile.serializer(), file, ImportLimitedStream(it)) }
+}
 
-            private fun count(bytes: Int) {
-                bytesWritten += bytes
-                if (bytesWritten > BackupRepository.MAX_IMPORT_BYTES) {
-                    throw StreamLimitExceededException(bytesWritten)
-                }
-            }
+/**
+ * The same backup without Jev's answers if they alone make it too large to import, otherwise null.
+ * The answers are an extra and must not cost the player their play history, which nothing else can
+ * bring back.
+ */
+internal fun BackupFile.withoutJevIfTooLarge(json: Json): BackupFile? {
+    if (jevAnswers.isEmpty() || isWithinImportLimit(json)) return null
+    return copy(jevAnswers = emptyList()).takeIf { it.isWithinImportLimit(json) }
+}
 
-            override fun write(value: Int) {
-                count(1)
-                raw.write(value)
-            }
+@OptIn(ExperimentalSerializationApi::class)
+private fun BackupFile.isWithinImportLimit(json: Json): Boolean = try {
+    json.encodeToStream(BackupFile.serializer(), this, ImportLimitedStream(OutputStream.nullOutputStream()))
+    true
+} catch (_: StreamLimitExceededException) {
+    false
+}
 
-            override fun write(bytes: ByteArray, offset: Int, length: Int) {
-                count(length)
-                raw.write(bytes, offset, length)
-            }
-        }
-        json.encodeToStream(BackupFile.serializer(), file, limited)
+/** Fails as soon as more is written than an import accepts. */
+private class ImportLimitedStream(private val target: OutputStream) : OutputStream() {
+    private var bytesWritten = 0L
+
+    override fun write(value: Int) {
+        count(1)
+        target.write(value)
+    }
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+        count(length)
+        target.write(bytes, offset, length)
+    }
+
+    private fun count(bytes: Int) {
+        bytesWritten += bytes
+        if (bytesWritten > BackupRepository.MAX_IMPORT_BYTES) throw StreamLimitExceededException(bytesWritten)
     }
 }
 

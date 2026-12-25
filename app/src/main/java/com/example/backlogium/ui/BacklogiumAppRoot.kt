@@ -66,6 +66,7 @@ import com.example.backlogium.ui.setup.SetupScreen
 import com.example.backlogium.ui.review.HltbReviewScreen
 import com.example.backlogium.ui.settings.DesktopAgentSettings
 import com.example.backlogium.ui.settings.DesktopAgentSettingsViewModel
+import com.example.backlogium.ui.settings.GameTagsSettings
 import com.example.backlogium.ui.settings.SettingsDetailScreen
 import com.example.backlogium.ui.settings.SettingsGraphScreen
 import com.example.backlogium.ui.settings.SettingsGroup
@@ -336,6 +337,7 @@ internal fun BacklogiumAppRoot(
                         onOpenReview = { appId -> navController.navigate(hltbReviewRoute(appId)) },
                         onOpenGameDetail = { appId -> navController.navigate(gameDetailRoute(appId)) },
                         onCreateCollection = { navController.navigate(collectionRoute(0L)) },
+                        onOpenGameTags = { navController.navigateToSettingsSection(SettingsSection.GAME_TAGS) },
                     )
                 }
                 composable(Destination.HISTORY.route) {
@@ -405,6 +407,7 @@ internal fun BacklogiumAppRoot(
                                         desktopPaired = desktopPaired,
                                         onOpen = { page, item -> navController.navigate(page.target(item)) },
                                         desktopContent = { DesktopAgentSettings() },
+                                        gameTagsContent = { GameTagsSettings() },
                                         onBack = { navController.popBackStack() },
                                         onEditCredentials = { navController.navigate(ROUTE_ONBOARDING) },
                                         onOpenSetup = { navController.navigate(ROUTE_SETUP) },
@@ -451,6 +454,7 @@ internal fun BacklogiumAppRoot(
                     GameDetailScreen(
                         onCreateCollection = { navController.navigate(collectionRoute(0L)) },
                         onOpenMatchCenter = { appId -> navController.navigate(hltbReviewRoute(appId)) },
+                        onOpenGameTags = { navController.navigateToSettingsSection(SettingsSection.GAME_TAGS) },
                         onAccentColorChanged = { accentColor = it },
                         onRemoved = { navController.popBackStack() },
                         onDismiss = { navController.popBackStack() },
@@ -492,6 +496,7 @@ internal fun BacklogiumAppRoot(
                         onDone = { navController.popBackStack() },
                         onCreateCollection = { navController.navigate(collectionRoute(0L)) },
                         onOpenMatchCenter = { appId -> navController.navigate(hltbReviewRoute(appId)) },
+                        onOpenGameTags = { navController.navigateToSettingsSection(SettingsSection.GAME_TAGS) },
                         // Replaces the builder in the back stack: once the collection exists, the
                         // plan that produced it is spent, and returning to a stale preview of an
                         // already-created collection would invite a second identical save.
@@ -529,6 +534,7 @@ internal fun BacklogiumAppRoot(
                         onDone = { navController.popBackStack() },
                         onCreateCollection = { navController.navigate(collectionRoute(0L)) },
                         onOpenMatchCenter = { appId -> navController.navigate(hltbReviewRoute(appId)) },
+                        onOpenGameTags = { navController.navigateToSettingsSection(SettingsSection.GAME_TAGS) },
                         onArchived = { identity ->
                             navController.navigate("collection-archives/${identity.originId}/${identity.createdAt}") {
                                 popUpTo(ROUTE_COLLECTION) { inclusive = true }

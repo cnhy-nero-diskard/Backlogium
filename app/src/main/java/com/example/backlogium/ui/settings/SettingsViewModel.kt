@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.backlogium.R
 import com.example.backlogium.data.backup.BackupDeadlineConflict
+import com.example.backlogium.data.backup.BackupExport
 import com.example.backlogium.data.backup.BackupFile
 import com.example.backlogium.data.backup.BackupRepository
 import com.example.backlogium.data.backup.BackupValidationProblem
@@ -1633,8 +1634,7 @@ class SettingsViewModel @Inject constructor(
 
     /** Export a backup to a user-chosen SAF destination. Always available. */
     fun onExportBackup(destination: Uri) = runBackupOp {
-        backupRepository.exportTo(destination)
-        backupMessage.value = SettingsText(R.string.settings_backup_exported)
+        backupMessage.value = backupRepository.exportTo(destination).describe()
     }
 
     /** A file was picked via SAF's OpenDocument — validate, then import or warn on mismatch. */
@@ -1833,6 +1833,11 @@ private fun List<BackupValidationProblem>.describeRejection(): SettingsText = Se
         ),
     ),
 )
+
+internal fun BackupExport.describe(): SettingsText = when (this) {
+    BackupExport.COMPLETE -> SettingsText(R.string.settings_backup_exported)
+    BackupExport.WITHOUT_JEV_ANSWERS -> SettingsText(R.string.settings_backup_exported_without_jev)
+}
 
 private fun ParsedBackup.TooLarge.describeTooLarge(): SettingsText {
     fun Long.toMb() = this / (1024 * 1024)

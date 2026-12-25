@@ -9,6 +9,7 @@ import com.example.backlogium.data.remote.SteamIconMapper
 import com.example.backlogium.domain.GameSource
 import com.example.backlogium.domain.exactExpiryTicks
 import com.example.backlogium.domain.GameRecencyState
+import com.example.backlogium.domain.GameTags
 import com.example.backlogium.domain.LibraryRecency
 import com.example.backlogium.domain.TimeProvider
 import kotlinx.coroutines.CancellationException
@@ -82,6 +83,11 @@ data class LibraryGame(
     /** Ordered Steam Store genres; empty while unknown, unavailable, or malformed in cache. */
     val genres: List<GameGenre> = emptyList(),
     /**
+     * Tags from the source the player chose. Null while game tags are off or this game's tags are
+     * unknown, which is never the same as having none.
+     */
+    val tags: GameTags? = null,
+    /**
      * The one recency signal this game currently carries, or null — already derived, so no
      * consumer re-implements the precedence or the window (add-library-recency-signals).
      */
@@ -120,21 +126,22 @@ class GameRepository @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val time: TimeProvider,
     private val preferences: GamePreferenceRepository? = null,
+    private val tags: GameTagRepository? = null,
 ) {
     /**
      * The visible library. Hidden games are dropped here rather than by each surface, so a screen
      * cannot forget: Library, search, History, Analytics, collections, and game detail all read
      * one of these three flows (add-hidden-games).
      */
-    val library: Flow<List<LibraryGame>> = gameDao.observeLibrary().visible().withHltb().withArtwork()
+    val library: Flow<List<LibraryGame>> = gameDao.observeLibrary().visible().withHltb().withArtwork().withTags()
 
     val cachedLibraryCounts: Flow<CachedLibraryCounts> = gameDao.observeCachedLibraryCounts()
         .map { CachedLibraryCounts(cached = it.cached, hidden = it.hidden) }
         .distinctUntilChanged()
 
     /** Focus games, hidden ones excluded — hiding a goal game clears its goal flag anyway. */
-    val goalGames: Flow<List<LibraryGame>> = gameDao.observeGoalGames().visible().withHltb().withArtwork()
-    val backlog: Flow<List<LibraryGame>> = gameDao.observeBacklog().visible().withHltb().withArtwork()
+    val goalGames: Flow<List<LibraryGame>> = gameDao.observeGoalGames().visible().withHltb().withArtwork().withTags()
+    val backlog: Flow<List<LibraryGame>> = gameDao.observeBacklog().visible().withHltb().withArtwork().withTags()
 
     private fun Flow<List<LibraryGame>>.withArtwork(): Flow<List<LibraryGame>> =
         combine(preferences?.artworkByAppId ?: flowOf(emptyMap())) { games, selections ->
@@ -144,6 +151,11 @@ class GameRepository @Inject constructor(
                     headerUrl = SteamIconMapper.coverUrls(game.appId, selected).first(),
                     heroCapsuleUrl = SteamIconMapper.coverUrls(game.appId, selected, portrait = true).first())
             }
+        }
+
+    private fun Flow<List<LibraryGame>>.withTags(): Flow<List<LibraryGame>> =
+        combine(tags?.tags ?: flowOf(emptyMap())) { games, byAppId ->
+            if (byAppId.isEmpty()) games else games.map { it.copy(tags = byAppId[it.appId]) }
         }
 
     /**

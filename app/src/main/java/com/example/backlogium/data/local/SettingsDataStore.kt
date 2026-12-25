@@ -23,6 +23,8 @@ import com.example.backlogium.domain.PendingStreakBreak
 import com.example.backlogium.domain.PendingTransition
 import com.example.backlogium.domain.ProgressMarks
 import com.example.backlogium.domain.RecomputeSource
+import com.example.backlogium.domain.TagLookupResult
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.VersionedRuleConfig
 import com.example.backlogium.data.local.entity.DailyProgress
 import com.example.backlogium.data.local.entity.Session
@@ -49,6 +51,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.decodeFromString
@@ -156,6 +159,10 @@ class SettingsDataStore internal constructor(
         val LIVE_MONITOR_ENABLED = booleanPreferencesKey("live_monitor_enabled")
         /** Device display preference for the player profile; deliberately absent from backups. */
         val PROFILE_IDENTITY_VISIBLE = booleanPreferencesKey("profile_identity_visible")
+        /** Where game tags come from; deliberately absent from backups, like everything about it. */
+        val TAG_SOURCE = stringPreferencesKey("tag_source")
+        val TAG_LOOKUP_PROBLEM = stringPreferencesKey("tag_lookup_problem")
+        val JEV_RATE_LIMITED_RUNS = intPreferencesKey("jev_rate_limited_runs")
         val LIVE_MONITORING_AVAILABILITY = stringPreferencesKey("live_monitoring_availability")
         val CLOUD_READ_POSITION = stringPreferencesKey("cloud_read_position")
         val CLOUD_READER_GENERATION = longPreferencesKey("cloud_reader_generation")
@@ -1272,6 +1279,9 @@ class SettingsDataStore internal constructor(
             prefs.remove(Keys.ACQUIRED_APP_IDS)
             prefs.remove(Keys.ACQUIRED_AT)
             prefs.remove(Keys.ACQUIRED_DISMISSED)
+            prefs.clearTagLookupState()
+            // The player confirmed Jev's cost for the previous library. Steam is free and stays chosen.
+            if (prefs[Keys.TAG_SOURCE] == TagSource.JEV.key) prefs.remove(Keys.TAG_SOURCE)
         }
     }
 
@@ -1320,6 +1330,54 @@ class SettingsDataStore internal constructor(
 
     suspend fun setProfileIdentityVisible(visible: Boolean) {
         store.edit { it[Keys.PROFILE_IDENTITY_VISIBLE] = visible }
+    }
+
+    /** Where game tags come from. Off on every install until the player picks a source. */
+    val tagSourceFlow: Flow<TagSource> = store.data.map { prefs ->
+        TagSource.fromKey(prefs[Keys.TAG_SOURCE])
+    }.distinctUntilChanged()
+
+    /** A new choice starts without the previous source's problem. */
+    suspend fun setTagSource(source: TagSource) {
+        store.edit {
+            it[Keys.TAG_SOURCE] = source.key
+            it.clearTagLookupState()
+        }
+    }
+
+    /** Lets a lookup start again after a problem that waited for the player. */
+    suspend fun clearTagLookupState() {
+        store.edit { it.clearTagLookupState() }
+    }
+
+    private fun MutablePreferences.clearTagLookupState() {
+        remove(Keys.TAG_LOOKUP_PROBLEM)
+        remove(Keys.JEV_RATE_LIMITED_RUNS)
+    }
+
+    /** Why the chosen source's latest tag lookup did not finish, or null when it did. */
+    val tagLookupProblemFlow: Flow<TagLookupResult?> = store.data.map { prefs ->
+        TagLookupResult.entries.firstOrNull { it.name == prefs[Keys.TAG_LOOKUP_PROBLEM] }
+    }.distinctUntilChanged()
+
+    /** Ignored when the player has moved on from [source], because it no longer concerns them. */
+    suspend fun setTagLookupProblem(source: TagSource, problem: TagLookupResult?) {
+        store.edit {
+            when {
+                TagSource.fromKey(it[Keys.TAG_SOURCE]) != source -> Unit
+                problem == null -> it.remove(Keys.TAG_LOOKUP_PROBLEM)
+                else -> it[Keys.TAG_LOOKUP_PROBLEM] = problem.name
+            }
+        }
+    }
+
+    /** Counts another Jev run that ended with a rate limit and brought no answer. Returns how many in a row. */
+    suspend fun countJevRateLimitedRun(): Int = checkNotNull(
+        store.edit { it[Keys.JEV_RATE_LIMITED_RUNS] = (it[Keys.JEV_RATE_LIMITED_RUNS] ?: 0) + 1 }[Keys.JEV_RATE_LIMITED_RUNS],
+    )
+
+    suspend fun clearJevRateLimitedRuns() {
+        store.edit { it.remove(Keys.JEV_RATE_LIMITED_RUNS) }
     }
 
     val liveMonitorEnabledFlow: Flow<Boolean> = store.data.map { prefs ->

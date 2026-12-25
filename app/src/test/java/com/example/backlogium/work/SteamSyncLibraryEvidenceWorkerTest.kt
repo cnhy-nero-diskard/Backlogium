@@ -3,9 +3,12 @@ package com.example.backlogium.work
 import android.content.Context
 import androidx.room.Room
 import androidx.work.ListenableWorker.Result
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.example.backlogium.data.backup.RoomDatabaseTransactionScope
 import com.example.backlogium.data.backup.ScheduledBackupGateway
@@ -24,6 +27,7 @@ import com.example.backlogium.data.repo.AchievementRepository
 import com.example.backlogium.data.repo.CloudPresencePlacementReader
 import com.example.backlogium.data.repo.CredentialsProvider
 import com.example.backlogium.data.repo.CredentialsState
+import com.example.backlogium.data.repo.GameTagRepository
 import com.example.backlogium.data.repo.HiddenGamesRepository
 import com.example.backlogium.domain.EarlierEstimatePlacementUseCase
 import com.example.backlogium.domain.DerivedStateWriteCoordinator
@@ -41,6 +45,7 @@ import com.example.backlogium.domain.RecoveryPlacementReconcileUseCase
 import com.example.backlogium.data.repo.SessionActionWriter
 import com.example.backlogium.domain.SessionDiffer
 import com.example.backlogium.domain.SharedGameConverter
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.domain.UnknownTimeMaterializer
 import java.io.IOException
@@ -169,6 +174,32 @@ class SteamSyncLibraryEvidenceWorkerTest {
 
     @After
     fun close() = db.close()
+
+    @Test
+    fun aSyncQueuesATagLookupOnlyWhileASourceIsChosen_andDoesNotDependOnIt() = runTest {
+        operationReports.clearForTest()
+        // WorkManager is not set up yet, so queuing the lookup fails here.
+        settings.setTagSource(TagSource.STEAM)
+        val withoutQueue = output(worker())
+        assertEquals(SteamSyncWorker.POLL_COMMITTED, withoutQueue.getString(SteamSyncWorker.KEY_POLL_RESULT))
+
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        try {
+            fun tagJobs() = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(TagEnrichmentWorker.UNIQUE_WORK_NAME).get()
+
+            settings.setTagSource(TagSource.OFF)
+            output(worker())
+            assertEquals(0, tagJobs().size)
+
+            settings.setTagSource(TagSource.STEAM)
+            output(worker())
+            assertEquals(WorkInfo.State.ENQUEUED, tagJobs().single().state)
+        } finally {
+            settings.setTagSource(TagSource.OFF)
+            WorkManagerTestInitHelper.closeWorkDatabase()
+        }
+    }
 
     @Test
     fun missingCredentialsAndRefusedAdmissionEachReportTheirOwnOperation() = runTest {
@@ -582,6 +613,7 @@ class SteamSyncLibraryEvidenceWorkerTest {
                     differ, updater, achievementRepository(),
                     { scheduledBackup },
                     GenreEnrichmentScheduler(context), ReviewEnrichmentScheduler(context),
+                    GameTagRepository(db.gameTagCacheDao(), settings, TagEnrichmentScheduler(context)),
                     PresenceServiceStarter(context, testSettings, PresenceDecisionRecorder(db.diagnosticsDao(), time),
                         ActivityVisibilityTracker(context)),
                     SyncRunRecorder(db.diagnosticsDao(), time), time, sync, marker, derived,

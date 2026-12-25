@@ -1,0 +1,185 @@
+<resources>
+    <string name="game_tags_privacy">Optional. Steam receives your games\' app IDs. If you use Jev, TypeSafe also receives each game\'s name and Store description. Neither receives your Steam ID or play history.</string>
+    <string name="game_tags_intro">Tags such as Turn-Based or Story Rich say more about a game than its Store genres. You can see them on each game, filter your Library by them, and compare the tags you own with the tags you play. They are saved on this device.</string>
+
+    <string name="game_tags_off">Off</string>
+    <string name="game_tags_off_info">No tags are requested or shown.</string>
+    <string name="game_tags_steam">Steam (standard)</string>
+    <string name="game_tags_steam_judge">Chosen by Steam\'s players. Free, and needs no account or key.</string>
+    <string name="game_tags_steam_sent">Steam receives your games\' app IDs, but not your Steam ID or play history.</string>
+    <string name="game_tags_jev">Jev (AI)</string>
+    <string name="game_tags_jev_judge">Chosen by Jev, an AI model from TypeSafe, which reads each game\'s Store description. It can be wrong.</string>
+    <string name="game_tags_jev_sent">TypeSafe receives each game\'s name and Store description, and Steam receives the app IDs. Neither receives your Steam ID or play history.</string>
+    <string name="game_tags_jev_cost">Needs your own TypeSafe key. Your credit there pays for each lookup, about 1 US cent per 200 games.</string>
+
+    <string name="game_tags_running">Looking up tags…</string>
+    <plurals name="game_tags_running_progress">
+        <item quantity="one">Looking up tags: %1$d of %2$d game</item>
+        <item quantity="other">Looking up tags: %1$d of %2$d games</item>
+    </plurals>
+    <string name="game_tags_waiting">Waiting to look up tags. This needs a connection.</string>
+    <string name="game_tags_steam_unreachable">Steam could not be reached. Saved tags are still used, and the app will try again.</string>
+    <string name="game_tags_typesafe_unreachable">TypeSafe could not be reached. Saved tags are still used, and the app will try again.</string>
+    <string name="game_tags_jev_key_rejected">TypeSafe no longer accepts your key, so Jev is not asked about more games. Saved tags are still used. Replace the key or try again.</string>
+    <string name="game_tags_jev_refused">TypeSafe refused a request, so Jev is not asked about more games. Saved tags are still used. Check your key and your credit at TypeSafe, then try again.</string>
+    <string name="game_tags_jev_key_missing">This device can no longer read your TypeSafe key, so Jev is not asked about more games. Saved tags are still used. Enter the key again to go on.</string>
+    <string name="game_tags_try_again">Try again</string>
+    <string name="game_tags_jev_on_hold">Lookups have been on hold since you restored a backup.</string>
+    <string name="game_tags_look_up">Look up tags</string>
+    <string name="game_tags_empty_library">Your library is empty. Tags are looked up after the next Steam sync.</string>
+    <plurals name="game_tags_steam_answered">
+        <item quantity="one">Steam has answered for %1$d of %2$d game.</item>
+        <item quantity="other">Steam has answered for %1$d of %2$d games.</item>
+    </plurals>
+    <plurals name="game_tags_jev_answered">
+        <item quantity="one">Jev has answered for %1$d of %2$d game.</item>
+        <item quantity="other">Jev has answered for %1$d of %2$d games.</item>
+    </plurals>
+    <string name="game_tags_jev_not_asked">Jev is not asked about games without a Store description.</string>
+    <plurals name="game_tags_jev_unchanged">
+        <item quantity="one">When asked again, Jev gave no new answer for %d game. Its tags have not changed.</item>
+        <item quantity="other">When asked again, Jev gave no new answer for %d games. Their tags have not changed.</item>
+    </plurals>
+    <string name="game_tags_last_lookup">Last lookup: %1$s</string>
+
+    <string name="jev_connect">Connect Jev</string>
+    <string name="jev_connected">Jev is connected</string>
+    <string name="jev_saved_key">TypeSafe key: %1$s</string>
+    <string name="jev_key_info">Create a key at TypeSafe and enter it here. Checking it is free and sends none of your games. The key is saved encrypted on this device and goes only to TypeSafe.</string>
+    <string name="jev_get_key">Get a key from TypeSafe</string>
+    <string name="jev_key">TypeSafe key</string>
+    <string name="jev_check_key">Check and save key</string>
+    <string name="jev_checking">Checking…</string>
+    <string name="jev_key_accepted">TypeSafe accepted the key.</string>
+    <string name="jev_key_rejected">TypeSafe did not accept this key, so it was not saved.</string>
+    <string name="jev_key_unchecked">TypeSafe could not be reached, so the key was not checked or saved.</string>
+    <string name="jev_key_not_saved">TypeSafe accepted the key, but it could not be saved on this device.</string>
+    <string name="jev_enter_key">Enter key</string>
+    <string name="jev_replace_key">Replace key</string>
+    <string name="jev_disconnect">Disconnect Jev</string>
+    <string name="jev_disconnect_title">Disconnect Jev?</string>
+    <string name="jev_disconnect_info">This deletes your TypeSafe key and all of Jev\'s answers from this device. Only a backup or another paid lookup can bring the answers back.</string>
+    <string name="jev_disconnect_off">Game tags will turn off.</string>
+    <string name="jev_cancel">Cancel</string>
+    <plurals name="jev_games">
+        <item quantity="one">%d game</item>
+        <item quantity="other">%d games</item>
+    </plurals>
+    <string name="jev_cost_small">less than 1 US cent</string>
+    <string name="jev_cost_cents">about %1$d US cents</string>
+    <string name="jev_cost_estimate">Jev will be asked about %1$s. The estimated cost is %2$s, paid with your own TypeSafe credit.</string>
+    <string name="jev_cost_nothing">No game needs to be looked up, so nothing will be charged now.</string>
+    <string name="jev_look_up_title">Look up tags with Jev?</string>
+    <string name="jev_look_up_later">Games added later are looked up without asking you again, at about 1 US cent per 200 games.</string>
+    <string name="jev_look_up_sent">TypeSafe receives each game\'s name and Store description. Games without a description are not sent and cost nothing.</string>
+    <string name="jev_look_up_confirm">Use Jev</string>
+    <string name="jev_again">Ask Jev again</string>
+    <string name="jev_again_title">Ask Jev again?</string>
+    <string name="jev_again_title_game">Ask Jev again about %1$s?</string>
+    <string name="jev_again_same">The tags may stay the same. Asking again mostly helps after an app update with a newer Jev model, or after a game\'s Store description has changed.</string>
+    <string name="jev_again_keep">Current tags stay in use until a new answer arrives.</string>
+    <string name="jev_again_confirm">Ask again</string>
+    <string name="jev_usage">Tokens used</string>
+    <string name="jev_usage_key">With this key, since %1$s</string>
+    <string name="jev_usage_all">In total, since %1$s</string>
+    <string name="jev_usage_tokens">%1$s input and %2$s output tokens</string>
+    <string name="jev_usage_cost">Estimated cost: %1$s</string>
+    <string name="jev_usage_none">No tokens have been counted on this device yet.</string>
+    <string name="jev_usage_info">Counted from TypeSafe\'s replies to this device. The estimate uses the standard price for input tokens. Output tokens are free. The TypeSafe console shows what you were charged.</string>
+
+    <!-- Beside tags, to say where they come from. -->
+    <string name="tags_from_steam">Tags from Steam\'s players</string>
+    <string name="tags_from_jev">Tags from Jev, an AI model</string>
+
+    <string name="library_tags">Tags</string>
+    <string name="library_tags_choose">Choose tags</string>
+    <string name="library_tags_set_up">Set up game tags</string>
+    <string name="library_tags_set_up_detail">Games can also be filtered by tags, such as Turn-Based or Story Rich.</string>
+    <string name="library_tags_open_settings">Open Game tags</string>
+    <string name="library_tags_looking_up">Your games\' tags are being looked up. You can filter by them once the first ones are saved.</string>
+    <string name="library_tags_lookup_unfinished">The tag lookup has not finished. The Game tags page says why.</string>
+    <string name="library_tags_none_found">No tags have been found for your games yet.</string>
+    <string name="library_tags_none_chosen">No tags chosen</string>
+    <string name="library_tags_included">%1$d included</string>
+    <string name="library_tags_excluded">%1$d excluded</string>
+    <plurals name="library_tags_unknown">
+        <item quantity="one">%d game has no tag information.</item>
+        <item quantity="other">%d games have no tag information.</item>
+    </plurals>
+    <string name="library_tags_unknown_effect">Included tags leave such games out. Excluded tags do not.</string>
+    <string name="library_tags_match_any">Match any tag</string>
+    <string name="library_tags_match_all">Match all tags</string>
+    <string name="library_tags_search">Search tags</string>
+    <string name="library_tags_clear_search">Clear tag search</string>
+    <string name="library_tags_no_match">No tags match your search.</string>
+    <string name="library_tag_include">Include %1$s</string>
+    <string name="library_tag_exclude">Exclude %1$s</string>
+    <string name="library_tag_included">Included · %1$s</string>
+    <string name="library_tag_excluded">Excluded · %1$s</string>
+    <plurals name="library_tag_games">
+        <item quantity="one">%d game</item>
+        <item quantity="other">%d games</item>
+    </plurals>
+    <string name="library_filter_chip_excluded_tag">Without %1$s</string>
+    <string name="library_no_matches_tags">No games match the selected tags</string>
+    <string name="library_clear_tags_action">Clear tags</string>
+
+    <string name="analytics_tags_title">Tags owned and played</string>
+    <string name="analytics_tags_show">Tag details</string>
+    <string name="analytics_tags_hide">Hide tag details</string>
+    <string name="analytics_tags_open">Show details of this tag</string>
+    <string name="analytics_tags_by_steam">The tags are chosen by Steam\'s players.</string>
+    <string name="analytics_tags_by_jev">The tags are chosen by Jev, an AI model.</string>
+    <string name="analytics_tags_largest">Largest differences between your playtime and your owned games:</string>
+    <string name="analytics_tags_even">You play your tags about as much as you own them.</string>
+    <string name="analytics_tags_leading">%1$s: %2$s</string>
+    <string name="analytics_tags_shares">%1$s of playtime, %2$s of owned games</string>
+    <string name="analytics_tags_mostly">Mostly from %1$s</string>
+    <string name="analytics_tags_all">All tags</string>
+    <string name="analytics_tags_all_count">All tags (%1$d)</string>
+    <plurals name="analytics_tags_owned_games">
+        <item quantity="one">%1$s owned game</item>
+        <item quantity="other">%1$s owned games</item>
+    </plurals>
+    <string name="analytics_tags_basis">Out of %1$s and %2$s played in them.</string>
+    <string name="analytics_tags_unknown">Left out: %1$s without tag information (%2$s played).</string>
+    <string name="analytics_tags_shared">Left out: %1$s of Family Shared play.</string>
+    <string name="analytics_tags_library_now">The share of owned games describes your library as it is now.</string>
+    <string name="analytics_tags_overlap" formatted="false">A game counts toward every tag it has, so the shares do not add up to 100%.</string>
+    <string name="analytics_tags_gap_library">Needs tags for at least half of your owned games.</string>
+    <string name="analytics_tags_gap_played">Needs at least three played games with tags in this period.</string>
+    <string name="analytics_tags_gap_time">Needs tags for at least half of your time in owned games.</string>
+    <string name="analytics_tags_gap_common">Needs a tag that at least three of your owned games share.</string>
+    <string name="analytics_tags_coverage">Owned games with tags: %1$s of %2$s.</string>
+    <string name="analytics_tags_play_share">Share of playtime</string>
+    <string name="analytics_tags_play_share_basis">%1$s of %2$s, in games with this tag</string>
+    <string name="analytics_tags_library_share">Share of owned games</string>
+    <string name="analytics_tags_library_share_basis">%1$s of %2$s</string>
+    <string name="analytics_tags_difference">Difference</string>
+    <string name="analytics_tags_change">Change in share of playtime</string>
+    <string name="analytics_tags_change_withheld">No change is shown, because the earlier period cannot be compared or too few of its games have tags.</string>
+    <string name="analytics_tags_games">Most played games with this tag</string>
+    <string name="analytics_tags_games_none">None of these games were played in this period.</string>
+    <string name="analytics_tags_driven">More than half of this time comes from %1$s.</string>
+    <string name="provenance_title_tag_comparison">Tags owned and played</string>
+    <string name="provenance_tag_comparison_detail">Backlogium compares how many of your owned games have a tag with how much of your credited play was in those games. A tag describes the game, not what you did in it. Family Shared games and games without tag information are left out of both shares.</string>
+
+    <string name="detail_tags">Tags</string>
+    <string name="detail_tags_by_steam">Chosen by Steam\'s players</string>
+    <string name="detail_tags_by_jev">Chosen by Jev, an AI model</string>
+    <string name="detail_jev_again">Ask Jev again about tags</string>
+    <string name="detail_jev_waiting">Waiting for Jev\'s new answer</string>
+    <string name="detail_jev_note_waiting">Waiting for Jev\'s new answer about this game\'s tags.</string>
+    <string name="detail_jev_note_answered">Jev has answered again about this game\'s tags.</string>
+    <string name="detail_jev_note_unchanged">Jev gave no new answer. This game\'s tags have not changed.</string>
+    <string name="detail_tags_show_more">Show %1$d more tags</string>
+    <string name="detail_tags_show_fewer">Show fewer tags</string>
+    <string name="detail_tags_expanded">Expanded</string>
+    <string name="detail_tags_collapsed">Collapsed</string>
+    <string name="provenance_title_steam_tags">Tags from Steam\'s players</string>
+    <string name="provenance_steam_tags_detail">Players on Steam choose a game\'s tags. Only the strongest ones are shown.</string>
+    <string name="provenance_steam_tags_checked">Last checked %1$s</string>
+    <string name="provenance_title_jev_tags">Tags from Jev</string>
+    <string name="provenance_jev_tags_detail">Jev, an AI model from TypeSafe, judged these tags from the game\'s name and Store description. They can be wrong. Tags that Jev was unsure about are not shown.</string>
+    <string name="provenance_jev_tags_asked">Asked on %1$s</string>
+</resources>

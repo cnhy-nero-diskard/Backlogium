@@ -12,6 +12,8 @@
     <string name="settings_backup_folder_unavailable">The backup folder is unavailable. Reconnect it or choose another folder.</string>
     <string name="settings_backup_folder_unsupported">Choose a shared folder that allows Backlogium to create, rename, and delete files.</string>
     <string name="settings_backup_last_verified">Last verified on %1$s</string>
+    <string name="settings_backup_without_jev">Jev’s answers were left out of the latest backup, because it would be too large to restore with them.</string>
+    <string name="settings_backup_exported_without_jev">Backup exported without Jev’s answers. With them, it would be too large to import.</string>
     <string name="settings_backup_interrupted">The last backup was interrupted. Backlogium will retry after a successful Steam sync.</string>
     <string name="settings_backup_out_of_space">The backup couldn’t be saved. Free space in the backup folder or choose another folder.</string>
     <string name="settings_backup_invalid_export">The last backup couldn’t be verified. Backlogium will retry after a successful Steam sync.</string>

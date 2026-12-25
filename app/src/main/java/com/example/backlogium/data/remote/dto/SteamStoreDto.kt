@@ -42,6 +42,8 @@ data class StoreAppData(
      * (add-gap-plan-suggestions).
      */
     val categories: List<StoreCategoryDto> = emptyList(),
+    /** Read only by [com.example.backlogium.data.repo.GameDescriptionSource]. Can contain HTML codes. */
+    @SerialName("short_description") val shortDescription: String? = null,
 )
 
 /** Broad Store genre only; community tags intentionally have no DTO surface. */

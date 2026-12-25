@@ -11,6 +11,7 @@ import com.example.backlogium.data.repo.CredentialsRepository
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.GameRepository
 import com.example.backlogium.data.repo.GameGenre
+import com.example.backlogium.data.repo.GameTagRepository
 import com.example.backlogium.data.repo.HltbMatchState
 import com.example.backlogium.data.repo.HltbRepository
 import com.example.backlogium.data.repo.HltbRefreshOutcome
@@ -24,6 +25,7 @@ import com.example.backlogium.data.repo.toDomain
 import com.example.backlogium.domain.GameXpInput
 import com.example.backlogium.domain.GameListDensity
 import com.example.backlogium.domain.GameRecencyState
+import com.example.backlogium.domain.GameTags
 import com.example.backlogium.domain.LibrarySortKey
 import com.example.backlogium.domain.LibrarySortDirection
 import com.example.backlogium.domain.LibrarySortPrefs
@@ -113,6 +115,7 @@ data class GoalGameUi(
      */
     override val isFamilyShared: Boolean = false,
     override val firstSeenAt: Long? = null,
+    override val tags: GameTags? = null,
 ) : LibraryRow
 
 data class BacklogGameUi(
@@ -145,6 +148,7 @@ data class BacklogGameUi(
      */
     override val isFamilyShared: Boolean = false,
     override val firstSeenAt: Long? = null,
+    override val tags: GameTags? = null,
 ) : LibraryRow
 
 /** One processed game in a running selection lookup, including structured failure evidence. */
@@ -229,6 +233,8 @@ data class LibraryUiState(
     val density: GameListDensity = GameListDensity.LIST,
     /** All known genres, kept unfiltered so the transient Library catalog remains usable while searching. */
     val availableGenres: List<GameGenre> = emptyList(),
+    /** The tags of the visible library, unfiltered like [availableGenres], or why there are none. */
+    val tagCatalog: LibraryTagCatalog = LibraryTagCatalog(),
     /**
      * Selected appIds, kept independent of the active filter so hiding a selected game does not
      * silently drop it from the pending refresh.
@@ -267,6 +273,7 @@ class LibraryViewModel @Inject constructor(
     private val liveStatusRepository: LiveStatusRepository,
     val visit: LibraryVisitState,
     private val desktopAgent: AgentRepository,
+    gameTags: GameTagRepository,
 ) : ViewModel() {
 
     /** Per-game manual-lookup state, keyed by appId. Not persisted — cleared on success. */
@@ -307,7 +314,9 @@ class LibraryViewModel @Inject constructor(
         combine(hltbRepository.reviewQueue, hltbRepository.matchCenterQueue, ::Pair),
         credentials.credentialsStateFlow,
         liveStatusRepository.nowPlaying,
-    ) { games, queues, credState, nowPlaying ->
+        // The lookup reports its progress often, and the library must not be rebuilt each time.
+        gameTags.status.map { it.noticeWithoutTags() }.distinctUntilChanged(),
+    ) { games, queues, credState, nowPlaying, noticeWithoutTags ->
         val (reviewQueue, matchCenterQueue) = queues
         val (goals, backlog) = games.partition(LibraryGame::isGoal)
         // Preserve the batch tool's Focus-name, then backlog-playtime order.
@@ -323,6 +332,7 @@ class LibraryViewModel @Inject constructor(
             matchCenterCount = matchCenterQueue.size,
             hltbCandidatesByAppId = reviewQueue.associate { it.appId to it.candidates },
             playingAppId = (nowPlaying as? NowPlaying.InGame)?.gameId,
+            tagCatalog = libraryTagCatalog(games.map(LibraryGame::tags), noticeWithoutTags),
         )
     }
 
@@ -423,6 +433,7 @@ class LibraryViewModel @Inject constructor(
                 .plus(content.backlog.asSequence())
                 .flatMap { it.genres.asSequence() }
                 .toList(),
+            tagCatalog = content.tagCatalog,
             selection = view.selection,
             selectionMode = view.selectionMode,
             libraryEmpty = content.goals.isEmpty() && content.backlog.isEmpty(),
@@ -463,6 +474,22 @@ class LibraryViewModel @Inject constructor(
 
     fun clearGenreFilters() {
         filters.update { it.copy(selectedGenreIds = emptySet()) }
+    }
+
+    fun toggleTagFilter(id: String, label: String, excluded: Boolean) {
+        filters.update { it.toggleTag(id, label, excluded) }
+    }
+
+    fun clearTagFilter(id: String) {
+        filters.update { it.clearTag(id) }
+    }
+
+    fun clearTagFilters() {
+        filters.update(LibraryFilters::clearTags)
+    }
+
+    fun setMatchAllTags(enabled: Boolean) {
+        filters.update { it.copy(matchAllTags = enabled) }
     }
 
     fun setNotCoveredOnly(enabled: Boolean) {
@@ -746,6 +773,7 @@ private data class LibraryContent(
     val hltbCandidatesByAppId: Map<Long, List<HltbCandidate>>,
     /** appId of the game Steam's live presence reports as running right now, if any. */
     val playingAppId: Long?,
+    val tagCatalog: LibraryTagCatalog,
 )
 
 /** Everything the XP badge needs, gathered once per change rather than per row. */
@@ -806,6 +834,7 @@ internal fun LibraryGame.toGoalUi(
     genres = genres,
     recencyState = recencyState,
     firstSeenAt = firstSeenAt,
+    tags = tags,
     isFamilyShared = when (source) {
         GameSource.FAMILY_SHARED -> true
         GameSource.STEAM_OWNED -> false
@@ -835,6 +864,7 @@ internal fun LibraryGame.toBacklogUi(
     genres = genres,
     recencyState = recencyState,
     firstSeenAt = firstSeenAt,
+    tags = tags,
     isFamilyShared = when (source) {
         GameSource.FAMILY_SHARED -> true
         GameSource.STEAM_OWNED -> false

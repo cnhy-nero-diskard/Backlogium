@@ -352,6 +352,7 @@ internal fun SettingsDetailScreen(
     installedVersion: String = BuildConfig.VERSION_NAME,
     onOpen: (SettingsGroup, SettingsSection?) -> Unit = { _, _ -> },
     desktopContent: @Composable () -> Unit = {},
+    gameTagsContent: @Composable () -> Unit = {},
 ) {
     val editingRules = group == SettingsGroup.GAMEPLAY || group == SettingsGroup.ADVANCED
     val guardExit = editingRules && (state.dirty || state.hasInvalidField)
@@ -522,6 +523,7 @@ internal fun SettingsDetailScreen(
                         SettingsSection.ADVANCED_RULES -> AdvancedCard(state, actions)
                         SettingsSection.DESKTOP -> Unit
                         SettingsSection.CLOUD_HISTORY -> CloudHistoryContent(state, actions)
+                        SettingsSection.GAME_TAGS -> gameTagsContent()
                     }
                 }
             }
@@ -548,6 +550,7 @@ internal fun SettingsDetailScreen(
                         Triple(R.string.settings_privacy_notifications, R.string.settings_privacy_notifications_info, SettingsSection.PROGRESS_ALERTS),
                         Triple(R.string.settings_privacy_cloud, R.string.settings_privacy_cloud_info, SettingsSection.CLOUD_PRESENCE),
                         Triple(R.string.settings_privacy_contribution, R.string.settings_privacy_contribution_info, SettingsSection.COMPLETION_TIMES),
+                        Triple(R.string.settings_page_game_tags, R.string.game_tags_privacy, SettingsSection.GAME_TAGS),
                     )) {
                         SettingsPreferenceRow(
                             title = stringResource(label),

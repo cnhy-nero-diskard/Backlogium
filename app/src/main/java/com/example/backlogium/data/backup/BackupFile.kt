@@ -55,6 +55,12 @@ data class BackupFile(
     val achievementCompletions: List<BackupAchievementCompletion> = emptyList(),
     /** Present in version 4, including when only active collection identity or zone is new. */
     val deadlineArchives: List<DeadlineArchive>? = null,
+    /**
+     * Jev's saved answers, because the player paid for them. Nothing else about game tags belongs
+     * here: Steam's are free to look up again, and the source, the key and a request that is still
+     * waiting belong to the phone. Older versions of the app skip this section.
+     */
+    val jevAnswers: List<BackupJevAnswer> = emptyList(),
 ) {
     companion object {
         const val CURRENT_FORMAT_VERSION = 4
@@ -284,4 +290,15 @@ data class BackupExcludedSharedGame(
     val appId: Long,
     val name: String,
     val excludedAt: String,
+)
+
+/** Jev's answer for one game, as given. Which tags it means is decided when it is read. */
+@Serializable
+data class BackupJevAnswer(
+    val appId: Long,
+    val answeredAt: String,
+    val model: String,
+    val questionListVersion: Int,
+    /** How likely the answer to each question is yes, by question id. */
+    val probabilities: Map<String, Double>,
 )

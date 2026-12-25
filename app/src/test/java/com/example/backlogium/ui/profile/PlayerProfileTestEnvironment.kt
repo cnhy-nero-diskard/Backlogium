@@ -31,6 +31,7 @@ import com.example.backlogium.data.repo.DataStoreSettingsRepository
 import com.example.backlogium.data.repo.GameGenreRepository
 import com.example.backlogium.data.repo.GamePreferenceRepository
 import com.example.backlogium.data.repo.GameRepository
+import com.example.backlogium.data.repo.GameTagRepository
 import com.example.backlogium.data.repo.HiddenGamesRepository
 import com.example.backlogium.data.repo.HltbDatasetLookup
 import com.example.backlogium.data.repo.HltbRepository
@@ -61,6 +62,7 @@ import com.example.backlogium.ui.analytics.AnalyticsViewModel
 import com.example.backlogium.ui.home.HomeViewModel
 import com.example.backlogium.work.SteamSyncCoordinator
 import com.example.backlogium.work.SyncScheduler
+import com.example.backlogium.work.TagEnrichmentScheduler
 import com.example.backlogium.work.setup.SetupCoordinator
 import com.example.backlogium.work.setup.SetupStageSource
 import java.lang.reflect.Proxy
@@ -221,6 +223,7 @@ internal class PlayerProfileTestEnvironment(
         ),
     )
 
+    val gameTags = GameTagRepository(db.gameTagCacheDao(), settingsStore, TagEnrichmentScheduler(context))
     val windowActivity = WindowActivityUseCase(sessions, profile)
     val dailyActivity = DailyActivityRepository(db, time)
     val achievementInsights = AchievementInsightsRepository(db)
@@ -254,6 +257,7 @@ internal class PlayerProfileTestEnvironment(
         currentDate = currentDate,
         time = time,
         windowActivity = windowActivity,
+        gameTags = gameTags,
     ).retained()
 
     fun homeViewModel() = HomeViewModel(

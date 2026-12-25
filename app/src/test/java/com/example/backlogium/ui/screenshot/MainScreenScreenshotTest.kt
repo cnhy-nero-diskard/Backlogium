@@ -2,6 +2,8 @@ package com.example.backlogium.ui.screenshot
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -57,6 +59,17 @@ internal class MainScreenScreenshotNarrowTest : MainScreenshotTestBase() {
         composeRule.onNodeWithText("The completion-times dataset has no entry", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Search genres").assertIsDisplayed()
         composeRule.onNode(isDialog()).captureRoboImage("alternatives/library/filters/light/narrow.png")
+    }
+
+    @Test
+    fun libraryTagsNarrowBaseline() {
+        showFixture(MainFixtureKind.LIBRARY_TAGS, darkTheme = true, fontScale = 1.3f)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithContentDescription("Filters (4)").performClick()
+        composeRule.onNodeWithText("Choose tags").performClick()
+        composeRule.onNodeWithText("Included · 96 games").assertIsDisplayed()
+        composeRule.onNode(isDialog() and hasAnyDescendant(hasText("Search tags")))
+            .captureRoboImage("alternatives/library/tags/dark/narrow.png")
     }
 
     @Test

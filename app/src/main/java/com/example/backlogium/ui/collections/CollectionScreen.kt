@@ -145,6 +145,7 @@ fun CollectionScreen(
     onDone: () -> Unit,
     onCreateCollection: () -> Unit,
     onOpenMatchCenter: (Long) -> Unit,
+    onOpenGameTags: () -> Unit,
     onOpenGameDetail: ((Long) -> Unit)? = null,
     viewModel: CollectionViewModel = hiltViewModel(),
     memberActions: CollectionMemberActionsViewModel = hiltViewModel(),
@@ -309,6 +310,7 @@ fun CollectionScreen(
             GameDetailScreen(
                 onCreateCollection = onCreateCollection,
                 onOpenMatchCenter = onOpenMatchCenter,
+                onOpenGameTags = onOpenGameTags,
                 appId = appId,
                 presentation = GameDetailPresentation.COLLECTION_OVERLAY,
                 onRemoved = { selectedGameAppId = null },

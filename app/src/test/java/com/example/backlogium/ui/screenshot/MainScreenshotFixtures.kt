@@ -72,6 +72,9 @@ import com.example.backlogium.ui.gamedetail.*
 import com.example.backlogium.domain.GameArtworkPreference
 import com.example.backlogium.domain.GameArtworkVariant
 import com.example.backlogium.domain.GameFavorite
+import com.example.backlogium.domain.GameTag
+import com.example.backlogium.domain.GameTags
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.ui.history.HistoryAchievements
 import com.example.backlogium.ui.history.HistoryAllocationMethod
 import com.example.backlogium.ui.history.HistoryAllocationUi
@@ -93,6 +96,8 @@ import com.example.backlogium.ui.library.LibraryBatchGame
 import com.example.backlogium.ui.library.LibraryContent
 import com.example.backlogium.ui.library.LibraryFilters
 import com.example.backlogium.ui.library.LibraryTab
+import com.example.backlogium.ui.library.LibraryTagCatalog
+import com.example.backlogium.ui.library.LibraryTagCount
 import com.example.backlogium.ui.library.LibraryUiState
 import com.example.backlogium.ui.library.LibraryVisitState
 import com.example.backlogium.ui.library.WishlistEntryUi
@@ -118,9 +123,17 @@ import kotlinx.coroutines.Dispatchers
 
 internal val screenshotCachedLibraryCounts = CachedLibraryCounts(cached = 357, hidden = 12)
 
+/** Tags are off by default, so only one detail fixture shows them. */
+private val screenshotGameTags = GameTags(
+    TagSource.STEAM,
+    listOf("Puzzle", "First-Person", "Story Rich", "Sci-fi", "Female Protagonist", "Funny", "Physics", "Comedy")
+        .map { GameTag(it, it) },
+    checkedAt = FIXED_SCREEN_TIME_MILLIS,
+)
+
 /** Representative states used to cover the five primary destinations and high-risk alternatives. */
 internal enum class MainFixtureKind {
-    DETAIL_OWNED, DETAIL_SHARED, DETAIL_MISSING, DETAIL_INSTALLED, DETAIL_COMPLETED, DETAIL_FOCUS,
+    DETAIL_OWNED, DETAIL_SHARED, DETAIL_MISSING, DETAIL_INSTALLED, DETAIL_COMPLETED, DETAIL_FOCUS, DETAIL_TAGS,
     DERIVED_COLLECTIONS,
     HOME_POPULATED,
     HOME_NOW_PLAYING,
@@ -128,6 +141,7 @@ internal enum class MainFixtureKind {
     LIBRARY_POPULATED,
     LIBRARY_NO_RESULTS,
     LIBRARY_READY_TO_PLAY,
+    LIBRARY_TAGS,
     LIBRARY_SELECTION,
     LIBRARY_GRID,
     LIBRARY_COMPACT_GRID,
@@ -182,7 +196,7 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
         when (fixture.kind) {
             MainFixtureKind.DETAIL_OWNED, MainFixtureKind.DETAIL_SHARED,
             MainFixtureKind.DETAIL_MISSING, MainFixtureKind.DETAIL_INSTALLED,
-            MainFixtureKind.DETAIL_COMPLETED, MainFixtureKind.DETAIL_FOCUS -> {
+            MainFixtureKind.DETAIL_COMPLETED, MainFixtureKind.DETAIL_FOCUS, MainFixtureKind.DETAIL_TAGS -> {
                 val missing = fixture.kind == MainFixtureKind.DETAIL_MISSING
                 val shared = fixture.kind == MainFixtureKind.DETAIL_SHARED
                 val completed = fixture.kind == MainFixtureKind.DETAIL_COMPLETED
@@ -194,7 +208,9 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                         achievementsUnlocked = if (completed) 2 else 1, achievementsTotal = 2,
                         xpContributed = 120, activePlayers = 1_234, isFamilyShared = shared,
                         isGoal = fixture.kind == MainFixtureKind.DETAIL_FOCUS,
-                        genres = listOf(GameGenre("adventure", "Adventure")), lastPlayedAt = FIXED_SCREEN_TIME_MILLIS),
+                        genres = listOf(GameGenre("adventure", "Adventure")),
+                        tags = screenshotGameTags.takeIf { fixture.kind == MainFixtureKind.DETAIL_TAGS },
+                        lastPlayedAt = FIXED_SCREEN_TIME_MILLIS),
                     installation = if (fixture.kind == MainFixtureKind.DETAIL_INSTALLED) {
                         DesktopInstallationUi("Gaming PC", 18_000_000_000, FIXED_SCREEN_TIME_MILLIS)
                     } else null,
@@ -242,6 +258,23 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                         backlog = state.backlog.take(1),
                     )
                 },
+            )
+            MainFixtureKind.LIBRARY_TAGS -> LibraryContent(
+                populatedLibraryState().copy(
+                    filters = LibraryFilters(matchAllTags = true)
+                        .toggleTag("Story Rich", "Story Rich", excluded = false)
+                        .toggleTag("Atmospheric", "Atmospheric", excluded = false)
+                        .toggleTag("Horror", "Horror", excluded = true),
+                    tagCatalog = LibraryTagCatalog(
+                        listOf(
+                            "Singleplayer" to 214, "Atmospheric" to 121, "Story Rich" to 96, "Female Protagonist" to 58,
+                            "Horror" to 41, "Turn-Based" to 33, "Choices Matter" to 27, "Physics" to 12, "Chess" to 1,
+                        ).map { (label, games) -> LibraryTagCount(label, label, games) },
+                        gamesWithoutInformation = 14,
+                        source = TagSource.STEAM,
+                        notice = null,
+                    ),
+                ),
             )
             MainFixtureKind.LIBRARY_NO_RESULTS -> LibraryContent(
                 state = noResultsLibraryState(),

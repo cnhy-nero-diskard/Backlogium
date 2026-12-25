@@ -229,13 +229,14 @@ class PortableBackupStore @Inject constructor(
                 refreshLocked()
                 return@locked
             }
-            val backup = build()
+            val complete = build()
             if (!isAccountActive()) return@locked
+            val withoutJev = complete.withoutJevIfTooLarge(json)
             val stage = File.createTempFile("backup-write-", ".json", cache)
             try {
-                writeBoundedBackup(json, backup, stage)
+                writeBoundedBackup(json, withoutJev ?: complete, stage)
                 val count = retention.coerceAtLeast(1)
-                if (publish(tree, stage, now, count, isAccountActive) != null) {
+                if (publish(tree, stage, now, count, leavesOutJev = withoutJev != null, isAccountActive) != null) {
                     prune(tree, count, isAccountActive)
                 }
             } finally {
@@ -255,12 +256,15 @@ class PortableBackupStore @Inject constructor(
         stage: File,
         writtenAt: Long,
         retention: Int?,
+        leavesOutJev: Boolean = false,
         stillAdmitted: suspend () -> Boolean,
     ): PublishedBackup? {
         if (parseStagedBackup(json, stage) !is ParsedBackup.Valid) throw InvalidBackupException()
         if (!stillAdmitted()) return null
         val id = UUID.randomUUID().toString()
-        val newAttempt = PendingBackup(id, writtenAt, backupFingerprint(stage.inputStream()), retention)
+        val newAttempt = PendingBackup(
+            id, writtenAt, backupFingerprint(stage.inputStream()), retention, leavesOutJev = leavesOutJev,
+        )
         updateDestination(tree) {
             it.copy(pending = newAttempt, attempt = if (retention != null) BackupAttempt.Interrupted else it.attempt)
         }
@@ -353,6 +357,7 @@ class PortableBackupStore @Inject constructor(
         }
         val verified = PublishedBackup(
             pending.id, document.uri.toString(), document.name, pending.writtenAtMillis, pending.fingerprint,
+            pending.leavesOutJev,
         )
         return verified.takeIf(::matches)
     }
@@ -496,8 +501,9 @@ private data class PublishedBackup(
     val fileName: String,
     val writtenAtMillis: Long,
     val fingerprint: String,
+    val leavesOutJev: Boolean = false,
 ) {
-    fun entry() = BackupEntry(id, fileName, writtenAtMillis)
+    fun entry() = BackupEntry(id, fileName, writtenAtMillis, leavesOutJev = leavesOutJev)
 }
 
 @Serializable
@@ -508,6 +514,7 @@ private data class PendingBackup(
     val retention: Int?,
     val uri: String? = null,
     val publishing: Boolean = false,
+    val leavesOutJev: Boolean = false,
 ) {
     val pendingName get() = "Backlogium-pending-$id.pending"
     val finalName get() = "Backlogium-backup-${BACKUP_TIMESTAMP.format(Instant.ofEpochMilli(writtenAtMillis))}-$id.json"

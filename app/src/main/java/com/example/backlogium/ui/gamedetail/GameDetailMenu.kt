@@ -35,6 +35,7 @@ import compose.icons.tablericons.EyeOff
 import compose.icons.tablericons.FolderPlus
 import compose.icons.tablericons.InfoCircle
 import compose.icons.tablericons.Photo
+import compose.icons.tablericons.Refresh
 import compose.icons.tablericons.Target
 
 internal enum class GameDetailMenuAction(@get:StringRes val label: Int, val icon: ImageVector) {
@@ -43,6 +44,8 @@ internal enum class GameDetailMenuAction(@get:StringRes val label: Int, val icon
     ADD_TO_FOCUS(R.string.detail_add_to_focus, TablerIcons.Target),
     REMOVE_FROM_FOCUS(R.string.detail_remove_from_focus, TablerIcons.Target),
     CHANGE_COVER(R.string.detail_change_cover, TablerIcons.Photo),
+    ASK_JEV_AGAIN(R.string.detail_jev_again, TablerIcons.Refresh),
+    JEV_WAITING(R.string.detail_jev_waiting, TablerIcons.Refresh),
     ABOUT_NUMBERS(R.string.provenance_about, TablerIcons.InfoCircle),
     HIDE(R.string.detail_hide_game, TablerIcons.EyeOff),
 }
@@ -52,11 +55,22 @@ internal data class GameDetailMenuItem(
     val enabled: Boolean = true,
 )
 
-internal fun gameDetailMenuItems(savedCover: Boolean, isFocus: Boolean, hidePending: Boolean) = buildList {
+internal fun gameDetailMenuItems(
+    savedCover: Boolean,
+    isFocus: Boolean,
+    hidePending: Boolean,
+    jev: JevAgainOffer? = null,
+) = buildList {
     add(GameDetailMenuItem(GameDetailMenuAction.VIEW_ON_STEAM))
     add(GameDetailMenuItem(GameDetailMenuAction.ADD_TO_COLLECTION))
     add(GameDetailMenuItem(if (isFocus) GameDetailMenuAction.REMOVE_FROM_FOCUS else GameDetailMenuAction.ADD_TO_FOCUS))
     if (savedCover) add(GameDetailMenuItem(GameDetailMenuAction.CHANGE_COVER))
+    when {
+        jev == null -> Unit
+        // Usable only when lookups have stopped, because it then leads to the page that says why.
+        jev.isWaiting -> add(GameDetailMenuItem(GameDetailMenuAction.JEV_WAITING, enabled = jev.isStopped))
+        else -> add(GameDetailMenuItem(GameDetailMenuAction.ASK_JEV_AGAIN))
+    }
     add(GameDetailMenuItem(GameDetailMenuAction.ABOUT_NUMBERS))
     add(GameDetailMenuItem(GameDetailMenuAction.HIDE, enabled = !hidePending))
 }
@@ -74,6 +88,8 @@ internal fun BoxScope.GameDetailMenu(
     onAddToCollection: () -> Unit,
     onToggleFocus: (() -> Unit)?,
     onAboutNumbers: () -> Unit,
+    jev: JevAgainOffer? = null,
+    onAskJevAgain: () -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
     val label = stringResource(R.string.detail_more_actions, gameName)
@@ -98,12 +114,13 @@ internal fun BoxScope.GameDetailMenu(
             else Icon(TablerIcons.DotsVertical, contentDescription = null, modifier = Modifier.size(20.dp))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            for ((action, enabled) in gameDetailMenuItems(savedCover, isFocus, hidePending)) {
+            for ((action, enabled) in gameDetailMenuItems(savedCover, isFocus, hidePending, jev)) {
                 val onClick = when (action) {
                     GameDetailMenuAction.VIEW_ON_STEAM -> onViewOnSteam
                     GameDetailMenuAction.ADD_TO_COLLECTION -> onAddToCollection
                     GameDetailMenuAction.ADD_TO_FOCUS, GameDetailMenuAction.REMOVE_FROM_FOCUS -> onToggleFocus
                     GameDetailMenuAction.CHANGE_COVER -> onChangeCover.takeUnless { coverPending }
+                    GameDetailMenuAction.ASK_JEV_AGAIN, GameDetailMenuAction.JEV_WAITING -> onAskJevAgain
                     GameDetailMenuAction.ABOUT_NUMBERS -> onAboutNumbers
                     GameDetailMenuAction.HIDE -> onHide
                 }

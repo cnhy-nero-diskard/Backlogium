@@ -1,7 +1,11 @@
 package com.example.backlogium.ui.gamedetail
 
 import com.example.backlogium.R
+import com.example.backlogium.domain.GameTag
+import com.example.backlogium.domain.GameTags
+import com.example.backlogium.domain.TagSource
 import com.example.backlogium.ui.components.ProvenanceFigure
+import com.example.backlogium.ui.components.ProvenanceKind
 import com.example.backlogium.ui.components.consolidated
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +48,26 @@ class GameDetailProvenanceTest {
             lastPlayedTime = timestamp,
         ).first { it.heading == R.string.provenance_section_playtime }
         assertEquals(listOf(timestamp), playtime.entries.single { it.figure == ProvenanceFigure.STEAM_LAST_PLAYED }.details)
+    }
+
+    @Test fun tagsAreExplainedOnlyWhenTheGameShowsSome() {
+        fun sections(tags: GameTags?) = gameDetailProvenanceSections(
+            GameDetailUiState(summary = GameSummaryUi(tags = tags)), tagsChecked = "Last checked today",
+        ).consolidated()
+
+        val entry = sections(GameTags(TagSource.STEAM, listOf(GameTag("1742", "Story Rich")), checkedAt = 1L))
+            .single { it.heading == R.string.detail_tags }.entries.single()
+        assertEquals(ProvenanceFigure.STEAM_TAGS, entry.figure)
+        assertEquals(listOf("Last checked today"), entry.details)
+
+        val fromJev = sections(GameTags(TagSource.JEV, listOf(GameTag("horror", "Horror")), checkedAt = 1L))
+            .single { it.heading == R.string.detail_tags }.entries.single()
+        assertEquals(ProvenanceFigure.JEV_TAGS, fromJev.figure)
+        assertEquals(ProvenanceKind.INFERRED, fromJev.figure.kind)
+
+        for (tags in listOf(null, GameTags(TagSource.STEAM, emptyList(), checkedAt = 1L))) {
+            assertFalse(sections(tags).any { it.heading == R.string.detail_tags })
+        }
     }
 
     @Test fun achievementFiguresAppearOnlyWhenARowShowsThem() {

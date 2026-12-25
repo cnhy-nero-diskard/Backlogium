@@ -54,12 +54,13 @@ Baseline paths are keyed by screen, state, theme, and viewport:
 - `alternatives/analytics/core-estimate-comparison-large/dark/narrow.png` covers estimated average, family-shared, and comparative playtime labels at 1.5× text size.
 - `alternatives/analytics/advanced-{genre,clock,achievements,records}-large/dark/narrow.png` covers advanced values, evidence scopes and expandable records at 1.5× text size; `advanced-clock-values/dark/narrow.png` shows the full matrix at default text size.
 - `alternatives/analytics/advanced-genre-drift-large/dark/narrow.png` covers the signed genre share chart at 1.5× text size.
-- `settings-pages/<destination>/<theme>/<viewport>.png` covers the 15 Settings destinations at both widths.
+- `alternatives/analytics/advanced-tags-large/dark/narrow.png` covers the expanded tag comparison at 1.5× text size.
+- `settings-pages/<destination>/<theme>/<viewport>.png` covers the 16 Settings destinations at both widths.
 - `settings-states/<state>/<theme>/standard.png` covers healthy, unconfigured, failed sync, active sync and update-available overviews. The release-eligible update fixture runs locally.
 - `spike/dark-standard/theme-card.png` is the toolchain compatibility spike.
 - `collections/archive-preview/dark/narrow.png` covers the deadline result, hidden member evidence and permanent archive confirmation.
 - `collections/roulette-{overview,result}/dark/narrow.png` covers the random-choice entry and the queue result with actual sampled-pool disclosure.
-- `detail/<state>/<theme>/<viewport>.png` covers owned, shared-overlay, missing-data, completed-game, and achievement states.
+- `detail/<state>/<theme>/<viewport>.png` covers owned, shared-overlay, missing-data, completed-game, tagged-game, and achievement states.
 - `setup/<state>/<theme>/<viewport>.png` covers waiting, backoff, failure/recovery, and the optional history decision (ready, not ready, error). Every state has its own isolated composition, with actionable controls asserted before capture.
 
 - `profile/<state>/<theme>/<viewport>.png` covers the player profile's first viewport, unscrolled, in populated, sparse, never-synced, latest-sync-failed, and identity-hidden states. Below the hero, the lifetime record shows Steam's figures labelled as Steam's and the days Backlogium has tracked since it began; `sparse` has no Steam level, no tracked history, and no unlocks, so the record explains itself instead of showing zeros. At default type each capture must hold the whole hero and freshness line. `large-font` shows the 2× layout with the single "About stats" action.

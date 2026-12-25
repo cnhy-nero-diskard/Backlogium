@@ -269,6 +269,24 @@ object BackupValidator {
             }
         }
 
+        val answeredByJev = mutableSetOf<Long>()
+        file.jevAnswers.forEachIndexed { index, answer ->
+            val answeredAt = answer.answeredAt.toEpochMilliOrNull()
+            val problem = when {
+                answer.appId <= 0L -> "malformed appId ${answer.appId}"
+                answer.appId !in gameAppIds -> "references absent game ${answer.appId}"
+                !answeredByJev.add(answer.appId) -> "duplicate appId ${answer.appId}"
+                answeredAt == null -> "unparseable answeredAt '${answer.answeredAt}'"
+                // The later answer wins the merge, so one from the far future could never be replaced.
+                answeredAt !in EARLIEST_PLAUSIBLE_MILLIS..LATEST_PLAUSIBLE_MILLIS ->
+                    "answeredAt '${answer.answeredAt}' outside the supported range " +
+                        "$EARLIEST_PLAUSIBLE_DATE..$LATEST_PLAUSIBLE_DATE"
+                answer.probabilities.values.any { it !in 0.0..1.0 } -> "probability outside 0..1"
+                else -> null
+            }
+            if (problem != null) problems += BackupValidationProblem("jevAnswer", index, problem)
+        }
+
         file.excludedSharedGames.forEachIndexed { index, excluded ->
             if (excluded.appId <= 0L) {
                 problems += BackupValidationProblem(

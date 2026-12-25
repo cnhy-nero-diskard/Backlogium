@@ -14,6 +14,7 @@ import com.example.backlogium.data.local.dao.GameAchievementSyncDao
 import com.example.backlogium.data.local.dao.GameDao
 import com.example.backlogium.data.local.dao.GamePreferenceDao
 import com.example.backlogium.data.local.dao.GameGenreCacheDao
+import com.example.backlogium.data.local.dao.GameTagCacheDao
 import com.example.backlogium.data.local.dao.HiddenGameDao
 import com.example.backlogium.data.local.dao.HltbDataDao
 import com.example.backlogium.data.local.dao.HltbDatasetDao
@@ -104,6 +105,8 @@ object DatabaseModule {
                 BacklogiumDatabase.MIGRATION_59_60,
                 BacklogiumDatabase.MIGRATION_60_61,
                 BacklogiumDatabase.MIGRATION_61_62,
+                BacklogiumDatabase.MIGRATION_62_63,
+                BacklogiumDatabase.MIGRATION_63_64,
             )
             // Never silently replace a user's database when a branch has an unexpected schema
             // version. A real version bump must ship and register its migration; otherwise the
@@ -124,6 +127,9 @@ object DatabaseModule {
 
     @Provides
     fun provideGameGenreCacheDao(db: BacklogiumDatabase): GameGenreCacheDao = db.gameGenreCacheDao()
+
+    @Provides
+    fun provideGameTagCacheDao(db: BacklogiumDatabase): GameTagCacheDao = db.gameTagCacheDao()
 
     @Provides
     fun provideSessionDao(db: BacklogiumDatabase): SessionDao = db.sessionDao()
