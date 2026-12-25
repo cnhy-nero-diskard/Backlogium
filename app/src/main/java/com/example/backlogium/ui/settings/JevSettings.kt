@@ -44,7 +44,7 @@ import com.example.backlogium.ui.components.JevCostDialog
 internal data class JevSetup(
     val isEnteringKey: Boolean = false,
     val isChecking: Boolean = false,
-    /** What TypeSafe said about the latest key, or null before a check. */
+    /** What became of the latest key, or null before a check. */
     val check: JevKeyCheck? = null,
     val dialog: JevDialog? = null,
 )
@@ -75,7 +75,7 @@ internal fun JevConnectionCard(state: GameTagsState, initialKey: String, onActio
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ onAction(GameTagsAction.EnterKey) }) {
-                        Text(stringResource(R.string.jev_replace_key))
+                        Text(stringResource(if (state.jevKey == null) R.string.jev_enter_key else R.string.jev_replace_key))
                     }
                     SettingsDestructiveAction(stringResource(R.string.jev_disconnect), enabled = true) {
                         onAction(GameTagsAction.Disconnect)
@@ -113,7 +113,7 @@ private fun JevKeyForm(setup: JevSetup, initialKey: String, onAction: (GameTagsA
                 )
             }
         },
-        // A check that could not be completed says nothing about the key.
+        // Only TypeSafe can say that a key is wrong.
         isError = setup.check == JevKeyCheck.REJECTED,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -131,6 +131,7 @@ private fun JevKeyForm(setup: JevSetup, initialKey: String, onAction: (GameTagsA
 private fun keyProblem(check: JevKeyCheck?): Int? = when (check) {
     JevKeyCheck.REJECTED -> R.string.jev_key_rejected
     JevKeyCheck.UNREACHABLE -> R.string.jev_key_unchecked
+    JevKeyCheck.NOT_SAVED -> R.string.jev_key_not_saved
     JevKeyCheck.ACCEPTED, null -> null
 }
 

@@ -26,7 +26,7 @@ import com.example.backlogium.domain.TagSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -37,9 +37,10 @@ internal class JevAgainViewModel @Inject constructor(
     tags: GameTagRepository,
     private val jev: JevRepository,
 ) : ViewModel() {
-    /** Jev is not asked about anything until the player acts on the Game tags page. */
+    /** Jev is not asked about anything until the player acts on the Game tags page, for example to enter a key. */
     val isStopped: StateFlow<Boolean> =
-        tags.status.map { it.needsPlayer }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+        combine(tags.status, jev.maskedKey) { status, key -> status.needsPlayer || key == null }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun ask(appId: Long) {
         viewModelScope.launch { jev.askAgain(appId) }

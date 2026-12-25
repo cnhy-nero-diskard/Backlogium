@@ -490,6 +490,8 @@ what is sent to whom, and what it costs.
   state the number of games and the estimated cost, and nothing is sent before the player agrees.
 - When TypeSafe refuses a request, the card says why and offers "Try again". When a restored backup
   left games for Jev, it states their number and cost and waits for "Look up tags".
+- If Jev is chosen but the device can no longer read the key, the card says so, and the "Connect Jev"
+  card below it offers "Enter key" and "Disconnect Jev".
 
 ---
 

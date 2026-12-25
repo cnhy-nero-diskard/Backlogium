@@ -27,6 +27,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import java.io.IOException
+import java.security.InvalidKeyException
 
 /** Connecting, replacing the key and disconnecting. */
 @RunWith(RobolectricTestRunner::class)
@@ -100,6 +102,22 @@ class JevRepositoryTest {
         server.shutdown()
         assertEquals(JevKeyCheck.UNREACHABLE, jev.connect(KEY))
         assertEquals("the-earlier-key", keys.key)
+    }
+
+    @Test fun anAcceptedKeyThatCannotBeSavedIsReported_andTheEarlierOneStays() = runBlocking {
+        for (failure in listOf(InvalidKeyException("Keystore operation failed"), IOException("disk full"))) {
+            for (earlier in listOf(null, "the-earlier-key")) {
+                keys.key = earlier
+                keys.writeFailure = failure
+                server.enqueue(MockResponse())
+                assertEquals(JevKeyCheck.NOT_SAVED, jev.connect(KEY))
+                assertEquals(earlier, keys.key)
+                assertEquals(earlier?.takeLast(4), jev.maskedKey.first()?.takeLast(4))
+            }
+        }
+        keys.writeFailure = null
+        server.enqueue(MockResponse())
+        assertEquals(JevKeyCheck.ACCEPTED, jev.connect(KEY))
     }
 
     @Test fun textThatCannotBeAKeyIsRejectedWithoutARequest() = runBlocking {

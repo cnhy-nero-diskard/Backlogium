@@ -38,8 +38,12 @@ import com.example.backlogium.domain.TagLookupStatus
 import com.example.backlogium.domain.TagLookupWork
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.test.SettingsDataStoreRule
+import com.example.backlogium.ui.gamedetail.JevAgainViewModel
 import com.example.backlogium.ui.theme.BacklogiumTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -50,6 +54,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.security.InvalidKeyException
 
 /** Connecting, choosing and disconnecting Jev on the Game tags page, and what the page says about it. */
 @RunWith(RobolectricTestRunner::class)
@@ -118,6 +123,43 @@ class JevSettingsTest {
         button("Cancel").performScrollTo().performClick()
         waitForNo("Connect Jev")
         assertEquals(TagSource.OFF, bed.source())
+    }
+
+    @Test fun aKeyThatCanNoLongerBeReadIsEnteredAgainWithoutANewChoice() = page(key = null) { bed ->
+        runBlocking { bed.chooseJevFor(1L..3L) }
+        waitFor(KEY_MISSING)
+        text("Jev is not asked about games without").assertDoesNotExist()
+        button("Try again").assertDoesNotExist()
+        text("Connect Jev").assertExists()
+
+        button("Enter key").performScrollTo().performClick()
+        waitFor("Check and save key")
+        compose.onNode(hasSetTextAction()).performTextInput(KEY)
+        button("Check and save key").performScrollTo().performClick()
+        waitFor("TypeSafe accepted the key.")
+        waitForNo(KEY_MISSING)
+        assertEquals(KEY, bed.keys.key)
+        // Jev is still the choice that the player confirmed earlier.
+        text("Look up tags with Jev?").assertDoesNotExist()
+        waitFor("Waiting to look up tags. This needs a connection.")
+        runBlocking { bed.lookup.run() }
+        assertEquals(3, bed.typeSafe.asked.size)
+    }
+
+    @Test fun anAcceptedKeyThatCannotBeSavedIsReported() = page(key = null) { bed ->
+        waitForPage()
+        bed.keys.writeFailure = InvalidKeyException("Keystore operation failed")
+        button("Jev (AI)").performClick()
+        waitFor("Connect Jev")
+        compose.onNode(hasSetTextAction()).performTextInput(KEY)
+        button("Check and save key").performScrollTo().performClick()
+        waitFor("TypeSafe accepted the key, but it could not be saved on this device.")
+        text("Look up tags with Jev?").assertDoesNotExist()
+
+        bed.keys.writeFailure = null
+        button("Check and save key").performScrollTo().performClick()
+        waitFor("Look up tags with Jev?")
+        assertEquals(KEY, bed.keys.key)
     }
 
     @Test fun theSavedKeyIsMasked_replaced_andDeletedOnlyAfterAConfirmation() = page("the-earlier-key-1234") { bed ->
@@ -315,6 +357,47 @@ class JevSettingsTest {
         assertEquals(listOf(GameTagsAction.TryAgain, GameTagsAction.GoOnAfterRestore), actions)
     }
 
+    @Test fun aMissingKeyIsDealtWithBeforeEverythingElse() {
+        val problems = listOf(null, TagLookupResult.KEY_REJECTED, TagLookupResult.TYPESAFE_UNREACHABLE)
+        state = missingKey(problem = null)
+        show()
+        for (problem in problems) for (isOnHold in listOf(false, true)) {
+            compose.runOnIdle { state = missingKey(problem, isOnHold) }
+            compose.onNodeWithText(KEY_MISSING).assertExists()
+            text("Jev has answered for 4 of 10 games.").assertExists()
+            button("Try again").assertDoesNotExist()
+            button("Look up tags").assertDoesNotExist()
+            button("Ask Jev again").assertIsNotEnabled()
+        }
+        button("Enter key").performScrollTo().performClick()
+        button("Disconnect Jev").performScrollTo().performClick()
+        assertEquals(listOf(GameTagsAction.EnterKey, GameTagsAction.Disconnect), actions)
+
+        // Without Jev in use, a missing key is nothing to report.
+        compose.runOnIdle { state = state.copy(lookup = TagLookupStatus(TagSource.STEAM)) }
+        compose.onNodeWithText(KEY_MISSING).assertDoesNotExist()
+        button("Enter key").assertDoesNotExist()
+    }
+
+    private fun missingKey(problem: TagLookupResult?, isOnHold: Boolean = false) = GameTagsState(
+        TagLookupStatus(TagSource.JEV, problem = problem, isOnHold = isOnHold),
+        games = 10, answered = 4, jevKey = null, jevGames = JevGames(due = 6, answered = 4),
+    )
+
+    /** The game's menu then leads to this page instead of offering a request that cannot be sent. */
+    @Test fun gameDetailTreatsAMissingKeyAsStopped() = page(key = null) { bed ->
+        runBlocking { bed.chooseJevFor(1L..3L) }
+        val detail = JevAgainViewModel(bed.tags, bed.jev)
+        val owner = ViewModelStore().apply { put("detail", detail) }
+        val reader = CoroutineScope(Dispatchers.Unconfined).launch { detail.isStopped.collect {} }
+        waitUntil { detail.isStopped.value }
+
+        runBlocking { bed.jev.connect(KEY) }
+        waitUntil { !detail.isStopped.value }
+        reader.cancel()
+        compose.runOnIdle { owner.clear() }
+    }
+
     @Test fun gamesWithoutANewAnswerAreCounted() {
         jev(answered = 270)
         state = state.copy(jevGames = JevGames(answered = 270, unchanged = 2))
@@ -410,6 +493,8 @@ class JevSettingsTest {
     private companion object {
         const val KEY = "a-test-key-that-is-long-enough-5678"
         const val MASKED = "••••••••••••1234"
+        const val KEY_MISSING = "This device can no longer read your TypeSafe key, so Jev is not asked about more games. " +
+            "Saved tags are still used. Enter the key again to go on."
         const val WAIT = 5_000L
     }
 }

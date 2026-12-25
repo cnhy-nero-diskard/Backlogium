@@ -23,6 +23,7 @@
     <string name="game_tags_typesafe_unreachable">TypeSafe could not be reached. Saved tags are still used, and the app will try again.</string>
     <string name="game_tags_jev_key_rejected">TypeSafe no longer accepts your key, so Jev is not asked about more games. Saved tags are still used. Replace the key or try again.</string>
     <string name="game_tags_jev_refused">TypeSafe refused a request, so Jev is not asked about more games. Saved tags are still used. Check your key and your credit at TypeSafe, then try again.</string>
+    <string name="game_tags_jev_key_missing">This device can no longer read your TypeSafe key, so Jev is not asked about more games. Saved tags are still used. Enter the key again to go on.</string>
     <string name="game_tags_try_again">Try again</string>
     <string name="game_tags_jev_on_hold">Lookups have been on hold since you restored a backup.</string>
     <string name="game_tags_look_up">Look up tags</string>
@@ -53,6 +54,8 @@
     <string name="jev_key_accepted">TypeSafe accepted the key.</string>
     <string name="jev_key_rejected">TypeSafe did not accept this key, so it was not saved.</string>
     <string name="jev_key_unchecked">TypeSafe could not be reached, so the key was not checked or saved.</string>
+    <string name="jev_key_not_saved">TypeSafe accepted the key, but it could not be saved on this device.</string>
+    <string name="jev_enter_key">Enter key</string>
     <string name="jev_replace_key">Replace key</string>
     <string name="jev_disconnect">Disconnect Jev</string>
     <string name="jev_disconnect_title">Disconnect Jev?</string>

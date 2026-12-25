@@ -62,7 +62,10 @@ internal data class GameTagsState(
     val jevKey: String? = null,
     val jevGames: JevGames = JevGames(),
     val jevSetup: JevSetup = JevSetup(),
-)
+) {
+    /** Jev is chosen, but this device can no longer decrypt the key. Nothing goes on without a new one. */
+    val isJevKeyMissing: Boolean get() = lookup.source == TagSource.JEV && jevKey == null
+}
 
 internal sealed interface GameTagsAction {
     /** Off and Steam take effect at once. Jev first leads to its key, then to its confirmation. */
@@ -141,14 +144,14 @@ internal class GameTagsViewModel @Inject constructor(
     }
 
     private fun check(key: String) {
-        val isFirstKey = state.value?.jevKey == null
+        // The player came here by choosing Jev, so its confirmation is next. A replaced key only goes on.
+        val isNewChoice = state.value?.let { it.jevKey == null && !it.isJevKeyMissing } ?: true
         show(JevSetup(isEnteringKey = true, isChecking = true))
         keyCheck = viewModelScope.launch {
             val result = jev.connect(key)
             setup.value = when {
                 result != JevKeyCheck.ACCEPTED -> JevSetup(isEnteringKey = true, check = result)
-                // The player came here by choosing Jev, so its confirmation is next.
-                isFirstKey -> JevSetup(check = result, dialog = JevDialog.LOOK_UP)
+                isNewChoice -> JevSetup(check = result, dialog = JevDialog.LOOK_UP)
                 else -> JevSetup(check = result)
             }
         }
@@ -200,10 +203,10 @@ internal fun GameTagsContent(state: GameTagsState, initialKey: String = "", onAc
         )
     }
     // The first key belongs next to the choice that asks for it. Later the lookup matters more.
-    val isConnected = state.jevKey != null
-    if (!isConnected && state.jevSetup.isEnteringKey) JevConnectionCard(state, initialKey, onAction)
+    val isSetUp = state.jevKey != null || state.isJevKeyMissing
+    if (!isSetUp && state.jevSetup.isEnteringKey) JevConnectionCard(state, initialKey, onAction)
     if (source != TagSource.OFF) TagLookupCard(state, onAction)
-    if (isConnected) JevConnectionCard(state, initialKey, onAction)
+    if (isSetUp) JevConnectionCard(state, initialKey, onAction)
     JevDialogs(state, onAction)
 }
 
@@ -237,8 +240,9 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
     val lookup = state.lookup
     val isJev = lookup.source == TagSource.JEV
     val isRunning = lookup.work is TagLookupWork.Running
+    val isKeyMissing = state.isJevKeyMissing
     val isRefused = lookup.problem?.needsPlayer == true
-    val showsProblem = isRefused || lookup.problem != null && !lookup.isOnHold
+    val showsProblem = isKeyMissing || isRefused || lookup.problem != null && !lookup.isOnHold
     Card(Modifier.fillMaxWidth().testTag("game-tags-status")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             lookupMessage(state)?.let { message ->
@@ -262,14 +266,17 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
-            if (isRefused) {
-                OutlinedButton({ onAction(GameTagsAction.TryAgain) }) {
+            when {
+                // Only a key helps, and it is entered below.
+                isKeyMissing -> Unit
+                isRefused -> OutlinedButton({ onAction(GameTagsAction.TryAgain) }) {
                     Text(stringResource(R.string.game_tags_try_again))
                 }
-            } else if (lookup.isOnHold) {
-                Text(jevCostEstimate(state.jevGames.due), style = MaterialTheme.typography.bodyMedium)
-                Button({ onAction(GameTagsAction.GoOnAfterRestore) }) {
-                    Text(stringResource(R.string.game_tags_look_up))
+                lookup.isOnHold -> {
+                    Text(jevCostEstimate(state.jevGames.due), style = MaterialTheme.typography.bodyMedium)
+                    Button({ onAction(GameTagsAction.GoOnAfterRestore) }) {
+                        Text(stringResource(R.string.game_tags_look_up))
+                    }
                 }
             }
             if (state.games > 0) {
@@ -281,7 +288,8 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            val isDone = lookup.work is TagLookupWork.Idle && lookup.problem == null && !lookup.isOnHold
+            val isDone =
+                lookup.work is TagLookupWork.Idle && lookup.problem == null && !lookup.isOnHold && !isKeyMissing
             if (isJev && isDone && state.answered < state.games) {
                 Text(stringResource(R.string.game_tags_jev_not_asked), style = MaterialTheme.typography.bodyMedium)
             }
@@ -303,7 +311,7 @@ private fun TagLookupCard(state: GameTagsState, onAction: (GameTagsAction) -> Un
             if (isJev && state.jevGames.answered > 0) {
                 OutlinedButton(
                     onClick = { onAction(GameTagsAction.AskAgain) },
-                    enabled = lookup.work is TagLookupWork.Idle && !lookup.needsPlayer,
+                    enabled = lookup.work is TagLookupWork.Idle && !lookup.needsPlayer && !isKeyMissing,
                 ) { Text(stringResource(R.string.jev_again)) }
             }
         }
@@ -316,6 +324,7 @@ internal fun lookupMessage(state: GameTagsState): SettingsText? {
     val problem = problemText(state.lookup.problem)
     val isRefused = state.lookup.problem?.needsPlayer == true
     return when {
+        state.isJevKeyMissing -> SettingsText(R.string.game_tags_jev_key_missing)
         // A refusal comes first, because agreeing to more lookups would not help. Other problems solve themselves.
         state.lookup.isOnHold && !isRefused -> SettingsText(R.string.game_tags_jev_on_hold)
         work is TagLookupWork.Running && work.total > 0 ->

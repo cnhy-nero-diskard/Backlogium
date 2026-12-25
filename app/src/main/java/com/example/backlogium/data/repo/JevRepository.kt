@@ -7,6 +7,7 @@ import com.example.backlogium.data.remote.JevApi
 import com.example.backlogium.domain.JevGames
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.TimeProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,6 +29,9 @@ enum class JevKeyCheck {
 
     /** The check could not be completed, which says nothing about the key. */
     UNREACHABLE,
+
+    /** TypeSafe accepted the key, but it could not be encrypted or written on this device. */
+    NOT_SAVED,
 }
 
 /** The player's connection to Jev, the AI model that can judge tags instead of Steam's players. */
@@ -53,14 +58,24 @@ class JevRepository @Inject constructor(
     suspend fun connect(entered: String): JevKeyCheck {
         val key = entered.trim()
         val result = check(key)
-        if (result == JevKeyCheck.ACCEPTED) {
-            withContext(NonCancellable) {
-                keys.writeJevKey(key)
-                savedKey.value = maskCredential(key)
-                if (tags.source.first() == TagSource.JEV) tags.tryAgain()
-            }
+        if (result != JevKeyCheck.ACCEPTED) return result
+        return withContext(NonCancellable) {
+            if (!save(key)) return@withContext JevKeyCheck.NOT_SAVED
+            savedKey.value = maskCredential(key)
+            if (tags.source.first() == TagSource.JEV) tags.tryAgain()
+            JevKeyCheck.ACCEPTED
         }
-        return result
+    }
+
+    /** The Android Keystore can throw checked and unchecked exceptions, so any failure counts. */
+    private suspend fun save(key: String): Boolean = try {
+        keys.writeJevKey(key)
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Timber.w("The TypeSafe key could not be saved: %s", failure.javaClass.simpleName)
+        false
     }
 
     /** The player has confirmed the cost of a new answer for one game. The saved one stays until then. */

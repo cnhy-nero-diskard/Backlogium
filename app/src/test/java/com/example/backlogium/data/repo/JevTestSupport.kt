@@ -37,8 +37,14 @@ import java.util.Collections
 
 /** The shipped store needs the Android Keystore, so `EncryptedCredentialStoreTest` runs on a device. */
 internal class InMemoryJevKeyStore(var key: String? = null) : JevKeyStore {
+    /** Thrown when a key is saved, like by a damaged Android Keystore. */
+    var writeFailure: Exception? = null
+
     override suspend fun readJevKey() = key
-    override suspend fun writeJevKey(key: String) { this.key = key }
+    override suspend fun writeJevKey(key: String) {
+        writeFailure?.let { throw it }
+        this.key = key
+    }
     override suspend fun clearJevKey() { key = null }
 }
 
