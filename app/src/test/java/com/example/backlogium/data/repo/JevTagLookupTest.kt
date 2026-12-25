@@ -296,13 +296,17 @@ class JevTagLookupTest {
         }
     }
 
-    @Test fun aRejectionOfAKeyThatWasJustReplacedDoesNotStopTheNewOne() = library(1L..1L) {
-        bed.typeSafe.reply = {
-            bed.keys.key = "a-new-key"
-            error(401)
+    @Test fun aRefusalOfAKeyThatWasJustReplacedDoesNotStopTheNewOne() = library(1L..8L) {
+        for (status in listOf(401, 402, 403)) {
+            bed.typeSafe.reply = {
+                bed.keys.key = "the-key-after-$status"
+                error(status)
+            }
+            assertEquals(STOPPED, runAndRecord())
+            assertNull(problem())
         }
-        assertEquals(STOPPED, runAndRecord())
-        assertNull(problem())
+        bed.typeSafe.reply = { answer() }
+        assertEquals(names(1L..8L), askedInNextRun())
     }
 
     @Test fun oneRefusedGameIsLeftAloneForThirtyDaysAndKeepsItsAnswer() = library(1L..10L) {
@@ -324,7 +328,7 @@ class JevTagLookupTest {
         assertEquals(listOf("Game 5"), askedInNextRun())
     }
 
-    @Test fun fiveRefusedGamesInARowStopTheRunAndStayDue() = library(1L..12L) {
+    @Test fun fiveRefusedGamesInARowStopTheRun_andTheNextOneGoesOnWithTheOthers() = library(1L..12L) {
         bed.typeSafe.reply = { game -> if (game == "Game 1") answer() else error(422) }
 
         assertEquals(REFUSED, runAndRecord())
@@ -333,7 +337,32 @@ class JevTagLookupTest {
 
         bed.settings.clearTagLookupState()
         bed.typeSafe.reply = { answer() }
-        assertEquals(names(2L..12L), askedInNextRun())
+        assertEquals(names(9L..12L), askedInNextRun())
+        bed.time.now += 30 * DAY
+        assertEquals(names(2L..8L), askedInNextRun())
+    }
+
+    @Test fun gamesThatAreAlwaysRefusedDoNotKeepNewOnesFromGettingAnAnswer() = library(1L..8L) {
+        val refused = names(1L..8L)
+        bed.typeSafe.reply = { game -> if (game in refused) error(422) else answer() }
+        assertEquals(REFUSED, runAndRecord())
+
+        // They are due again, and first in line, when the new games arrive.
+        bed.time.now += 30 * DAY
+        bed.db.gameDao().upsertAll((101L..103L).map { tagTestGame(it) })
+        bed.settings.clearTagLookupState()
+        assertEquals(REFUSED, runAndRecord())
+        bed.settings.clearTagLookupState()
+        assertEquals(names(101L..103L), askedInNextRun())
+        assertEquals((101L..103L).toSet(), answered())
+    }
+
+    @Test fun aFifthRefusalIsRememberedEvenIfAnAnswerArrivesWithIt() = library(1L..12L) {
+        val refused = names(1L..5L)
+        bed.typeSafe.reply = { game -> if (game in refused) error(422) else answer() }
+        assertEquals(FINISHED, runAndRecord())
+        assertEquals((6L..12L).toSet(), answered())
+        assertEquals(emptyList<String>(), askedInNextRun())
     }
 
     @Test fun fiveRunsThatOnlyHitARateLimitCountAsARefusal() = library(1L..3L) {

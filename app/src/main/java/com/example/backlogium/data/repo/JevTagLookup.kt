@@ -37,7 +37,6 @@ class JevTagLookup @Inject constructor(
         val steamId = unlessAccountChanged { account.capture() } ?: return JevLookupEnd(TagLookupResult.STOPPED)
         val run = Run(steamId, onProgress)
         val end = run.askAboutEveryDueGame()
-        run.saveSingleRefusals()
 
         // TypeSafe does not say how it reports used-up credit. It could look like a rate limit that never ends.
         if (!run.isRateLimited || run.hasNewAnswer) {
@@ -62,7 +61,7 @@ class JevTagLookup @Inject constructor(
         private var total = 0
 
         /** Refused games since the last answer. */
-        private val refusedInARow = mutableListOf<Long>()
+        private var refusedInARow = 0
         private var steamFailuresInARow = 0
         private var isAnyWaitingForSteam = false
 
@@ -79,15 +78,6 @@ class JevTagLookup @Inject constructor(
                 )
                 describeAndAsk(due.take(MAX_STORE_ITEMS_PER_REQUEST))?.let { return it }
             }
-        }
-
-        /**
-         * A few refused games are exceptions and are left alone for [TAG_REFRESH_MILLIS]. Too many in
-         * a row are not about the games, so those stay due for when the player tries again.
-         */
-        suspend fun saveSingleRefusals() {
-            if (refusedInARow.size < MAX_IN_A_ROW) refusedInARow.forEach { saveRefusal(it) }
-            refusedInARow.clear()
         }
 
         /** Null when the run can go on, here and below. */
@@ -139,11 +129,11 @@ class JevTagLookup @Inject constructor(
                         is JevReply.Answered -> {
                             hasNewAnswer = true
                             handled += game.appId
-                            saveSingleRefusals()
+                            refusedInARow = 0
                         }
                         JevReply.Unusable -> {
                             handled += game.appId
-                            refusedInARow += game.appId
+                            refusedInARow++
                         }
                         is JevReply.Unavailable -> waiting += game
                         JevReply.KeyRejected, JevReply.Refused -> Unit
@@ -151,13 +141,15 @@ class JevTagLookup @Inject constructor(
                 }
                 onProgress(handled.size, total)
 
-                if (JevReply.KeyRejected in replies) {
+                val refusal = when {
+                    JevReply.KeyRejected in replies -> TagLookupResult.KEY_REJECTED
+                    JevReply.Refused in replies || refusedInARow >= MAX_IN_A_ROW -> TagLookupResult.REFUSED
+                    else -> null
+                }
+                if (refusal != null) {
                     // The player may have replaced this key in the meantime. A new run is on its way then.
                     val isCurrent = keys.readJevKey() == key
-                    return JevLookupEnd(if (isCurrent) TagLookupResult.KEY_REJECTED else TagLookupResult.STOPPED)
-                }
-                if (JevReply.Refused in replies || refusedInARow.size >= MAX_IN_A_ROW) {
-                    return JevLookupEnd(TagLookupResult.REFUSED)
+                    return JevLookupEnd(if (isCurrent) refusal else TagLookupResult.STOPPED)
                 }
                 val unavailable = replies.filterIsInstance<JevReply.Unavailable>()
                 if (unavailable.isEmpty()) {
@@ -178,12 +170,20 @@ class JevTagLookup @Inject constructor(
 
         private suspend fun askAndSave(key: String, game: DescribedGame): JevReply {
             val reply = jev.ask(key, game.name, game.description)
-            if (reply is JevReply.Answered) saveIfConnected {
-                cache.saveAnswer(TagSource.JEV.key, game.appId, JevAnswerCodec.encode(reply.answer), time.nowMillis())
+            when (reply) {
+                is JevReply.Answered -> saveIfConnected {
+                    cache.saveAnswer(TagSource.JEV.key, game.appId, JevAnswerCodec.encode(reply.answer), time.nowMillis())
+                }
+                JevReply.Unusable -> saveRefusal(game.appId)
+                is JevReply.Unavailable, JevReply.KeyRejected, JevReply.Refused -> Unit
             }
             return reply
         }
 
+        /**
+         * Leaves the game alone for [TAG_REFRESH_MILLIS]. That includes the games whose refusals end the
+         * run. Otherwise the next run would start with them and could never get past them.
+         */
         private suspend fun saveRefusal(appId: Long) = saveIfConnected {
             cache.saveRefusal(TagSource.JEV.key, appId, time.nowMillis())
         }
