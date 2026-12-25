@@ -47,6 +47,7 @@ enum class SettingsGroup(
 ) {
     STEAM_ACCOUNT(R.string.settings_page_steam_account, "settings/steam-account", TablerIcons.BrandSteam),
     LIBRARY(R.string.settings_page_library, "settings/library", TablerIcons.Book, R.string.settings_category_preferences),
+    GAME_TAGS(R.string.settings_page_game_tags, "settings/game-tags", TablerIcons.Tag, R.string.settings_category_preferences),
     GAMEPLAY(R.string.settings_page_gameplay, "settings/gameplay", TablerIcons.DeviceGamepad, R.string.settings_category_preferences),
     NOTIFICATIONS(R.string.settings_page_notifications, "settings/notifications", TablerIcons.Bell, R.string.settings_category_preferences),
     SYNCHRONIZATION(R.string.settings_page_synchronization, "settings/synchronization", TablerIcons.Refresh, R.string.settings_category_connectivity),
@@ -59,8 +60,7 @@ enum class SettingsGroup(
     CLOUD_CONNECTION(R.string.settings_page_cloud_connection, "settings/cloud-connection", TablerIcons.Cloud),
     CLOUD_HISTORY(R.string.settings_page_cloud_history, "settings/cloud-history", TablerIcons.History),
     STEAM_HISTORY(R.string.settings_page_steam_history, "settings/steam-history", TablerIcons.History),
-    BACKUPS(R.string.settings_page_backups, "settings/backups", TablerIcons.Database),
-    GAME_TAGS(R.string.settings_page_game_tags, "settings/game-tags", TablerIcons.Tag);
+    BACKUPS(R.string.settings_page_backups, "settings/backups", TablerIcons.Database);
 
     fun target(section: SettingsSection?): String = if (section?.group == this) "$route?setting=${section.name}" else route
 }

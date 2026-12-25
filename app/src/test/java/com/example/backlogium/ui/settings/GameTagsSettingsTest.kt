@@ -127,7 +127,24 @@ class GameTagsSettingsTest {
         text("Steam has answered for").assertDoesNotExist()
     }
 
-    @Test fun libraryAndPrivacyLeadToThePage() {
+    @Test fun theMainListLeadsToThePageInOneTap() {
+        val opened = mutableListOf<SettingsGroup>()
+        compose.setContent {
+            BacklogiumTheme(darkTheme = true) {
+                SettingsOverviewScreen(SettingsUiState(loading = false, configured = true)) { opened += it }
+            }
+        }
+        // Among the preferences, which still have a single heading.
+        compose.onNodeWithText("Preferences").assertIsDisplayed()
+        val rows = listOf("Library & games", "Game tags", "Gameplay & tracking")
+            .map { compose.onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
+        assertEquals(rows.sorted(), rows)
+
+        compose.onNodeWithText("Game tags").performClick()
+        assertEquals(listOf(SettingsGroup.GAME_TAGS), opened)
+    }
+
+    @Test fun privacyLeadsToThePage_andLibraryNoLongerDoes() {
         val opened = mutableListOf<String>()
         var group by mutableStateOf(SettingsGroup.LIBRARY)
         compose.setContent {
@@ -138,13 +155,13 @@ class GameTagsSettingsTest {
                 )
             }
         }
-        compose.onNodeWithText("Game tags").performScrollTo().performClick()
+        compose.onNodeWithText("Game tags").assertDoesNotExist()
         compose.runOnIdle { group = SettingsGroup.PRIVACY }
         text("Steam receives your games' app IDs. If you use Jev, TypeSafe also receives each game's name")
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Game tags").performScrollTo().performClick()
 
-        assertEquals(listOf("settings/game-tags", "settings/game-tags?setting=GAME_TAGS"), opened)
+        assertEquals(listOf("settings/game-tags?setting=GAME_TAGS"), opened)
     }
 
     @Test fun thePageFollowsTheChoiceAndTheSavedAnswers() {

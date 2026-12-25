@@ -9,7 +9,7 @@ class SettingsNavigationContractTest {
     fun overviewAndDetailRoutesHaveUniqueStablePaths() {
         assertEquals("settings", SettingsRoutes.OVERVIEW)
         assertEquals(SettingsGroup.entries.size, SettingsGroup.entries.map { it.route }.distinct().size)
-        assertEquals(listOf(3, 4, 3), SettingsGroup.entries.mapNotNull { it.category }.groupingBy { it }.eachCount().values.toList())
+        assertEquals(listOf(4, 4, 3), SettingsGroup.entries.mapNotNull { it.category }.groupingBy { it }.eachCount().values.toList())
         for (section in SettingsSection.entries) {
             assertEquals("${section.group.route}?setting=${section.name}", section.group.target(section))
         }

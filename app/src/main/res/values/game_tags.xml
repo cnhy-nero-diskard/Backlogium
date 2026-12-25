@@ -1,5 +1,4 @@
 <resources>
-    <string name="game_tags_link">Optional. See, filter and compare games by tags such as Turn-Based.</string>
     <string name="game_tags_privacy">Optional. Steam receives your games\' app IDs. If you use Jev, TypeSafe also receives each game\'s name and Store description. Neither receives your Steam ID or play history.</string>
     <string name="game_tags_intro">Tags such as Turn-Based or Story Rich say more about a game than its Store genres. You can see them on each game, filter your Library by them, and compare the tags you own with the tags you play. They are saved on this device.</string>
 

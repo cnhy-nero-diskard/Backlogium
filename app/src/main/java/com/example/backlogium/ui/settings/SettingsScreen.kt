@@ -529,12 +529,6 @@ internal fun SettingsDetailScreen(
             }
             if (editingRules) RuleDraftActions(state, actions)
             when (group) {
-                SettingsGroup.LIBRARY -> SettingsPreferenceRow(
-                    title = stringResource(SettingsGroup.GAME_TAGS.titleRes),
-                    icon = SettingsGroup.GAME_TAGS.icon,
-                    onClick = { onOpen(SettingsGroup.GAME_TAGS, null) },
-                    subtitle = stringResource(R.string.game_tags_link),
-                )
                 SettingsGroup.SYNCHRONIZATION -> {
                     for (page in listOf(SettingsGroup.CLOUD_CONNECTION, SettingsGroup.CLOUD_HISTORY, SettingsGroup.STEAM_HISTORY)) {
                         SettingsLink(page) { onOpen(page, null) }
