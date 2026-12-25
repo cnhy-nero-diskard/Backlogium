@@ -32,9 +32,25 @@ class SteamTagLookup @Inject constructor(
             delay(STEAM_REQUEST_SPACING_MILLIS)
             if (!isChosen()) return TagLookupResult.STOPPED
             val batch = due.take(MAX_STORE_ITEMS_PER_REQUEST)
-            save(steam.tagsFor(batch, tagNames) ?: return TagLookupResult.STEAM_UNREACHABLE)
+            val answers = steam.tagsFor(batch, tagNames)
+            if (answers == null || hasLostEveryTag(answers)) return TagLookupResult.STEAM_UNREACHABLE
+            save(answers)
             asked += batch
         }
+    }
+
+    /**
+     * True when no game has a tag, although at least one had some before. That is a fault at Steam and
+     * not news about the games. Without earlier tags to compare with, a game may really have none.
+     */
+    private suspend fun hasLostEveryTag(answers: Map<Long, SteamTagAnswer>): Boolean {
+        if (answers.values.any { it is SteamTagAnswer.Tags && it.tags.isNotEmpty() }) return false
+        return answers.any { (appId, answer) -> answer is SteamTagAnswer.Tags && hadTags(appId) }
+    }
+
+    private suspend fun hadTags(appId: Long): Boolean {
+        val saved = cache.find(TagSource.STEAM.key, appId)?.answerJson ?: return false
+        return !SteamTagCodec.decodeOrNull(saved).isNullOrEmpty()
     }
 
     private suspend fun save(answers: Map<Long, SteamTagAnswer>) {

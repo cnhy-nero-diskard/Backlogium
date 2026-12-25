@@ -87,6 +87,44 @@ class GameTagRepositoryTest {
         assertEquals(listOf("Story Rich"), labels(repository.tags.first().getValue(150)))
     }
 
+    @Test fun ifSteamSendsNoTagsForAnyGame_theSavedOnesStayAndTheLookupIsRetried() = tagTest(games = 1L..150L) {
+        settings.setTagSource(TagSource.STEAM)
+        lookup.run()
+        db.gameDao().upsertAll(listOf(tagTestGame(151)))
+        time.now += 30 * DAY
+        api.tagIds = { emptyList() }
+
+        assertEquals(TagLookupResult.STEAM_UNREACHABLE, lookup.run())
+
+        // Nothing is claimed about the new game either.
+        val tags = repository.tags.first()
+        assertEquals((1L..150L).toSet(), tags.keys)
+        assertEquals(setOf(listOf("Story Rich")), tags.values.map(::labels).toSet())
+
+        api.tagIds = { listOf(HORROR) }
+        assertEquals(TagLookupResult.FINISHED, lookup.run())
+        assertEquals(setOf(listOf("Horror")), repository.tags.first().values.map(::labels).toSet())
+    }
+
+    @Test fun gamesThatReallyHaveNoTagsAreKnownToHaveNone() = tagTest(games = 1L..1L) {
+        settings.setTagSource(TagSource.STEAM)
+        api.tagIds = { emptyList() }
+        repeat(2) {
+            assertEquals(TagLookupResult.FINISHED, lookup.run())
+            assertEquals(emptyList<GameTag>(), repository.tags.first().getValue(1).matching)
+            time.now += 30 * DAY
+        }
+
+        // A game can also lose its tags. Steam's answers for the others show that nothing is wrong.
+        db.gameDao().upsertAll(listOf(tagTestGame(2), tagTestGame(3)))
+        api.tagIds = { listOf(STORY_RICH) }
+        lookup.run()
+        time.now += 30 * DAY
+        api.tagIds = { appId -> if (appId == 3L) listOf(STORY_RICH) else emptyList() }
+        assertEquals(TagLookupResult.FINISHED, lookup.run())
+        assertEquals(setOf(3L), repository.tags.first().filterValues { it.matching.isNotEmpty() }.keys)
+    }
+
     @Test fun nothingIsRequestedWhenEverythingIsCurrent() = tagTest(games = 1L..3L) {
         settings.setTagSource(TagSource.STEAM)
         lookup.run()
