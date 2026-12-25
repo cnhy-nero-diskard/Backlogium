@@ -11,18 +11,24 @@ import com.example.backlogium.domain.TagRenewal
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.work.TagEnrichmentScheduler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
@@ -49,8 +55,10 @@ class GameTagRepository @Inject constructor(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val tags: Flow<Map<Long, GameTags>> = source.flatMapLatest { source ->
-        if (source == TagSource.OFF) flowOf(emptyMap()) else savedTags(source)
-    }.flowOn(Dispatchers.Default)
+        savedTags[source]?.latest ?: flowOf(emptyMap())
+    }
+
+    private val savedTags = listOf(TagSource.STEAM, TagSource.JEV).associateWith(::SavedTags)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val status: Flow<TagLookupStatus> = source.flatMapLatest { source ->
@@ -106,12 +114,47 @@ class GameTagRepository @Inject constructor(
         }
     }
 
-    /** A lookup can save many answers per second. The library need not be rebuilt for each one. */
-    private fun savedTags(source: TagSource): Flow<Map<Long, GameTags>> =
-        cache.observeAnswers(source.key).conflate().transform { rows ->
-            emit(rows.mapNotNull { row -> row.toDomain(source)?.let { row.appId to it } }.toMap())
-            delay(MIN_UPDATE_SPACING_MILLIS)
+    /**
+     * One source's tags for all readers together. Every screen with games reads them, and Home does so
+     * once per collection. Reading and decoding a large library's answers for each would be slow.
+     *
+     * The query runs from the first reader to the last. The next one starts over, so nobody gets what
+     * an earlier reader left behind. `shareIn` would forget that only a moment later.
+     */
+    private inner class SavedTags(private val source: TagSource) {
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private var readers = 0
+        private var shared = MutableStateFlow<Map<Long, GameTags>?>(null)
+        private var query: Job? = null
+
+        val latest: Flow<Map<Long, GameTags>> = flow {
+            val tags = join()
+            try {
+                emitAll(tags.filterNotNull())
+            } finally {
+                leave()
+            }
         }
+
+        @Synchronized private fun join(): Flow<Map<Long, GameTags>?> {
+            if (readers++ == 0) {
+                val tags = MutableStateFlow<Map<Long, GameTags>?>(null)
+                shared = tags
+                query = scope.launch {
+                    cache.observeAnswers(source.key).conflate().collect { rows ->
+                        tags.value = rows.mapNotNull { row -> row.toDomain(source)?.let { row.appId to it } }.toMap()
+                        // A lookup can save many answers per second. The library need not be rebuilt for each one.
+                        delay(MIN_UPDATE_SPACING_MILLIS)
+                    }
+                }
+            }
+            return shared
+        }
+
+        @Synchronized private fun leave() {
+            if (--readers == 0) query?.cancel()
+        }
+    }
 
     private companion object {
         const val MIN_UPDATE_SPACING_MILLIS = 500L

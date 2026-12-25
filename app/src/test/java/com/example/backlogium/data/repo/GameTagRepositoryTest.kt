@@ -14,6 +14,7 @@ import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.test.SettingsDataStoreRule
 import com.example.backlogium.work.TagEnrichmentScheduler
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -188,6 +190,22 @@ class GameTagRepositoryTest {
 
         // The answer is still there for later.
         assertEquals(1, db.gameTagCacheDao().observeAnswers(TagSource.STEAM.key).first().size)
+    }
+
+    @Test fun readersAtTheSameTimeShareOneQuery_andALaterOneStartsOver() = tagTest(games = 1L..1L) {
+        settings.setTagSource(TagSource.STEAM)
+        lookup.run()
+        val shown = MutableStateFlow<Map<Long, GameTags>>(emptyMap())
+        val screen = launch { repository.tags.collect { shown.value = it } }
+        shown.first { it.isNotEmpty() }
+        repeat(3) { assertSame(shown.value, repository.tags.first()) }
+        screen.cancelAndJoin()
+
+        repeat(20) { index ->
+            val tag = if (index % 2 == 0) SteamTag(HORROR, "Horror", 1) else SteamTag(STORY_RICH, "Story Rich", 1)
+            db.gameTagCacheDao().saveAnswer(TagSource.STEAM.key, 1, SteamTagCodec.encode(listOf(tag)), time.now)
+            assertEquals(listOf(tag.name), labels(repository.tags.first().getValue(1)))
+        }
     }
 
     @Test fun nothingIsRequestedWhileAnotherSourceIsChosen() = tagTest(games = 1L..3L) {
