@@ -35,7 +35,7 @@
 
 - [ ] 6.1 Run `./gradlew :gamification:test :app:testDebugUnitTest :app:lintDebug` and the validation from 1.1. Verify that all of them pass.
 - [ ] 6.2 On a device with a real library and saved Jev answers, check games from the list and from game detail. Use the network inspector to verify that checking sends nothing, and verify that Library's filters and Analytics follow and that the confirmation for asking Jev again leaves the checked games out. Close it without confirming, because a lookup costs the player money. Then export a backup, clear the app's data, restore it and verify that the checked games are back.
-- [ ] 6.3 Record the new screens and re-record the changed ones with `python3 scripts/record_screenshots.py`. Verify that `scripts/check_visual_baseline.py` accepts the branch.
+- [ ] 6.3 Add baselines for the list, the check of a game, a checked game's tags and the Game tags page with Jev in use, and record them with `python3 scripts/record_screenshots.py`. Verify that no existing baseline changes and that `scripts/check_visual_baseline.py` accepts the branch.
 
 ## Workflow follow-up
 

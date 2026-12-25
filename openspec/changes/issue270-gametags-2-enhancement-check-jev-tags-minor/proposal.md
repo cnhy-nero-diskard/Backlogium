@@ -28,7 +28,7 @@ None.
 
 ### Modified Capabilities
 
-- `game-tags`: Adds checking a game's tags, what checked tags replace, and leaving checked games out of Jev lookups. Adjusts the rules for weak tags, unknown tags, asking Jev again, disconnecting Jev and changing the Steam account.
+- `game-tags`: Adds checking a game's tags, what checked tags replace, and leaving checked games out of Jev lookups. Adjusts the rules for the single source, lookups, weak tags, unknown tags, asking Jev again, disconnecting Jev and changing the Steam account.
 - `app-ui`: Adds the list for checking Jev's tags and the check of one game. Adjusts game detail's tag group and its menu.
 - `app-settings`: Adds the way from the Game tags page to the list, and leaves checked games out of asking Jev again.
 - `backup-restore`: Adds checked tags to backups, and the rule for restoring them.
@@ -39,5 +39,5 @@ None.
 - **Storage:** one new Room table with one small row per checked game, taking the database from version 64 to 65.
 - **Backups:** one optional section of about 150 bytes per checked game, so 0.75 MB for 5,000 games. The import limit is 33.6 MB. The format version stays the same.
 - **App code:** `data/local`, `data/repo`, `data/backup`, game detail, the Game tags page and one new screen. `:gamification`, `functions/` and `agent/` are untouched.
-- **Screenshots:** baselines for game detail and the Game tags page are re-recorded, and the new screen gets its own.
+- **Screenshots:** the list, the check of a game, a checked game's tags and the Game tags page with Jev in use get baselines of their own. The existing ones show Steam's tags and stay as they are.
 - **Release:** a minor 2.x release after the one with game tags. It can also ship together with it.

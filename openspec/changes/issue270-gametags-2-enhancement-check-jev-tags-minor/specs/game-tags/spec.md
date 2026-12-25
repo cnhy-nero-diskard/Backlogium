@@ -2,6 +2,21 @@
 
 ## MODIFIED Requirements
 
+### Requirement: One source at a time
+The player SHALL choose one source: Steam's player tags or Jev. Steam SHALL be the standard source and SHALL need no other source, account, key or payment. Jev SHALL be an optional alternative. Tags that are shown, filtered and compared SHALL all come from the chosen source, never from a mix. Tags that the player has checked SHALL count as Jev's tags.
+
+#### Scenario: Jev is not set up
+- **WHEN** the player chooses Steam and has never connected Jev
+- **THEN** tags, tag filters and the tag comparison all work, and nothing is sent to TypeSafe
+
+#### Scenario: Switching source
+- **WHEN** the player switches from one source to the other
+- **THEN** only the new source's tags are used from then on, including while some games are still being looked up
+
+#### Scenario: Some games are checked
+- **WHEN** Jev is the chosen source and the player has checked some games
+- **THEN** these games have the tags that the player saved, the others have Jev's, and none has a tag because of Steam
+
 ### Requirement: Only strong tags are used
 From Steam, the app SHALL use only tags among the first 12 that Steam ranks for a game. From Jev, it SHALL use only tags that Jev gives a probability of at least 70%, unless the player has checked the game's tags. A weaker tag SHALL NOT be presented as one of the game's tags, matched by a filter or counted in a comparison.
 
@@ -35,6 +50,21 @@ A game that the chosen source has not been asked about, or gave no usable answer
 #### Scenario: Tags chosen by the player
 - **WHEN** Jev has no answer for a game and the player saves its tags
 - **THEN** the game's tags are known, and a tag that the player did not choose counts as absent
+
+### Requirement: Tag lookup is bounded and independent of sync
+While a source is chosen, the app SHALL look up tags in the background for library games that it has no answer for. Steam tags SHALL also be refreshed once they are at least 30 days old, with up to 100 games per request. Hidden games SHALL NOT be looked up, and Jev SHALL NOT be asked about games that the player has checked. Lookup SHALL NOT delay or fail Steam sync.
+
+#### Scenario: New game after a sync
+- **WHEN** a sync adds a game while a source is chosen
+- **THEN** its tags are looked up after that sync, and the sync's result does not depend on the lookup
+
+#### Scenario: Everything is current
+- **WHEN** every eligible game has an answer and none is due for a refresh
+- **THEN** no tag request is made
+
+#### Scenario: Interrupted lookup
+- **WHEN** a lookup stops after saving answers for some games
+- **THEN** those answers are kept and a later run continues with the remaining games
 
 ### Requirement: The player can ask Jev again
 While Jev is the chosen source, the player SHALL be able to request a new answer for one game or for every game with a saved Jev answer, except games whose tags the player has checked. The app SHALL first state the number of games and the estimated cost, and SHALL send nothing until the player confirms. A saved answer SHALL stay in use until its replacement is saved, and SHALL be kept if the request fails. The app SHALL NOT promise better tags.
