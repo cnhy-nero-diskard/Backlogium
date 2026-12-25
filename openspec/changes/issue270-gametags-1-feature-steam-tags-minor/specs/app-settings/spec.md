@@ -18,7 +18,7 @@ Library & games SHALL lead to one focused Game tags page, the sole destination f
 - **THEN** each leads to this page, and Privacy & permissions summarizes what is sent to Steam and to TypeSafe
 
 ### Requirement: Connecting Jev checks the key first
-The player SHALL connect Jev by entering their own TypeSafe key. The app SHALL check the key with TypeSafe through a request that is free and contains no library data, and SHALL save the key only when it is accepted. A rejected key and a failed connection SHALL be reported differently.
+The player SHALL connect Jev by entering their own TypeSafe key. The app SHALL check the key with TypeSafe through a request that is free and contains no library data, and SHALL save the key only when it is accepted. A rejected key, a failed connection and a key that the device cannot save SHALL be reported differently.
 
 #### Scenario: Key accepted
 - **WHEN** TypeSafe accepts the key
@@ -32,6 +32,10 @@ The player SHALL connect Jev by entering their own TypeSafe key. The app SHALL c
 #### Scenario: TypeSafe cannot be reached
 - **WHEN** the check cannot be completed
 - **THEN** the key is not saved, and the page says that TypeSafe could not be reached without calling the key wrong
+
+#### Scenario: Key cannot be saved
+- **WHEN** TypeSafe accepts the key, but the device fails to encrypt or store it
+- **THEN** the page says that the key was accepted but not saved, any earlier key stays in place, and the player can try again
 
 ### Requirement: Game tags page shows the lookup's state
 While a source is chosen, the page SHALL state how many library games it has answers for and when the last lookup finished. It SHALL also state when a lookup is running, will be tried again, or has stopped until the player acts.
@@ -52,6 +56,11 @@ While a source is chosen, the page SHALL state how many library games it has ans
 #### Scenario: Jev has stopped
 - **WHEN** TypeSafe has refused the key or a request
 - **THEN** the page says which of the two it was, that saved tags are still used, and offers to replace the key or try again
+
+#### Scenario: Key can no longer be read
+- **WHEN** Jev is chosen and the device can no longer read the saved key
+- **THEN** the page says so and that saved tags are still used, and offers to enter a key or disconnect Jev
+- **AND** it does not offer to try again, to look up waiting games or to ask Jev again until a key is saved
 
 #### Scenario: Games are waiting after a restore
 - **WHEN** a restored backup has left games without a Jev answer while Jev is the chosen source

@@ -40,6 +40,10 @@ Import SHALL merge Jev answers by app ID and keep the more recent one, or the de
 - **WHEN** Jev is the chosen source and an import adds games without a Jev answer or makes such games visible again
 - **THEN** the next Steam sync looks up none of them, and they wait for the player's confirmation
 
+#### Scenario: Jev is confirmed during a restore
+- **WHEN** the player confirms a number of games for Jev while an import is running, and the import leaves more games due than that
+- **THEN** none of them is sent to TypeSafe until the player confirms the new number and its cost
+
 #### Scenario: Backup from another account
 - **WHEN** the player confirms importing a backup from another Steam account
 - **THEN** its Jev answers merge by the same rule, because they describe games and not the player

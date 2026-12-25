@@ -133,6 +133,10 @@ Choosing Jev SHALL require a confirmation that states how many games will be loo
 - **WHEN** an app update changes the tag questions or the Jev model
 - **THEN** saved answers stay in use, and no answered game is asked about again until the player requests it
 
+#### Scenario: More games than confirmed
+- **WHEN** more games are due for Jev than the player has just confirmed, for example because a restore was running at that moment
+- **THEN** none of them is sent, and they wait until the player confirms the new number and its cost
+
 #### Scenario: Nothing left to look up
 - **WHEN** the player chooses Jev and every game already has a saved answer, for example from a restored backup
 - **THEN** the confirmation says that nothing will be charged now
@@ -175,8 +179,16 @@ A failed lookup or an empty response SHALL leave saved tags in place and SHALL b
 - **WHEN** Steam gives no usable answer for a game whose Steam tags are already saved
 - **THEN** its last known tags stay in use
 
+#### Scenario: Steam stops sending tags
+- **WHEN** Steam answers a request without a tag for any of its games, although some of them have saved tags
+- **THEN** this counts as a failed lookup, the saved tags stay in use, and no game in that request is recorded as having no tags
+
+#### Scenario: TypeSafe asks for a break
+- **WHEN** TypeSafe asks the app to wait, and the player asks Jev again before that time is over
+- **THEN** the new request is sent after the break, together with the games that were waiting already
+
 ### Requirement: A refused Jev lookup waits for the player
-When TypeSafe rejects the key or stops serving the player's account, the app SHALL stop asking Jev and SHALL NOT try again until the player acts. A refusal that concerns a single game SHALL affect only that game. Saved Jev tags SHALL stay in use.
+When TypeSafe rejects the key or stops serving the player's account, the app SHALL stop asking Jev and SHALL NOT try again until the player acts. A refusal that concerns a single game SHALL affect only that game. Without a readable key, the app SHALL ask the player for one and SHALL NOT ask Jev about any game. Saved Jev tags SHALL stay in use.
 
 #### Scenario: Key no longer accepted
 - **WHEN** TypeSafe rejects the saved key during a lookup
@@ -194,9 +206,21 @@ When TypeSafe rejects the key or stops serving the player's account, the app SHA
 - **WHEN** TypeSafe refuses the request for one game as invalid
 - **THEN** the lookup goes on with the other games, and the refused game keeps its earlier answer, or stays unknown and is not asked about again for 30 days
 
+#### Scenario: Many games are refused
+- **WHEN** TypeSafe refuses the requests for five games in a row as invalid
+- **THEN** the lookup stops until the player acts, and each of these games is left alone for 30 days like any other refused game, so that they cannot hold up the rest
+
 #### Scenario: Continuing
 - **WHEN** the player replaces the key or chooses to try again
-- **THEN** the lookup goes on with the games that have no answer yet or are waiting for a new one
+- **THEN** the lookup goes on with the games that have no answer yet or are waiting for a new one, except those that were refused in the last 30 days
+
+#### Scenario: Refusal of an earlier key
+- **WHEN** the player replaces the key during a lookup, and TypeSafe then refuses a request that was sent with the earlier key
+- **THEN** the lookup goes on with the new key, and the page does not report a refusal
+
+#### Scenario: Key can no longer be read
+- **WHEN** Jev is the chosen source and the device can no longer decrypt the saved key
+- **THEN** Jev stays chosen and its saved tags stay in use, and the lookup goes on once the player has entered a key, without another confirmation
 
 ### Requirement: Turning tags off or switching source keeps saved tags
 Turning game tags off or choosing the other source SHALL cancel the current source's queued and running lookups, hide its tags and clear any active tag filter. Its saved tags SHALL stay on the device, so that returning to it repeats no lookup that is still current. Genres, play history and other settings SHALL NOT change.

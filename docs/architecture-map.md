@@ -161,7 +161,6 @@ corrective finalization must preserve earned-event eligibility. See the
                                             |
                                             v
                                      HltbRepository -> Room
-```
 
 +-------------------+       +------------------------------+
 | TypeSafe (Jev)    | ----> | JevApi, with the player's key |
@@ -171,6 +170,7 @@ corrective finalization must preserve earned-event eligibility. See the
                                             |
                                             v
                                      game_tag_cache in Room
+```
 
 The Android client is usable without the cloud path. For configured readers,
 Settings uses the authenticated `readPresence` HTTPS endpoint rather than direct

@@ -70,6 +70,8 @@ Rejected: *merging sources under a shared vocabulary*, as the issue describes. I
 
 An answer takes less than 1 KB. The limits, genre words and related tags are applied on read, so an app update can change them without a new lookup or another charge. Turning tags off or switching source changes the setting and clears `askAgainAt` and `isOnHold`. The answers stay for later.
 
+All readers of the tags share one running query and its decoded result. Home alone reads the library once per collection, and each answer from Jev holds 43 probabilities.
+
 Rejected:
 
 - *One table per source.* The queries would be the same, and a third source would need another migration.
@@ -101,6 +103,8 @@ The general tag is used for matching only. Game detail lists only what Steam rep
 Each run makes one `GetTagList` request for names, then `GetItems` requests with up to 100 app ids, `include_tag_count: 20`, English and country `US`, 500 ms apart. `GetItems` needs a country and answers with an empty response without one. The wishlist sends the player's store country when it knows it. Tags use the US for everyone, because the country never changed a tag and no tested country answered more games.
 
 Each batch is saved before the next one starts. A response that is missing, empty or unreadable is a failed lookup and is retried. A single game without a usable answer gets `declinedAt`, keeps any earlier tags, and is asked for again after 30 days.
+
+An answer in which no game has a tag is a failed lookup too if at least one of the games has saved tags. Otherwise a fault at Steam would replace every saved tag with "none". Without saved tags to compare with, the answer is believed, because a game can really have no tags. A game that loses its last tag while it is the only one due is asked about again until a game with tags is due with it.
 
 ### 6. Jev: 43 yes-or-no questions, counted from 70%
 
@@ -143,6 +147,8 @@ Rejected:
 
 **Save each answer.** Four games are asked about at a time, and each answer is saved as it arrives, so a stopped or cancelled job loses at most four paid answers. Before saving, the job checks that Jev is still connected and the account is the same, so a late answer cannot return after a disconnect or an account change.
 
+**Send no more than was confirmed.** Every confirmation passes on the number of games it stated. If more are due when it takes effect, all of them are put on hold and the page asks again with the new number. This matters when a restore adds games at that moment (decision 14).
+
 **Ask again on request.** New games can get weak answers, and those would otherwise stay for good. The player can ask for a new answer for one game from its banner menu, or for every answered game from the Game tags page. Both open the same confirmation, which says "less than 1 US cent" for a single game.
 
 - Confirming sets `askAgainAt` on the chosen rows and starts the job. It fetches the current Store descriptions and uses the app's current questions and model.
@@ -162,13 +168,17 @@ Rejected: *asking again automatically* for games with few tags or after an updat
 
 | TypeSafe's reply | What the app does |
 |---|---|
-| 429, 529, another server error, or no reply | Pauses, follows `Retry-After` if it is sent, and retries with growing delays. After five failures in a row the job ends and runs again later. A requested pause of more than a minute ends the job at once, and the next one starts when it is over. |
-| 400, 413 or 422 | Goes on with the other games. The refused game keeps its earlier answer, or stays unknown and is asked about again after 30 days. Five in a row count as a refusal of all requests. Those five are not marked as refused, so they are asked about when the player tries again. |
+| 429, 529, another server error, or no reply | Pauses, follows `Retry-After` if it is sent, and retries with growing delays. After five failures in a row the job ends and runs again later. A requested pause of more than a minute ends the job at once, and the next one starts when it is over. Asking again in the meantime starts no earlier job. |
+| 400, 413 or 422 | Goes on with the other games. The refused game keeps its earlier answer, or stays unknown and is asked about again after 30 days. Five in a row count as a refusal of all requests and stop the job. Those games are marked as refused as well. |
 | 200, but without a usable answer to every question | Nothing is saved. The game counts as refused, like the row above, because the request may have been charged and asking again at once could be charged again. |
 | 401 | Stops and says that the key is no longer accepted. |
 | Any other refusal | Stops and asks the player to check their key and credit. |
 
-TypeSafe does not document how it reports used-up credit. The last row covers any status, and five runs in a row that end with 429 and no new answer count as a refusal too. The reason for stopping is saved, and no Jev lookup starts while it is set. Replacing the key or trying again clears it.
+TypeSafe does not document how it reports used-up credit. The last row covers any status, and five runs in a row that end with 429 and no new answer count as a refusal too. The reason for stopping is saved, and no Jev lookup starts while it is set. Replacing the key or trying again clears it, and also ends a requested pause. A refusal of a key that has been replaced in the meantime is ignored.
+
+Rejected: *leaving five games refused in a row due*, so that trying again covers them. They come first in every run. Five games that are always refused would make every attempt fail, and eight would keep new games from ever getting an answer. The price of marking them is that they wait 30 days even if the fault was not theirs.
+
+**Unreadable key.** Android can lose the key that encrypts saved credentials, and the TypeSafe key then reads as absent. Jev stays chosen, because the player's confirmation still stands. The page asks for the key, and saving one goes on with the lookup. Nothing about this is stored: it follows from Jev being chosen without a readable key, so it ends by itself if the key can be read again. Encrypting a new key can fail for the same reason. That is reported beside the key field.
 
 **Account change.** Jev turns off, because the confirmation covered the previous library. The key stays, because it belongs to the player's TypeSafe account and not to Steam.
 
@@ -230,9 +240,13 @@ Rejected: *saving bare numbers in list order*, at 208 bytes per game. It saves l
 
 **Restore.** Answers merge inside the existing import transaction, after the games they belong to. The later `answeredAt` wins, and a tie keeps the device's answer.
 
-**No paid lookup.** The first Steam sync after a restore would start the tag job, and the job would ask Jev about every game without an answer. So if Jev is chosen, the last step of the import puts every visible game that is due for Jev on hold. It looks at all visible games, because a restore also replaces the list of hidden games. While any game is on hold, no Jev lookup starts, and a running one stops before its next requests. The Game tags page shows the number of games and the estimated cost, and lookups go on once the player confirms. If no game is due, nothing is held and lookups go on by themselves.
+**No paid lookup.** The first Steam sync after a restore would start the tag job, and the job would ask Jev about every game without an answer. So the last step of the import puts every visible game that is due for Jev on hold. It looks at all visible games, because a restore also replaces the list of hidden games. While any game is on hold, no Jev lookup starts, and a running one stops before its next requests. The Game tags page shows the number of games and the estimated cost, and lookups go on once the player confirms. If no game is due, nothing is held and lookups go on by themselves.
 
-The hold is a column of the tag table, written in the same transaction as the restored games. The two are saved together or not at all, so closing the app in between leaves no gap, and a failed restore holds nothing. A hold ends with the player's confirmation, a new answer or refusal for the game, another choice of source, disconnecting Jev, or an account change. Trying again after a refusal or replacing the key does not end it.
+The hold is a column of the tag table, written in the same transaction as the restored games. The two are saved together or not at all, so closing the app in between leaves no gap, and a failed restore holds nothing.
+
+**Whichever source is chosen.** The hold is also set while tags are off or Steam is chosen, where it has no effect. The player can choose Jev while an import is running, and the import cannot know that in advance. Choosing Jev ends an earlier hold and then checks the confirmed number, as decision 8 describes. So the games are held if the choice comes before the end of the import, and counted if it comes after.
+
+A hold ends with the player's confirmation, a new answer or refusal for the game, another choice of source, disconnecting Jev, or an account change. Trying again after a refusal or replacing the key does not end it.
 
 Rejected: *the same saved stop as a refusal*. One saved reason cannot say that the key was refused and that a restore is waiting. It would also have to be set before the merge and corrected after it.
 

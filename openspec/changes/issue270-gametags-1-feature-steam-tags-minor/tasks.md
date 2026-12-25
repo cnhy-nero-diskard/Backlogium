@@ -56,6 +56,15 @@ Steam's tags and the shared screens come first (groups 1 to 5). Jev is added las
 - [x] 7.6 Re-record the changed screens with `python3 scripts/record_screenshots.py`. Verify that `scripts/check_visual_baseline.py` accepts the branch. The `Visual baseline check` workflow runs it again on the pull request.
 - [ ] 7.7 In the TypeSafe console, compare the charge for 7.3 with the estimate. The app stated about 2 US cents for 353 games. It sent 351, which come to about 1.7 cents at the 1,150 tokens per game measured in `tag-check.md`.
 
+## 8. Fixes from the review of #280
+
+- [x] 8.1 Mark every refused game, also when five in a row stop the job, and ignore a refusal of a key that has been replaced. Verify with tests that games which are always refused keep no other game from an answer, that a fifth refusal arriving together with an answer is remembered, and that 401, 402 and 403 for an earlier key do not stop the new one.
+- [x] 8.2 Treat an answer from Steam without any tag as a failure if some of its games have saved tags. Verify with tests that saved tags stay and the lookup is retried, and that a game that really has no tags is still known to have none.
+- [x] 8.3 Tie each confirmation to the number of games it stated, and hold games after every restore. Verify with tests that nothing is sent when Jev is chosen just before or during the merge, when an earlier hold is confirmed during it, and when Jev is asked again during it.
+- [x] 8.4 Ask for a key that can no longer be read, and report one that cannot be saved. Verify with UI tests for both, including that entering the key again needs no new choice, and that game detail leads to the page meanwhile.
+- [x] 8.5 Keep the job that waits for a requested pause when Jev is asked again. Verify with a test that it covers the new requests, and that a new key does not wait.
+- [x] 8.6 Share one query between all readers of the tags. Verify with a test that simultaneous readers get the same result and a later reader gets the current one.
+
 ## Workflow follow-up
 
 - Sync the specs and archive the change after review.
