@@ -264,7 +264,8 @@ padding, sections rendered only if they have rows:
 **Tag filters** (optional, see Game tags under Settings): the last row of the "Game filters"
 group in the **Filters** sheet.
 - With tags to choose from it is **"Choose tags"**, with the current choice below it
-  (`"2 included · 1 excluded"`). It opens a full-height **"Tags"** sheet: a "Match any tag" /
+  (`"2 included · 1 excluded"`). It opens a full-height **"Tags"** sheet: a small line that
+  says where the tags come from and opens the Game tags page, a "Match any tag" /
   "Match all tags" segmented button, how many games have no tag information, a "Search tags"
   field, and one row per tag with its number of games, a plus button to include it and a minus
   button to exclude it. The row also says `"Included · {n} games"` or `"Excluded · {n} games"`,
@@ -468,7 +469,7 @@ the route into onboarding.
 
 | Section | Destinations |
 | --- | --- |
-| Preferences | **Library & games** manages shared games, hidden games and the wishlist storefront, and links to **Game tags**. **Gameplay & tracking** holds Live monitor and daily quest rules. **Notifications** holds achievement watch, unlock alerts, progress alerts and Android notification controls. |
+| Preferences | **Library & games** manages shared games, hidden games and the wishlist storefront. **Game tags** chooses where tags such as Turn-Based come from. **Gameplay & tracking** holds Live monitor and daily quest rules. **Notifications** holds achievement watch, unlock alerts, progress alerts and Android notification controls. |
 | Connectivity & data | **Synchronization** offers Steam sync, reconciliation and focused Cloud connection, Cloud history and Steam history pages. **Desktop companion** manages pairing. **Storage & backups** holds offline Steam assets and Backups & snapshots. **Completion times** offers dataset checks, contribution export and Match Center. |
 | Application | **Privacy & permissions** links to disclosures, including Game tags, and permission controls. **Advanced & diagnostics** opens sync diagnostics and expert rule drafts. **About & updates** shows the installed version, project links, and eligible in-app updates. |
 
@@ -477,7 +478,7 @@ completion state, and separate confirmation before applying it. Recovery activit
 retains unknown-time or estimated-date disclosures rather than implying exact
 session boundaries.
 
-**Game tags** (Library & games → Game tags) is where the player chooses who supplies tags such as
+**Game tags** (Settings → Game tags) is where the player chooses who supplies tags such as
 Turn-Based or Story Rich. After a short introduction it shows three radio-button cards: **"Off"**
 (the default), **"Steam (standard)"** and **"Jev (AI)"**. The last two say who chooses the tags,
 what is sent to whom, and what it costs.
@@ -492,6 +493,9 @@ what is sent to whom, and what it costs.
   left games for Jev, it states their number and cost and waits for "Look up tags".
 - If Jev is chosen but the device can no longer read the key, the card says so, and the "Connect Jev"
   card below it offers "Enter key" and "Disconnect Jev".
+- **"Tokens used"** shows the input and output tokens that TypeSafe has reported to this device and
+  their estimated cost: `"With this key, since {date}"` and `"In total, since {date}"`. Before the
+  first reply it says that no tokens have been counted yet. The total stays after disconnecting.
 
 ---
 
@@ -546,7 +550,7 @@ a daily chart bar reveals its exact total and quest status.
 
 **"Tags owned and played"** is a part of the "Period highlights" card, shown only while a tag source
 is chosen. Closed, it states the tag with the largest difference between its share of playtime and
-its share of owned games. "Tag details" adds who chose the tags, up to five such tags, what the
+its share of owned games, and where the tags come from. "Tag details" adds up to five such tags, what the
 shares are out of and what they leave out, and `"All tags ({n})"`, a searchable sheet. A tag opens a
 dialog with "Share of playtime", "Share of owned games", "Difference", "Change in share of playtime"
 and up to five "Most played games with this tag". With too little data the part says what is

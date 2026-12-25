@@ -126,7 +126,8 @@ between them asks nothing again. Tags are off until the player chooses a source 
 Settings; without one, nothing is requested and no tag is shown. Steam's players are
 the standard source. `JevRepository` connects the other one: Jev, an AI model that
 the player pays for with their own TypeSafe key. Its answers never expire, and one is
-only asked for again when the player requests it.
+only asked for again when the player requests it. `JevUsageCounter` adds up the tokens
+that TypeSafe reports, in a small file of its own.
 
 Missed-playtime recovery retains durable per-game Steam observation baselines.
 New cumulative minutes fund contributions exactly once; validated local or cloud

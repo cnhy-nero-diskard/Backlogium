@@ -233,6 +233,26 @@ Turning game tags off or choosing the other source SHALL cancel the current sour
 - **WHEN** the player returns to a source they used before
 - **THEN** its saved tags appear at once, and only missing or outdated games are looked up
 
+### Requirement: Jev's token use is counted on the device
+The app SHALL add up the input and output tokens that TypeSafe reports with its replies, for the saved key and for all keys together. Every reply with such a report SHALL count, even if its answer is incomplete or no longer saved. A newly saved key SHALL start its own count at zero. Disconnecting Jev or changing the Steam account SHALL NOT reduce the total. The counts SHALL NOT be part of backups.
+
+#### Scenario: Several replies at once
+- **WHEN** four replies arrive at the same moment
+- **THEN** the tokens of all four are added
+
+#### Scenario: Reply after disconnecting
+- **WHEN** a reply arrives after the player has disconnected Jev
+- **THEN** its answer is not saved, and its tokens are added to the total
+
+#### Scenario: Another key
+- **WHEN** the player replaces the saved key with a different one
+- **THEN** the count for the current key starts again at zero with a new date, and the total goes on
+- **AND** a late reply to the earlier key is added only to the total
+
+#### Scenario: The same key again
+- **WHEN** the player enters the key that is already saved
+- **THEN** its count goes on
+
 ### Requirement: Disconnecting Jev removes its key and tags
 Disconnecting Jev SHALL delete the saved TypeSafe key and every saved Jev answer, after a confirmation that says that only a backup or another paid lookup can bring them back. If Jev is the chosen source, game tags SHALL turn off. Steam's saved tags SHALL NOT change.
 

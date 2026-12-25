@@ -106,11 +106,15 @@ While game tags are on, Library filters SHALL let the player include or exclude 
 - **THEN** tag filters are not offered there, stay set for Your games, and no wishlist title is counted as matching them
 
 ### Requirement: Tag picker scales to a large catalog
-The tag picker SHALL list the tags found in the visible library with the number of games that have each, most common first. It SHALL offer text search that keeps choices outside the current results. Each tag SHALL show whether it is included, excluded or unused without relying on color alone, and accessibility services SHALL announce that state.
+The tag picker SHALL list the tags found in the visible library with the number of games that have each, most common first. It SHALL offer text search that keeps choices outside the current results. Each tag SHALL show whether it is included, excluded or unused without relying on color alone, and accessibility services SHALL announce that state. Near its title, the picker SHALL say in small text whether the tags come from Steam's players or from an AI.
 
 #### Scenario: Search tags
 - **WHEN** the player types into the tag picker's search field
 - **THEN** matching tags are shown, and tags already included or excluded stay chosen even when they are outside the results
+
+#### Scenario: Where the tags come from
+- **WHEN** the player activates the line that names the source
+- **THEN** the filters close and the Game tags page opens, and the chosen tags stay active
 
 #### Scenario: One state per tag
 - **WHEN** the player excludes a tag that is currently included
@@ -170,11 +174,11 @@ While Jev is the chosen source, the banner menu SHALL offer to ask Jev again abo
 - **THEN** nothing is sent, and the app opens the Game tags page, which says why
 
 ### Requirement: Analytics compares tags owned with tags played
-While game tags are on, Analytics SHALL offer one section, collapsed at first, that compares each tag's share of the player's owned games with its share of their playtime in the selected period. Expanding it SHALL name the tag source, show the largest supported differences and give access to every supported tag. Shares and differences SHALL be available as text.
+While game tags are on, Analytics SHALL offer one section, collapsed at first, that compares each tag's share of the player's owned games with its share of their playtime in the selected period. A supported comparison SHALL name the tag source both collapsed and expanded. Expanding it SHALL show the largest supported differences and give access to every supported tag. Shares and differences SHALL be available as text.
 
 #### Scenario: Collapsed
 - **WHEN** the comparison is supported and the section is collapsed
-- **THEN** one line states the leading difference with both shares
+- **THEN** one line states the leading difference with both shares, and a smaller one says whether the tags come from Steam's players or from an AI
 
 #### Scenario: Expanded
 - **WHEN** the player expands the section

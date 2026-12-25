@@ -44,7 +44,7 @@ See `proposal.md` for the motivation and `tag-check.md` for the measurements. Th
 
 - IGDB. Testing it needs the client ID and client secret of a Twitch application, which are not available yet. It would add a third source with its own requests and rules.
 - Merging tags from several sources, or using Jev for anything other than tags.
-- Correcting, adding or hiding tags by hand.
+- Correcting, adding or hiding tags by hand, and a list for checking Jev's tags. Corrections have to be stored, kept when Jev answers again and backed up, so they belong in a change of their own.
 - A setup checklist step for game tags.
 - Tags in Library text search, the collection add-game picker or smart collections, and tags that open a filter when tapped.
 - The issue's later candidates: eras, session timing by attribute, completion rates, diversity and similar games.
@@ -216,7 +216,9 @@ The section sits below genre insights in the period highlights panel and uses th
 
 ### 13. Explanations stay in the existing panels
 
-"About these numbers" gains one entry on game detail for the tags and one in Analytics for the comparison. Steam's tags are Observed, because they are a source report. Jev's are Inferred, because they are estimates. The comparison is Inferred for both. The tag group and the comparison each name their source once in plain text. No badges are added beside tags or figures.
+"About these numbers" gains one entry on game detail for the tags and one in Analytics for the comparison. Steam's tags are Observed, because they are a source report. Jev's are Inferred, because they are estimates. The comparison is Inferred for both. The tag group, the comparison and Library's tag list each name their source once in small plain text. No badges are added beside tags or figures.
+
+Game detail says "Chosen by Steam's players". The tag list and the collapsed comparison say "Tags from Steam's players", because in the tag list "chosen" also describes the player's own filter: the line below it can read "No tags chosen". In the tag list the line opens the Game tags page. The chips of active filters stay without a source, because each was picked in that list.
 
 ### 14. Backups carry Jev's answers and nothing else about tags
 
@@ -249,6 +251,28 @@ The hold is a column of the tag table, written in the same transaction as the re
 A hold ends with the player's confirmation, a new answer or refusal for the game, another choice of source, disconnecting Jev, or an account change. Trying again after a refusal or replacing the key does not end it.
 
 Rejected: *the same saved stop as a refusal*. One saved reason cannot say that the key was refused and that a restore is waiting. It would also have to be set before the merge and corrected after it.
+
+### 15. Game tags sits in the main Settings list
+
+The page was first linked from Library & games. The player who tried it found that one step too many, and the page has grown with Jev's connection and its token use. It is now an entry of its own under Preferences. Library & games no longer links to it, so that there is one way through the menus. Privacy & permissions, Settings search, Library's filters and game detail still lead to it. The entry has no status line, because Settings shows one only when something needs attention.
+
+Rejected: *the choice of source inside Library & games*. The explanations, the key, the lookup state and the token use would fill most of that page.
+
+### 16. Jev's tokens are counted as replies arrive
+
+TypeSafe reports `usage.input_tokens` and `usage.output_tokens` with each successful reply. `JevTagDataSource`, the only code that asks Jev, adds them up before it looks at the answer. So an incomplete answer counts, and so does one that is not saved because Jev was disconnected meanwhile. Both may have been charged.
+
+- **Two sums.** One is for the saved key and one for all keys, each with the date since which it was counted. A different key starts its own sum at zero. Entering the saved key again does not. If the saved key can no longer be read, the app cannot tell whether the entered one is the same, and starts again. A reply is compared with the saved key while its tokens are written, so a late reply to a replaced key counts only in total.
+- **A file of its own.** A lookup gets several replies a second. In the settings file, each write would wake up every screen that reads a setting. A table would need another migration for six numbers.
+- **What clears it.** Nothing in the app does. The sums belong to the player's TypeSafe account and this device, so they survive a disconnect and a change of Steam account, and stay out of backups.
+- **The cost is an estimate.** TypeSafe charges only for input tokens. The app uses the standard price of $0.042 per million, as in decision 8. Until the end of 2026 TypeSafe charges half of that, so the figure can be twice the real charge. The page points to the TypeSafe console for the actual one.
+- **It can be too low.** A reply that never arrives cannot be counted, for example when the job is stopped or the connection is lost halfway. That is at most four requests each time. Lookups from before this count, or on another device, are missing as well, so the page gives the dates.
+- **A failed write is ignored.** An answer that has been paid for must not be lost because its tokens could not be saved.
+
+Rejected:
+
+- *An estimate from the number of saved answers.* It would miss repeated requests, and count answers that were restored from a backup.
+- *Showing the remaining credit.* TypeSafe's API documentation offers no request for it.
 
 ## Risks / Trade-offs
 
