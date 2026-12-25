@@ -70,7 +70,7 @@ Steam's tags and the shared screens come first (groups 1 to 5). Jev is added las
 - [x] 9.1 Move Game tags from Library & games to the main Settings list (design decision 15). Verify with UI tests that the list opens it, that Preferences keeps one heading, that Library & games no longer links to it, and that Privacy & permissions and search still do.
 - [x] 9.2 Count the tokens that TypeSafe reports and show them on the Game tags page, for the saved key and in total, with dates and an estimated cost (design decision 16). Verify with tests that simultaneous replies are all counted, that incomplete answers and replies after a disconnect count, that failed requests do not, that another key starts at zero while the total goes on, that a late reply to an earlier key counts only in total, and that a failed write does not cost an answer.
 - [x] 9.3 Name the source in Library's tag list and in the collapsed Analytics comparison (design decision 13). Verify with UI tests for both sources, and that the line in the tag list closes the filters and opens the Game tags page.
-- [ ] 9.4 Re-record the changed screens with `python3 scripts/record_screenshots.py`. Verify that `scripts/check_visual_baseline.py` accepts the branch.
+- [x] 9.4 Re-record the changed screens with `python3 scripts/record_screenshots.py`. Verify that `scripts/check_visual_baseline.py` accepts the branch.
 
 ## Workflow follow-up
 
