@@ -175,6 +175,7 @@ enum class SettingsOperation {
     ASK_JEV_AGAIN,
     GO_ON_AFTER_RESTORE,
     DISCONNECT_JEV,
+    VIEW_JEV_USAGE,
 }
 
 enum class SettingsDialog {
@@ -422,10 +423,11 @@ val SETTINGS_INVENTORY: List<SettingsInventoryEntry> = listOf(
             SettingsOperation.ASK_JEV_AGAIN,
             SettingsOperation.GO_ON_AFTER_RESTORE,
             SettingsOperation.DISCONNECT_JEV,
+            SettingsOperation.VIEW_JEV_USAGE,
         ),
         dialogs = setOf(SettingsDialog.JEV_LOOKUP, SettingsDialog.JEV_ASK_AGAIN, SettingsDialog.JEV_DISCONNECT),
         busyStates = setOf(SettingsBusyState.TAG_LOOKUP, SettingsBusyState.JEV_KEY_CHECK),
-        testTags = setOf("game-tags-status", "jev-connection"),
+        testTags = setOf("game-tags-status", "jev-connection", "jev-usage"),
     ),
 )
 

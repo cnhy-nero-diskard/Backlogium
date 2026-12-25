@@ -2,6 +2,8 @@ package com.example.backlogium.data.repo
 
 import com.example.backlogium.data.repo.JevTestAnswers.answerJson
 import com.example.backlogium.domain.GameTag
+import com.example.backlogium.domain.JevTokens
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -22,7 +24,8 @@ class JevTagDataSourceTest {
     @get:Rule val server = MockWebServer()
 
     private val time = TagTestTime()
-    private val jev by lazy { JevTagDataSource(jevApi(server), time) }
+    private val usage = JevUsageCounter(InMemoryPreferences(), InMemoryJevKeyStore("key"), time)
+    private val jev by lazy { JevTagDataSource(jevApi(server), usage, time) }
 
     @Test fun theListHasFortyThreeQuestionsWithTheirOwnIds() {
         assertEquals(43, JevTagQuestions.all.size)
@@ -85,6 +88,25 @@ class JevTagDataSourceTest {
         server.enqueue(MockResponse().setBody(answerBody(complete + ("new_question" to "0.9"))))
         val answer = (jev.ask("key", "Name", "Text") as JevReply.Answered).answer
         assertEquals(complete.keys, answer.probabilities.keys)
+    }
+
+    @Test fun tokensAreCountedForEveryReplyThatReportsThem() = runBlocking {
+        val complete = JevTagQuestions.all.associate { it.id to "0.9" }
+        for (body in listOf(
+            answerJson(),
+            // Incomplete, but charged all the same.
+            answerBody(complete - "hand_drawn"),
+            // No report, so there is nothing to add.
+            """{"model":"jev-1.16.0"}""", "<html>", "",
+        )) {
+            server.enqueue(MockResponse().setBody(body))
+            jev.ask("key", "Name", "Text")
+        }
+        for (status in listOf(401, 402, 422, 429, 500)) {
+            server.enqueue(MockResponse().setResponseCode(status).setBody("""{"usage":{"input_tokens":9}}"""))
+            jev.ask("key", "Name", "Text")
+        }
+        assertEquals(JevTokens(2_300, 43, since = time.now), usage.usage.first().allKeys)
     }
 
     @Test fun repliesAreToldApartByWhatHasToHappenNext() = runBlocking {

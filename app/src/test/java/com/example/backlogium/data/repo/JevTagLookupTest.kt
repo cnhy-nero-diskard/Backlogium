@@ -397,6 +397,8 @@ class JevTagLookupTest {
         assertEquals(STOPPED, bed.lookup.run().result)
         assertEquals(4, bed.typeSafe.asked.size)
         assertEquals(emptySet<Long>(), answered())
+        // The answers were paid for, so their tokens still count.
+        assertEquals(4 * 1_150L, bed.usage.usage.first().allKeys.input)
     }
 
     @Test fun anAnswerThatArrivesAfterAnAccountChangeIsNotSaved() = library(1L..6L) {

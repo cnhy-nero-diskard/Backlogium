@@ -12,9 +12,11 @@ object JevCost {
     private const val CENTS_PER_BILLION_TOKENS = 4_200L
     private const val BILLION = 1_000_000_000L
 
-    /** Rounded up. One cent means less than a cent. */
-    fun cents(games: Int): Int =
-        ((games * TOKENS_PER_GAME * CENTS_PER_BILLION_TOKENS + BILLION - 1) / BILLION).toInt()
+    /** Rounded up, here and below. One cent means less than a cent. */
+    fun cents(games: Int): Int = centsForTokens(games * TOKENS_PER_GAME)
+
+    /** TypeSafe charges for input tokens only. */
+    fun centsForTokens(input: Long): Int = ((input * CENTS_PER_BILLION_TOKENS + BILLION - 1) / BILLION).toInt()
 }
 
 /** The visible library from Jev's point of view. */
@@ -26,3 +28,9 @@ data class JevGames(
     /** Answered games for which the latest request brought no new answer. */
     val unchanged: Int = 0,
 )
+
+/** Tokens that TypeSafe has reported, and when their count began. That is null before the first one. */
+data class JevTokens(val input: Long = 0, val output: Long = 0, val since: Long? = null)
+
+/** What Jev has used on this device, with the saved key and with every key so far. */
+data class JevUsage(val currentKey: JevTokens = JevTokens(), val allKeys: JevTokens = JevTokens())

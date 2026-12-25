@@ -4,6 +4,7 @@ import com.example.backlogium.data.remote.JevApi
 import com.example.backlogium.data.remote.dto.JevQuestionDto
 import com.example.backlogium.data.remote.dto.JevRequest
 import com.example.backlogium.data.remote.dto.JevResponse
+import com.example.backlogium.domain.JevTokens
 import com.example.backlogium.domain.TimeProvider
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -41,6 +42,7 @@ sealed interface JevReply {
 /** Asks Jev all [JevTagQuestions] about one game. The player's TypeSafe credit pays for it. */
 class JevTagDataSource @Inject constructor(
     private val api: JevApi,
+    private val usage: JevUsageCounter,
     private val time: TimeProvider,
 ) {
     /** Error texts are dropped unread, because one could repeat the key. */
@@ -53,6 +55,8 @@ class JevTagDataSource @Inject constructor(
             // The request succeeded and may have been charged, so it counts as an incomplete answer.
             return JevReply.Unusable
         }
+        // Counted first, because the tokens are used up whatever becomes of the answer.
+        response.body()?.usage?.let { usage.count(key, JevTokens(it.inputTokens ?: 0, it.outputTokens ?: 0)) }
         return when (val status = response.code()) {
             in 200..299 -> response.body()?.completeAnswer()?.let(JevReply::Answered) ?: JevReply.Unusable
             400, 413, 422 -> JevReply.Unusable

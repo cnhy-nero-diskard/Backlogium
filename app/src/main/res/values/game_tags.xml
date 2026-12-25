@@ -79,6 +79,13 @@
     <string name="jev_again_same">The tags may stay the same. Asking again mostly helps after an app update with a newer Jev model, or after a game\'s Store description has changed.</string>
     <string name="jev_again_keep">Current tags stay in use until a new answer arrives.</string>
     <string name="jev_again_confirm">Ask again</string>
+    <string name="jev_usage">Tokens used</string>
+    <string name="jev_usage_key">With this key, since %1$s</string>
+    <string name="jev_usage_all">In total, since %1$s</string>
+    <string name="jev_usage_tokens">%1$s input and %2$s output tokens</string>
+    <string name="jev_usage_cost">Estimated cost: %1$s</string>
+    <string name="jev_usage_none">No tokens have been counted on this device yet.</string>
+    <string name="jev_usage_info">Counted from TypeSafe\'s replies to this device. The estimate uses the standard price for input tokens. Output tokens are free. The TypeSafe console shows what you were charged.</string>
 
     <string name="library_tags">Tags</string>
     <string name="library_tags_choose">Choose tags</string>

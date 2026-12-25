@@ -1,6 +1,9 @@
 package com.example.backlogium.data.repo
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
@@ -17,12 +20,16 @@ import com.example.backlogium.data.remote.SteamStorePageApi
 import com.example.backlogium.data.remote.dto.JevAnswerDto
 import com.example.backlogium.data.remote.dto.JevRequest
 import com.example.backlogium.data.remote.dto.JevResponse
+import com.example.backlogium.data.remote.dto.JevUsageDto
 import com.example.backlogium.data.remote.dto.StoreAppData
 import com.example.backlogium.data.remote.dto.StoreAppDetails
 import com.example.backlogium.di.NetworkModule
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.work.TagEnrichmentScheduler
 import com.example.backlogium.work.TagEnrichmentWorker
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -46,6 +53,14 @@ internal class InMemoryJevKeyStore(var key: String? = null) : JevKeyStore {
         this.key = key
     }
     override suspend fun clearJevKey() { key = null }
+}
+
+/** One file per test would add nothing here, and the app's file outlives Robolectric's temporary folders. */
+internal class InMemoryPreferences : DataStore<Preferences> {
+    private val mutex = Mutex()
+    override val data = MutableStateFlow(emptyPreferences())
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+        mutex.withLock { transform(data.value).also { data.value = it } }
 }
 
 /** The app's own client and JSON rules, with [server] in place of TypeSafe. */
@@ -94,6 +109,7 @@ internal class FakeJevApi : JevApi {
             JevResponse(
                 JevTagQuestions.MODEL,
                 JevTagQuestions.all.associate { it.id to JevAnswerDto(if (it.id in ids) 0.9 else 0.1) },
+                JevUsageDto(inputTokens = 1_150, outputTokens = 43),
             ),
         )
 
@@ -150,9 +166,10 @@ internal class JevTestBed(val settings: SettingsDataStore) {
     }
     private val guard = RoomAccountDataWriteGuard(db, AccountChangeMarkerStore(context), credentials)
     val tags = GameTagRepository(cache, settings, TagEnrichmentScheduler(context), time)
-    val jev = JevRepository(keys, typeSafe, cache, tags, time)
+    val usage = JevUsageCounter(InMemoryPreferences(), keys, time)
+    val jev = JevRepository(keys, typeSafe, cache, tags, usage, time)
     val lookup = JevTagLookup(
-        cache, GameDescriptionSource(steam, pages), JevTagDataSource(typeSafe, time), keys, settings, guard,
+        cache, GameDescriptionSource(steam, pages), JevTagDataSource(typeSafe, usage, time), keys, settings, guard,
         RoomDatabaseTransactionScope(db), time,
     )
 

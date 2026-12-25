@@ -10,9 +10,11 @@ import com.example.backlogium.data.repo.CredentialsProvider
 import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.GameTagRepository
 import com.example.backlogium.data.repo.InMemoryJevKeyStore
+import com.example.backlogium.data.repo.InMemoryPreferences
 import com.example.backlogium.data.repo.JevAnswerCodec
 import com.example.backlogium.data.repo.JevKeyCheck
 import com.example.backlogium.data.repo.JevRepository
+import com.example.backlogium.data.repo.JevUsageCounter
 import com.example.backlogium.data.repo.JevTagRules
 import com.example.backlogium.data.repo.TagTestTime
 import com.example.backlogium.data.repo.jevApi
@@ -86,7 +88,9 @@ class GameTagBackupTest {
             val tags = GameTagRepository(
                 old.gameTagCacheDao(), oldPhone.create(), TagEnrichmentScheduler(RuntimeEnvironment.getApplication()),
             )
-            val jev = JevRepository(InMemoryJevKeyStore(), jevApi(server), old.gameTagCacheDao(), tags, TagTestTime())
+            val keys = InMemoryJevKeyStore()
+            val usage = JevUsageCounter(InMemoryPreferences(), keys, time)
+            val jev = JevRepository(keys, jevApi(server), old.gameTagCacheDao(), tags, usage, time)
             assertEquals(JevKeyCheck.ACCEPTED, jev.connect(key))
         }
         oldPhone.create().setTagSource(TagSource.JEV)

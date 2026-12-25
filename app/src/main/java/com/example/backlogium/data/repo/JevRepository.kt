@@ -5,6 +5,7 @@ import com.example.backlogium.data.credentials.maskCredential
 import com.example.backlogium.data.local.dao.GameTagCacheDao
 import com.example.backlogium.data.remote.JevApi
 import com.example.backlogium.domain.JevGames
+import com.example.backlogium.domain.JevUsage
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.domain.TimeProvider
 import kotlinx.coroutines.CancellationException
@@ -41,6 +42,7 @@ class JevRepository @Inject constructor(
     private val api: JevApi,
     private val cache: GameTagCacheDao,
     private val tags: GameTagRepository,
+    private val counter: JevUsageCounter,
     private val time: TimeProvider,
 ) {
     private val savedKey = MutableStateFlow<String?>(null)
@@ -51,6 +53,9 @@ class JevRepository @Inject constructor(
     val games: Flow<JevGames> = flow { emitAll(cache.observeJevCounts(time.nowMillis() - TAG_REFRESH_MILLIS)) }
         .map { JevGames(due = it.due, answered = it.answered, unchanged = it.unchanged) }
 
+    /** The tokens that TypeSafe has reported to this device. */
+    val usage: Flow<JevUsage> = counter.usage
+
     /**
      * Saves [entered] once TypeSafe has accepted it. Until then an earlier key stays in place. If Jev
      * is in use, the lookup goes on with the new key.
@@ -60,7 +65,9 @@ class JevRepository @Inject constructor(
         val result = check(key)
         if (result != JevKeyCheck.ACCEPTED) return result
         return withContext(NonCancellable) {
+            val isNew = keys.readJevKey() != key
             if (!save(key)) return@withContext JevKeyCheck.NOT_SAVED
+            if (isNew) counter.startKey()
             savedKey.value = maskCredential(key)
             if (tags.source.first() == TagSource.JEV) tags.tryAgain()
             JevKeyCheck.ACCEPTED

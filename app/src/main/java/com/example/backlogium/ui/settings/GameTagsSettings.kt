@@ -36,6 +36,7 @@ import com.example.backlogium.data.repo.GameTagRepository
 import com.example.backlogium.data.repo.JevKeyCheck
 import com.example.backlogium.data.repo.JevRepository
 import com.example.backlogium.domain.JevGames
+import com.example.backlogium.domain.JevUsage
 import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagLookupStatus
 import com.example.backlogium.domain.TagLookupWork
@@ -62,6 +63,7 @@ internal data class GameTagsState(
     val jevKey: String? = null,
     val jevGames: JevGames = JevGames(),
     val jevSetup: JevSetup = JevSetup(),
+    val jevUsage: JevUsage = JevUsage(),
 ) {
     /** Jev is chosen, but this device can no longer decrypt the key. Nothing goes on without a new one. */
     val isJevKeyMissing: Boolean get() = lookup.source == TagSource.JEV && jevKey == null
@@ -95,10 +97,10 @@ internal class GameTagsViewModel @Inject constructor(
     private var keyCheck: Job? = null
 
     val state: StateFlow<GameTagsState?> = combine(
-        tags.status, library.library, jev.maskedKey, jev.games, setup,
-    ) { lookup, games, jevKey, jevGames, setup ->
+        tags.status, library.library, combine(jev.maskedKey, jev.usage, ::Pair), jev.games, setup,
+    ) { lookup, games, (jevKey, jevUsage), jevGames, setup ->
         val answered = games.count { it.tags?.source == lookup.source }
-        GameTagsState(lookup, games.size, answered, jevKey, jevGames, setup)
+        GameTagsState(lookup, games.size, answered, jevKey, jevGames, setup, jevUsage)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun on(action: GameTagsAction) {
@@ -207,6 +209,8 @@ internal fun GameTagsContent(state: GameTagsState, initialKey: String = "", onAc
     if (!isSetUp && state.jevSetup.isEnteringKey) JevConnectionCard(state, initialKey, onAction)
     if (source != TagSource.OFF) TagLookupCard(state, onAction)
     if (isSetUp) JevConnectionCard(state, initialKey, onAction)
+    // The total stays after disconnecting.
+    if (state.jevKey != null || state.jevUsage.allKeys.input > 0) JevUsageCard(state.jevUsage, state.jevKey != null)
     JevDialogs(state, onAction)
 }
 

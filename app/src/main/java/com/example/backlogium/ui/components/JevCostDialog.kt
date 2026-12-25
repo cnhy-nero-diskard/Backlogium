@@ -46,13 +46,12 @@ internal fun JevCostDialog(
 internal fun jevCostEstimate(games: Int): String {
     if (games == 0) return stringResource(R.string.jev_cost_nothing)
     val count = pluralStringResource(R.plurals.jev_games, games, games)
-    val cents = JevCost.cents(games)
-    val cost = when {
-        cents <= 1 -> stringResource(R.string.jev_cost_small)
-        else -> stringResource(R.string.jev_cost_cents, cents)
-    }
-    return stringResource(R.string.jev_cost_estimate, count, cost)
+    return stringResource(R.string.jev_cost_estimate, count, jevCostText(JevCost.cents(games)))
 }
+
+@Composable
+internal fun jevCostText(cents: Int): String =
+    if (cents <= 1) stringResource(R.string.jev_cost_small) else stringResource(R.string.jev_cost_cents, cents)
 
 /** Promises nothing: asked twice with the same model and description, Jev changes few tags. */
 @Composable

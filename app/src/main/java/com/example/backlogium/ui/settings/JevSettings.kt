@@ -1,5 +1,6 @@
 package com.example.backlogium.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -36,9 +37,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
 import com.example.backlogium.data.repo.JevKeyCheck
+import com.example.backlogium.domain.JevCost
+import com.example.backlogium.domain.JevTokens
+import com.example.backlogium.domain.JevUsage
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.ui.components.AskJevAgainDialog
 import com.example.backlogium.ui.components.JevCostDialog
+import com.example.backlogium.ui.components.jevCostText
+import com.example.backlogium.ui.util.UiFormat
 
 /** What the player is doing about Jev. No game is sent before a dialog about its cost is confirmed. */
 internal data class JevSetup(
@@ -133,6 +139,50 @@ private fun keyProblem(check: JevKeyCheck?): Int? = when (check) {
     JevKeyCheck.UNREACHABLE -> R.string.jev_key_unchecked
     JevKeyCheck.NOT_SAVED -> R.string.jev_key_not_saved
     JevKeyCheck.ACCEPTED, null -> null
+}
+
+/** What Jev has used so far. Without a key, only the total means anything. */
+@Composable
+internal fun JevUsageCard(usage: JevUsage, hasKey: Boolean) {
+    Card(Modifier.fillMaxWidth().testTag("jev-usage")) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.jev_usage), style = MaterialTheme.typography.titleMedium)
+            if (usage.allKeys.input == 0L) {
+                Text(stringResource(R.string.jev_usage_none), style = MaterialTheme.typography.bodyMedium)
+            } else {
+                if (hasKey) JevTokenCount(R.string.jev_usage_key, usage.currentKey)
+                JevTokenCount(R.string.jev_usage_all, usage.allKeys)
+            }
+            Text(
+                stringResource(R.string.jev_usage_info),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun JevTokenCount(@StringRes label: Int, tokens: JevTokens) {
+    // A key from before the first count has no date yet.
+    val since = tokens.since ?: return
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Text(
+            stringResource(label, UiFormat.date(since)),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            stringResource(R.string.jev_usage_tokens, UiFormat.count(tokens.input), UiFormat.count(tokens.output)),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (tokens.input > 0) {
+            Text(
+                stringResource(R.string.jev_usage_cost, jevCostText(JevCost.centsForTokens(tokens.input))),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
 }
 
 @Composable

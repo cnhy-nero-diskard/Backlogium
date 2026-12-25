@@ -5,6 +5,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.example.backlogium.data.local.BacklogiumDatabase
+import com.example.backlogium.domain.JevTokens
 import com.example.backlogium.domain.TagSource
 import com.example.backlogium.test.SettingsDataStoreRule
 import com.example.backlogium.work.TagEnrichmentScheduler
@@ -40,6 +41,7 @@ class JevRepositoryTest {
     private val context = RuntimeEnvironment.getApplication()
     private val settings = settingsFile.create()
     private val keys = InMemoryJevKeyStore()
+    private val usage = JevUsageCounter(InMemoryPreferences(), keys, TagTestTime())
     private lateinit var db: BacklogiumDatabase
     private lateinit var tags: GameTagRepository
     private lateinit var jev: JevRepository
@@ -48,7 +50,7 @@ class JevRepositoryTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         db = tagTestDatabase()
         tags = GameTagRepository(db.gameTagCacheDao(), settings, TagEnrichmentScheduler(context))
-        jev = JevRepository(keys, jevApi(server), db.gameTagCacheDao(), tags, TagTestTime())
+        jev = JevRepository(keys, jevApi(server), db.gameTagCacheDao(), tags, usage, TagTestTime())
     }
 
     @After fun tearDown() {
@@ -118,6 +120,25 @@ class JevRepositoryTest {
         keys.writeFailure = null
         server.enqueue(MockResponse())
         assertEquals(JevKeyCheck.ACCEPTED, jev.connect(KEY))
+    }
+
+    @Test fun onlyAnotherSavedKeyStartsItsOwnTokenCount() = runBlocking {
+        suspend fun tokens() = jev.usage.first().let { it.currentKey.input to it.allKeys.input }
+        repeat(4) { server.enqueue(MockResponse()) }
+        jev.connect("the-first-key")
+        usage.count("the-first-key", JevTokens(1_000, 40))
+
+        keys.writeFailure = InvalidKeyException()
+        assertEquals(JevKeyCheck.NOT_SAVED, jev.connect(KEY))
+        keys.writeFailure = null
+        jev.connect("the-first-key")
+        assertEquals(1_000L to 1_000L, tokens())
+
+        jev.connect(KEY)
+        assertEquals(0L to 1_000L, tokens())
+
+        jev.disconnect()
+        assertEquals(1_000, jev.usage.first().allKeys.input)
     }
 
     @Test fun textThatCannotBeAKeyIsRejectedWithoutARequest() = runBlocking {

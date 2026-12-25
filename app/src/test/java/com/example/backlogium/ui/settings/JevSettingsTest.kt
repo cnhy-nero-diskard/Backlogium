@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -31,8 +32,11 @@ import androidx.lifecycle.ViewModelStore
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.example.backlogium.data.repo.JevKeyCheck
 import com.example.backlogium.data.repo.JevTestBed
+import com.example.backlogium.data.repo.TagTestTime
 import com.example.backlogium.data.repo.tagTestLibrary
 import com.example.backlogium.domain.JevGames
+import com.example.backlogium.domain.JevTokens
+import com.example.backlogium.domain.JevUsage
 import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagLookupStatus
 import com.example.backlogium.domain.TagLookupWork
@@ -40,6 +44,7 @@ import com.example.backlogium.domain.TagSource
 import com.example.backlogium.test.SettingsDataStoreRule
 import com.example.backlogium.ui.gamedetail.JevAgainViewModel
 import com.example.backlogium.ui.theme.BacklogiumTheme
+import com.example.backlogium.ui.util.UiFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -218,6 +223,42 @@ class JevSettingsTest {
         assertEquals(emptyList<GameTagsAction>(), actions)
         button("Use Jev").performClick()
         assertEquals(listOf(GameTagsAction.ConfirmDialog), actions)
+    }
+
+    @Test fun tokensAreCountedForThisKeyAndInTotal() = page("the-earlier-key-1234") { bed ->
+        runBlocking { bed.chooseJevFor(1L..3L) }
+        waitFor("No tokens have been counted on this device yet.")
+
+        runBlocking { bed.lookup.run() }
+        waitFor("With this key, since $TODAY")
+        assertEquals(2, count("3,450 input and 129 output tokens"))
+        assertEquals(2, count("Estimated cost: less than 1 US cent"))
+
+        bed.keys.key = null
+        runBlocking { bed.jev.connect(KEY) }
+        waitFor("0 input and 0 output tokens")
+        text("In total, since $TODAY").assertExists()
+        assertEquals(1, count("3,450 input and 129 output tokens"))
+
+        // The total outlives the connection.
+        runBlocking { bed.jev.disconnect() }
+        waitForNo("With this key, since $TODAY")
+        assertEquals(1, count("3,450 input and 129 output tokens"))
+    }
+
+    @Test fun theUsageCostIsAnEstimate() {
+        val since = 1_767_225_600_000
+        state = state.copy(
+            jevKey = MASKED, jevUsage = JevUsage(JevTokens(403_650, 15_093, since), JevTokens(24_000_000, 900_000, since)),
+        )
+        show()
+        text("403,650 input and 15,093 output tokens").assertExists()
+        text("Estimated cost: about 2 US cents").assertExists()
+        text("Estimated cost: about 101 US cents").assertExists()
+        text("The TypeSafe console shows what you were charged.").assertExists()
+
+        compose.runOnIdle { state = state.copy(jevKey = null, jevUsage = JevUsage()) }
+        compose.onNodeWithTag("jev-usage").assertDoesNotExist()
     }
 
     @Test fun aRunningLookupShowsItsProgress() {
@@ -496,5 +537,6 @@ class JevSettingsTest {
         const val KEY_MISSING = "This device can no longer read your TypeSafe key, so Jev is not asked about more games. " +
             "Saved tags are still used. Enter the key again to go on."
         const val WAIT = 5_000L
+        val TODAY = UiFormat.date(TagTestTime().now)
     }
 }
