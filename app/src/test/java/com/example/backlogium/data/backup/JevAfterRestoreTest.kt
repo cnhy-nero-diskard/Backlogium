@@ -8,6 +8,8 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.example.backlogium.data.local.dao.PlayerProfileDao
 import com.example.backlogium.data.local.entity.HiddenGame
+import com.example.backlogium.data.repo.CredentialsProvider
+import com.example.backlogium.data.repo.CredentialsState
 import com.example.backlogium.data.repo.FakeJevApi
 import com.example.backlogium.data.repo.JevTestBed
 import com.example.backlogium.data.repo.tagTestGame
@@ -18,9 +20,11 @@ import com.example.backlogium.test.SettingsDataStoreRule
 import com.example.backlogium.work.TagEnrichmentWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -36,6 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
 
 /** A restore can leave games for Jev to look up. None of them costs money before the player agrees. */
 @RunWith(RobolectricTestRunner::class)
@@ -94,7 +99,7 @@ class JevAfterRestoreTest {
         assertEquals(emptyList<String>(), bed.typeSafe.asked)
         assertEquals(3, bed.jev.games.first().due)
 
-        bed.jev.goOnAfterRestore()
+        bed.jev.goOnAfterRestore(confirmedGames = 3)
         assertEquals(1, waitingJobs())
         bed.worker().doWork()
         assertEquals(listOf("Game 3", "Game 4", "Game 5"), bed.typeSafe.asked)
@@ -140,7 +145,7 @@ class JevAfterRestoreTest {
 
     @Test fun closingTheAppRightAfterTheMergeLeavesNoGap() = runTest {
         val backup = backupWithTwoMoreGames()
-        testMergeEngine(bed.db, bed.credentials, bed.time).mergeRawWithLockHeld(backup, holdJev = true)
+        testMergeEngine(bed.db, bed.credentials, bed.time).mergeRawWithLockHeld(backup)
 
         syncAndLookUp()
 
@@ -156,7 +161,7 @@ class JevAfterRestoreTest {
         }
         val engine = testMergeEngine(bed.db, bed.credentials, bed.time, crashing)
         assertThrows(IllegalStateException::class.java) {
-            runBlocking { engine.mergeRawWithLockHeld(backup, holdJev = true) }
+            runBlocking { engine.mergeRawWithLockHeld(backup) }
         }
 
         // The player agreed to this game when it was added, not to anything from the backup.
@@ -179,9 +184,100 @@ class JevAfterRestoreTest {
 
         // Choosing Jev has a confirmation of its own.
         bed.tags.choose(TagSource.STEAM)
-        bed.tags.choose(TagSource.JEV)
+        bed.tags.choose(TagSource.JEV, confirmedGames = 2)
         bed.worker().doWork()
         assertEquals(listOf("Game 3", "Game 4"), bed.typeSafe.asked)
+    }
+
+    // --- The player confirms while a restore is running ---------------------------------------------
+
+    @Test fun choosingJevJustBeforeTheMergeDoesNotCoverItsGames() = runTest {
+        val backup = backupWithTwoMoreGames()
+        settings.setTagSource(TagSource.OFF)
+        addGame(5)
+        assertEquals(1, bed.jev.games.first().due)
+        // The merge reads the account before its first write.
+        var isChosen = false
+        val credentials = object : CredentialsProvider {
+            override suspend fun currentCredentials(): CredentialsState.Configured? {
+                if (!isChosen) {
+                    isChosen = true
+                    bed.tags.choose(TagSource.JEV, confirmedGames = 1)
+                }
+                return bed.credentials.currentCredentials()
+            }
+        }
+
+        testMergeEngine(bed.db, credentials, bed.time).mergeRawWithLockHeld(backup)
+
+        assertTrue(isChosen)
+        assertOnlyAskedAfterAnotherConfirmation(games = 3)
+    }
+
+    @Test fun confirmingDuringTheMergeDoesNotCoverItsGames() {
+        val confirmations = mapOf<String, suspend () -> Unit>(
+            "choosing Jev" to { bed.tags.choose(TagSource.JEV, confirmedGames = 1) },
+            "going on after an earlier restore" to {
+                settings.setTagSource(TagSource.JEV)
+                bed.jev.goOnAfterRestore(confirmedGames = 1)
+            },
+        )
+        for ((name, confirm) in confirmations) runTest {
+            bed.db.clearAllTables()
+            bed.typeSafe.asked.clear()
+            val backup = backupWithTwoMoreGames()
+            settings.setTagSource(TagSource.OFF)
+            addGame(5)
+
+            mergeWhile(backup) { confirm() }
+
+            assertEquals(name, 3, bed.jev.games.first().due)
+            assertOnlyAskedAfterAnotherConfirmation(games = 3)
+        }
+    }
+
+    @Test fun askingAgainDuringTheMergeDoesNotCoverItsAnswers() = runTest {
+        bed.chooseJevFor(1L..3L)
+        for (game in 1L..3L) bed.saveAnswer(game, "horror")
+        val backup = backup()
+        bed.db.openHelper.writableDatabase.execSQL("DELETE FROM games WHERE appId > 1")
+
+        // The backup leaves nothing to look up, so the restore alone holds nothing.
+        mergeWhile(backup) { bed.jev.askAgainAboutAll(confirmedGames = 1) }
+
+        assertOnlyAskedAfterAnotherConfirmation(games = 3)
+    }
+
+    /** Runs [confirm] while the merge is writing. Its own writes have to wait until the merge has ended. */
+    private suspend fun mergeWhile(backup: BackupFile, confirm: suspend () -> Unit) {
+        lateinit var confirmation: Job
+        val profiles = object : PlayerProfileDao by bed.db.playerProfileDao() {
+            // The last write of an import.
+            override suspend fun markPendingImportRecompute() {
+                val hasStarted = CountDownLatch(1)
+                confirmation = CoroutineScope(Dispatchers.IO).launch {
+                    hasStarted.countDown()
+                    confirm()
+                }
+                hasStarted.await()
+                Thread.sleep(100)
+                assertTrue(confirmation.isActive)
+                bed.db.playerProfileDao().markPendingImportRecompute()
+            }
+        }
+        testMergeEngine(bed.db, bed.credentials, bed.time, profiles).mergeRawWithLockHeld(backup)
+        confirmation.join()
+    }
+
+    private suspend fun assertOnlyAskedAfterAnotherConfirmation(games: Int) {
+        assertEquals(TagSource.JEV, bed.tags.source.first())
+        bed.worker().doWork()
+        assertEquals(emptyList<String>(), bed.typeSafe.asked)
+        assertTrue(bed.tags.status.first().isOnHold)
+
+        bed.jev.goOnAfterRestore(confirmedGames = games)
+        bed.worker().doWork()
+        assertEquals(games, bed.typeSafe.asked.size)
     }
 
     /**

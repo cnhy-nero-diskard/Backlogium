@@ -143,7 +143,7 @@ internal class JevTestBed(val settings: SettingsDataStore) {
         override suspend fun currentCredentials() = CredentialsState.Configured("steam-key", account)
     }
     private val guard = RoomAccountDataWriteGuard(db, AccountChangeMarkerStore(context), credentials)
-    val tags = GameTagRepository(cache, settings, TagEnrichmentScheduler(context))
+    val tags = GameTagRepository(cache, settings, TagEnrichmentScheduler(context), time)
     val jev = JevRepository(keys, typeSafe, cache, tags, time)
     val lookup = JevTagLookup(
         cache, GameDescriptionSource(steam, pages), JevTagDataSource(typeSafe, time), keys, settings, guard,

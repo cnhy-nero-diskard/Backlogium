@@ -106,6 +106,19 @@ interface GameTagCacheDao {
     @Query("UPDATE game_tag_cache SET isOnHold = 0 WHERE isOnHold = 1")
     suspend fun endJevHold()
 
+    /**
+     * The player has confirmed what [games] due games cost, which ends a hold. If more are due by now,
+     * for example because a restore has just added some, all of them wait for another confirmation.
+     */
+    @Transaction
+    suspend fun confirmDueForJev(games: Int, outdatedAt: Long) {
+        endJevHold()
+        if (countDueForJev(outdatedAt) > games) holdDueForJev(outdatedAt)
+    }
+
+    @Query("SELECT COUNT(*) FROM $VISIBLE_GAMES_WITH_JEV AND $DUE_FOR_JEV")
+    suspend fun countDueForJev(outdatedAt: Long): Int
+
     /** Forgets what the player asked for or still had to confirm. Answers and refusals stay. */
     @Query("UPDATE game_tag_cache SET askAgainAt = NULL, isOnHold = 0 WHERE askAgainAt IS NOT NULL OR isOnHold = 1")
     suspend fun dropRequests()

@@ -66,12 +66,15 @@ class JevRepository @Inject constructor(
     /** The player has confirmed the cost of a new answer for one game. The saved one stays until then. */
     suspend fun askAgain(appId: Long) = askAgain { now -> cache.askJevAgain(appId, now) }
 
-    /** The same for every visible game with an answer. */
-    suspend fun askAgainAboutAll() = askAgain { now -> cache.askJevAgainAboutAll(now) }
+    /** The same for every visible game with an answer. [confirmedGames] includes games that are due anyway. */
+    suspend fun askAgainAboutAll(confirmedGames: Int) = askAgain { now ->
+        cache.askJevAgainAboutAll(now)
+        tags.confirmCost(confirmedGames)
+    }
 
     /** The player has confirmed the cost of the games that a restore left for Jev. */
-    suspend fun goOnAfterRestore() = withContext(NonCancellable) {
-        cache.endJevHold()
+    suspend fun goOnAfterRestore(confirmedGames: Int) = withContext(NonCancellable) {
+        tags.confirmCost(confirmedGames)
         tags.lookUpNext()
     }
 

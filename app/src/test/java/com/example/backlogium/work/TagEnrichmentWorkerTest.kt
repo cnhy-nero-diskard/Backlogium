@@ -156,6 +156,40 @@ class TagEnrichmentWorkerTest {
         assertEquals(TagLookupWork.Waiting, tags.status.first().work)
     }
 
+    @Test fun askingAgainWaitsForTheBreakThatTypeSafeAskedFor() = runTest {
+        bed.chooseJevFor(1L..6L)
+        for (game in 1L..6L) bed.saveAnswer(game, "horror")
+        bed.typeSafe.reply = { FakeJevApi.error(429, retryAfter = "3600") }
+        bed.jev.askAgain(1)
+        worker().doWork()
+        assertEquals(listOf("Game 1"), bed.typeSafe.asked)
+        // The test runs the worker itself, so WorkManager still has the job that this run stands for.
+        val afterBreak = jobs().single { it.initialDelayMillis > 0 }.id
+
+        for (game in 2L..6L) bed.jev.askAgain(game)
+        bed.jev.goOnAfterRestore(confirmedGames = 6)
+        assertEquals(1, jobs().count { it.initialDelayMillis > 0 && !it.state.isFinished })
+        assertEquals(afterBreak, jobs().single { it.initialDelayMillis > 0 }.id)
+        assertEquals(TagLookupResult.TYPESAFE_UNREACHABLE, tags.status.first().problem)
+
+        // The job after the break covers every request that was made in the meantime.
+        bed.typeSafe.asked.clear()
+        bed.typeSafe.reply = { FakeJevApi.answer("horror") }
+        assertEquals(Result.success(), worker().doWork())
+        assertEquals(6, bed.typeSafe.asked.size)
+    }
+
+    @Test fun aNewKeyDoesNotWaitForTheBreakOfTheEarlierOne() = runTest {
+        bed.chooseJevFor(1L..2L)
+        bed.typeSafe.reply = { FakeJevApi.error(429, retryAfter = "3600") }
+        worker().doWork()
+        assertEquals(3_600_000, jobs().single().initialDelayMillis)
+
+        bed.jev.connect("another-key")
+
+        assertEquals(0, jobs().single { !it.state.isFinished }.initialDelayMillis)
+    }
+
     @Test fun afterARefusalOnlyThePlayerCanStartJevAgain() = runTest {
         bed.chooseJevFor(1L..2L)
         bed.typeSafe.reply = { FakeJevApi.error(402) }
@@ -189,7 +223,7 @@ class TagEnrichmentWorkerTest {
 
         for (other in listOf(TagSource.OFF, TagSource.STEAM)) {
             tags.choose(TagSource.JEV)
-            bed.jev.askAgainAboutAll()
+            bed.jev.askAgainAboutAll(confirmedGames = 3)
             assertEquals(3, bed.jev.games.first().due)
             assertEquals(1, jobs().count { !it.state.isFinished })
 
@@ -208,7 +242,7 @@ class TagEnrichmentWorkerTest {
         for (other in listOf(TagSource.OFF, TagSource.STEAM)) {
             settings.setTagSource(other)
             bed.jev.askAgain(1)
-            bed.jev.askAgainAboutAll()
+            bed.jev.askAgainAboutAll(confirmedGames = 3)
             assertEquals(0, bed.jev.games.first().due)
         }
         assertEquals(0, jobs().size)
@@ -258,7 +292,7 @@ class TagEnrichmentWorkerTest {
         assertEquals(Result.success(), worker().doWork())
         assertEquals(emptyList<Any>(), bed.typeSafe.asked + api.batches)
 
-        tags.choose(TagSource.JEV)
+        tags.choose(TagSource.JEV, confirmedGames = 1)
         worker().doWork()
         assertEquals(listOf("Game 3"), bed.typeSafe.asked)
     }

@@ -106,15 +106,20 @@ internal class GameTagsViewModel @Inject constructor(
             is GameTagsAction.CheckKey -> check(action.key)
             GameTagsAction.TryAgain -> viewModelScope.launch { tags.tryAgain() }
             GameTagsAction.AskAgain -> show(JevSetup(dialog = JevDialog.ASK_AGAIN))
-            GameTagsAction.GoOnAfterRestore -> viewModelScope.launch { jev.goOnAfterRestore() }
+            GameTagsAction.GoOnAfterRestore -> {
+                val games = jevGames().due
+                viewModelScope.launch { jev.goOnAfterRestore(confirmedGames = games) }
+            }
             GameTagsAction.Disconnect -> show(JevSetup(dialog = JevDialog.DISCONNECT))
             GameTagsAction.ConfirmDialog -> {
                 val confirmed = setup.value.dialog
+                // A restore can add games after this. The player has only agreed to what the page says now.
+                val games = jevGames()
                 show(JevSetup())
                 viewModelScope.launch {
                     when (confirmed) {
-                        JevDialog.LOOK_UP -> tags.choose(TagSource.JEV)
-                        JevDialog.ASK_AGAIN -> jev.askAgainAboutAll()
+                        JevDialog.LOOK_UP -> tags.choose(TagSource.JEV, confirmedGames = games.due)
+                        JevDialog.ASK_AGAIN -> jev.askAgainAboutAll(confirmedGames = games.answered + games.due)
                         JevDialog.DISCONNECT -> jev.disconnect()
                         null -> Unit
                     }
@@ -122,6 +127,8 @@ internal class GameTagsViewModel @Inject constructor(
             }
         }
     }
+
+    private fun jevGames(): JevGames = state.value?.jevGames ?: JevGames()
 
     private fun choose(source: TagSource) = when {
         source != TagSource.JEV -> {

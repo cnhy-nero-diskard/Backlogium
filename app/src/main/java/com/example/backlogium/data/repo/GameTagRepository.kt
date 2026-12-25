@@ -4,10 +4,12 @@ import com.example.backlogium.data.local.SettingsDataStore
 import com.example.backlogium.data.local.dao.GameTagCacheDao
 import com.example.backlogium.data.local.entity.GameTagCache
 import com.example.backlogium.domain.GameTags
+import com.example.backlogium.domain.SystemTimeProvider
 import com.example.backlogium.domain.TagLookupResult
 import com.example.backlogium.domain.TagLookupStatus
 import com.example.backlogium.domain.TagRenewal
 import com.example.backlogium.domain.TagSource
+import com.example.backlogium.domain.TimeProvider
 import com.example.backlogium.work.TagEnrichmentScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +39,7 @@ class GameTagRepository @Inject constructor(
     private val cache: GameTagCacheDao,
     private val settings: SettingsDataStore,
     private val scheduler: TagEnrichmentScheduler,
+    private val time: TimeProvider = SystemTimeProvider(),
 ) {
     val source: Flow<TagSource> = settings.tagSourceFlow
 
@@ -63,10 +66,12 @@ class GameTagRepository @Inject constructor(
     /**
      * Saves the choice before ending the running lookup, so its last answer is never shown. Requests
      * for new answers end first: the player confirmed their cost for the choice that ends here. So
-     * does a hold, because choosing Jev has a confirmation of its own.
+     * does a hold, because choosing Jev has a confirmation of its own: the player agreed to pay for
+     * [confirmedGames], and Jev is not asked about more than that.
      */
-    suspend fun choose(source: TagSource) = withContext(NonCancellable) {
+    suspend fun choose(source: TagSource, confirmedGames: Int = 0) = withContext(NonCancellable) {
         cache.dropRequests()
+        if (source == TagSource.JEV) confirmCost(confirmedGames)
         settings.setTagSource(source)
         if (source == TagSource.OFF) scheduler.cancel() else scheduler.restart()
     }
@@ -80,11 +85,17 @@ class GameTagRepository @Inject constructor(
     /** The player wants to go on after a refusal, with the same key or a new one. */
     suspend fun tryAgain() = withContext(NonCancellable) {
         settings.clearTagLookupState()
-        scheduler.startNext()
+        scheduler.startNext(skipBreak = true)
     }
 
-    /** Looks up games that have just become due, even if a running lookup is already past them. */
-    suspend fun lookUpNext() = scheduler.startNext()
+    /**
+     * Looks up games that have just become due, even if a running lookup is already past them. A break
+     * that TypeSafe asked for comes first: asking earlier would only be refused again.
+     */
+    suspend fun lookUpNext() = scheduler.startNext(skipBreak = false)
+
+    /** The player has agreed to pay for this many games. They wait for another confirmation if more are due. */
+    suspend fun confirmCost(games: Int) = cache.confirmDueForJev(games, time.nowMillis() - TAG_REFRESH_MILLIS)
 
     /** The source asked the running lookup for a break. */
     fun continueLookupAfter(waitMillis: Long) = scheduler.continueAfter(waitMillis)

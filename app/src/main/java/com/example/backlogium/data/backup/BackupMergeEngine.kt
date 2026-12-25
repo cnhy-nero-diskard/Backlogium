@@ -142,7 +142,7 @@ class BackupMergeEngine @Inject constructor(
      * the reconciliation that [mutateHiddenSetAndReconcile] performs: the recompute below stays
      * outside it (see [recomputeAfterMerge]).
      */
-    internal suspend fun mergeRawWithLockHeld(file: BackupFile, holdJev: Boolean = false): RecoveryMergeSummary {
+    internal suspend fun mergeRawWithLockHeld(file: BackupFile): RecoveryMergeSummary {
         require(BackupValidator.preferenceProblems(file).isEmpty()) { "Invalid game preferences" }
         require(deadlineArchiveProblems(file).isEmpty()) { "Invalid deadline archive or collection identity" }
         val importedLongestStreak = file.playerProfile.longestStreak
@@ -228,8 +228,10 @@ class BackupMergeEngine @Inject constructor(
             mergeHiddenGames(file.hiddenGames)
             // A restore can add games or show hidden ones again. The next sync would ask Jev about them
             // and spend money that the player never confirmed. Holding them in this transaction leaves no
-            // moment in which that could happen, even if the app is closed right after it.
-            if (holdJev) requireNotNull(gameTagCacheDao).holdDueForJev(time.nowMillis() - TAG_REFRESH_MILLIS)
+            // moment in which that could happen, even if the app is closed right after it. They are held
+            // whichever source is chosen, because the player can choose Jev while this is running. With
+            // another source the hold has no effect, and choosing Jev later ends it.
+            gameTagCacheDao?.holdDueForJev(time.nowMillis() - TAG_REFRESH_MILLIS)
 
             // A fresh install may not yet have admitted the credential SteamID into the singleton
             // profile. The raw backup sections have already passed the receiving-account warning

@@ -181,6 +181,23 @@ class GameTagCacheDaoTest {
         assertEquals(emptyList<Long>(), jevDue(outdatedAt = 50))
     }
 
+    @Test fun confirmingFewerGamesThanAreDueHoldsAllOfThem() = runBlocking {
+        games(1, 2, 3)
+        tags.saveAnswer(JEV, 1, "answered", answeredAt = 10)
+        val isOnHold = tags.observeJevOnHold()
+
+        tags.holdDueForJev(outdatedAt = 50)
+        tags.confirmDueForJev(games = 2, outdatedAt = 50)
+        assertFalse(isOnHold.first())
+
+        // A third game became due after the player had seen the number.
+        games(4)
+        tags.confirmDueForJev(games = 2, outdatedAt = 50)
+        assertEquals(listOf(2L, 3L, 4L), (1L..4L).filter { tags.find(JEV, it)?.isOnHold == true })
+        tags.confirmDueForJev(games = 3, outdatedAt = 50)
+        assertFalse(isOnHold.first())
+    }
+
     @Test fun askingAgainAboutAllGamesLeavesOutHiddenOnesAndSteam() = runBlocking {
         games(1, 2, 3)
         for (game in 1L..3L) {
