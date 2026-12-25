@@ -38,6 +38,7 @@ import com.example.backlogium.domain.TagSource
 import com.example.backlogium.ui.library.LibraryControlSheet
 import com.example.backlogium.ui.library.LibrarySearchField
 import com.example.backlogium.ui.library.SheetPadding
+import com.example.backlogium.ui.library.tagsFromText
 import com.example.backlogium.ui.util.UiFormat
 import compose.icons.TablerIcons
 import compose.icons.tablericons.Hash
@@ -70,6 +71,8 @@ internal fun TagInsights(state: AnalyticsUiState, comparison: AnalyticsTagCompar
         action = stringResource(if (expanded) R.string.analytics_tags_hide else R.string.analytics_tags_show)
             .takeIf { comparison.gap == null },
         modifier = Modifier.testTag("analytics-tags"),
+        // Expanded, the section says it in a sentence of its own.
+        origin = tagsFromText(comparison.source).takeIf { !expanded && comparison.gap == null },
         onClick = { expanded = !expanded },
     )
     if (comparison.gap != null) return

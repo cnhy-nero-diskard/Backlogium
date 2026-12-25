@@ -254,6 +254,8 @@ internal fun InsightHeader(
     expanded: Boolean,
     action: String?,
     modifier: Modifier = Modifier,
+    /** Where the data comes from, in small print. */
+    origin: String? = null,
     onClick: () -> Unit,
 ) {
     val expansion = stringResource(if (expanded) R.string.analytics_expanded else R.string.analytics_collapsed)
@@ -269,6 +271,13 @@ internal fun InsightHeader(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             summary?.let { AnalyticsDetailNote(it) }
+            origin?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (action != null) {
             Icon(if (expanded) TablerIcons.ChevronUp else TablerIcons.ChevronDown, contentDescription = null)

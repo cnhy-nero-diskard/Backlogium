@@ -1,11 +1,13 @@
 package com.example.backlogium.ui.library
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.backlogium.R
@@ -60,6 +63,8 @@ data class LibraryTagCatalog(
     /** Most common first. */
     val tags: List<LibraryTagCount> = emptyList(),
     val gamesWithoutInformation: Int = 0,
+    /** Where [tags] come from, or null while there are none. */
+    val source: TagSource? = null,
     /** Set only while [tags] is empty. */
     val notice: LibraryTagNotice? = LibraryTagNotice.OFF,
 )
@@ -71,7 +76,13 @@ internal fun libraryTagCatalog(games: List<GameTags?>, noticeWithoutTags: Librar
     val counts = tags.groupingBy(GameTag::id).eachCount()
         .map { (id, count) -> LibraryTagCount(id, labels.getValue(id), count) }
         .sortedWith(compareByDescending(LibraryTagCount::games).thenBy(String.CASE_INSENSITIVE_ORDER) { it.label })
-    return LibraryTagCatalog(counts, games.count { it == null }, noticeWithoutTags.takeIf { counts.isEmpty() })
+    return LibraryTagCatalog(
+        tags = counts,
+        gamesWithoutInformation = games.count { it == null },
+        // Only one source is in use at a time.
+        source = games.firstNotNullOfOrNull { it?.source }.takeIf { counts.isNotEmpty() },
+        notice = noticeWithoutTags.takeIf { counts.isEmpty() },
+    )
 }
 
 /** A lookup that is running again says so, even if the one before it failed. */
@@ -126,6 +137,7 @@ internal fun LibraryTagSheet(
     onToggleTag: (id: String, label: String, excluded: Boolean) -> Unit,
     onSetMatchAll: (Boolean) -> Unit,
     onClearTags: () -> Unit,
+    onOpenGameTags: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -151,6 +163,7 @@ internal fun LibraryTagSheet(
                     modifier = Modifier.padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    catalog.source?.let { LibraryTagOrigin(it, onOpenGameTags) }
                     Text(
                         chosenTagsText(filters) ?: stringResource(R.string.library_tags_none_chosen),
                         style = MaterialTheme.typography.bodySmall,
@@ -189,6 +202,27 @@ internal fun LibraryTagSheet(
         }
     }
 }
+
+/** Small, because it only explains the list. It opens the page where the source is chosen. */
+@Composable
+private fun LibraryTagOrigin(source: TagSource, onOpenGameTags: () -> Unit) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier.heightIn(min = 48.dp).clickable(
+            role = Role.Button, onClickLabel = stringResource(R.string.library_tags_open_settings), onClick = onOpenGameTags,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(tagsFromText(source), color = color, style = MaterialTheme.typography.labelSmall)
+        Icon(TablerIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(14.dp), tint = color)
+    }
+}
+
+/** For places where other text about chosen tags is near, so "Chosen by" could be misread. */
+@Composable
+internal fun tagsFromText(source: TagSource): String =
+    stringResource(if (source == TagSource.JEV) R.string.tags_from_jev else R.string.tags_from_steam)
 
 @Composable
 private fun LibraryTagMatchChoice(matchAll: Boolean, onSetMatchAll: (Boolean) -> Unit) {

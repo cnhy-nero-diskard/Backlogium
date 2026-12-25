@@ -87,6 +87,10 @@
     <string name="jev_usage_none">No tokens have been counted on this device yet.</string>
     <string name="jev_usage_info">Counted from TypeSafe\'s replies to this device. The estimate uses the standard price for input tokens. Output tokens are free. The TypeSafe console shows what you were charged.</string>
 
+    <!-- Beside tags, to say where they come from. -->
+    <string name="tags_from_steam">Tags from Steam\'s players</string>
+    <string name="tags_from_jev">Tags from Jev, an AI model</string>
+
     <string name="library_tags">Tags</string>
     <string name="library_tags_choose">Choose tags</string>
     <string name="library_tags_set_up">Set up game tags</string>

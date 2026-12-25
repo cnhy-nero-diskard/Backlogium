@@ -986,6 +986,11 @@ internal fun LibraryContent(
             onToggleTag = actions.onToggleTagFilter,
             onSetMatchAll = actions.onSetMatchAllTags,
             onClearTags = actions.onClearTagFilters,
+            onOpenGameTags = {
+                showTagSheet = false
+                showFilterSheet = false
+                actions.onOpenGameTags()
+            },
             onDismiss = { showTagSheet = false },
         )
     }

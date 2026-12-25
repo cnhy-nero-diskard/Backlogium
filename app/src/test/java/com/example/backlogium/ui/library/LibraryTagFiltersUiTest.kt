@@ -4,6 +4,7 @@ import android.os.Looper
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import com.example.backlogium.data.repo.GameTagRepository
 import com.example.backlogium.data.repo.tagTestDatabase
@@ -71,6 +73,8 @@ class LibraryTagFiltersUiTest {
         )
         assertEquals(1, catalog.gamesWithoutInformation)
         assertNull(catalog.notice)
+        assertEquals(TagSource.STEAM, catalog.source)
+        assertNull(libraryTagCatalog(listOf(null, tags()), LibraryTagNotice.NONE_FOUND).source)
         for (tag in catalog.tags) {
             val found = games.filterByLibraryFilters(LibraryFilters().toggleTag(tag.id, tag.label, excluded = false))
             assertEquals(tag.label, tag.games, found.size)
@@ -93,6 +97,18 @@ class LibraryTagFiltersUiTest {
         compose.onNodeWithContentDescription("Clear tag search").performClick()
         compose.onNodeWithContentDescription("Include Story Rich").assertIsOn()
         compose.onNodeWithText("Horror").assertIsDisplayed()
+    }
+
+    @Test fun theListSaysWhereItsTagsComeFromAndLeadsToThatChoice() {
+        show()
+        openTags()
+        compose.onNodeWithText("Tags from Steam's players").assertIsDisplayed()
+        compose.runOnIdle { shownCatalog.value = catalog.copy(source = TagSource.JEV) }
+        compose.onNodeWithText("Tags from Jev, an AI model").assertHeightIsAtLeast(48.dp).performClick()
+
+        assertEquals(1, openedGameTags)
+        compose.onNodeWithText("Search tags").assertDoesNotExist()
+        compose.onNodeWithText("Choose tags").assertDoesNotExist()
     }
 
     @Test fun aSearchWithoutResultsSaysSo() {

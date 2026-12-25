@@ -271,6 +271,7 @@ internal fun MainScreenshotFixtureHost(fixture: MainScreenshotFixture) {
                             "Horror" to 41, "Turn-Based" to 33, "Choices Matter" to 27, "Physics" to 12, "Chess" to 1,
                         ).map { (label, games) -> LibraryTagCount(label, label, games) },
                         gamesWithoutInformation = 14,
+                        source = TagSource.STEAM,
                         notice = null,
                     ),
                 ),

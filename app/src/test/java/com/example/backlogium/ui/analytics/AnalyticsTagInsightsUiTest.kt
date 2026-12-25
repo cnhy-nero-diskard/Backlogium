@@ -66,7 +66,7 @@ class AnalyticsTagInsightsUiTest {
         show(broad)
 
         header().assert(hasText("Fantasy: 80% of playtime, 30% of owned games")).assertHasClickAction()
-            .assert(stateIs("Collapsed"))
+            .assert(stateIs("Collapsed")).assert(hasText("Tags from Steam's players"))
         compose.onNodeWithText("Mostly from", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Largest differences", substring = true).assertDoesNotExist()
         compose.onNodeWithText("chosen by Steam", substring = true).assertDoesNotExist()
@@ -100,7 +100,8 @@ class AnalyticsTagInsightsUiTest {
 
     @Test fun tagsFromJevAreAttributedToTheAi() {
         show(broad.copy(source = TagSource.JEV))
-        header().performClick()
+        header().assert(hasText("Tags from Jev, an AI model")).performClick()
+        compose.onNodeWithText("Tags from Jev", substring = true).assertDoesNotExist()
 
         compose.onNodeWithText("The tags are chosen by Jev, an AI model.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("chosen by Steam", substring = true).assertDoesNotExist()
@@ -178,6 +179,7 @@ class AnalyticsTagInsightsUiTest {
             show(compare(play, owned = owned))
             compose.onNodeWithText(reason).performScrollTo().assertIsDisplayed()
             header().assertHasNoClickAction()
+            compose.onNodeWithText("Tags from", substring = true).assertDoesNotExist()
             compose.onNodeWithText(" pp", substring = true).assertDoesNotExist()
             compose.onNodeWithText("of playtime, ", substring = true).assertDoesNotExist()
         }
